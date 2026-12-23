@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 const (
 	asks                  = "asks: "
@@ -27,6 +30,12 @@ func AsksBecause(why string) string {
 
 func AsksWithoutAutopilot(hold string) string {
 	return AsksBecause(strings.TrimPrefix(hold, autopilotAsks))
+}
+
+func LosesWork(hold string) bool {
+	return slices.ContainsFunc([]string{HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldDeleteIgnored}, func(loss string) bool {
+		return strings.HasPrefix(hold, loss)
+	})
 }
 
 func AsksMCPNotAllowed(tool string) string {

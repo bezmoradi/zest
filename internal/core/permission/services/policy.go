@@ -699,12 +699,14 @@ func (p *Policy) reason(req domain.ApprovalRequest) string {
 		switch {
 		case alwaysAsks(req):
 			return domain.AsksBecause(req.Shell.AlwaysAsks)
+		case req.Shell.PathTrap != "" && p.onAllowlist(req):
+			return domain.AsksPathTrap
+		case domain.LosesWork(req.Shell.Hold):
+			return domain.AsksWithoutAutopilot(req.Shell.Hold)
 		case req.Shell.QuotedWord:
 			return domain.AsksQuotedWord
 		case !req.Shell.Simple:
 			return domain.AsksNotPlain
-		case req.Shell.PathTrap != "" && p.onAllowlist(req):
-			return domain.AsksPathTrap
 		}
 		return domain.AsksNotAllowlisted
 	case a.Kind == domain.ActionEdit:

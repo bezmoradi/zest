@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- With autopilot off, the approval of a command that loses work says so, such as `asks: it throws away uncommitted git changes: git checkout -- .`; before, it said only that the command isn't on your allowlist ([commands.md](docs/reference/commands.md#why-zest-asks)).
 - With autopilot on, the first call of an MCP or extension tool that changed since you allowed it says that it changed; before, it ran without a word ([mcp.md](docs/reference/mcp.md#fingerprints)).
 - An approval of a `zest` command that changes another config file than the one this session uses names both files, as when the session has a `ZEST_HOME`, which commands don't get ([commands.md](docs/reference/commands.md#zest-commands-that-change-zests-rules)).
 - With autopilot on, deleting a file or folder that git ignores asks, such as `rm .env`, or a folder that holds one, such as `rm -rf app` with an ignored `app/.env`, since `/undo` can't bring it back; folders that can be rebuilt, such as `node_modules`, `dist` or `build`, are deleted without asking ([commands.md](docs/reference/commands.md#autopilot)).
