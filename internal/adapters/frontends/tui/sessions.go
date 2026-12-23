@@ -109,7 +109,9 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.opening = nil
 	o.cancel()
 	m.frameGen++
-	m.closeApproval()
+	if m.approval != nil && !m.approval.isLocal() {
+		m.closeApproval()
+	}
 	if msg.err != nil {
 		failed := m.openFailed(o, msg.err)
 		return tea.Batch(failed, m.wakeIfDue())

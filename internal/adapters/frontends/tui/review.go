@@ -274,7 +274,7 @@ func (m *model) pickKey(stroke string) tea.Cmd {
 		if len(rows) > 0 {
 			m.picked = rows[min(at+1, len(rows)-1)].ID
 		}
-	case "x", "X":
+	case "x", "shift+x":
 		if at < 0 {
 			return nil
 		}

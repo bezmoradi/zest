@@ -55,7 +55,7 @@ func (m *model) leaveRoom() {
 	unread := waiting.unread()
 	waiting.held, waiting.stray = nil, ""
 	m.leftTyping = waiting.texting
-	m.approval, m.setAside = nil, waiting
+	m.approval, m.setAside = nil, slices.Insert(m.setAside, 0, waiting)
 	m.returnUnread(unread)
 }
 

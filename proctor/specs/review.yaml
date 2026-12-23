@@ -2811,7 +2811,7 @@ scenarios:
           excludes: { $.text: ["Lost rv14", "never arrives"] }
 
   - id: rv-37-stop-every-reviewer
-    name: stopping every reviewer one by one with s ends the review the way Ctrl+C does, saying it was stopped and that nothing was saved, never that it finished with no findings
+    name: stopping every reviewer one by one with x or X ends the review the way Ctrl+C does, saying it was stopped and that nothing was saved, never that it finished with no findings
     steps:
       - id: init
         do: zest.run
@@ -2928,7 +2928,7 @@ scenarios:
       - id: stop-second
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: [keys, "s-${run.id}", x] }
+        with: { command: tmux, args: [keys, "s-${run.id}", X] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ended
         do: zest.run

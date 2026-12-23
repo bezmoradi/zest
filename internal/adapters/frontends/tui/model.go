@@ -184,7 +184,7 @@ type model struct {
 	live      *liveText
 	liveSplit bool
 	approval  *pendingApproval
-	setAside  *pendingApproval
+	setAside  []*pendingApproval
 	panel     *settingsPanel
 	opening   *openingSession
 

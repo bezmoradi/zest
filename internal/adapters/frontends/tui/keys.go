@@ -230,6 +230,10 @@ func (m *model) continueLine() bool {
 	return true
 }
 
+func (m *model) isStopping() bool {
+	return m.run != nil && m.run.stopping || m.opening != nil && m.opening.stopping
+}
+
 func (m *model) interrupt() tea.Cmd {
 	if m.undoing != "" {
 		return m.stopUndoWork()
@@ -399,6 +403,13 @@ func (m *model) approvalKey(k tea.KeyPressMsg) tea.Cmd {
 	a := m.approval
 	if stroke == "ctrl+c" {
 		a.held = nil
+		switch {
+		case a.isLocal() && m.isStopping():
+			return m.interrupt()
+		case a.isLocal() && time.Since(a.quiet) < keyGuard:
+			a.quiet = time.Now()
+			return nil
+		}
 		switch a.kind {
 		case promptRecovery:
 			m.answer(permission.ChoiceDeny)
@@ -499,8 +510,7 @@ func (m *model) promptAction(stroke string) tea.Cmd {
 		return m.alwaysKey(stroke)
 	}
 	if m.approval.session {
-		m.sessionKey(stroke)
-		return nil
+		return m.sessionKey(stroke)
 	}
 	if m.approval.batch {
 		return m.batchKey(stroke)
@@ -525,7 +535,7 @@ func (m *model) promptAction(stroke string) tea.Cmd {
 	case "s", "shift+s":
 		if m.mayApprove() && m.offersSession() {
 			m.approval.session = true
-			m.approval.viewed = time.Now()
+			return m.resetApprovalView()
 		}
 	case "b", "shift+b":
 		return m.openBatch()
@@ -590,7 +600,7 @@ func (m *model) alwaysKey(stroke string) tea.Cmd {
 	return nil
 }
 
-func (m *model) sessionKey(stroke string) {
+func (m *model) sessionKey(stroke string) tea.Cmd {
 	switch stroke {
 	case "enter":
 		if m.mayApprove() {
@@ -598,7 +608,9 @@ func (m *model) sessionKey(stroke string) {
 		}
 	case "n", "shift+n", "esc":
 		m.approval.session = false
+		return m.resetApprovalView()
 	}
+	return nil
 }
 
 var recoveryKeys = map[string]session.RecoveryChoice{
@@ -673,8 +685,9 @@ func (m *model) closeApproval() {
 		return
 	}
 	m.input.Focus()
-	if waiting := m.setAside; waiting != nil {
-		m.setAside = nil
+	if len(m.setAside) > 0 {
+		waiting := m.setAside[0]
+		m.setAside = m.setAside[1:]
 		m.showPrompt(waiting)
 	}
 }
