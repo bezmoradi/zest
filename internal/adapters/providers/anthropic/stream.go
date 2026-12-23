@@ -81,7 +81,7 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, opts bodyOptions
 }
 
 func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOptions, betas string, onText domain.OnText) (domain.Response, string, error) {
-	if problem := modelProblem(req.Model); problem != "" {
+	if problem := modelProblem(req.Model); problem != "" && !a.custom {
 		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorModelUnavailable, Message: problem + ", so nothing was sent"}
 	}
 	body, err := buildBody(req, opts)

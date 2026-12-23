@@ -51,6 +51,20 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+        print-own-address:
+          program: /bin/sh
+          args: [-c, 'unset ANTHROPIC_BASE_URL; HTTPS_PROXY=http://127.0.0.1:9; export HTTPS_PROXY; exec zest --print "$@"', print-own-address]
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-env:
           program: /bin/sh
           args: [-c, 'a=$1; b=$2; shift 2; exec env "$a" "$b" zest --print "$@"', print-env]
