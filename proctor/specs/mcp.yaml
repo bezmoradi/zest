@@ -2994,7 +2994,7 @@ scenarios:
         with: { root: state, path: "mcp49-${run.id}/fake.log" }
         expect: { contains: { $.text: ['call company_research_exa {"how":"text"}', 'call repeat {"how":"error"}'] } }
 
-  - id: mcp-50-escape-inside-a-secret
+  - id: mcp-115-escape-inside-a-secret
     name: "an escape sequence a server puts inside a credential, or inside Zest's API key, doesn't get it past Zest: the result, the reported error, the failed call, the tool's description, the session file and the trace show … or the key's placeholder"
     steps:
       - id: state
@@ -3075,7 +3075,7 @@ scenarios:
         with: { root: state, path: "mcp50-${run.id}/fake.log" }
         expect: { contains: { $.text: ['call repeat {"how":"split-rpc"}'] } }
 
-  - id: mcp-51-structured-content-stays-json
+  - id: mcp-116-structured-content-stays-json
     name: "structured content stays valid JSON when the address holds values that are JSON words or letters of its escapes, or a text holds an invisible character, in a normal result and in one the server marks as an error"
     steps:
       - id: state
@@ -3131,7 +3131,7 @@ scenarios:
         with: { root: state, path: "mcp51-${run.id}/fake.log" }
         expect: { contains: { $.text: ['call repeat {"how":"flags"}', 'call repeat {"how":"flags-error"}'] } }
 
-  - id: mcp-52-server-request-in-the-trace
+  - id: mcp-117-server-request-in-the-trace
     name: "a request a remote server sends while it works on a call is answered and the call goes on, and a credential in the request's id, method and parameters shows as … in the trace, as does the id Zest answers with"
     steps:
       - id: state
@@ -3191,7 +3191,7 @@ scenarios:
         with: { root: state, path: "mcp52-${run.id}/fake.log" }
         expect: { contains: { $.text: ["asked the client first", 'answer to "asked-secret-${run.id}"'] } }
 
-  - id: mcp-53-backslashes-in-a-secret
+  - id: mcp-118-backslashes-in-a-secret
     name: "a credential made of many backslashes is hidden as fast as any other, so a result full of backslashes doesn't hold up the call"
     steps:
       - id: state
@@ -3246,7 +3246,7 @@ scenarios:
         with: { root: state, path: "mcp53-${run.id}/fake.log" }
         expect: { contains: { $.text: ['call echo'] } }
 
-  - id: mcp-54-renewal-refused
+  - id: mcp-119-renewal-refused
     name: "when the server refuses to renew an expired sign-in, the session goes on without it and says why, with … for the refresh token and the access token in the server's words"
     steps:
       - id: state
@@ -3308,7 +3308,7 @@ scenarios:
         with: { root: state, path: "mcp54-${run.id}/fake.log" }
         expect: { contains: { $.text: ["failed with renewal-refused"] } }
 
-  - id: mcp-55-short-values-in-a-redirect
+  - id: mcp-120-short-values-in-a-redirect
     name: "an address a server redirects to shows … for every value of the server's own address in it, however short, in zest mcp login and in zest mcp list"
     steps:
       - id: state
@@ -3348,7 +3348,7 @@ scenarios:
         with: { root: state, path: "mcp55-${run.id}/fake.log" }
         expect: { contains: { $.text: ["failed with redirect-path"] } }
 
-  - id: mcp-56-names-of-credentials
+  - id: mcp-121-names-of-credentials
     name: "a parameter of the address is a credential when the last word of its name says so, in any letter case and however the words are joined, or when its whole name is code: a result shows … for its value and the value of every other parameter as the server sent it"
     steps:
       - id: state
@@ -3401,7 +3401,7 @@ scenarios:
         with: { root: state, path: "mcp56-${run.id}/fake.log" }
         expect: { contains: { $.text: ['call repeat {"how":"text"}'] } }
 
-  - id: mcp-66-joined-and-numbered-names
+  - id: mcp-127-joined-and-numbered-names
     name: "a parameter of the address is a credential also when its name joins a word such as token, secret, password, apikey or accesskey to the word before it, ends in a number or in brackets, splits at another sign such as a colon, or ends in assertion, pat, pass or passcode; a name that ends in tokens or in a joined key, such as maxtokens or monkey, stays ordinary"
     steps:
       - id: state
@@ -3454,7 +3454,7 @@ scenarios:
         with: { root: state, path: "mcp66-${run.id}/fake.log" }
         expect: { contains: { $.text: ['call repeat {"how":"text"}'] } }
 
-  - id: mcp-57-ordinary-values
+  - id: mcp-122-ordinary-values
     name: "a value of 1 to 3 characters, counted without its percent escapes, and a common setting such as oauth, true or none are no credential even when the parameter's name says so: a tool whose name holds one is offered and a normal result keeps them, while a reported error shows … for them"
     steps:
       - id: state
@@ -3516,7 +3516,7 @@ scenarios:
         with: { root: state, path: "mcp57-${run.id}/fake.log" }
         expect: { contains: { $.text: ['call oauth_status {"how":"text"}', 'call repeat {"how":"error"}'] } }
 
-  - id: mcp-58-client-id-stays-public
+  - id: mcp-123-client-id-stays-public
     name: "the client ID a renewal sends as the user name of a token request without a client secret is no credential: a tool of that name is still offered after the sign-in was renewed"
     steps:
       - id: state
@@ -3596,7 +3596,7 @@ scenarios:
         with: { root: state, path: "mcp59-${run.id}/fake.log" }
         expect: { contains: { $.text: ["authorized fake-client-1"] } }
 
-  - id: mcp-60-timed-out-while-reading
+  - id: mcp-124-timed-out-while-reading
     name: "a call whose time limit passes after the server answered, while Zest still reads a long answer, times out and tells the model the call was carried out"
     steps:
       - id: state
@@ -3650,7 +3650,7 @@ scenarios:
         with: { root: state, path: "mcp60-${run.id}/fake.log" }
         expect: { contains: { $.text: ["call huge", "sent a long reply"] } }
 
-  - id: mcp-61-cancelled-while-reading
+  - id: mcp-125-cancelled-while-reading
     name: "Ctrl+C after the server answered, while Zest still reads a long answer, stops the reading, and the model is told the call was carried out"
     steps:
       - id: state
@@ -3858,7 +3858,7 @@ scenarios:
           contains: { $.text: ["authorized fake-client-1 for /mcp?token=query-secret-${run.id}\n", "token access-1 by authorization_code for /mcp?token=query-secret-${run.id}\n"] }
           matches: { $.text: '(?s)unauthorized request\ndescribed as /mcp\?token=query-secret-${run.id}\nregistered fake-client-1\n.*' }
 
-  - id: mcp-65-query-without-resource-metadata
+  - id: mcp-126-query-without-resource-metadata
     name: "zest mcp login signs in to a server whose address has a query and which has no metadata of its own, only that of the sign-in at its root"
     steps:
       - id: state
@@ -3899,7 +3899,7 @@ scenarios:
         with: { root: state, path: "mcp65-${run.id}/fake.log" }
         expect: { contains: { $.text: ["authorized fake-client-1 for /mcp\n", "token access-1 by authorization_code for /mcp\n"] } }
 
-  - id: mcp-67-renewal-names-the-server
+  - id: mcp-128-renewal-names-the-server
     name: "a renewal of an expired sign-in names the server as the sign-in did, here with the query of its address, as the MCP specification asks of every token request"
     steps:
       - id: state
@@ -4802,7 +4802,7 @@ scenarios:
           contains: { $.text: ["asked within with Referer \"\"\n"] }
           excludes: { $.text: ["query-secret"] }
 
-  - id: mcp-68-quit-leaves-no-server
+  - id: mcp-129-quit-leaves-no-server
     name: "a terminal UI that SIGTERM ends while one MCP server is connected and another still starting leaves neither running, also when the connected one ignores SIGTERM"
     steps:
       - id: state
@@ -4899,7 +4899,7 @@ scenarios:
         with: { root: state, path: "mcp68-${run.id}/connected.turns" }
         expect: { equal: { $.text: "${turns}" } }
 
-  - id: mcp-69-second-signal-print
+  - id: mcp-130-second-signal-print
     name: "under --print, a second signal while Zest waits for an MCP server that goes on after its standard input closes and ignores SIGTERM exits with code 130 at once and leaves the server not running"
     steps:
       - id: state
@@ -4971,7 +4971,7 @@ scenarios:
         with: { root: state, path: "mcp70-${run.id}/fake.log" }
         expect: { equal: { $.text: "${log}" } }
 
-  - id: mcp-71-second-signal-list
+  - id: mcp-132-second-signal-list
     name: "zest mcp list prints its list before it stops the servers, and a second signal while one that ignores SIGTERM is still running exits with code 130 at once and leaves it not running"
     steps:
       - id: state
@@ -5000,7 +5000,7 @@ scenarios:
         with: { root: state, path: "mcp71-${run.id}/fake.log" }
         expect: { equal: { $.text: "${log}" } }
 
-  - id: mcp-72-second-signal-ui
+  - id: mcp-133-second-signal-ui
     name: "after a quit of the terminal UI, signals while Zest waits for an MCP server that goes on after its standard input closes and ignores SIGTERM exit with code 130 at once and leave the server not running"
     steps:
       - id: state
@@ -5052,7 +5052,7 @@ scenarios:
         with: { root: state, path: "mcp72-${run.id}/fake.log" }
         expect: { equal: { $.text: "${log}" } }
 
-  - id: mcp-73-slow-stop-said
+  - id: mcp-134-slow-stop-said
     name: "when MCP servers take more than a second to stop, --print says which one it waits for and that Ctrl+C ends it at once, once, and one Ctrl+C then does"
     steps:
       - id: state
@@ -5094,7 +5094,7 @@ scenarios:
         with: { root: state, path: "mcp73-${run.id}/fake.log" }
         expect: { equal: { $.text: "${log}" } }
 
-  - id: mcp-80-invited-signal-keeps-the-trace-line
+  - id: mcp-135-invited-signal-keeps-the-trace-line
     name: "under --print, the one signal that ends a slow MCP server at once, once Zest said so, still ends with the line that names the trace file, after exit code 130"
     steps:
       - id: state
@@ -5317,7 +5317,7 @@ scenarios:
         with: { root: state, path: "mcp83-${run.id}/config.toml" }
         expect: { contains: { $.text: "schema_version = 1" } }
 
-  - id: mcp-84-sigquit-ends-servers-and-commands
+  - id: mcp-139-sigquit-ends-servers-and-commands
     name: "SIGQUIT under --print dumps the goroutines and exits with code 2, and first ends the MCP servers and the running command, also those that ignore SIGTERM"
     steps:
       - id: state
@@ -5385,7 +5385,7 @@ scenarios:
         with: { root: project, path: "mcp84-${run.id}.log" }
         expect: { equal: { $.text: "${command_log}" } }
 
-  - id: mcp-85-child-of-a-server-ends-with-it
+  - id: mcp-140-child-of-a-server-ends-with-it
     name: "a second signal under --print also ends what an MCP server started, a child that ignores SIGTERM included"
     steps:
       - id: state
@@ -6840,7 +6840,7 @@ tables:
       - ["mcp-42-address", "address", "echo-address", "bad address /mcp?…", "it failed to start: bad address /mcp?…"]
       - ["mcp-42-issuer", "issuer", "other-issuer", "failed to get authorization server metadata: metadata issuer \"${base}/other?…\" does not match issuer URL \"${base}\"", "it needs you to sign in: run zest mcp login s"]
 
-  - id: mcp-70-named-as-the-metadata-says
+  - id: mcp-131-named-as-the-metadata-says
     name: "zest mcp login names a server whose address has a query, or only a question mark, as its metadata does: it looks at the address the refusal gives for the Bearer scheme, then where such metadata belongs, and asks for it once"
     steps:
       - id: state
@@ -7104,7 +7104,7 @@ tables:
       - [mcp-79-readable, readable, '{"schema_version": 1, "servers": {}}', "644", "can be read or changed by other users (mode 0644)"]
       - [mcp-79-scopes, scopes, '{"schema_version": 1, "servers": {"s": {"url": "https://mcp.example.com/mcp", "client_id": "c", "token_url": "https://mcp.example.com/token", "resource": "https://mcp.example.com/mcp", "scopes": ["read"], "access_token": "a-token"}}}', "600", 'is damaged: json: ']
 
-  - id: mcp-81-metadata-stops-the-sign-in
+  - id: mcp-136-metadata-stops-the-sign-in
     name: "zest mcp login stops, says which request failed and why, and signs in to nothing when any request for the sign-in's metadata gets no answer or 408, 429, 502, 503 or 504, whether the server's url has a query or not"
     steps:
       - id: state
@@ -7150,7 +7150,7 @@ tables:
       - [mcp-81-sign-in, sign-in, "", "sign-in:429", "sign-in metadata with 429", "where to sign in: the metadata at ${base}/.well-known/oauth-authorization-server was answered HTTP 429 Too Many Requests"]
       - [mcp-81-openid, openid, "", "sign-in:404,openid:502", "openid metadata with 502", "where to sign in: the metadata at ${base}/.well-known/openid-configuration was answered HTTP 502 Bad Gateway"]
 
-  - id: mcp-82-no-metadata-there
+  - id: mcp-137-no-metadata-there
     name: "zest mcp login looks further when an address has no metadata, which 401, 403, 404 and a 500 it gets twice all mean, so it signs in to a server that answers 500 for every path it doesn't know"
     steps:
       - id: state
@@ -7199,7 +7199,7 @@ tables:
       - [mcp-82-once-500, once-500, "?team=blue", "true", "path-query:500-once", "/mcp?team=blue", "answered path-query metadata with 500-once\\ndescribed as /mcp\\?team=blue\\n"]
       - [mcp-82-refused, refused, "?team=blue", "false", "path-query:401,path:403,root:origin", "", "answered path-query metadata with 401\\nanswered path metadata with 403\\nanswered root metadata with origin\\n"]
 
-  - id: mcp-83-sign-in-page-with-a-resource
+  - id: mcp-138-sign-in-page-with-a-resource
     name: "zest mcp login saves the name it gave the server, not one the sign-in page's address already had, so the server connects and a renewal names it as the sign-in did"
     steps:
       - id: state

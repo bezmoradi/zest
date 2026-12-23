@@ -1628,7 +1628,7 @@ tables:
       - [gradle, gradle, build.gradle]
       - [gradle-kts, gradle-kts, build.gradle.kts]
       - [pom, pom, pom.xml]
-  - id: edt-26-git-hooks-and-config-ask
+  - id: edt-91-git-hooks-and-config-ask
     name: with --autopilot and no terminal, an edit of a git hook or of .git/config, also spelled with an invisible format character, asks, so it is denied and not written, while the JSON Lines output marks its location protected and the detail names the reason
     steps:
       - id: answer
@@ -1754,7 +1754,7 @@ tables:
     rows:
       - [xdg-config, xdg-config, xdg, "e15-${run.id}-xdg-config/config/zest/config.toml"]
       - [xdg-state, xdg-state, xdg, "e15-${run.id}-xdg-state/state/zest/planted.jsonl"]
-  - id: edt-27-default-folders-protected
+  - id: edt-92-default-folders-protected
     name: without autopilot and no terminal, with no ZEST_HOME or XDG variable and the session root at the home folder, also when HOME names it through a symbolic link, an edit inside Zest's default config or state folder asks before Zest reads the file, so a file or old_text that isn't there never reaches the model, and zest exits 3
     steps:
       - id: folder

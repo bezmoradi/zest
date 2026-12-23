@@ -1031,7 +1031,7 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
-  - id: md-030-wide-character-after-kept-spaces
+  - id: md-051-wide-character-after-kept-spaces
     name: "a character two columns wide after a run of spaces in code as long as the window ends its row at the window's edge, not one column past it"
     steps:
       - id: answer

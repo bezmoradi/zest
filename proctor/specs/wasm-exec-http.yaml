@@ -1165,7 +1165,7 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: ext-150-proxy-refuses-an-extension
+  - id: ext-243-proxy-refuses-an-extension
     name: "when the proxy the environment names refuses to connect an extension's request, the door's answer and its line name the proxy, not only the status text"
     steps:
       - id: proxy

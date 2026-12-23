@@ -2834,7 +2834,7 @@ scenarios:
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 5, "$.unmatched": 0}}
 
-  - id: bm-40-split-key-across-the-cut-of-a-diff
+  - id: bm-42-split-key-across-the-cut-of-a-diff
     name: "a build_diff longer than Zest shows, with API keys all through it that a terminal escape splits, shows no part of a key where it is cut"
     steps:
       - id: state

@@ -1,5 +1,5 @@
 scenarios:
-  - id: pc-14-openai-model-checked
+  - id: pc-16-openai-model-checked
     name: with OpenAI, zest config check asks GET /v1/models with the key in the Authorization header, prints no model warning when model.id is listed and warns when it isn't, instead of saying the provider has no model list
     steps:
       - id: state

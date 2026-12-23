@@ -4166,7 +4166,7 @@ scenarios:
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
 
-  - id: un-52-clone-doesnt-block-undo
+  - id: un-57-clone-doesnt-block-undo
     name: "after a task that puts a git repository with a commit into the project, /undo offers the task before it instead of the repository, takes that task back and leaves the repository and its history as they are"
     steps:
       - id: write-one-txt

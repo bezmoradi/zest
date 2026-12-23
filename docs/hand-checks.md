@@ -643,7 +643,7 @@ Proctor's specifications are YAML and JSON, which can't hold an invalid UTF-8 by
 
 ### HC-191: The terminal after a forced exit
 
-With nothing slow to stop, a second signal exits at once only in a window of a few milliseconds before the first one's shutdown ends, which no spec can hit reliably. The specs `mcp-69` to `mcp-73`, `mcp-80` to `mcp-89`, `mcp-92` to `mcp-97`, `acp-88`, `acp-98` and `acp-99` check the exit and the servers when an MCP server is slow to stop; whether the shell is usable afterwards needs a real terminal.
+With nothing slow to stop, a second signal exits at once only in a window of a few milliseconds before the first one's shutdown ends, which no spec can hit reliably. The specs `mcp-81` to `mcp-83`, `mcp-86` to `mcp-89`, `mcp-92` to `mcp-97`, `mcp-129`, `mcp-130`, `mcp-132` to `mcp-135`, `mcp-139`, `mcp-140`, `acp-88`, `acp-98` and `acp-99` check the exit and the servers when an MCP server is slow to stop; whether the shell is usable afterwards needs a real terminal.
 
 - Steps: (1) with a fresh `ZEST_HOME` and no key, run `zest` so the welcome screen opens, then from another terminal run `kill -TERM <pid>; kill -TERM <pid>` in one line; type `ls` and Enter. (2) Run `zest key set`, and at the hidden prompt do the same. (3) In a session against Proctor's simulator, approve `trap '' TERM; sleep 60`, then send SIGTERM three times a second apart.
 - Expected: (1) and (2) the shell shows what you type and `ls` runs normally, with no `reset` needed; (3) Zest exits with code 130 after the third signal, without waiting for the command, and the shell works normally.

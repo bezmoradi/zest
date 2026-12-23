@@ -569,7 +569,7 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
-  - id: s31-ended-but-not-collected-process
+  - id: s37-ended-but-not-collected-process
     name: "a command that leaves a process that has ended but is not collected yet succeeds: the model gets its result, not a failed cleanup"
     steps:
       - id: state
@@ -607,7 +607,7 @@ scenarios:
           excludes: { "$.entries[0].body.messages[2].content[0].content": "cleaning up its processes failed" }
           contains: { "$.entries[0].body.messages[2].content[0].content": "exit code: 0" }
 
-  - id: s32-group-that-stays-is-reported
+  - id: s38-group-that-stays-is-reported
     name: "a process of a command that is still there after SIGTERM and SIGKILL is reported to the model, with the output of the command, as a failed cleanup"
     steps:
       - id: state

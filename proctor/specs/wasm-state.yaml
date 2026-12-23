@@ -263,7 +263,7 @@ scenarios:
             $.count: 2
             "$.entries[1].body.messages[2].content[0].content": "sparse:/state/f\nmade:/state/e\nmade:999 err:open /state/e/999: I/O error\n"
 
-  - id: ext-230-state-across-projects
+  - id: ext-246-state-across-projects
     name: "what an extension keeps in /state while you work in one project it reads in another"
     steps:
       - id: answer

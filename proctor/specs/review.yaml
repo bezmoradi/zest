@@ -8202,7 +8202,7 @@ scenarios:
           contains: { "$.entries[0].body.messages[0].content[0].text": ["Left out of the diff, since a package manager writes these lock files: go.sum, web/package-lock.json.", "Left out of the diff, since they are Zest's own files: z/config.toml", "- new web/package-lock.json\n", "<diff>\n", "rv76 ${run.id}"] }
           excludes: { "$.entries[0].body.messages[0].content[0].text": ["sum-of-", "secret-of-", "7600", "aaaaaaaa"] }
 
-  - id: rv-66-words-across-reviewer-prompts
+  - id: rv-98-words-across-reviewer-prompts
     name: "words typed at a reviewer's prompt answer nothing and are shown at the next reviewer's prompt that takes its place, with Enter send it and Esc back to answers, so a waiting Enter can't run that reviewer's command"
     steps:
       - id: init

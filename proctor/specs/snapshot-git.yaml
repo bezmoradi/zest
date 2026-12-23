@@ -661,7 +661,7 @@ scenarios:
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.unmatched": 0, "$.count": 3}}
 
-  - id: sgit-08-file-gone-while-git-reads
+  - id: sgit-16-file-gone-while-git-reads
     name: "a file that goes away while git reads the project for a snapshot, such as a build's temporary file, costs the task neither its snapshot nor its /undo"
     steps:
       - id: set-1

@@ -1087,7 +1087,7 @@ scenarios:
         with: { root: project, path: "cs42-${run.id}-went-on" }
         expect: { equal: { $.exists: false } }
 
-  - id: cs-42-values-a-start-refuses
+  - id: cs-65-values-a-start-refuses
     name: "zest config set and zest config check refuse a shell inside the project, before running it, and an explore.model the provider doesn't have, as starting Zest does, and the file stays as it was"
     steps:
       - id: state

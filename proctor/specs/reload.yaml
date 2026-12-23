@@ -699,7 +699,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4 } }
 
-  - id: rl-08-reload-names-session-only-choices
+  - id: rl-32-reload-names-session-only-choices
     name: /reload after the config file names another theme than one chosen for this session only keeps the session's theme and says so, naming what the file says, instead of saying nothing changed
     steps:
       - id: server

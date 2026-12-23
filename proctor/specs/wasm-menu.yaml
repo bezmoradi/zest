@@ -1237,7 +1237,7 @@ scenarios:
         do: files.read
         with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/h/12500" }
         expect: { equal: { $.exists: false } }
-  - id: ext-208-menu-doors-scroll
+  - id: ext-244-menu-doors-scroll
     name: "at 60x16, the doors of a new build that don't fit are shown from the heading with how many lines there are, yes isn't offered and Enter changes nothing until the end was shown, and after that yes pins it"
     steps:
       - id: step-1
@@ -2378,7 +2378,7 @@ scenarios:
         with: { root: state, path: "wx/ext-224-${run.id}/config.toml" }
         expect:
           contains: { $.text: "enabled = false" }
-  - id: ext-226-menu-doors-keep-spaces
+  - id: ext-245-menu-doors-keep-spaces
     name: "at 32 columns, where a door's line wraps between the two spaces of a folder's name, the /extensions panel starts the next row with the space that is left, so the name doesn't read as one with a single space"
     steps:
       - id: step-1

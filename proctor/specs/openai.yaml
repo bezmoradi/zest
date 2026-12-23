@@ -1723,7 +1723,7 @@ scenarios:
           length: { "$.entries[1].body.input": 5 }
           excludes: { "$.entries[1].body.input": oa40-trailing }
 
-  - id: oa-40-web-page-after-a-blank-start
+  - id: oa-51-web-page-after-a-blank-start
     name: "with OpenAI, a web page answered with status 200 that starts with a blank line, a space or a byte order mark is reported as not the API's format with its text, and each request is sent once"
     steps:
       - id: state

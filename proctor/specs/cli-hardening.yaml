@@ -1,5 +1,5 @@
 scenarios:
-  - id: cli-07-no-home-refused
+  - id: cli-32-no-home-refused
     name: with HOME unset and ZEST_HOME set, Zest refuses to start with exit code 2 and says why, instead of running with the home dot-file holds off, and sends nothing
     steps:
       - id: mark

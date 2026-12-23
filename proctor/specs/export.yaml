@@ -17,9 +17,13 @@ scenarios:
         as: tmux
         with: { command: tmux-server }
         expect: { equal: { $.started: true } }
+      - id: own-folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/exp001-${run.id}/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "250", "40", --autopilot] }
+        with: { command: tmux, args: [start-in, "s-${run.id}", "250", "40", "exp001-${run.id}", --autopilot] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -77,7 +81,7 @@ scenarios:
         expect: { equal: { $.type: folder, $.mode: "0700" } }
       - id: not-in-project
         do: files.read
-        with: { root: project, path: "zest-${id}.md" }
+        with: { root: project, path: "exp001-${run.id}/zest-${id}.md" }
         expect: { equal: { $.exists: false } }
       - id: file
         do: files.read
@@ -132,7 +136,7 @@ scenarios:
           contains: { $.stdout_text: "exported the conversation to notes-${run.id}.md" }
       - id: named-file
         do: files.read
-        with: { root: project, path: "notes-${run.id}.md" }
+        with: { root: project, path: "exp001-${run.id}/notes-${run.id}.md" }
         expect:
           equal: { $.exists: true, $.type: file, $.mode: "0600" }
           contains: { $.text: ["# Zest session ${id}\n", "Export prompt ${run.id}"] }
@@ -882,9 +886,13 @@ scenarios:
         as: tmux
         with: { command: tmux-server }
         expect: { equal: { $.started: true } }
+      - id: own-folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/exp009-${run.id}/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "250", "40", --autopilot] }
+        with: { command: tmux, args: [start-in, "s-${run.id}", "250", "40", "exp009-${run.id}", --autopilot] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run

@@ -1462,7 +1462,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[1].content": "Not run (denied)" }
 
-  - id: ba-09-ui-reason-after-each-call
+  - id: ba-20-ui-reason-after-each-call
     name: in the UI at 80 columns, the view b opens gives each call's reason line after its command, as a single prompt does, not between the call's heading and its command
     steps:
       - id: answer

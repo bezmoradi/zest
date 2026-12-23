@@ -953,7 +953,7 @@ scenarios:
         expect:
           equal: { $.count: 3 }
 
-  - id: skl-14-key-across-the-cut-of-a-skill-file
+  - id: skl-22-key-across-the-cut-of-a-skill-file
     name: "a skill's file longer than Zest reads, with an API key across the place where it is cut, shows no part of the key to the model"
     steps:
       - id: skill

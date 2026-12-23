@@ -223,7 +223,7 @@ scenarios:
           matches: { $.text: '(?s).*\ntime=[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z level=INFO msg="run ended" session=[0-9]{8}-[0-9]{6}-[0-9a-f]{8} exit_code=0 reason=finished\n.*' }
           excludes: { $.text: ["reason=1", "limit=\"\"", "-05:00", "-04:00"] }
 
-  - id: prt-08-log-lines-match-the-ui
+  - id: prt-48-log-lines-match-the-ui
     name: zest.log under --print writes the same run started fields as the terminal UI, session and images, and a resumed session gets its session resumed line with the model it continues with, as in the terminal UI
     steps:
       - id: state
@@ -634,7 +634,7 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: prt-10-refused-calls-keep-their-line
+  - id: prt-49-refused-calls-keep-their-line
     name: "under --print a call refused before approval shows its own line on stderr before its rejected line, as every other call does: an edit, a read, a search, a call with invalid input and one of an unknown tool"
     steps:
       - id: file
@@ -671,7 +671,7 @@ scenarios:
         expect:
           equal: { $.count: 6, $.unmatched: 0 }
 
-  - id: prt-11-reasons-shown-once
+  - id: prt-50-reasons-shown-once
     name: "under --print a refused edit, read, search and shell_output and a skill file that can't be loaded each give their reason once on stderr, without a second refusal or failure in front of it"
     steps:
       - id: file

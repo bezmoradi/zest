@@ -828,7 +828,7 @@ scenarios:
           matches: { "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot","config":\[.*\{"name":"max_run_cost_usd","value":"\$0\.000001"\},.*\{"name":"compact_at_tokens","value":"[0-9]+"\},\{"name":"read_only","value":"false"\},.*\]\}' }
           excludes: { "$.lines[1]": '"name":"effort"' }
 
-  - id: pc-10-opening-keeps-the-last-run
+  - id: pc-15-opening-keeps-the-last-run
     name: opening a session without sending a prompt, even when its allowlist changed and Zest records that, doesn't make it the most recent session in zest sessions list, which orders sessions by their last run
     steps:
       - id: state
