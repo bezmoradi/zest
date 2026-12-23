@@ -322,6 +322,10 @@ func (p *project) withAdvice(name string, err error) error {
 	return err
 }
 
+func (p *project) modeNotBack(folder string) error {
+	return fmt.Errorf("putting back the mode of the folder %s: %w", folder, p.withAdvice(folder, fs.ErrPermission))
+}
+
 func (p *project) toDeleteByHand(folder string, err error) error {
 	if closed := p.closedAround(folder, err); closed != "" {
 		return fmt.Errorf("%w; open the folder %s, then delete %s yourself", err, closed, folder)
@@ -545,7 +549,7 @@ func (k *folderKeeper) finish() (failed []string, err error) {
 			errs, failed = append(errs, err), append(failed, name)
 		}
 	}
-	return failed, errors.Join(errs...)
+	return failed, fewErrors(errs)
 }
 
 func (k *folderKeeper) leave(name string) error {
@@ -554,7 +558,7 @@ func (k *folderKeeper) leave(name string) error {
 		return err
 	}
 	if state.kind == folderHidden {
-		return fmt.Errorf("putting back the mode of the folder %s: %w", name, fs.ErrPermission)
+		return k.modeNotBack(name)
 	}
 	if state.kind != folderReal {
 		return nil

@@ -821,6 +821,7 @@ func (r *Repo) apply(ctx context.Context, g *git, p *project, w *undoWork, s und
 	}
 	diskErr := keeper.record.handToDisk()
 	unsettled, folderErr := keeper.finish()
+	folderErrs := []error{folderErr}
 	isNotBack := func(name string) bool {
 		if stopped != nil {
 			return !written[name] && !removed[name]
@@ -859,8 +860,11 @@ func (r *Repo) apply(ctx context.Context, g *git, p *project, w *undoWork, s und
 		state, err := p.folder(name)
 		switch {
 		case slices.Contains(unsettled, name):
-		case err != nil || state.kind == folderHidden || state.kind == folderReal && state.mode != w.before.modes.of(name):
-			folderErr = errors.Join(folderErr, err)
+		case state.kind == folderHidden:
+			folderErrs = append(folderErrs, p.modeNotBack(name))
+			rec.Failed = append(rec.Failed, name)
+		case err != nil || state.kind == folderReal && state.mode != w.before.modes.of(name):
+			folderErrs = append(folderErrs, err)
 			rec.Failed = append(rec.Failed, name)
 		case state.kind != folderReal:
 			rec.Left = append(rec.Left, name)
@@ -874,7 +878,7 @@ func (r *Repo) apply(ctx context.Context, g *git, p *project, w *undoWork, s und
 	if checkErr != nil {
 		checkErr = notChecked(checkErr)
 	}
-	return rec, errors.Join(stopped, openErr, removeErr, occupiedErr, restoreErr, checkErr, diskErr, folderErr)
+	return rec, errors.Join(stopped, openErr, removeErr, occupiedErr, restoreErr, checkErr, diskErr, fewErrors(folderErrs))
 }
 
 func (r *Repo) notBack(ctx context.Context, g *git, before *layout) (map[string]change, error) {
