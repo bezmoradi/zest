@@ -3203,6 +3203,35 @@ scenarios:
           equal: { $.count: 2 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "no answer within the timeout: the connection to the proxy the environment names timed out" }
 
+  - id: err-93-proxy-problem-of-an-earlier-request
+    name: "when a proxy fails the first request of an MCP server's start and opens the way for the second, which the server never answers, the error says that the start took too long and what gives it longer, not what the proxy said to the first"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err93-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"https://mcp.invalid/mcp\"\nstart_timeout_seconds = 3\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err93-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: run
+        do: zest.run
+        timeout: 60s
+        with: { command: broken-network, args: ["http-fails-once", "zest", "mcp", "list"], env: { ZEST_HOME: "${state}/keys/err93-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: "far: off: it didn't finish starting within 3 s; start_timeout_seconds in its config entry gives it longer\n" }
+          excludes: { $.stdout_text: "proxy" }
+      - id: nothing-saved
+        do: files.read
+        with: { root: state, path: "keys/err93-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.exists: false } }
+
 tables:
   - id: err-13-malformed-proxy
     name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, and saying whether Zest can't read it or doesn't support its kind, instead of the request going out without the proxy"
@@ -3493,3 +3522,44 @@ tables:
       - ["err-92-mcp-socks", "mcp-socks", "socks-silent", "mcp", "list", 1, "far: off: it didn't finish starting within 2 s"]
       - ["err-92-models-http", "models-http", "http-silent", "config", "check", 0, "wasn't checked against the provider's model list: the model list request failed"]
       - ["err-92-models-socks", "models-socks", "socks-silent", "config", "check", 0, "wasn't checked against the provider's model list: the model list request failed"]
+  - id: err-94-silent-proxy-named-for-a-renewal
+    name: "a proxy that takes the connection and then says nothing, HTTP or SOCKS, is named when an expired sign-in to an MCP server can't be renewed before the time limit of the server's start"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err94-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.far]\nurl = \"https://mcp.invalid/mcp\"\nstart_timeout_seconds = 3\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/err94-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: old-sign-in
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err94-${row.key}-${run.id}/mcp-tokens.json", "{\"schema_version\": 1, \"servers\": {\"far\": {\"url\": \"https://mcp.invalid/mcp\", \"client_id\": \"made-up\", \"token_url\": \"https://auth.invalid/token\", \"resource\": \"https://mcp.invalid/mcp\", \"access_token\": \"old-access\", \"refresh_token\": \"old-refresh\", \"expiry\": \"2026-01-01T00:00:00Z\"}}}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: private
+        do: zest.run
+        with: { command: fixture, args: ["mode", "zest-home/keys/err94-${row.key}-${run.id}/mcp-tokens.json", "600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        timeout: 60s
+        with: { command: broken-network, args: ["${row.proxy}", "zest", "mcp", "list"], env: { ZEST_HOME: "${state}/keys/err94-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stdout_text: "far: off: it didn't finish starting within 3 s: its sign-in couldn't be renewed by then: the connection to the proxy the environment names timed out\n" }
+          excludes: { $.stdout_text: "old-refresh" }
+      - id: sign-in-kept
+        do: files.read
+        with: { root: state, path: "keys/err94-${row.key}-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.exists: true }, contains: { $.text: "old-refresh" } }
+    columns: [case, key, proxy]
+    rows:
+      - ["err-94-http", "http", "http-silent"]
+      - ["err-94-socks", "socks", "socks-silent"]
+

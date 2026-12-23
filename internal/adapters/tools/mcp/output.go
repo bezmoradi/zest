@@ -60,26 +60,15 @@ type delivery struct {
 	sent   atomic.Bool
 	unread atomic.Bool
 	status atomic.Int64
-	proxy  atomic.Pointer[string]
+	proxy  proxyNote
 }
 
-type proxyProblem interface {
-	error
-	ProxyProblem() string
-}
-
-func (d *delivery) noteProxy(err error) {
-	if failed, ok := errors.AsType[proxyProblem](err); ok {
-		problem := failed.ProxyProblem()
-		d.proxy.Store(&problem)
+func (d *delivery) begin(ctx context.Context) {
+	d.proxy.begin(ctx)
+	if ctx.Err() == nil {
+		d.sent.Store(false)
+		d.status.Store(0)
 	}
-}
-
-func (d *delivery) atProxy() string {
-	if problem := d.proxy.Load(); problem != nil {
-		return ": " + *problem
-	}
-	return ""
 }
 
 func withDelivery(ctx context.Context) (context.Context, *delivery) {

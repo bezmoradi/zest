@@ -260,13 +260,12 @@ func startError(ctx context.Context, server Server, private *private, renewing *
 		err = errors.New("it was stopped while it started")
 	case stray.printed():
 		err = errors.New(straysOnStdout)
-	case errors.Is(ctx.Err(), context.DeadlineExceeded) && sending.atProxy() != "":
-		err = fmt.Errorf("it didn't finish starting within %s%s", domain.FormatDuration(server.StartTimeout), sending.atProxy())
+	case errors.Is(ctx.Err(), context.DeadlineExceeded) && renewing.stopped():
+		err = fmt.Errorf("it didn't finish starting within %s: its sign-in couldn't be renewed by then%s", domain.FormatDuration(server.StartTimeout), renewing.proxy.clause())
+	case errors.Is(ctx.Err(), context.DeadlineExceeded) && sending.proxy.clause() != "":
+		err = fmt.Errorf("it didn't finish starting within %s%s", domain.FormatDuration(server.StartTimeout), sending.proxy.clause())
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		err = fmt.Errorf("it didn't finish starting within %s; start_timeout_seconds in its config entry gives it longer", domain.FormatDuration(server.StartTimeout))
-		if renewing.stopped() {
-			err = fmt.Errorf("it didn't finish starting within %s: its sign-in couldn't be renewed by then", domain.FormatDuration(server.StartTimeout))
-		}
 	case folderMissing(server.Dir):
 		err = fmt.Errorf("it failed to start: its folder %s doesn't exist", server.Dir)
 	case server.Command != "" && (errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist)):

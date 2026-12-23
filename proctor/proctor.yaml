@@ -3137,7 +3137,7 @@ drivers:
           args: [expire]
           kind: act
           targets: [mcp]
-          extra_args: 1
+          extra_args: 2
           dir: "${instance.dir}/run/zest-home"
           timeout: 10s
         mcp-http:
