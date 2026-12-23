@@ -27,6 +27,7 @@ const (
 	contextLengthExceeded = "context_length_exceeded"
 	stringAboveMaxLength  = "string_above_max_length"
 	stringTooLong         = "string too long"
+	insufficientQuota     = "insufficient_quota"
 	webSearchMicroUSD     = 10_000
 	webSearchItem         = "web_search_call"
 	messageItem           = "message"
@@ -249,7 +250,7 @@ func (r *activityReader) Read(p []byte) (int, error) {
 func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError {
 	var event streamEvent
 	if err := json.Unmarshal(data, &event); err != nil {
-		return &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: fmt.Sprintf("a stream event isn't valid JSON: %v", err)}
+		return &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: "a stream event can't be read: " + wire.JSONProblem(err)}
 	}
 	if event.Response != nil && event.Response.Model != "" {
 		s.model = event.Response.Model
@@ -290,13 +291,36 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 	return nil
 }
 
+var kindsByCode = map[string]domain.ErrorKind{
+	contextLengthExceeded:            domain.ErrorContextOverflow,
+	stringAboveMaxLength:             domain.ErrorTooLarge,
+	insufficientQuota:                domain.ErrorBilling,
+	"billing_hard_limit_reached":     domain.ErrorBilling,
+	"rate_limit_exceeded":            domain.ErrorRateLimit,
+	"invalid_api_key":                domain.ErrorAuthentication,
+	"model_not_found":                domain.ErrorModelUnavailable,
+	"invalid_prompt":                 domain.ErrorInvalidRequest,
+	"invalid_image":                  domain.ErrorInvalidRequest,
+	"invalid_image_format":           domain.ErrorInvalidRequest,
+	"invalid_base64_image":           domain.ErrorInvalidRequest,
+	"invalid_image_mode":             domain.ErrorInvalidRequest,
+	"image_too_large":                domain.ErrorInvalidRequest,
+	"image_too_small":                domain.ErrorInvalidRequest,
+	"image_file_too_large":           domain.ErrorInvalidRequest,
+	"image_parse_error":              domain.ErrorInvalidRequest,
+	"image_content_policy_violation": domain.ErrorInvalidRequest,
+	"unsupported_image_media_type":   domain.ErrorInvalidRequest,
+	"empty_image_file":               domain.ErrorInvalidRequest,
+}
+
 func streamFailure(code string, message string) *domain.ProviderError {
-	kind := domain.ErrorServer
+	kind, named := kindsByCode[code]
 	switch {
-	case code == contextLengthExceeded:
-		kind = domain.ErrorContextOverflow
+	case named:
 	case tooLong(code, message):
 		kind = domain.ErrorTooLarge
+	default:
+		kind = domain.ErrorServer
 	}
 	reason := strings.TrimSpace(message)
 	switch {
@@ -307,7 +331,15 @@ func streamFailure(code string, message string) *domain.ProviderError {
 	case code != "":
 		reason = code + ": " + reason
 	}
-	return &domain.ProviderError{Kind: kind, Message: "the stream reported an error: " + reason}
+	said := "the stream reported an error: " + reason
+	if kind == domain.ErrorBilling {
+		said = wire.BillingProblem(said)
+	}
+	return &domain.ProviderError{Kind: kind, Message: said}
+}
+
+func cannotPay(status int, e apiError) bool {
+	return status == http.StatusPaymentRequired || e.Type == insufficientQuota || kindsByCode[e.Code] == domain.ErrorBilling
 }
 
 func tooLong(code, message string) bool {
@@ -460,8 +492,14 @@ func (a *Adapter) statusError(res *http.Response, requestID string, hide func(st
 	pe := &domain.ProviderError{Status: status, RequestID: requestID, Message: message, CustomEndpoint: a.custom}
 	retry := false
 	switch {
+	case status < 400:
+		pe.Kind, pe.Message = domain.ErrorMalformedStream, wire.UnexpectedStatus(res, hide, a.sanitizer.Sanitize)
 	case status == http.StatusUnauthorized:
 		pe.Kind, pe.Message = domain.ErrorAuthentication, "the API refused the API key"
+	case (status == http.StatusBadRequest || cannotPay(status, body.Error)) && wire.SaysCreditTooLow(body.Error.Message):
+		pe.Kind, pe.Message = domain.ErrorBilling, wire.CreditTooLow
+	case cannotPay(status, body.Error):
+		pe.Kind, pe.Message = domain.ErrorBilling, wire.BillingProblem(message)
 	case status == http.StatusForbidden:
 		pe.Kind = domain.ErrorPermission
 	case status == http.StatusNotFound:
@@ -472,13 +510,11 @@ func (a *Adapter) statusError(res *http.Response, requestID string, hide func(st
 		pe.Kind = domain.ErrorContextOverflow
 	case status == http.StatusBadRequest && tooLong(body.Error.Code, body.Error.Message):
 		pe.Kind = domain.ErrorTooLarge
-	case status == http.StatusTooManyRequests && body.Error.Type == "insufficient_quota":
-		pe.Kind = domain.ErrorBilling
 	case status == http.StatusTooManyRequests:
 		pe.Kind, retry = domain.ErrorRateLimit, true
-	case status == http.StatusRequestTimeout || status == http.StatusConflict:
-		pe.Kind, retry = domain.ErrorServer, true
-	case status >= 500:
+	case status == http.StatusConflict:
+		pe.Kind, retry = domain.ErrorInvalidRequest, true
+	case status == http.StatusRequestTimeout || status >= 500:
 		pe.Kind, retry = domain.ErrorServer, true
 	default:
 		pe.Kind = domain.ErrorInvalidRequest
@@ -488,9 +524,6 @@ func (a *Adapter) statusError(res *http.Response, requestID string, hide func(st
 		retry = true
 	case "false":
 		retry = false
-	}
-	if status >= 300 && status < 400 {
-		pe.Message = "the API answered with a redirect, which Zest doesn't follow"
 	}
 	return attemptResult{err: pe, retry: retry, wait: wire.RetryAfter(res.Header)}
 }

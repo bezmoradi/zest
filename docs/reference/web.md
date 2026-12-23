@@ -43,6 +43,8 @@ After a compaction that recorded the switch, turning web access back on changes 
   this endpoint may not support web access switched in the middle of a conversation; start a new session (/new)
 ```
 
+With `--print` and in an editor, which have no `/new`, both lines say `start a new session` without it.
+
 ## What you see
 
 Each search and page read is one line, with its query or URL and, for a search, its cost, or the provider's error code when it failed:

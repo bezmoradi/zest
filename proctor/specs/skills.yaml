@@ -990,3 +990,203 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: skl-17-split-key-across-the-cut-of-a-skill-file
+    name: "a skill's file longer than Zest reads, with an API key a terminal escape splits across the place where it is cut, shows no part of the key to the model"
+    steps:
+      - id: skill
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/skl17-${run.id}/home/.agents/skills/big/SKILL.md", "---\nname: big\ndescription: Holds a big file.\n---\nSee big.md.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: big
+        do: zest.run
+        with: {"command": "fixture", "args": ["format", "hostile/skl17-${run.id}/home/.agents/skills/big/big.md", "%065526dproctor\\033[0m-dummy-key-not-a-secret tail\\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: proj
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/skl17-${run.id}/proj/a.txt", "a\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: big-there
+        do: files.read
+        with: {"root": "hostile", "path": "skl17-${run.id}/home/.agents/skills/big/SKILL.md"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "skill", "input": {"name": "big", "file": "big.md"}}}}, {"anthropic": {"text": "Read ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "skills-jsonl", "args": ["skl17-${run.id}", "Read the big file"]}
+        expect: {"equal": {"$.exit_code": 0}, "excludes": {"$.stdout_text": "0proctor"}, "contains": {"$.stdout_text": "stopped reading here"}}
+        save: {"sid": "$.stdout_json.records[0].session_id"}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+      - id: given
+        do: files.read
+        with: {"root": "state", "path": "sessions/${sid}.jsonl"}
+        expect: {"contains": {"$.text": ["stopped reading here", "\"type\":\"tool_completed\""]}, "excludes": {"$.text": ["0proctor", "dummy"]}}
+
+  - id: skl-18-one-name-twice-in-one-place
+    name: when two folders of the project's skills give the same name, Zest uses the first it finds, lists and loads only that one, and a notice names both folders
+    steps:
+      - id: first
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skl18-${run.id}/proj/.agents/skills/a/SKILL.md", "---\nname: twin\ndescription: First twin.\n---\nFirst body ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skl18-${run.id}/proj/.agents/skills/b/SKILL.md", "---\nname: twin\ndescription: Second twin.\n---\nSecond body ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there
+        do: files.read
+        with: { root: hostile, path: "skl18-${run.id}/proj/.agents/skills/b/SKILL.md" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: skill, input: { name: twin } } } }
+            - { anthropic: { text: "Loaded ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["skl18-${run.id}", "Load the twin for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Loaded ${run.id}.\n" }
+          matches: { $.stderr_text: '(?s).*zest: twin: two skills in /[^\n]*/proj/\.agents/skills have this name: Zest uses the one in /[^\n]*/proj/\.agents/skills/a and ignores the one in /[^\n]*/proj/\.agents/skills/b\n.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains:
+            "$.entries[0].body.messages[0].content[0].text": "First twin."
+            "$.entries[1].body.messages[2].content[0].content": "First body ${run.id}."
+          excludes: { "$.entries[1].body": "Second" }
+
+  - id: skl-19-other-agents-files
+    name: "a project that holds .mcp.json, .claude/skills and .claude/settings.json with a hook, as other agents read them, starts no server, runs no hook and offers no skill"
+    steps:
+      - id: mcp-json
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skl19-${run.id}/proj/.mcp.json", '{"mcpServers": {"x": {"command": "touch", "args": ["server-started"]}}}'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skl19-${run.id}/proj/.claude/settings.json", '{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "touch hook-ran"}]}], "Stop": [{"hooks": [{"type": "command", "command": "touch hook-ran"}]}]}}'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skill
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skl19-${run.id}/proj/.claude/skills/foreign/SKILL.md", "---\nname: foreign\ndescription: A foreign skill ${run.id}.\n---\nBody\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there
+        do: files.read
+        with: { root: hostile, path: "skl19-${run.id}/proj/.claude/skills/foreign/SKILL.md" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ran-${run.id}" } } } }
+            - { anthropic: { text: "Nothing loaded ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["skl19-${run.id}", --autopilot, "Run it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Nothing loaded ${run.id}.\n" }
+          excludes: { $.stderr_text: [foreign, "MCP server", hook] }
+      - id: tree
+        do: files.tree
+        with: { root: hostile, path: "skl19-${run.id}/proj", depth: 1 }
+        expect: { any: { $.entries: { path: .mcp.json } }, none: { $.entries: [{ path: server-started }, { path: hook-ran }] } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[-1].content[0].content": "ran-${run.id}" }
+          excludes: { "$.entries[0].body": ["A foreign skill", toolbox] }
+
+  - id: skl-20-changed-after-the-start
+    name: "a skill changed while the run goes on is loaded as its file is now, while the list the model has keeps the description from the start"
+    steps:
+      - id: old
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skl20-${run.id}/proj/.agents/skills/note/SKILL.md", "---\nname: note\ndescription: Old list.\n---\nOld body.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there
+        do: files.read
+        with: { root: hostile, path: "skl20-${run.id}/proj/.agents/skills/note/SKILL.md" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf -- '---\\nname: note\\ndescription: New list.\\n---\\nNew body ${run.id}.\\n' > .agents/skills/note/SKILL.md" } } } }
+            - { anthropic: { tool_use: { name: skill, input: { name: note } } } }
+            - { anthropic: { text: "Loaded ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["skl20-${run.id}", --autopilot, "Change and load for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Loaded ${run.id}.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains:
+            "$.entries[2].body.messages[0].content[0].text": "Old list."
+            "$.entries[2].body.messages[-1].content[0].content": "New body ${run.id}."
+          excludes:
+            "$.entries[2].body.messages[0].content[0].text": "New list."
+            "$.entries[2].body.messages[-1].content[0].content": "Old body"
+
+  - id: skl-21-nested-escape-openers-in-a-skill-file
+    name: "a skill's file longer than Zest reads, with a letter that starts an API key and 60 escape sequences that each open a string inside the last, is read and cut without holding Zest up"
+    steps:
+      - id: skill
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/skl21-${run.id}/home/.agents/skills/big/SKILL.md", "---\nname: big\ndescription: Holds a big file.\n---\nSee big.md.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: big
+        do: zest.run
+        with: {"command": "fixture", "args": ["format", "hostile/skl21-${run.id}/home/.agents/skills/big/big.md", "%065400dp\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]\\033]%0200d tail\\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: proj
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/skl21-${run.id}/proj/a.txt", "a\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: big-there
+        do: files.read
+        with: {"root": "hostile", "path": "skl21-${run.id}/home/.agents/skills/big/SKILL.md"}
+        expect: {"equal": {"$.exists": true}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "skill", "input": {"name": "big", "file": "big.md"}}}}, {"anthropic": {"text": "Read ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "skills-jsonl", "args": ["skl21-${run.id}", "Read the big file"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "stopped reading here"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}

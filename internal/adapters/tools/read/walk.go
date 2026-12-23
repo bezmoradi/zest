@@ -20,6 +20,7 @@ import (
 
 	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -42,7 +43,7 @@ type searchRun struct {
 	base          string
 	start         string
 	inside        bool
-	secrets       []string
+	keys          hide.Keys
 	listing       bool
 	listed        []string
 	shown         []string
@@ -388,7 +389,8 @@ func (r *searchRun) grep(stop <-chan struct{}, hit *fileHit) {
 		hit.skip = skip
 		return
 	}
-	data = hide.Bytes(data, r.secrets, domain.HiddenKey)
+	data = bytes.TrimPrefix(data, []byte(execution.ByteOrderMark))
+	data = r.keys.Bytes(data)
 	if !r.prefilter.mayMatch(data) {
 		return
 	}

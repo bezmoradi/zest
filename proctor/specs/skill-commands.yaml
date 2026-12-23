@@ -381,3 +381,84 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: skc-06-other-placeholders-are-text
+    name: "$1, a command after an exclamation mark and an @file in a skill reach the model as text: Zest fills in $ARGUMENTS alone, with quotes and line breaks as they were typed, and runs nothing"
+    steps:
+      - id: skill
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skc06-${run.id}/proj/.agents/skills/fill/SKILL.md", "---\nname: fill\ndescription: Fills in.\n---\nFirst: $1. Now: !`touch skc06-ran`. File: @skc06.txt. All: $ARGUMENTS|\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skc06-${run.id}/proj/skc06.txt", "the file text\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there
+        do: files.read
+        with: { root: hostile, path: "skc06-${run.id}/proj/skc06.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Filled ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["skc06-${run.id}", --autopilot, "/fill \"a b\" 'c'\nsecond line ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Filled ${run.id}.\n" }
+      - id: tree
+        do: files.tree
+        with: { root: hostile, path: "skc06-${run.id}/proj", depth: 1 }
+        expect: { any: { $.entries: { path: skc06.txt } }, none: { $.entries: { path: skc06-ran } } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[0].content[-1].text": "First: $1. Now: !`touch skc06-ran`. File: @skc06.txt. All: \"a b\" 'c'\nsecond line ${run.id}|" }
+          excludes: { "$.entries[0].body": the file text }
+
+  - id: skc-07-project-skill-named-review
+    name: "a project skill named review takes nothing over: a notice at the start says /review stays Zest's own, --print /review sends nothing, and the model can still load the skill"
+    steps:
+      - id: skill
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skc07-${run.id}/proj/.agents/skills/review/SKILL.md", "---\nname: review\ndescription: Reviews.\n---\nReview body ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there
+        do: files.read
+        with: { root: hostile, path: "skc07-${run.id}/proj/.agents/skills/review/SKILL.md" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: skill, input: { name: review } } } }
+            - { anthropic: { text: "Loaded ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: typed
+        do: zest.run
+        with: { command: skills-print, args: ["skc07-${run.id}", "/review ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: /review is a command of Zest's own and works only in a session, not under --print; nothing was sent\n" }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["skc07-${run.id}", "Load it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Loaded ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: review: /review is Zest's own command, so this skill can't be started with it; the model can still load it\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[-1].content[0].content": "Review body ${run.id}." }

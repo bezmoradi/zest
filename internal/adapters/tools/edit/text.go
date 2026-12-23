@@ -1,6 +1,17 @@
 package edit
 
-import "strings"
+import (
+	"strings"
+
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
+)
+
+func cutMark(content []byte) (string, string) {
+	if text, marked := strings.CutPrefix(string(content), execution.ByteOrderMark); marked {
+		return execution.ByteOrderMark, text
+	}
+	return "", string(content)
+}
 
 func usesCRLF(text string) bool {
 	i := strings.IndexByte(text, '\n')

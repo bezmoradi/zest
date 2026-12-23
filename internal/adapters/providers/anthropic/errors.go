@@ -48,6 +48,7 @@ var kindsByStatus = map[int]domain.ErrorKind{
 	http.StatusPaymentRequired:       domain.ErrorBilling,
 	http.StatusForbidden:             domain.ErrorPermission,
 	http.StatusNotFound:              domain.ErrorNotFound,
+	http.StatusRequestTimeout:        domain.ErrorServer,
 	http.StatusRequestEntityTooLarge: domain.ErrorTooLarge,
 	http.StatusTooManyRequests:       domain.ErrorRateLimit,
 	529:                              domain.ErrorOverloaded,
@@ -70,7 +71,7 @@ func statusKind(status int, errType string) domain.ErrorKind {
 	if status >= 400 {
 		return kindForType(errType, domain.ErrorInvalidRequest)
 	}
-	return kindForType(errType, domain.ErrorServer)
+	return domain.ErrorMalformedStream
 }
 
 type apiKey interface {
@@ -82,7 +83,7 @@ func (a *Adapter) hideIn(key apiKey) func(text string) string {
 	return func(text string) string { return a.hideKeys(key.Redact(text)) }
 }
 
-func (a *Adapter) statusFailure(res *http.Response, requestID string, hide func(string) string) attemptResult {
+func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hide func(string) string) attemptResult {
 	raw, readErr := wire.ReadBody(res.Body, maxErrorBody)
 	var body apiErrorBody
 	var bodyNote string
@@ -108,8 +109,8 @@ func (a *Adapter) statusFailure(res *http.Response, requestID string, hide func(
 	if pe.Message == "" {
 		pe.Message = http.StatusText(status) + bodyNote
 	}
-	if status >= 300 && status < 400 {
-		pe.Message = "the API answered with a redirect, which Zest doesn't follow"
+	if status < 400 {
+		pe.Message = wire.UnexpectedStatus(res, hide, a.sanitizer.Sanitize)
 	}
 	retry := status == http.StatusRequestTimeout || status == http.StatusConflict || status == http.StatusTooManyRequests || status >= 500
 	switch res.Header.Get("x-should-retry") {
@@ -126,6 +127,15 @@ func (a *Adapter) statusFailure(res *http.Response, requestID string, hide func(
 	}
 	if status == http.StatusBadRequest && strings.Contains(strings.ToLower(body.Error.Message), betaToolChanges) {
 		pe.Kind = domain.ErrorToolChangeRefused
+	}
+	if problem := refusedModel(status, body.Error.Message, model); problem != "" {
+		pe.Kind, pe.Message = domain.ErrorModelUnavailable, problem
+	}
+	switch {
+	case (status == http.StatusBadRequest || pe.Kind == domain.ErrorBilling) && wire.SaysCreditTooLow(body.Error.Message):
+		pe.Kind, pe.Message = domain.ErrorBilling, wire.CreditTooLow+whereToAddCredits
+	case pe.Kind == domain.ErrorBilling:
+		pe.Message = wire.BillingProblem(pe.Message)
 	}
 	if isSpendLimit(body) {
 		pe.Kind = domain.ErrorSpendLimit

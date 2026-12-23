@@ -207,6 +207,7 @@ func (p *private) hide(text string, values []sentValue) string {
 	if len(values) == 0 {
 		return text
 	}
+	text = hideIn(context.Background(), text, values, p.shown)
 	clean := p.sanitizer.Sanitize(text)
 	if hidden := hideIn(context.Background(), clean, values, p.shown); hidden != clean {
 		return hidden
@@ -227,23 +228,35 @@ func (t notingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err := t.private.note(req); err != nil {
 		return nil, err
 	}
-	resp, err := t.base.RoundTrip(req)
-	if err != nil {
-		return nil, err
-	}
-	kind := resp.Header.Get("Content-Type")
-	if !succeeded(resp.StatusCode) || answersMCP(kind) || req.URL.String() != sentURL(t.private.address) {
-		return resp, nil
+	if firstAddress(req) != sentURL(t.private.address) {
+		return t.base.RoundTrip(req)
 	}
 	asked, err := expectsAnswer(req)
 	if err != nil {
-		return nil, errors.Join(err, resp.Body.Close())
+		return nil, err
 	}
 	if !asked {
+		return t.base.RoundTrip(req)
+	}
+	sending := deliveryOf(req.Context())
+	resp, err := t.base.RoundTrip(sending.following(req))
+	if err != nil {
+		return nil, err
+	}
+	sending.status.Store(int64(resp.StatusCode))
+	kind := resp.Header.Get("Content-Type")
+	if !succeeded(resp.StatusCode) || answersMCP(kind) {
 		return resp, nil
 	}
 	mediaType, _, _ := strings.Cut(kind, ";")
 	return nil, errors.Join(&foreignAnswerError{mediaType: t.private.hideAll(strings.TrimSpace(mediaType))}, resp.Body.Close())
+}
+
+func firstAddress(req *http.Request) string {
+	for req.Response != nil && req.Response.Request != nil {
+		req = req.Response.Request
+	}
+	return req.URL.String()
 }
 
 func succeeded(status int) bool {

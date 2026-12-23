@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -247,7 +248,7 @@ func (a *assembler) handle(ev sseEvent) error {
 		Type string `json:"type"`
 	}
 	if err := json.Unmarshal(ev.data, &env); err != nil {
-		return malformed("an event is not valid JSON: %v", err)
+		return malformed("a stream event can't be read: %s", wire.JSONProblem(err))
 	}
 	if ev.name != "" && env.Type != "" && ev.name != env.Type {
 		return malformed("event %q carries data of type %q", ev.name, env.Type)
@@ -262,7 +263,7 @@ func (a *assembler) handle(ev sseEvent) error {
 	case "error":
 		var e errorEvent
 		if err := json.Unmarshal(ev.data, &e); err != nil {
-			return malformed("an error event is not valid: %v", err)
+			return malformed("an error event isn't valid: %s", wire.JSONProblem(err))
 		}
 		return &streamErrorEvent{errType: e.Error.Type, message: e.Error.Message}
 	case "message_start":
@@ -294,7 +295,7 @@ func (a *assembler) messageStart(data []byte) error {
 	}
 	var e messageStartEvent
 	if err := json.Unmarshal(data, &e); err != nil {
-		return malformed("message_start is not valid: %v", err)
+		return malformed("message_start isn't valid: %s", wire.JSONProblem(err))
 	}
 	if len(e.Message.Content) != 0 {
 		return malformed("message_start carries content")
@@ -308,7 +309,7 @@ func (a *assembler) messageStart(data []byte) error {
 func (a *assembler) blockStart(data []byte) error {
 	var e blockStartEvent
 	if err := json.Unmarshal(data, &e); err != nil {
-		return malformed("content_block_start is not valid: %v", err)
+		return malformed("content_block_start isn't valid: %s", wire.JSONProblem(err))
 	}
 	if e.Index == nil || *e.Index != len(a.blocks) {
 		return malformed("content_block_start has index %s, expected %d", indexText(e.Index), len(a.blocks))
@@ -342,7 +343,7 @@ func (a *assembler) openBlock(index *int, event string) (*blockState, error) {
 func (a *assembler) blockDelta(data []byte) error {
 	var raw rawDeltaEvent
 	if err := json.Unmarshal(data, &raw); err != nil {
-		return malformed("content_block_delta is not valid: %v", err)
+		return malformed("content_block_delta isn't valid: %s", wire.JSONProblem(err))
 	}
 	var e blockDeltaEvent
 	if err := json.Unmarshal(data, &e); err != nil {
@@ -360,12 +361,12 @@ func (a *assembler) badDelta(raw rawDeltaEvent, err error) error {
 		Type string `json:"type"`
 	}
 	if herr := json.Unmarshal(raw.Delta, &head); herr != nil {
-		return malformed("block %d: the delta is not valid: %v", *raw.Index, herr)
+		return malformed("block %d: the delta isn't valid: %s", *raw.Index, wire.JSONProblem(herr))
 	}
 	if ferr := deltaFits(head.Type, b.typ); ferr != nil {
 		err = ferr
 	}
-	return malformed("block %d: %v", *raw.Index, err)
+	return malformed("block %d: %s", *raw.Index, wire.JSONProblem(err))
 }
 
 func deltaFits(deltaType, blockType string) error {
@@ -385,7 +386,7 @@ func (a *assembler) applyBlockDelta(e blockDeltaEvent, data []byte) error {
 		return err
 	}
 	if err := a.applyDelta(b, e.Delta, data); err != nil {
-		return malformed("block %d: %v", *e.Index, err)
+		return malformed("block %d: %s", *e.Index, wire.JSONProblem(err))
 	}
 	b.gotDeltas = true
 	return nil
@@ -438,7 +439,7 @@ func (a *assembler) applyDelta(b *blockState, d deltaUnion, data []byte) error {
 func (a *assembler) blockStop(data []byte) error {
 	var e blockStopEvent
 	if err := json.Unmarshal(data, &e); err != nil {
-		return malformed("content_block_stop is not valid: %v", err)
+		return malformed("content_block_stop isn't valid: %s", wire.JSONProblem(err))
 	}
 	b, err := a.openBlock(e.Index, "content_block_stop")
 	if err != nil {
@@ -446,7 +447,7 @@ func (a *assembler) blockStop(data []byte) error {
 	}
 	block, err := b.finish()
 	if err != nil {
-		return malformed("block %d: %v", *e.Index, err)
+		return malformed("block %d: %s", *e.Index, wire.JSONProblem(err))
 	}
 	if block.Kind == domain.BlockToolCall {
 		if a.callIDs[block.ToolCall.ID] {
@@ -461,7 +462,7 @@ func (a *assembler) blockStop(data []byte) error {
 	b.stopped = true
 	call, ok, err := a.web.see(block.Provider.Raw)
 	if err != nil {
-		return malformed("block %d: %v", *e.Index, err)
+		return malformed("block %d: %s", *e.Index, wire.JSONProblem(err))
 	}
 	if ok && a.onText != nil {
 		a.onText(domain.TextDelta{Web: call})
@@ -517,7 +518,7 @@ func (b *blockState) finish() (domain.Block, error) {
 		if b.input.Len() > 0 {
 			input := jsontext.Value(bytes.Clone(b.input.Bytes()))
 			if !input.IsValid() {
-				return out, errors.New("a server_tool_use block's input is not valid JSON")
+				return out, errors.New("a server_tool_use block's input isn't valid JSON")
 			}
 			obj = obj.set("input", input)
 		}
@@ -577,7 +578,7 @@ func appendCitations(obj object, extra []jsontext.Value) (jsontext.Value, error)
 	var list []jsontext.Value
 	if v, ok := obj.get("citations"); ok && v.Kind() != 'n' {
 		if err := json.Unmarshal(v, &list); err != nil {
-			return nil, fmt.Errorf("citations is not an array: %w", err)
+			return nil, errors.New("citations isn't a list")
 		}
 	}
 	list = append(list, extra...)
@@ -591,7 +592,7 @@ func appendCitations(obj object, extra []jsontext.Value) (jsontext.Value, error)
 func (a *assembler) messageDelta(data []byte) error {
 	var e messageDeltaEvent
 	if err := json.Unmarshal(data, &e); err != nil {
-		return malformed("message_delta is not valid: %v", err)
+		return malformed("message_delta isn't valid: %s", wire.JSONProblem(err))
 	}
 	if e.Delta.StopReason != nil {
 		a.stopReason = e.Delta.StopReason

@@ -200,9 +200,15 @@ func (k *doorKeeper) Model(ctx context.Context, scope domain.DoorScope, m domain
 		}
 		messages = append(messages, conversation.Message{Role: role, Blocks: []conversation.Block{{Kind: conversation.BlockText, Text: msg.Text}}})
 	}
+	var waitErr error
 	req := conversation.Request{
 		Model: rn.cfg.Model, System: m.System, Messages: messages, MaxOutputTokens: m.MaxTokens,
 		Trace: conversation.TraceScope{SessionID: rn.cfg.SessionID, RunID: rn.id, ParentCallID: scope.CallID},
+		OnWait: func(w conversation.Wait) {
+			if waitErr == nil && domain.ShowsWait(w) {
+				waitErr = rn.emitBesideHelpers(domain.Event{Kind: domain.EventWaiting, Wait: w})
+			}
+		},
 	}
 	resp, err := rn.callModel(doorModelPurpose, req, func() (conversation.Response, error) {
 		return rn.deps.Provider.Stream(ctx, req, func(conversation.TextDelta) {})
@@ -215,6 +221,9 @@ func (k *doorKeeper) Model(ctx context.Context, scope domain.DoorScope, m domain
 		if cerr := k.countModel(usage); cerr != nil {
 			return domain.DoorModelResult{}, cerr
 		}
+	}
+	if waitErr != nil {
+		return domain.DoorModelResult{}, &outputFailure{waitErr}
 	}
 	result := domain.DoorModelResult{InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens, CostMicroUSD: max(usage.CostMicroUSD, 0)}
 	if err != nil {

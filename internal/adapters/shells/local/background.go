@@ -127,9 +127,9 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 		l.ShellID = s.id
 		return launched(l)
 	}
-	gateErr := release(s.pgid, named, gateWrite, plan.feed, held)
+	stoppedFirst, gateErr := release(s.pgid, named, gateWrite, plan.feed, held)
 	go b.wait(cmd, s, out)
-	if gateErr != nil {
+	if gateErr = errors.Join(stoppedFirst, gateErr); gateErr != nil {
 		_, stopErr := b.stop(s, notStarted)
 		b.forget(s.id)
 		return domain.BackgroundShell{}, errors.Join(gateErr, stopErr)

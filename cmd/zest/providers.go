@@ -15,6 +15,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/providers"
 	"github.com/bezmoradi/zest/internal/adapters/providers/anthropic"
 	"github.com/bezmoradi/zest/internal/adapters/providers/openai"
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -50,8 +51,8 @@ type modelChoice struct {
 }
 
 var providerWirings = map[string]providerWiring{
-	anthropic.Name: {label: "Anthropic", decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: anthropic.Efforts, models: anthropicModels, effort: anthropic.EffortProblem, images: anthropic.ImageLimits},
-	openai.Name:    {label: "OpenAI", decode: decodeOpenAI, build: newOpenAI, keyEnv: openai.APIKeyEnv, keyFile: "openai-api-key", baseURL: openai.DefaultBaseURL, efforts: openai.Efforts, models: openaiModels, effort: openai.EffortProblem, images: openai.ImageLimits},
+	anthropic.Name: {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, ""), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: anthropic.Efforts, models: anthropicModels, effort: anthropic.EffortProblem, images: anthropic.ImageLimits},
+	openai.Name:    {label: "OpenAI", decode: providerFacts(openai.DecodeSettings, openai.DefaultModel), build: newOpenAI, keyEnv: openai.APIKeyEnv, keyFile: "openai-api-key", baseURL: openai.DefaultBaseURL, efforts: openai.Efforts, models: openaiModels, effort: openai.EffortProblem, images: openai.ImageLimits},
 }
 
 func openaiModels() []modelChoice {
@@ -62,15 +63,19 @@ func openaiModels() []modelChoice {
 	return choices
 }
 
-func decodeOpenAI(table map[string]any, getenv func(string) string) (configs.ProviderFacts, error) {
-	s, err := openai.DecodeSettings(table, getenv)
-	if envErr, ok := errors.AsType[*openai.BaseURLEnvError](err); ok {
-		return configs.ProviderFacts{}, &configs.EnvironmentError{Problem: envErr.Error()}
+type settingsDecoder func(table map[string]any, getenv func(string) string) (wire.Settings, error)
+
+func providerFacts(decode settingsDecoder, defaultModel string) func(map[string]any, func(string) string) (configs.ProviderFacts, error) {
+	return func(table map[string]any, getenv func(string) string) (configs.ProviderFacts, error) {
+		s, err := decode(table, getenv)
+		if envErr, ok := errors.AsType[*wire.BaseURLEnvError](err); ok {
+			return configs.ProviderFacts{}, &configs.EnvironmentError{Problem: envErr.Error()}
+		}
+		if err != nil {
+			return configs.ProviderFacts{}, err
+		}
+		return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort, MaxRetries: s.MaxRetries, Model: defaultModel}, nil
 	}
-	if err != nil {
-		return configs.ProviderFacts{}, err
-	}
-	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort, MaxRetries: s.MaxRetries, Model: openai.DefaultModel}, nil
 }
 
 func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, _ bool) (wiredProvider, error) {
@@ -104,17 +109,6 @@ type wiredProvider interface {
 	conversationports.Provider
 	ListsModel(ctx context.Context, id string) (bool, error)
 	ChecksKey(ctx context.Context) error
-}
-
-func decodeAnthropic(table map[string]any, getenv func(string) string) (configs.ProviderFacts, error) {
-	s, err := anthropic.DecodeSettings(table, getenv)
-	if envErr, ok := errors.AsType[*anthropic.BaseURLEnvError](err); ok {
-		return configs.ProviderFacts{}, &configs.EnvironmentError{Problem: envErr.Error()}
-	}
-	if err != nil {
-		return configs.ProviderFacts{}, err
-	}
-	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort, MaxRetries: s.MaxRetries}, nil
 }
 
 func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, personPauses bool) (wiredProvider, error) {
@@ -212,7 +206,7 @@ func buildProvider(cfg configs.Config, keys keyports.KeyStore, secrets []string,
 	if !ok {
 		return nil, fmt.Errorf("unknown provider %q; registered providers: %s", cfg.Provider, strings.Join(slices.Sorted(maps.Keys(providerWirings)), ", "))
 	}
-	if err := checkExploreModel(cfg, wiring); err != nil {
+	if err := checkExploreModel(cfg); err != nil {
 		return nil, err
 	}
 	inAPIText := func(text string) string { return agentdomain.HideKeysInAPIText(text, secrets) }
@@ -276,12 +270,12 @@ func providerLabel(name string) string {
 	return name
 }
 
-func checkExploreModel(cfg configs.Config, wiring providerWiring) error {
+func checkExploreModel(cfg configs.Config) error {
 	if cfg.ExploreModel == "" {
 		return nil
 	}
 	var ids []string
-	for _, c := range wiring.models() {
+	for _, c := range providerWirings[cfg.Provider].models() {
 		if c.id == cfg.ExploreModel {
 			return nil
 		}

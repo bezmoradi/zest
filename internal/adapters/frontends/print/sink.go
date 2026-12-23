@@ -106,6 +106,8 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 			return nil
 		}
 		return progress(line)
+	case domain.EventWaiting:
+		return progress("zest: " + domain.WaitNotice(ev.Wait.Cause, ev.Wait.For))
 	case domain.EventOutputLimitContinue:
 		return progress("zest: " + ev.Continue.Notice())
 	case domain.EventWeb:

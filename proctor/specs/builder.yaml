@@ -2198,7 +2198,7 @@ scenarios:
         save: { builder: "$.spans[?@.parent_span_id=='${tool}'].span_id" }
       - id: chats
         do: otel.spans
-        with: { trace_id: "${trace}", name: chat claude-opus-5-5 }
+        with: { trace_id: "${trace}", name: chat claude-opus-5-6 }
         expect:
           equal: { $.count: 4 }
           count:

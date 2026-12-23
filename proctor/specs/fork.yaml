@@ -215,9 +215,9 @@ scenarios:
         expect:
           contains:
             $.text:
-              - "- Model: Opus 5.5\n"
+              - "- Model: Opus 5.6\n"
               - "## You\n\nFirst fork01 ${run.id}\n"
-              - "## Zest\n\nZest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: two.txt. Read a file again before you rely on its content.\n\n## You\n\nSecond fork01 ${run.id}\n\n## Opus 5.5\n\nForked answer fork01 ${run.id}.\n"
+              - "## Zest\n\nZest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: two.txt. Read a file again before you rely on its content.\n\n## You\n\nSecond fork01 ${run.id}\n\n## Opus 5.6\n\nForked answer fork01 ${run.id}.\n"
       - id: type-sessions
         do: zest.run
         with: { command: tmux, args: [type, "fk-${run.id}", "/sessions"] }

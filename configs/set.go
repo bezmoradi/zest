@@ -437,8 +437,14 @@ func holds(src Sources, paths Paths, path string, data []byte, parts []string, w
 		return err
 	}
 	user.Found = true
-	if _, err := settle(src, paths, user); err != nil {
+	cfg, err := settle(src, paths, user)
+	if err != nil {
 		return err
+	}
+	if src.Startable != nil {
+		if err := src.Startable(strings.Join(parts, "."), cfg); err != nil {
+			return &ValueError{Problem: err.Error()}
+		}
 	}
 	doc, err := decodeDoc(path, data)
 	if err != nil {

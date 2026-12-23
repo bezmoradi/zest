@@ -516,7 +516,7 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           equal: { $.exists: true }
-          contains: { $.text: ["## You\n\nSpend past the budget lsum08 for ${run.id}\n", "## Zest\n\nThis run has reached a limit", "short summary", "## Opus 5.5\n\nSession summary lsum08 for ${run.id}\n"] }
+          contains: { $.text: ["## You\n\nSpend past the budget lsum08 for ${run.id}\n", "## Zest\n\nThis run has reached a limit", "short summary", "## Opus 5.6\n\nSession summary lsum08 for ${run.id}\n"] }
       - id: no-marker
         do: files.read
         with: { root: project, path: "lsum08-${run.id}" }

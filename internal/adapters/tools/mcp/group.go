@@ -78,6 +78,12 @@ func (g *group) awaitCollected(closed <-chan struct{}) {
 	}
 }
 
+func (g *group) abandon() {
+	g.watch.Stopping()
+	go g.shut()
+	go g.stop()
+}
+
 func (g *group) ended() error {
 	<-g.finished
 	return g.stopErr

@@ -23,14 +23,18 @@ import (
 )
 
 const (
-	toolFailed   = 125
-	echoALPN     = "zest-echo"
-	serverName   = "tlsecho.test"
-	echoPrefix   = "echo:"
-	certLife     = 24 * time.Hour
-	serialBits   = 128
-	caFileName   = "ca.pem"
-	portFileName = "port"
+	toolFailed    = 125
+	echoALPN      = "zest-echo"
+	httpALPN      = "http/1.1"
+	serverName    = "tlsecho.test"
+	echoPrefix    = "echo:"
+	certLife      = 24 * time.Hour
+	serialBits    = 128
+	caFileName    = "ca.pem"
+	portFileName  = "port"
+	expiredFlag   = "--expired"
+	untrustedFlag = "--untrusted"
+	expiredEnd    = -time.Minute
 )
 
 func main() {
@@ -38,15 +42,31 @@ func main() {
 }
 
 func run(args []string) int {
+	leafEnd, protocol, expiredExtra := certLife, echoALPN, false
+	if len(args) > 0 {
+		switch args[0] {
+		case expiredFlag:
+			leafEnd, protocol, args = expiredEnd, httpALPN, args[1:]
+		case untrustedFlag:
+			protocol, expiredExtra, args = httpALPN, true, args[1:]
+		}
+	}
 	if len(args) < 3 || args[0] == "" || args[1] != "--" {
-		return fail(errors.New("usage: zest-tls-echo FOLDER -- PROGRAM [ARGUMENTS...]"))
+		return fail(errors.New("usage: zest-tls-echo [--expired | --untrusted] FOLDER -- PROGRAM [ARGUMENTS...]"))
 	}
 	folder, program := args[0], args[2:]
-	caPEM, leaf, err := certificates()
+	caPEM, leaf, err := certificates(leafEnd)
 	if err != nil {
 		return fail(err)
 	}
-	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{leaf}, MinVersion: tls.VersionTLS12, NextProtos: []string{echoALPN}})
+	if expiredExtra {
+		_, extra, err := certificates(expiredEnd)
+		if err != nil {
+			return fail(err)
+		}
+		leaf.Certificate = append(leaf.Certificate, extra.Certificate...)
+	}
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{leaf}, MinVersion: tls.VersionTLS12, NextProtos: []string{protocol}})
 	if err != nil {
 		return fail(fmt.Errorf("listening: %w", err))
 	}
@@ -96,7 +116,7 @@ func exitCode(err error) (int, error) {
 	return exit.ExitCode(), nil
 }
 
-func certificates() ([]byte, tls.Certificate, error) {
+func certificates(leafEnd time.Duration) ([]byte, tls.Certificate, error) {
 	now := time.Now()
 	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -131,7 +151,7 @@ func certificates() ([]byte, tls.Certificate, error) {
 		SerialNumber: leafSerial,
 		Subject:      pkix.Name{CommonName: serverName},
 		NotBefore:    now.Add(-time.Hour),
-		NotAfter:     now.Add(certLife),
+		NotAfter:     now.Add(leafEnd),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		DNSNames:     []string{serverName},

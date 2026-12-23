@@ -40,6 +40,18 @@ type Request struct {
 	Web             bool
 	DropThinking    bool
 	Trace           TraceScope
+	OnWait          func(Wait)
+}
+
+type Wait struct {
+	Cause ErrorKind
+	For   time.Duration
+}
+
+func (r Request) Waits(cause ErrorKind, d time.Duration) {
+	if r.OnWait != nil {
+		r.OnWait(Wait{Cause: cause, For: d})
+	}
 }
 
 func (r Request) WebAtStart() bool {

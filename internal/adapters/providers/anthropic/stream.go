@@ -81,6 +81,9 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, opts bodyOptions
 }
 
 func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOptions, betas string, onText domain.OnText) (domain.Response, string, error) {
+	if problem := modelProblem(req.Model); problem != "" && !a.custom {
+		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorModelUnavailable, Message: problem + ", so nothing was sent"}
+	}
 	body, err := buildBody(req, opts)
 	if err != nil {
 		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
@@ -106,7 +109,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 			return r.resp, "", nil
 		}
 		r.err.ToolSwitch = toolSwitch
-		r.err.Message, r.err.RequestID = key.Redact(a.hideKeys(r.err.Message)), key.Redact(a.hideKeys(r.err.RequestID))
+		r.err.Message, r.err.RequestID = wire.CutMessage(key.Redact(a.hideKeys(r.err.Message))), key.Redact(a.hideKeys(r.err.RequestID))
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false
 			r.err.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
@@ -118,6 +121,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 		wait := backoff(attempt, r.wait)
 		a.trace(req.Trace, "retry", "attempt", attempt+1, "status", r.err.Status, "request_id", r.err.RequestID, "wait_ms", wait.Milliseconds(), "error", r.err.Message)
 		a.logger.Warn(ctx, "retrying the model request", "session", req.Trace.SessionID, "kind", r.err.Kind.String(), "status", r.err.Status, "request_id", r.err.RequestID, "error", r.err.Message, "wait", wait.String())
+		req.Waits(r.err.Kind, wait)
 		if err := sleep(reqCtx, wait); err != nil {
 			return domain.Response{}, "", waitError(ctx)
 		}
@@ -175,7 +179,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return a.statusFailure(res, requestID, hide)
+		return a.statusFailure(res, req.Model, requestID, hide)
 	}
 
 	asm := &assembler{onText: onText}
@@ -255,6 +259,9 @@ func (a *Adapter) streamFailure(ctx, reqCtx context.Context, idle bool, asm *ass
 		pe = &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: cause.Error()}
 	case errors.As(cause, &event):
 		pe = &domain.ProviderError{Kind: kindForType(event.errType, domain.ErrorServer), Message: "the stream reported an error: " + event.Error()}
+		if pe.Kind == domain.ErrorBilling {
+			pe.Message = wire.BillingProblem(pe.Message)
+		}
 	case errors.Is(cause, io.EOF), errors.Is(cause, io.ErrUnexpectedEOF):
 		pe = &domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"}
 	default:

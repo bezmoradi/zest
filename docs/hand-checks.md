@@ -334,7 +334,7 @@ Creating a file another user owns needs root, which a Proctor run doesn't have, 
 
 ### HC-40: `/model` mid-session after a reply with thinking blocks (D-19, CLI-02)
 
-- Steps: with a real key and the default config, start `zest` in a scratch project and ask a question that makes the model think and call a tool, such as "look at the files here with ls and tell me which is largest"; approve the call. When the reply has come, `/model claude-sonnet-5-5`, then ask a follow-up about the same files. Then `/model claude-opus-5-5` and ask once more. Quit, run `zest --continue` and ask another question, then quit and run `zest --continue --model claude-fable-5-2` and ask once more. Repeat the first switch with `/compact` run before it.
+- Steps: with a real key and the default config, start `zest` in a scratch project and ask a question that makes the model think and call a tool, such as "look at the files here with ls and tell me which is largest"; approve the call. When the reply has come, `/model claude-sonnet-5-6`, then ask a follow-up about the same files. Then `/model claude-opus-5-6` and ask once more. Quit, run `zest --continue` and ask another question, then quit and run `zest --continue --model claude-fable-5-2` and ask once more. Repeat the first switch with `/compact` run before it.
 - Expected: no request fails. The session file holds `thinking` blocks in the first `assistant_message` and a `model_changed` record for each switch; the follow-ups answer on topic; `/status` and the status line name the model each request used; `--continue` shows the model last chosen and its request names it, and `--continue --model` says it switched and its request names the new model; the cost of each reply matches the price of the model that wrote it. If a request is rejected, note the status, `error_code` and message, and whether it was the thinking blocks or the compaction block that the API refused.
 
 ### HC-302: Read-only mode, builder mode and web access switched after a reply with thinking blocks
@@ -965,6 +965,26 @@ Proctor runs every command of a suite as one user, never root: your own on this 
 
 - Steps: start a container of a Linux image with bash and git as root, such as with `docker run -it --rm --user 0:0`, with a Linux build of Zest, a simulated model, `ANTHROPIC_BASE_URL` pointing at it and a dummy key. Run `zest key set` with the dummy key, then `zest --print --autopilot` with a prompt the model answers with a `bash` call that makes a file, then `zest --continue`.
 - Expected: the key file is root's, with mode 0600, and Zest takes it without a warning; the file is made, the run exits 0, and the session opens again.
+
+### HC-312: Opus 5.6 and Sonnet 5.6 with a real key
+
+The simulator answers for any model. Whether the real API takes what Zest sends to these two, how long they think in silence and which error an organization without data retention gets, only the real API can say.
+
+- Steps: with the maintainer's own key, a fresh `ZEST_HOME`, no `model.id` in the config and `--trace`:
+  1. In a scratch project, run `zest`, look at the model name on the status line, and ask for a small program with a bug to find, so that the model thinks, runs a command and edits a file. Send two more prompts.
+  2. Ask a hard question with `/effort max`, such as a proof, and watch the working line while nothing but thinking arrives, for more than 90 seconds if the model takes that long.
+  3. `/model claude-sonnet-5-6` and ask a follow-up, then `/model claude-opus-5-6` and ask once more. Run `/compact` and send one more prompt. Quit, and run `zest --continue` with another.
+  4. Compare what `/status` says the session cost with the usage page of the Claude Console.
+  5. Run `zest --print --model claude-haiku-4-5 hello`.
+  6. If the key's organization has zero data retention, run `zest --print hello` in a workspace without 30-day retention.
+- Expected: the status line names Opus 5.6 from the start; no request fails and none is sent twice because of a silence; the trace's `response` lines name the model that was asked for; the cost matches the Console's to the cent, and no notice says a price is assumed; Haiku 4.5 is refused before a request; without retention the error says that Anthropic keeps what is sent to `claude-opus-5-6` for 30 days, what an admin can enable and that `claude-opus-5-5` works without it. If the API's words differ, so that the error isn't put in plain words, note them.
+
+### HC-313: A certificate for another host
+
+It needs a certificate that the system trusts, and the specifications have none.
+
+- Steps, with a dummy key and a fresh `ZEST_HOME`: `ANTHROPIC_BASE_URL=https://wrong.host.badssl.com zest --print hello`
+- Expected: `connection error: the TLS certificate of wrong.host.badssl.com is for another host; check the address`.
 
 ## Results
 

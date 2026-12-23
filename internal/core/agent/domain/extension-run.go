@@ -360,11 +360,14 @@ func (r ExtensionRun) what() string {
 }
 
 type RunError struct {
-	Reason string
-	Detail string
+	Reason      string
+	Detail      string
+	BeforeStart bool
 }
 
 func (e *RunError) Error() string { return e.Detail }
+
+func (e *RunError) Started() bool { return e.Reason != ReasonNotStarted && !e.BeforeStart }
 
 func HideKeys(text string, keys []string) string {
 	for _, key := range keys {

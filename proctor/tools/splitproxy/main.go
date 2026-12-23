@@ -46,6 +46,9 @@ func run(args []string) int {
 	if len(args) > 0 && args[0] == archiveFlag {
 		return breakArchive(args[1:])
 	}
+	if len(args) > 0 && args[0] == standInFlag {
+		return runStandIn(args[1:])
+	}
 	summaryPath, zestArgs, err := parseArgs(args)
 	if err != nil {
 		return fail(err)
@@ -98,7 +101,7 @@ func fail(err error) int {
 
 func parseArgs(args []string) (string, []string, error) {
 	if len(args) < 3 || args[0] != "--summary" || args[1] == "" || args[2] != "--" {
-		return "", nil, errors.New("usage: zest-split-proxy --summary FILE -- ZEST-ARGS, or zest-split-proxy --archive cut|stall -- PROGRAM ARGS")
+		return "", nil, errors.New("usage: zest-split-proxy --summary FILE -- ZEST-ARGS, zest-split-proxy --archive cut|stall -- PROGRAM ARGS, or zest-split-proxy --stand-in KIND -- PROGRAM ARGS")
 	}
 	return args[1], args[3:], nil
 }

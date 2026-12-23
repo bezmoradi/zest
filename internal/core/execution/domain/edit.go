@@ -24,6 +24,8 @@ const (
 	FileOther
 )
 
+const ByteOrderMark = "\ufeff"
+
 type FileState struct {
 	Kind       FileKind
 	LinkTarget string

@@ -21,21 +21,20 @@ import (
 const (
 	rejectedByTransport = -32005
 	redirectRefused     = "redirect not followed: "
-	afterRejection      = "rejected by transport: "
+	rejection           = "rejected by transport"
+	afterRejection      = rejection + ": "
+	endedUnanswered     = "request terminated without response"
 )
 
-func requestFailure(err error, address string) (*url.Error, bool) {
+func overHTTP(err error, address string) bool {
 	if _, answered := errors.AsType[*foreignAnswerError](err); answered {
-		return nil, false
+		return false
 	}
 	if _, unsent := errors.AsType[*unsignedError](err); unsent {
-		return nil, false
+		return false
 	}
 	post, ok := errors.AsType[*url.Error](err)
-	if !ok || address == "" || post.URL != sentURL(address) {
-		return nil, false
-	}
-	return post, true
+	return ok && address != "" && post.URL == sentURL(address)
 }
 
 func sentURL(address string) string {
@@ -53,6 +52,27 @@ func unreachable(post *url.Error) bool {
 	}
 	_, dns := errors.AsType[*net.DNSError](post)
 	return dns
+}
+
+func neverTried(err error) bool {
+	if _, unsigned := errors.AsType[*unsignedError](err); unsigned {
+		return true
+	}
+	return !errors.Is(err, sdk.ErrConnectionClosed) && rejected(err)
+}
+
+func rejected(err error) bool {
+	wire, ok := errors.AsType[*jsonrpc.Error](err)
+	return ok && byTransport(wire)
+}
+
+func answeredError(err error) bool {
+	wire, ok := errors.AsType[*jsonrpc.Error](err)
+	return ok && !byTransport(wire)
+}
+
+func byTransport(wire *jsonrpc.Error) bool {
+	return wire.Code == rejectedByTransport && wire.Message == rejection
 }
 
 type tracedError struct {
@@ -124,7 +144,7 @@ func plain(err error, private *private) string {
 	if sent {
 		return requestProblem(post, private)
 	}
-	if wire, ok := errors.AsType[*jsonrpc.Error](err); ok && wire.Code != rejectedByTransport {
+	if wire, ok := errors.AsType[*jsonrpc.Error](err); ok && answeredError(err) {
 		return private.hideAll(wire.Message)
 	}
 	if code, ok := answeredStatus(err); ok {
@@ -134,6 +154,9 @@ func plain(err error, private *private) string {
 		return "it closed the connection"
 	}
 	text := err.Error()
+	if strings.Contains(text, endedUnanswered) {
+		return "it ended its answer before the call's result"
+	}
 	if _, reason, ok := strings.Cut(text, afterRejection); ok {
 		text = reason
 	}
@@ -178,7 +201,7 @@ func tokenRefusal(err error, private *private) (string, bool) {
 }
 
 func answeredStatus(err error) (int, bool) {
-	text := err.Error()
+	text := strings.TrimSuffix(err.Error(), ": "+rejection)
 	for code := http.StatusBadRequest; code <= http.StatusNetworkAuthenticationRequired; code++ {
 		if status := http.StatusText(code); status != "" && strings.HasSuffix(text, ": "+status) {
 			return code, true

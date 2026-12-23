@@ -50,6 +50,7 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 	cfg.Provider, cfg.APIKeyEnv, cfg.OtherKeyEnvs, cfg.KeySource = fresh.Provider, fresh.APIKeyEnv, fresh.OtherKeyEnvs, fresh.KeySource
 	cfg.BaseURL, cfg.BaseURLFrom, cfg.Effort, cfg.Model = fresh.BaseURL, fresh.BaseURLFrom, fresh.Effort, fresh.Model
 	cfg.MaxRetries, cfg.ProviderKeySources = fresh.MaxRetries, fresh.ProviderKeySources
+	cfg.ExploreModel = fresh.ExploreModel
 	cfg.User.Providers = fresh.User.Providers
 	var notes bytes.Buffer
 	keys, err := newKeyStore(ctx, cfg, &notes)

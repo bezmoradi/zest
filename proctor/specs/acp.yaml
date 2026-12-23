@@ -380,7 +380,7 @@ scenarios:
             "$.stdout_json.got.new.result.configOptions[0].configId": model
             "$.stdout_json.got.new.result.configOptions[0].category": model
             "$.stdout_json.got.new.result.configOptions[0].type": select
-            "$.stdout_json.got.new.result.configOptions[0].currentValue": claude-opus-5-5
+            "$.stdout_json.got.new.result.configOptions[0].currentValue": claude-opus-5-6
             "$.stdout_json.got.new.result.configOptions[1].configId": effort
             "$.stdout_json.got.new.result.configOptions[1].category": thought_level
             "$.stdout_json.got.new.result.configOptions[1].currentValue": default
@@ -4359,7 +4359,7 @@ scenarios:
             $.stdout_json.got.second.params.update.stopReason: end_turn
           contains:
             $.stdout_json.got.edited.params.update.content[1].content.text: "a.txt changed again while the after_tool hooks ran"
-            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: "couldn't run: timed out after 1 s, so the model wasn't sent back to work" }
+            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: "couldn't run: timed out after 1 s, the limit in its timeout_seconds, so the model wasn't sent back to work" }
           absent: [$.stdout_json.error]
       - id: one-check
         do: files.read
@@ -5216,6 +5216,173 @@ scenarios:
         with: { root: state, path: "acp91-${run.id}" }
         expect:
           equal: { $.exists: true }
+
+  - id: acp-101-bad-config
+    name: "zest acp with a config file it can't use exits with code 2 and one line on stderr, and writes nothing to stdout, which carries only the protocol"
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/a101-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/a101-${run.id}/config.toml", 'schema_version = 1\n\n[agent]\nnope = 1\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "a101-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: run
+        do: zest.run
+        with: { command: openai-home, args: [zest, acp], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: 'zest: config /[^\n]*/a101-${run.id}/config\.toml: unknown key "nope" in \[agent\][^\n]*\n' }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
+
+  - id: acp-110-waits-told-in-an-editor
+    name: "over ACP, a notice says why Zest waits before it sends a request again and how long, for a request of the conversation and for one of an explore helper"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a110-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 429, headers: { retry-after: "2" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where a110?" } } } }
+            - { status: 529, headers: { retry-after: "3" }, json: { type: error, error: { type: overloaded_error, message: Overloaded. } } }
+            - { anthropic: { text: "Found a110." } }
+            - { anthropic: { text: "Done a110 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a110-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Wait a110 ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle1", "within_ms": 30000}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a110-${run.id}/script.json" }
+        expect: { contains: { $.text: "proctor-${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a110-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/a110-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0, $.stdout_json.got.idle1.params.update.stopReason: end_turn }
+          any:
+            $.stdout_json.messages:
+              - { params.update.sessionUpdate: notice, params.update.severity: info, params.update.title: "rate limited, trying again in 2s" }
+              - { params.update.sessionUpdate: notice, params.update.severity: info, params.update.title: "the API is overloaded, trying again in 3s" }
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 5 } }
+
+  - id: acp-111-ways-on-in-an-editor
+    name: "over ACP, a prompt that no longer fits the context window, the /retry after it and a /compact that brings no summary name what works in an editor, never /new"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/a111-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer a111 ${run.id}." } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "prompt is too long: 1000321 tokens > 1000000 maximum" } } }
+            - { anthropic: { text: "No summary a111 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/a111-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First a111 ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle1", "within_ms": 30000},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Too long a111 ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle1", "as": "idle2", "within_ms": 30000},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/retry"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle2", "as": "idle3", "within_ms": 30000},
+              {"send": {"jsonrpc": "2.0", "id": 6, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/compact"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle3", "as": "idle4", "within_ms": 30000}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "a111-${run.id}/script.json" }
+        expect: { contains: { $.text: "proctor-${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/a111-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/a111-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0, $.stdout_json.got.idle1.params.update.stopReason: end_turn, $.stdout_json.got.idle3.params.update.stopReason: error }
+          contains:
+            $.stdout_json.got.idle2.params.update.error.message: "no longer fits the model's context window"
+            $.stdout_json.got.idle3.params.update.error.message: "with /compact, or start a new session"
+            $.stdout_json.got.idle4.params.update.error.message: "Carry on, or start a new session"
+          excludes:
+            $.stdout_json.got.idle2.params.update.error.message: "/new"
+            $.stdout_json.got.idle3.params.update.error.message: "/new"
+            $.stdout_json.got.idle4.params.update.error.message: "/new"
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3 } }
+
   - id: acp-101-too-big-for-undo
     name: "in a project over the 200 MB limit, an editor is told before the first change that Zest takes no snapshots and why, and the change still runs once allowed"
     steps:
