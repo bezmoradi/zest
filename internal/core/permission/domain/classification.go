@@ -61,7 +61,8 @@ type Call struct {
 type Write struct {
 	Place
 
-	Path string
+	Path  string
+	Globs GlobSettings
 }
 
 type Classification struct {
@@ -179,7 +180,8 @@ func BraceExpands(text string) bool {
 		return false
 	}
 	inner := text[open:]
-	return strings.Contains(inner, "}") && (strings.Contains(inner, ",") || strings.Contains(inner, ".."))
+	end := strings.LastIndexByte(inner, '}')
+	return end > 0 && (strings.Contains(inner[:end], ",") || strings.Contains(inner[:end], ".."))
 }
 
 func Spelled(word string) string {

@@ -19,6 +19,14 @@ type Step struct {
 	Inner []Survey
 }
 
+func (s Step) surveys() map[string]Survey {
+	out := make(map[string]Survey, len(s.Inner))
+	for i, inner := range s.Inner {
+		out[s.Scripts[i].Text] = inner
+	}
+	return out
+}
+
 func (s Survey) Any(is func(step Step) bool) bool {
 	for _, step := range s.Steps {
 		if is(step) {

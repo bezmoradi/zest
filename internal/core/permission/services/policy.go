@@ -331,7 +331,7 @@ func lostWork(s domain.Survey, spot domain.Spot) string {
 	}
 	lost := ""
 	s.Any(func(step domain.Step) bool {
-		lost = spot.LostWork(step.Commands)
+		lost = spot.LostWork(step)
 		return lost != ""
 	})
 	return lost
@@ -373,7 +373,7 @@ func (p *Policy) commandHold(s domain.Survey, spot domain.Spot) string {
 		if hold := p.asklist().Hold(step.Words()); hold != "" {
 			return hold
 		}
-		if hold := spot.CallHold(step.Commands); hold != "" {
+		if hold := spot.CallHold(step); hold != "" {
 			return hold
 		}
 		for i, script := range step.Scripts {

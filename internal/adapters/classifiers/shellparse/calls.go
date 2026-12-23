@@ -280,7 +280,7 @@ func (w *walker) inPlace(s *syntax.Stmt, stdin domain.Origin) {
 	for _, r := range s.Redirs {
 		w.substitutions(r)
 		if writesFile(r) {
-			w.writes = append(w.writes, domain.Write{Path: w.value(r.Word), Place: w.place})
+			w.writes = append(w.writes, domain.Write{Path: w.value(r.Word), Place: w.place, Globs: w.globs})
 		}
 		input, redirects := w.redirected(r, stdin)
 		switch {

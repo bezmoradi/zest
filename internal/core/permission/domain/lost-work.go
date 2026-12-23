@@ -11,8 +11,9 @@ func LosesWork(hold string) bool {
 	return slices.ContainsFunc(losses, func(loss string) bool { return strings.HasPrefix(hold, loss) })
 }
 
-func (s Spot) LostWork(commands []Call) string {
-	for _, call := range commands {
+func (s Spot) LostWork(step Step) string {
+	s.scripts = step.surveys()
+	for _, call := range step.Commands {
 		if hold := s.lostBy(call); LosesWork(hold) {
 			return hold
 		}

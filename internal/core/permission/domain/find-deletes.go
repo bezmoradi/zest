@@ -15,6 +15,8 @@ const (
 	coreDumps   = "core.[0-9]"
 	findOptions = "EHLPXdsx"
 	findPerStep = 64
+
+	builtPerStep = 4
 )
 
 type verdict int
@@ -41,7 +43,6 @@ var (
 	findNameTests  = []string{"-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-type", "-regex"}
 	findSettings   = []string{findDepth, "-mindepth", "-regextype", "-files0-from"}
 	findDepthFirst = []string{findDeletes, "-depth", "-d"}
-	removers       = []string{"rm", "rmdir", "unlink", "shred", "mv", "rsync", findDeletes}
 
 	noSize = []string{"0", "0c", "0b", "0k"}
 
@@ -70,12 +71,7 @@ type findCommand struct {
 	depthFirst bool
 	links      bool
 	fromFile   bool
-	runs       map[int]findRun
-}
-
-type findRun struct {
-	removal removal
-	removes bool
+	runs       map[int][]removal
 }
 
 func readFind(args []string) findCommand {
@@ -139,7 +135,7 @@ func findOption(word string) (letters, value string, ok bool) {
 
 func (s Spot) findHold(call Call) string {
 	f := readFind(call.Words[1:])
-	f.readRuns(s.Effort)
+	f.runs = s.removalsRun(f.expr)
 	removals := f.removals()
 	switch {
 	case f.fromFile && len(f.runs) > 0 && len(removals) == 0:
@@ -151,14 +147,7 @@ func (s Spot) findHold(call Call) string {
 	case f.links:
 		return HoldOn(HoldDeleteLinks, shown(call.Words))
 	}
-	starts := slices.Clone(f.starts)
-	if f.follows {
-		for i, start := range starts {
-			if !Unread(start) && path.Clean(start) != "." {
-				starts[i] = strings.TrimRight(start, "/") + "/"
-			}
-		}
-	}
+	starts := f.entered()
 	if hold := s.deletes(starts, call, func(start string) bool { return f.sparesGit(s.Effort, start, s.gitIsFolder(start)) }); hold != "" {
 		return hold
 	}
@@ -168,10 +157,14 @@ func (s Spot) findHold(call Call) string {
 				continue
 			}
 			for _, start := range f.starts {
-				if !s.Effort.Spend(len(target)) {
+				built := strings.ReplaceAll(target, foundPath, start)
+				if !Unread(target) && !climbs(target) {
+					built = cleanedPath(strings.ReplaceAll(target, foundPath, strings.TrimRight(start, "/")+"/"+foundPath))
+				}
+				if !s.Effort.Spend(builtSteps(target, start)) {
 					return HoldExhausted
 				}
-				if hold := s.deletes([]string{strings.ReplaceAll(target, foundPath, start)}, call, nil); hold != "" {
+				if hold := s.deletes([]string{built}, call, nil); hold != "" {
 					return hold
 				}
 			}
@@ -186,6 +179,16 @@ func (s Spot) findHold(call Call) string {
 		return s.builtPathsHold(f, starts, call)
 	}
 	return ""
+}
+
+func (f findCommand) entered() []string {
+	starts := slices.Clone(f.starts)
+	for i, start := range starts {
+		if f.follows && !Unread(start) && path.Clean(start) != "." {
+			starts[i] = strings.TrimRight(start, "/") + "/"
+		}
+	}
+	return starts
 }
 
 func (s Spot) builtPathsHold(f findCommand, starts []string, call Call) string {
@@ -210,10 +213,11 @@ func (s Spot) builtPathsHold(f findCommand, starts []string, call Call) string {
 
 func (s Spot) builtUnder(f findCommand, start, place string, call Call) (hold string, whole bool) {
 	itself, each := f.judged(s.Effort, start, s.IsFolder != nil && s.IsFolder(s.deleted(place, start)))
+	judged := map[string]bool{}
 	built := func(found string, walks ...findWalk) string {
 		for _, w := range walks {
 			for _, r := range w.reached {
-				if hold := s.builtHold(r, found, call); hold != "" {
+				if hold := s.builtHold(r, found, call, judged); hold != "" {
 					return hold
 				}
 			}
@@ -247,16 +251,21 @@ func (s Spot) builtUnder(f findCommand, start, place string, call Call) (hold st
 	return hold, whole
 }
 
-func (s Spot) builtHold(r removal, found string, call Call) string {
+func (s Spot) builtHold(r removal, found string, call Call, judged map[string]bool) string {
 	for _, target := range r.targets {
 		if target == foundPath || !strings.Contains(target, foundPath) {
 			continue
 		}
-		if !s.Effort.Spend(matchSteps) {
+		if !s.Effort.Spend(builtSteps(target, found)) {
 			return HoldExhausted
 		}
 		written := cleanedPath(strings.ReplaceAll(target, foundPath, found))
-		hold := s.deleteHold(written, call, nil)
+		folder, hold := path.Dir(written), ""
+		alike := !entersFolder(written) && !strings.ContainsAny(written, GlobChars) && !SameName(path.Base(written), ".git")
+		if !alike || !judged[folder] {
+			hold = s.deletes([]string{written}, call, nil)
+			judged[folder] = judged[folder] || alike
+		}
 		if hold == "" && !r.moves {
 			hold = s.removedHold([]string{written}, r.folders, call)
 		}
@@ -265,6 +274,10 @@ func (s Spot) builtHold(r removal, found string, call Call) string {
 		}
 	}
 	return ""
+}
+
+func builtSteps(target, found string) int {
+	return matchSteps + (len(target)+strings.Count(target, foundPath)*len(found))/builtPerStep
 }
 
 func cleanedPath(written string) string {
@@ -296,15 +309,18 @@ func (r removal) buildsPaths() bool {
 	return slices.ContainsFunc(r.targets, func(target string) bool { return target != foundPath && strings.Contains(target, foundPath) })
 }
 
-func (f *findCommand) readRuns(effort *Effort) {
-	f.runs = map[int]findRun{}
-	for i := 0; i < len(f.expr); i = testEnd(f.expr, i) {
-		if slices.Contains(findRunsCommand, f.expr[i]) {
-			run := findRun{}
-			run.removal, run.removes = removedBy(effort, f.expr[i+1:execEnd(f.expr, i+1)])
-			f.runs[i] = run
+func (r removal) namesFound() bool {
+	return slices.ContainsFunc(r.targets, func(target string) bool { return strings.Contains(target, foundPath) })
+}
+
+func (s Spot) removalsRun(expr []string) map[int][]removal {
+	runs := map[int][]removal{}
+	for i := 0; i < len(expr); i = testEnd(expr, i) {
+		if slices.Contains(findRunsCommand, expr[i]) {
+			runs[i] = s.removedBy(expr[i+1 : execEnd(expr, i+1)])
 		}
 	}
+	return runs
 }
 
 func testEnd(expr []string, i int) int {
@@ -326,9 +342,7 @@ func (f findCommand) removals() []removal {
 		if f.expr[i] == findDeletes {
 			out = append(out, removal{})
 		}
-		if run := f.runs[i]; run.removes {
-			out = append(out, run.removal)
-		}
+		out = append(out, f.runs[i]...)
 	}
 	return out
 }
@@ -350,41 +364,55 @@ func execEnd(words []string, start int) int {
 	return end
 }
 
-func removedBy(effort *Effort, words []string) (removal, bool) {
-	reached := Reach(effort, Call{Words: words})
+func (s Spot) removedBy(words []string) []removal {
+	reached := Reach(s.Effort, Call{Words: words})
+	out := s.removals(reached.Commands)
 	for _, script := range reached.Scripts {
-		if !strings.Contains(script.Text, foundPath) {
-			continue
-		}
-		named := slices.DeleteFunc(strings.FieldsFunc(script.Text, splitsShellWords), func(word string) bool {
-			return !slices.Contains(removers, ProgramKey(word))
-		})
-		switch {
-		case len(named) == 0:
-		case !slices.ContainsFunc(named, func(word string) bool { return ProgramKey(word) != "mv" }):
-			return removal{folders: true, moves: true}, true
-		default:
-			return removal{targets: append(builtPaths(script.Text), foundPath), folders: true}, true
+		if strings.Contains(script.Text, foundPath) {
+			out = append(out, s.removedIn(script)...)
 		}
 	}
-	for _, command := range reached.Commands {
-		if !effort.Spend(len(command.Words)) {
+	return out
+}
+
+func (s Spot) removedIn(script Script) []removal {
+	inner, known := s.scripts[script.Text]
+	if !known {
+		return []removal{{targets: []string{UnreadWord(script.Text)}}}
+	}
+	var out []removal
+	inner.Any(func(step Step) bool {
+		for _, r := range s.removals(step.Commands) {
+			if r.namesFound() {
+				out = append(out, r)
+			}
+		}
+		return s.Effort.Spent()
+	})
+	return out
+}
+
+func (s Spot) removals(commands []Call) []removal {
+	var out []removal
+	for _, command := range commands {
+		if !s.Effort.Spend(len(command.Words)) {
 			break
 		}
 		name, args := ProgramKey(command.Words[0]), command.Words[1:]
 		if deletesOnly(name, args) {
-			return removal{targets: operands(args), folders: removesFolders(name, args)}, true
+			out = append(out, removal{targets: operands(args), folders: removesFolders(name, args)})
+			continue
 		}
 		if name == "find" {
 			if inner := readFind(args); inner.deletesItself() {
-				return removal{targets: inner.starts, folders: true}, true
+				out = append(out, removal{targets: inner.entered(), folders: true})
 			}
 		}
 		if targets, _ := deletedBy(name, args); len(targets) > 0 {
-			return removal{targets: targets, folders: true, moves: name == "mv"}, true
+			out = append(out, removal{targets: targets, folders: true, moves: name == "mv"})
 		}
 	}
-	return removal{}, false
+	return out
 }
 
 func (f findCommand) sparesGit(effort *Effort, start string, gitIsFolder bool) bool {
@@ -473,7 +501,7 @@ func startIsFound(expr []string) bool {
 type findWalk struct {
 	names    map[string]bool
 	effort   *Effort
-	runs     map[int]findRun
+	runs     map[int][]removal
 	words    []string
 	next     int
 	unpaid   int
@@ -589,8 +617,10 @@ func (w *findWalk) one(reach verdict) verdict {
 	case slices.Contains(findSettings, word):
 		return surely
 	}
-	if run := w.runs[at]; run.removes && reach != never {
-		r := run.removal
+	if reach == never {
+		return maybe
+	}
+	for _, r := range w.runs[at] {
 		w.reached = append(w.reached, r)
 		if r.takesFound() && !r.moves {
 			w.deletesFolder = w.deletesFolder || w.isFolder && r.folders
@@ -771,16 +801,6 @@ func namesExtension(pattern string) bool {
 func plainEnding(text string) bool {
 	return text != "" && !strings.ContainsFunc(text, func(r rune) bool {
 		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9')
-	})
-}
-
-func splitsShellWords(r rune) bool {
-	return strings.ContainsRune(" \t\n/;|&()`\"'", r)
-}
-
-func builtPaths(script string) []string {
-	return slices.DeleteFunc(strings.FieldsFunc(script, func(r rune) bool { return r != '/' && splitsShellWords(r) }), func(word string) bool {
-		return !strings.Contains(word, foundPath) || strings.Contains(word, "$")
 	})
 }
 

@@ -93,6 +93,9 @@ func deletedBy(name string, args []string) ([]string, bool) {
 		out = append(out, sources...)
 	}
 	if extras && folder != "" {
+		if !Unread(folder) && !entersFolder(folder) {
+			folder += "/"
+		}
 		out = append(out, folder)
 	}
 	return out, takes || extras

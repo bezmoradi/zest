@@ -102,10 +102,13 @@ func (s Spot) matchedName(written, path, target string) string {
 	if target == path {
 		return written
 	}
-	if rel, err := filepath.Rel(s.Root, target); err == nil && !filepath.IsAbs(written) {
-		return rel
+	if entersFolder(written) {
+		target += "/"
 	}
-	return target
+	if filepath.IsAbs(written) {
+		return target
+	}
+	return strings.TrimPrefix(target, strings.TrimSuffix(s.Root, "/")+"/")
 }
 
 func (s Spot) insideHold(written, folder string, reaches deletesInside) string {

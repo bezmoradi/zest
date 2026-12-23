@@ -97,6 +97,7 @@ type Spot struct {
 	WalkFolder FolderWalk
 
 	unnamed map[placedWord]bool
+	scripts map[string]Survey
 }
 
 type placedWord struct {
@@ -183,8 +184,9 @@ func (a Asklist) Hold(calls [][]string) string {
 	return ""
 }
 
-func (s Spot) CallHold(commands []Call) string {
-	for _, call := range commands {
+func (s Spot) CallHold(step Step) string {
+	s.scripts = step.surveys()
+	for _, call := range step.Commands {
 		if Unread(call.Words[0]) && !call.scriptOfUV() {
 			return HoldOn(HoldUnreadCommand, call.Words[0])
 		}
@@ -317,13 +319,51 @@ func (s Spot) deleteHold(p string, call Call, sparesGit func(start string) bool)
 	if Unread(p) {
 		return HoldOn(HoldDeleteUnread, p)
 	}
-	if slices.Contains(strings.Split(filepath.ToSlash(p), "/"), "..") {
+	if climbs(p) {
 		return HoldOn(HoldDeleteUp, Tilde(p, s.Places.Home))
 	}
 	if !filepath.IsAbs(p) && call.AfterCd && (!call.Found || !strings.HasPrefix(p, foundPath)) {
 		return HoldOn(HoldDeleteAfterCd, Tilde(p, s.Places.Home))
 	}
 	abs := s.absolute(p)
+	if hold := s.placeHold(abs, p, call, sparesGit); hold != "" {
+		return hold
+	}
+	targets, whole := s.matches(abs, call.Globs)
+	if hold := s.matchesHold(targets[1:], abs, p, call, sparesGit); hold != "" {
+		return hold
+	}
+	if !whole {
+		return HoldExhausted
+	}
+	return ""
+}
+
+func (s Spot) matchesHold(targets []string, abs, written string, call Call, sparesGit func(start string) bool) string {
+	judged := ""
+	for _, target := range targets {
+		folder := filepath.Dir(target)
+		alike := !entersFolder(written) && !SameName(filepath.Base(target), ".git")
+		if alike && folder == judged {
+			if !s.Effort.Spend(1) {
+				return HoldExhausted
+			}
+			continue
+		}
+		if !s.Effort.Spend(deleteSteps) {
+			return HoldExhausted
+		}
+		if hold := s.placeHold(target, s.matchedName(written, abs, target), call, sparesGit); hold != "" {
+			return hold
+		}
+		if alike {
+			judged = folder
+		}
+	}
+	return ""
+}
+
+func (s Spot) placeHold(abs, p string, call Call, sparesGit func(start string) bool) string {
 	reached := s.deleted(abs, p)
 	for _, path := range []string{abs, reached} {
 		if root, inside := s.projectOf(path); inside && gitFolder(root, path, call.Globs, func() bool { return sparesGit != nil && sparesGit(p) }) {
@@ -339,6 +379,10 @@ func (s Spot) deleteHold(p string, call Call, sparesGit func(start string) bool)
 	return ""
 }
 
+func climbs(p string) bool {
+	return strings.Contains(p, "..") && slices.Contains(strings.Split(filepath.ToSlash(p), "/"), "..")
+}
+
 func (s Spot) absolute(written string) string {
 	if filepath.IsAbs(written) {
 		return filepath.Clean(written)
@@ -346,11 +390,15 @@ func (s Spot) absolute(written string) string {
 	return filepath.Join(s.Root, written)
 }
 
+func entersFolder(written string) bool {
+	return strings.HasSuffix(written, "/") || strings.HasSuffix(written, "/.")
+}
+
 func (s Spot) deleted(abs, written string) string {
 	if s.RealPath == nil {
 		return abs
 	}
-	if strings.HasSuffix(filepath.ToSlash(written), "/") {
+	if entersFolder(written) {
 		if real, ok := s.RealPath(abs); ok {
 			return real
 		}
@@ -606,7 +654,7 @@ func (s Spot) gitConfigHold(args []string, subject string, call Call, unread fun
 	case Unread(file):
 		return HoldOn(HoldGitUnread, subject)
 	case file != "":
-		return s.WriteHold(Write{Path: file, Place: call.Place})
+		return s.WriteHold(Write{Path: file, Place: call.Place, Globs: call.Globs})
 	case global:
 		return HoldOn(HoldWriteSettings, subject)
 	}
@@ -677,7 +725,7 @@ func ddHold(words []string) string {
 
 func (s Spot) writesHold(paths []string, call Call) string {
 	for _, path := range paths {
-		if hold := s.WriteHold(Write{Path: path, Place: call.Place}); hold != "" {
+		if hold := s.WriteHold(Write{Path: path, Place: call.Place, Globs: call.Globs}); hold != "" {
 			return hold
 		}
 	}
@@ -712,6 +760,13 @@ func (s Spot) WriteHold(w Write) string {
 		return HoldExhausted
 	}
 	candidates := w.paths(s.Root, w.Path)
+	for _, path := range candidates {
+		found, whole := s.matches(path, w.Globs)
+		if !whole || !s.Effort.Spend(len(found)*matchSteps) {
+			return HoldExhausted
+		}
+		candidates = append(candidates, found[1:]...)
+	}
 	if s.RealPath != nil {
 		for _, path := range candidates {
 			if real, ok := s.RealPath(path); ok && real != path {
