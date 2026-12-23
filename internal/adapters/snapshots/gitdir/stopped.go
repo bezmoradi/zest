@@ -20,6 +20,19 @@ var errUndoingFormat = errors.New("the record of a stopped undo has a format Zes
 type place struct {
 	path  string
 	inode uint64
+	mark  string
+}
+
+func (p place) isKnownAs(other place) bool {
+	return p.inode == other.inode && p.mark == other.mark && (p.mark != noMark || p.path == other.path)
+}
+
+func (p place) isOnAnotherDisk(other place) bool {
+	return p.inode == other.inode && p.mark != other.mark
+}
+
+func (p place) mayBe(other place) bool {
+	return p.path == other.path || p.inode == other.inode && p.mark == other.mark
 }
 
 func placeOf(root string) (place, error) {
@@ -31,7 +44,11 @@ func placeOf(root string) (place, error) {
 	if err != nil {
 		return place{}, fmt.Errorf("finding the project folder: %w", err)
 	}
-	return place{path: real, inode: inodeOf(info)}, nil
+	mark, err := markOf(real, info)
+	if err != nil {
+		return place{}, fmt.Errorf("finding the disk of the project folder: %w", err)
+	}
+	return place{path: real, inode: inodeOf(info), mark: mark}, nil
 }
 
 type finishing struct {
@@ -168,8 +185,8 @@ func finishRecord(file *os.File, gitDir string, f finishing) (left []leftover, e
 	}
 	root := f.here.path
 	if deleting {
-		root = header.root
-	} else if !f.own && f.here.inode != header.rootInode && root != header.root {
+		root = header.root.path
+	} else if !f.own && !f.here.mayBe(header.root) {
 		return nil, nil
 	}
 	p, err := openProject(root, false)
@@ -180,7 +197,13 @@ func finishRecord(file *os.File, gitDir string, f finishing) (left []leftover, e
 		return nil, err
 	}
 	defer func() { err = errors.Join(err, p.close()) }()
-	s := &stoppedUndo{undoHeader: header, kept: newKeptFolder(gitDir, header.number), project: p, record: file, deleting: deleting, known: f.ended}
+	here := f.here
+	if deleting {
+		if here, err = placeOf(root); err != nil {
+			return nil, err
+		}
+	}
+	s := &stoppedUndo{undoHeader: header, kept: newKeptFolder(gitDir, header.number), project: p, record: file, deleting: deleting, known: f.ended || here.isKnownAs(header.root), otherDisk: here.isOnAnotherDisk(header.root)}
 	for _, at := range f.settled {
 		entries = append(entries, settledMark+strconv.Itoa(at))
 	}
@@ -284,16 +307,17 @@ func lookAtRecord(path string) (header undoHeader, begun, free bool, err error) 
 
 type stoppedUndo struct {
 	undoHeader
-	kept     *keptFolder
-	project  *project
-	record   *os.File
-	deleting bool
-	known    bool
-	files    []*recordedFile
-	folders  []*recordedFolder
-	damaged  bool
-	left     []leftover
-	pending  bool
+	kept      *keptFolder
+	project   *project
+	record    *os.File
+	deleting  bool
+	known     bool
+	otherDisk bool
+	files     []*recordedFile
+	folders   []*recordedFolder
+	damaged   bool
+	left      []leftover
+	pending   bool
 }
 
 type recordedFile struct {
@@ -393,11 +417,6 @@ func follow(files map[int]*recordedFile, mark, rest string) bool {
 }
 
 func (s *stoppedUndo) finish() error {
-	root, err := s.project.root.Lstat(".")
-	if err != nil {
-		return fmt.Errorf("reading the project folder: %w", err)
-	}
-	s.known = s.known || inodeOf(root) == s.rootInode
 	if err := s.findEmptied(); err != nil {
 		return err
 	}
@@ -408,6 +427,9 @@ func (s *stoppedUndo) finish() error {
 	if s.known {
 		errs = append(errs, s.placeLoneCopies())
 		s.nameLeft()
+	}
+	if !s.known && s.otherDisk {
+		return fewErrors(errs)
 	}
 	for _, f := range s.folders {
 		if f.empty {

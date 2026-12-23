@@ -2,6 +2,7 @@ package gitdir
 
 import (
 	"io/fs"
+	"strconv"
 	"syscall"
 )
 
@@ -11,6 +12,10 @@ func bornAt(info fs.FileInfo) int64 {
 		return 0
 	}
 	return stat.Birthtimespec.Nano()
+}
+
+func markOf(_ string, info fs.FileInfo) (string, error) {
+	return strconv.FormatInt(bornAt(info), 10), nil
 }
 
 func changedAt(info fs.FileInfo) int64 {

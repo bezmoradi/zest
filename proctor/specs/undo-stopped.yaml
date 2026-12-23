@@ -902,7 +902,7 @@ scenarios:
         save: { root: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: set-2
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks07-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\0000\\0001\\000r1\\000ABCDEFGH\\000fk\\000t0 {inode project/ks07-${run.id}}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks07-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\0000\\000{mark project/ks07-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000t0 {inode project/ks07-${run.id}}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: set-3
         do: zest.run
@@ -1729,7 +1729,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-4
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks15-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks15-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks15-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks15-${run.id}}\\000{mark project/ks15-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: next
         do: zest.run
@@ -1834,7 +1834,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-6
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks16-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks16-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks16-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks16-${run.id}}\\000{mark project/ks16-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: next
         do: zest.run
@@ -1931,7 +1931,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-4
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks17-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks17-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000t0 {inode project/ks17-${run.id}}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks17-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks17-${run.id}}\\000{mark project/ks17-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000t0 {inode project/ks17-${run.id}}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: next
         do: zest.run
@@ -2048,7 +2048,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-9
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks18-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks18-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000fm\\000t0 {inode project/ks18-${run.id}}\\000t1 {inode project/ks18-${run.id}}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks18-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks18-${run.id}}\\000{mark project/ks18-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000fm\\000t0 {inode project/ks18-${run.id}}\\000t1 {inode project/ks18-${run.id}}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: next
         do: zest.run
@@ -2164,7 +2164,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-5
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks19-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks19-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks19-${run.id}/e}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks19-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks19-${run.id}}\\000{mark project/ks19-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks19-${run.id}/e}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: resume
         do: zest.run
@@ -2370,7 +2370,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-6
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks20-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks20-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks20-${run.id}/e}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks20-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks20-${run.id}}\\000{mark project/ks20-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks20-${run.id}/e}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: resume
         do: zest.run
@@ -2510,7 +2510,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-6
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks21-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks21-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks21-${run.id}/e}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks21-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks21-${run.id}}\\000{mark project/ks21-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks21-${run.id}/e}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: resume
         do: zest.run
@@ -2642,7 +2642,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-4
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks22-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks22-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks22-${run.id}/d}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks22-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks22-${run.id}}\\000{mark project/ks22-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks22-${run.id}/d}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: set-5
         do: zest.run
@@ -2804,7 +2804,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-7
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks23-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks23-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000fm\\000cdamaged\\000aa1\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks23-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks23-${run.id}}\\000{mark project/ks23-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000fm\\000cdamaged\\000aa1\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: next
         do: zest.run
@@ -2901,7 +2901,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-5
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks24-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000damaged\\0001\\000r1\\000ABCDEFGH\\000fk\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks24-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000damaged\\000{mark project/ks24-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: resume
         do: zest.run
@@ -3028,7 +3028,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-5
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks25-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks25-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks25-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks25-${run.id}}\\000{mark project/ks25-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: set-6
         do: zest.run
@@ -3155,7 +3155,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-3
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks26-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks26-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks26-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks26-${run.id}}\\000{mark project/ks26-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: set-4
         do: zest.run
@@ -3628,7 +3628,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-4
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks30-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks30-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks30-${run.id}/e}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks30-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks30-${run.id}}\\000{mark project/ks30-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks30-${run.id}/e}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: resume
         do: zest.run
@@ -3742,7 +3742,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-3
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks31-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks31-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks31-${run.id}/e}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks31-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks31-${run.id}}\\000{mark project/ks31-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks31-${run.id}/e}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: remove
         do: zest.run
@@ -3833,7 +3833,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-5
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks32-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks32-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks32-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks32-${run.id}}\\000{mark project/ks32-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: resume
         do: zest.run
@@ -3964,7 +3964,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-5
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks33-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks33-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks33-${run.id}/e}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks33-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks33-${run.id}}\\000{mark project/ks33-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks33-${run.id}/e}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: resume
         do: zest.run
@@ -4193,7 +4193,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-5
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks35-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks35-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fg/a\\000t0 {inode project/ks35-${run.id}/e}\\000o700 755 {inode project/ks35-${run.id}/d} d/\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks35-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks35-${run.id}}\\000{mark project/ks35-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fg/a\\000t0 {inode project/ks35-${run.id}/e}\\000o700 755 {inode project/ks35-${run.id}/d} d/\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: set-6
         do: zest.run
@@ -4329,7 +4329,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-3
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks36-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks36-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks36-${run.id}/e}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks36-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks36-${run.id}}\\000{mark project/ks36-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks36-${run.id}/e}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: set-4
         do: zest.run
@@ -4590,7 +4590,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-4
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks38-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks38-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000?d/a\\000fk\\000t0 {inode project/ks38-${run.id}/d}\\000t1 {inode project/ks38-${run.id}}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks38-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks38-${run.id}}\\000{mark project/ks38-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000?d/a\\000fk\\000t0 {inode project/ks38-${run.id}/d}\\000t1 {inode project/ks38-${run.id}}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: resume
         do: zest.run
@@ -4731,7 +4731,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-3
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks39-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks39-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000t0 {inode project/ks39-${run.id}}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks39-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks39-${run.id}}\\000{mark project/ks39-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000t0 {inode project/ks39-${run.id}}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: set-4
         do: zest.run
@@ -4880,7 +4880,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-4
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks40-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks40-${run.id}}\\0001\\000r9\\000ABCDEFGH\\000fk\\000t0 {inode project/ks40-${run.id}}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks40-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks40-${run.id}}\\000{mark project/ks40-${run.id}}\\0001\\000r9\\000ABCDEFGH\\000fk\\000t0 {inode project/ks40-${run.id}}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: set-5
         do: zest.run
@@ -5029,7 +5029,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-4
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks41-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks41-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000t0 {inode project/ks41-${run.id}}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks41-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks41-${run.id}}\\000{mark project/ks41-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000t0 {inode project/ks41-${run.id}}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: next
         do: zest.run
@@ -5142,7 +5142,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-6
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks42-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks42-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000t0 {inode project/ks42-${run.id}}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks42-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks42-${run.id}}\\000{mark project/ks42-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000t0 {inode project/ks42-${run.id}}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: next
         do: zest.run
@@ -5239,7 +5239,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-4
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks43-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks43-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000t0 {inode project/ks43-${run.id}}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks43-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks43-${run.id}}\\000{mark project/ks43-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000t0 {inode project/ks43-${run.id}}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: next
         do: zest.run
@@ -5336,7 +5336,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-4
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks44-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks44-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks44-${run.id}/e}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks44-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks44-${run.id}}\\000{mark project/ks44-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks44-${run.id}/e}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: next
         do: zest.run
@@ -5429,7 +5429,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-3
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks45-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks45-${run.id}}\\0001\\000r9\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks45-${run.id}/e}\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks45-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks45-${run.id}}\\000{mark project/ks45-${run.id}}\\0001\\000r9\\000ABCDEFGH\\000fd/a\\000t0 {inode project/ks45-${run.id}/e}\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: resume
         do: zest.run
@@ -5547,7 +5547,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: set-4
         do: zest.run
-        with: { command: fixture, args: ["record", "zest-home/keys/ks46-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks46-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000o700 755 {inode project/ks46-${run.id}/d} d/\\000"] }
+        with: { command: fixture, args: ["record", "zest-home/keys/ks46-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}\\000{inode project/ks46-${run.id}}\\000{mark project/ks46-${run.id}}\\0001\\000r1\\000ABCDEFGH\\000fk\\000o700 755 {inode project/ks46-${run.id}/d} d/\\000"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: set-5
         do: zest.run
@@ -5616,6 +5616,115 @@ scenarios:
         do: zest.run
         with: { command: tree-modes, args: ["ks46-${run.id}"] }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "drwx------ ./d\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+  - id: ks-47-same-number-on-another-disk
+    name: "a start in a project whose folder has the same inode number as the one of a killed /undo on another disk leaves that undo's record and its own folders alone"
+    steps:
+      - id: set-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ks47-${run.id}/d/own", "own\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ks47-${run.id}/k", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo z > k"} } } }
+            - { anthropic: { text: "Done 1 for ks47-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "ks47-${run.id}", "100", "60", "ks47-${run.id}", "ks47-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks47-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-task-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "ks47-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "ks47-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks47-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for ks47-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+      - id: find-sid
+        do: files.tree
+        with: { root: state, path: "keys/ks47-${run.id}/snapshots", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}' } }
+        save: { sid: "$.entries[0].path" }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: ["keys", "ks47-${run.id}", "C-d"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quit-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks47-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Pane is dead" } }
+      - id: where-root
+        do: zest.run
+        with: { command: fixture, args: ["path", "project/ks47-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { root: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: set-3
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ks47-${run.id}/d", "700"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-4
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ks47-${run.id}", "700"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-5
+        do: zest.run
+        with: { command: fixture, args: ["record", "zest-home/keys/ks47-${run.id}/snapshots/${sid}/undoing-ABCDEFGH", "${root}.elsewhere\\000{inode project/ks47-${run.id}}\\0001\\0001\\000r1\\000ABCDEFGH\\000fk\\000o700 755 {inode project/ks47-${run.id}} ./\\000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-6
+        do: zest.run
+        with: { command: fixture, args: ["record", "zest-home/keys/ks47-${run.id}/snapshots/${sid}/undoing-BCDEFGHA", "${root}\\000{inode project/ks47-${run.id}}\\0001\\0001\\000r1\\000BCDEFGHA\\000fk\\000o700 755 {inode project/ks47-${run.id}/d} d/\\000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "ks47-${run.id}", "100", "60", "ks47-${run.id}", "ks47-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks47-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: first-snapshot
+        do: files.tree
+        with: { root: state, path: "keys/ks47-${run.id}/snapshots", depth: 1 }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 2 } }
+      - id: records-left
+        do: zest.run
+        with: { command: tree-modes, args: ["../zest-home/keys/ks47-${run.id}/snapshots/${sid}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["-rw------- ./undoing-ABCDEFGH\n", "-rw------- ./undoing-BCDEFGHA\n"] } }
+      - id: modes-left
+        do: zest.run
+        with: { command: tree-modes, args: ["ks47-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["drwx------ .\n", "drwx------ ./d\n"] } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

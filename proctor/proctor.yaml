@@ -1405,7 +1405,11 @@ drivers:
               record) mk "$p"; while at=$(printf '%s' "$v" | sed -n 's/.*{inode \([^}]*\)}.*/\1/p'); [ -n "$at" ]; do
               case $at in /* | .. | ../* | */.. | */../*) echo "fixture: $at must stay under the run folder" >&2; exit 2;; esac;
               number=$(ls -di "$at" | awk '{ print $1 }'); [ -n "$number" ] || exit 2;
-              v=$(printf '%s' "$v" | sed "s|{inode $at}|$number|g"); done; printf "$v" >"$p";;
+              v=$(printf '%s' "$v" | sed "s|{inode $at}|$number|g"); done;
+              while at=$(printf '%s' "$v" | sed -n 's/.*{mark \([^}]*\)}.*/\1/p'); [ -n "$at" ]; do
+              case $at in /* | .. | ../* | */.. | */../*) echo "fixture: $at must stay under the run folder" >&2; exit 2;; esac;
+              if [ "$(uname -s)" = Linux ]; then mark=$(stat -f -c %i "$at"); else mark=$(stat -f %FB "$at" | tr -d .); fi; [ -n "$mark" ] || exit 2;
+              v=$(printf '%s' "$v" | sed "s|{mark $at}|$mark|g"); done; (umask 077; printf "$v" >"$p");;
               mode) chmod "$v" "$p";;
               link) mk "$p"; ln -s "$v" "$p";;
               hardlink) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mk "$p"; ln "$v" "$p";;

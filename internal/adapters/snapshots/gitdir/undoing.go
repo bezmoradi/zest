@@ -32,28 +32,28 @@ const (
 	madeMark       = "m"
 	emptiedMark    = "e"
 	foldersMark    = "s"
-	recordFields   = 5
+	recordFields   = 6
+	noMark         = "0"
 )
 
 type undoHeader struct {
-	root      string
-	rootInode uint64
-	number    int
-	task      string
-	tag       string
+	root   place
+	number int
+	task   string
+	tag    string
 }
 
 func (h undoHeader) fields() []string {
-	return []string{h.root, strconv.FormatUint(h.rootInode, 10), strconv.Itoa(h.number), h.task, h.tag}
+	return []string{h.root.path, strconv.FormatUint(h.root.inode, 10), h.root.mark, strconv.Itoa(h.number), h.task, h.tag}
 }
 
 func parseUndoHeader(fields []string) (undoHeader, error) {
 	inode, inodeErr := strconv.ParseUint(fields[1], 10, 64)
-	number, numberErr := strconv.Atoi(fields[2])
+	number, numberErr := strconv.Atoi(fields[3])
 	if inodeErr != nil || numberErr != nil {
 		return undoHeader{}, errUndoingFormat
 	}
-	return undoHeader{root: fields[0], rootInode: inode, number: number, task: fields[3], tag: fields[4]}, nil
+	return undoHeader{root: place{path: fields[0], inode: inode, mark: fields[2]}, number: number, task: fields[4], tag: fields[5]}, nil
 }
 
 func record(fields ...string) string {
@@ -78,7 +78,7 @@ func startUndoing(gitDir string, p *project, number int, task string, files []st
 	if err != nil {
 		return nil, err
 	}
-	u := &undoing{project: p, at: make(map[string]int, len(files)), touched: map[string]bool{}, root: here.path, rootInode: here.inode, number: number, task: task}
+	u := &undoing{project: p, at: make(map[string]int, len(files)), touched: map[string]bool{}, root: here, number: number, task: task}
 	for held := false; !held; {
 		u.tag = rand.Text()[:tagChars]
 		if u.file, held, err = holdNewFile(filepath.Join(gitDir, undoingPrefix+u.tag)); err != nil {
