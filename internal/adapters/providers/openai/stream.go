@@ -28,6 +28,7 @@ const (
 	stringAboveMaxLength  = "string_above_max_length"
 	stringTooLong         = "string too long"
 	insufficientQuota     = "insufficient_quota"
+	modelNotFound         = "model_not_found"
 	webSearchMicroUSD     = 10_000
 	webSearchItem         = "web_search_call"
 	messageItem           = "message"
@@ -298,7 +299,7 @@ var kindsByCode = map[string]domain.ErrorKind{
 	"billing_hard_limit_reached":     domain.ErrorBilling,
 	"rate_limit_exceeded":            domain.ErrorRateLimit,
 	"invalid_api_key":                domain.ErrorAuthentication,
-	"model_not_found":                domain.ErrorModelUnavailable,
+	modelNotFound:                    domain.ErrorModelUnavailable,
 	"invalid_prompt":                 domain.ErrorInvalidRequest,
 	"invalid_image":                  domain.ErrorInvalidRequest,
 	"invalid_image_format":           domain.ErrorInvalidRequest,
@@ -500,6 +501,8 @@ func (a *Adapter) statusError(res *http.Response, requestID string, hide func(st
 		pe.Kind, pe.Message = domain.ErrorBilling, wire.CreditTooLow
 	case cannotPay(status, body.Error):
 		pe.Kind, pe.Message = domain.ErrorBilling, wire.BillingProblem(message)
+	case body.Error.Code == modelNotFound, status == http.StatusNotFound && wire.NamesModel(message):
+		pe.Kind = domain.ErrorModelUnavailable
 	case status == http.StatusForbidden:
 		pe.Kind = domain.ErrorPermission
 	case status == http.StatusNotFound:

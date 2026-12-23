@@ -259,8 +259,11 @@ func (a *Adapter) streamFailure(ctx, reqCtx context.Context, idle bool, asm *ass
 		pe = &domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: cause.Error()}
 	case errors.As(cause, &event):
 		pe = &domain.ProviderError{Kind: kindForType(event.errType, domain.ErrorServer), Message: "the stream reported an error: " + event.Error()}
-		if pe.Kind == domain.ErrorBilling {
+		switch {
+		case pe.Kind == domain.ErrorBilling:
 			pe.Message = wire.BillingProblem(pe.Message)
+		case pe.Kind == domain.ErrorNotFound && wire.NamesModel(event.message):
+			pe.Kind = domain.ErrorModelUnavailable
 		}
 	case errors.Is(cause, io.EOF), errors.Is(cause, io.ErrUnexpectedEOF):
 		pe = &domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"}

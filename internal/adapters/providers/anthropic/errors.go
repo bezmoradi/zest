@@ -129,6 +129,9 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 	if status == http.StatusBadRequest && strings.Contains(strings.ToLower(body.Error.Message), betaToolChanges) {
 		pe.Kind = domain.ErrorToolChangeRefused
 	}
+	if pe.Kind == domain.ErrorNotFound && wire.NamesModel(pe.Message) {
+		pe.Kind = domain.ErrorModelUnavailable
+	}
 	if problem := refusedModel(status, body.Error.Message, model); problem != "" {
 		pe.Kind, pe.Message = domain.ErrorModelUnavailable, problem
 	}

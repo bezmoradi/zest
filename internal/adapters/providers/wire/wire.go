@@ -104,6 +104,10 @@ func CutMessage(text string) string {
 	return cutRunes(text, maxMessageRunes)
 }
 
+func NamesModel(message string) bool {
+	return strings.Contains(strings.ToLower(message), "model")
+}
+
 func ForeignBodyNote(raw []byte, hide, sanitize func(string) string) string {
 	excerpt := bodyExcerpt(raw, hide, sanitize)
 	if excerpt == "" {

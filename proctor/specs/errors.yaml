@@ -2924,6 +2924,91 @@ scenarios:
         with: { after: "${print_mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 3, $.unmatched: 0 } }
 
+  - id: err-86-missing-model-named-alike
+    name: "with both providers a model the API doesn't have is model not available, with the same last words, in an HTTP answer and in the middle of a stream: for an explore helper the setting its model comes from and the model"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: anthropic-config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err86-an-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n\n[provider.anthropic]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: anthropic-config-written
+        do: files.read
+        with: { root: state, path: "keys/err86-an-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: openai-config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/err86-oa-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"gpt-6.3-astra\"\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: openai-config-written
+        do: files.read
+        with: { root: state, path: "keys/err86-oa-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: anthropic-answers
+        do: anthropic.respond
+        as: anthropic_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is err86?" } } } }
+            - { status: 404, json: {"type": "error", "error": {"type": "not_found_error", "message": "model: claude-haiku-5-5 err86"}} }
+            - { anthropic: { text: "Answered err86." } }
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is err86?" } } } }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"not_found_error\",\"message\":\"model: claude-haiku-5-5 err86\"}}\n\n" }
+            - { anthropic: { text: "Streamed err86." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: anthropic-answer
+        do: zest.run
+        with: { command: print-home, args: ["anthropic answer ${run.id}"], env: { ZEST_HOME: "${state}/keys/err86-an-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: "model not available (HTTP 404): model: claude-haiku-5-5 err86; explore.model in the config names the explore helper's model; the helpers' model is claude-haiku-5-5, from explore.model in the config file" }
+      - id: anthropic-stream
+        do: zest.run
+        with: { command: print-home, args: ["anthropic stream ${run.id}"], env: { ZEST_HOME: "${state}/keys/err86-an-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: "model not available: the stream reported an error: not_found_error: model: claude-haiku-5-5 err86; explore.model in the config names the explore helper's model; the helpers' model is claude-haiku-5-5, from explore.model in the config file" }
+      - id: anthropic-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 6, $.unmatched: 0 } }
+      - id: openai-answers
+        do: anthropic.respond
+        as: openai_answers
+        with:
+          route: responses
+          answers:
+            - { headers: { content-type: text/event-stream }, text: "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc_1\",\"call_id\":\"call_1\",\"name\":\"explore\",\"arguments\":\"{\\\"question\\\":\\\"Where is err86?\\\"}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n" }
+            - { status: 404, json: { error: { type: invalid_request_error, code: model_not_found, message: "No such model err86." } } }
+            - { headers: { content-type: text/event-stream }, text: "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Answered err86.\"}]}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n" }
+            - { headers: { content-type: text/event-stream }, text: "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"function_call\",\"id\":\"fc_2\",\"call_id\":\"call_2\",\"name\":\"explore\",\"arguments\":\"{\\\"question\\\":\\\"Where is err86?\\\"}\",\"status\":\"completed\"}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n" }
+            - { status: 200, headers: { content-type: text/event-stream }, text: "event: error\ndata: {\"type\":\"error\",\"sequence_number\":1,\"code\":\"model_not_found\",\"message\":\"No such model err86.\"}\n\n" }
+            - { headers: { content-type: text/event-stream }, text: "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"model\":\"gpt-6.2-sol\",\"output\":[{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"Streamed err86.\"}]}],\"usage\":{\"input_tokens\":10,\"output_tokens\":5}}}\n\n" }
+        expect: { equal: { $.active: true } }
+        save: { openai_mark: $.last_seq }
+      - id: openai-answer
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "openai answer ${run.id}"], env: { ZEST_HOME: "${state}/keys/err86-oa-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: "model not available (HTTP 404): No such model err86.; explore.model in the config names the explore helper's model; the helpers' model is gpt-6.3-astra, from explore.model in the config file" }
+      - id: openai-stream
+        do: zest.run
+        with: { command: openai-home, args: ["zest", "--print", "openai stream ${run.id}"], env: { ZEST_HOME: "${state}/keys/err86-oa-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: "model not available: the stream reported an error: model_not_found: No such model err86.; explore.model in the config names the explore helper's model; the helpers' model is gpt-6.3-astra, from explore.model in the config file" }
+      - id: openai-sent
+        do: anthropic.received
+        with: { after: "${openai_mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 6, $.unmatched: 0 } }
+
 tables:
   - id: err-13-malformed-proxy
     name: "a proxy address Zest can't use, malformed, of another scheme, with a port, path or fragment no proxy has, or without a host, stops a command with exit 2 naming the variable and not its value, which can hold a password, and saying whether Zest can't read it or doesn't support its kind, instead of the request going out without the proxy"
