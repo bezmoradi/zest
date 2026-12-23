@@ -93,6 +93,7 @@ type TextDelta struct {
 	Text    string
 	Apart   bool
 	Discard bool
+	Broken  bool
 	Web     WebCall
 }
 

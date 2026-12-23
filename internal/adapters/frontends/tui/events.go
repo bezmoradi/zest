@@ -180,13 +180,17 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 
 func (m *model) onDelta(ev agentdomain.Event) {
 	if ev.Discard {
+		mark := answerDiscarded
+		if ev.Broken {
+			mark = answerInterrupted
+		}
 		switch {
 		case m.run != nil && m.run.stopping:
 			m.commitInterrupted()
 		case m.live == nil && m.liveSplit:
-			m.commitAssistant("", answerDiscarded, 1)
-		case m.liveDoneBlocks() > 0 || m.liveSplit:
-			m.commitLiveRest(answerDiscarded)
+			m.commitAssistant("", mark, 1)
+		case ev.Broken || m.liveDoneBlocks() > 0 || m.liveSplit:
+			m.commitLiveRest(mark)
 		default:
 			m.dropLive()
 		}

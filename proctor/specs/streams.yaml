@@ -515,3 +515,91 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[1].content": [{ type: thinking, thinking: "Before ${run.id}.", signature: "sig-one-${run.id}" }, { type: text, text: " \n\n" }, { type: thinking, thinking: "After ${run.id}.", signature: "sig-two-${run.id}" }, { type: text, text: "First answer ${run.id}." }] }
+
+  - id: st-52-a-half-answer-stays
+    name: "in the terminal UI, the part of an answer that arrived before the connection dropped, or before an error in the stream, stays on the screen, marked (interrupted), as after Ctrl+C, and none of it goes back to the model"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Alpha half one two three four five six seven eight nine ten eleven twelve", stream: { stop_after: 8, drop: true } } }
+            - { anthropic: { text: "Beta half one two three four five six seven eight nine ten eleven twelve", stream: { stop_after: 8, error: { type: overloaded_error, message: Overloaded } } } }
+            - { anthropic: { text: "Whole st52 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start", "st52-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["st52-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: first-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "st52-${run.id}", "First ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-sent
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "st52-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dropped
+        do: zest.run
+        with: { command: tmux-screen, args: ["st52-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Alpha half", "\n  (interrupted)\n", "response_interrupted", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: second-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "st52-${run.id}", "Second ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-sent
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "st52-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken
+        do: zest.run
+        with: { command: tmux-screen, args: ["st52-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Alpha half", "◆ Beta half", "response_interrupted", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: third-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "st52-${run.id}", "Third ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-sent
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "st52-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["st52-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Alpha half", "◆ Beta half", "◆ Whole st52 for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          excludes: { "$.entries[2].body.messages": ["Alpha half", "Beta half"] }

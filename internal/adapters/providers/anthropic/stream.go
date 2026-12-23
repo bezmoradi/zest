@@ -273,7 +273,7 @@ func (a *Adapter) streamFailure(ctx, reqCtx context.Context, idle bool, asm *ass
 	pe.Usage = priced(pricingModel(asm, model), asm.estimatedUsage())
 	pe.Usage.CostMicroUSD += asm.web.cost()
 	if asm.textForwarded && onText != nil {
-		onText(domain.TextDelta{Discard: true})
+		onText(domain.TextDelta{Discard: true, Broken: true})
 	}
 	return pe
 }

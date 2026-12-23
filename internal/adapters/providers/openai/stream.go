@@ -152,7 +152,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 			pe.Usage = asm.usage(body)
 		}
 		if asm.forwarded && onText != nil {
-			onText(domain.TextDelta{Discard: true})
+			onText(domain.TextDelta{Discard: true, Broken: true})
 		}
 		return attemptResult{err: pe}
 	}

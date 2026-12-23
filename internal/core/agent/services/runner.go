@@ -792,7 +792,7 @@ func (rn *run) emitText(d conversation.TextDelta) {
 		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWeb, Web: domain.HideKeysInWebCall(d.Web, rn.cfg.HiddenKeys)})
 		return
 	}
-	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: rn.streamed.Next(d.Text), Discard: d.Discard})
+	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: rn.streamed.Next(d.Text), Discard: d.Discard, Broken: d.Broken})
 }
 
 func (rn *run) emitWait(w conversation.Wait) {

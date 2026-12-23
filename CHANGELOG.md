@@ -7,6 +7,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - News of a watched background command that a limit held starts its turn as soon as you raise that limit in `/settings` or with `/reload`, unless it came during a turn you stopped ([background-shells.md](docs/reference/background-shells.md)).
 - News of a watched background command that comes while `/model` saves its choice starts its turn; before, it could wait for your next message, with the wrong reason. News that comes while a `/resume` or `/fork` you then stop is opening waits for your next message.
 - `zest --print` no longer can exit without the news of a watched background command that ends at the very moment it checks whether one still runs.
+- The part of an answer that arrived before the connection dropped, or before an error in the stream, stays on the screen, marked `(interrupted)`; before, it disappeared.
 - `/undo` shows the date of the task, not only the time.
 - Ctrl+C in the Ctrl+O view stops the run, or quits on the second press with an empty input; before, it did nothing.
 - Each row of the `/resume` picker shows the start of the session's first message.

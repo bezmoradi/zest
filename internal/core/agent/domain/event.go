@@ -83,6 +83,7 @@ type Event struct {
 	Text            string
 	Notice          []NoticePart
 	Discard         bool
+	Broken          bool
 	CallID          string
 	Action          permission.Action
 	Decision        permission.Decision
