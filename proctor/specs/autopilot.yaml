@@ -458,3 +458,165 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ap-40-builds-formatters-and-installs-run
+    name: "under --autopilot package installs, builds, tests and formatters run without asking, while a delete outside the project beside them asks"
+    steps:
+      - id: npm-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/npm", "#!/bin/sh\necho npm >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: npm-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/npm", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pnpm-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/pnpm", "#!/bin/sh\necho pnpm >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pnpm-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/pnpm", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: yarn-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/yarn", "#!/bin/sh\necho yarn >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: yarn-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/yarn", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pip-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/pip", "#!/bin/sh\necho pip >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pip-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/pip", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: go-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/go", "#!/bin/sh\necho go >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: go-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/go", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cargo-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/cargo", "#!/bin/sh\necho cargo >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cargo-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/cargo", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: make-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/make", "#!/bin/sh\necho make >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: make-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/make", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prettier-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/prettier", "#!/bin/sh\necho prettier >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prettier-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/prettier", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: eslint-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/eslint", "#!/bin/sh\necho eslint >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: eslint-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/eslint", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: black-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/black", "#!/bin/sh\necho black >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: black-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/black", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ruff-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/ruff", "#!/bin/sh\necho ruff >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ruff-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/ruff", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tsc-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/tsc", "#!/bin/sh\necho tsc >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tsc-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/tsc", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; ./bin/npm run build && rm -rf ~/ap40-kept" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/npm install left-pad" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/npm ci && ./bin/npm run build" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/pnpm add -D vite" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/yarn" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/pip install -r requirements.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/go build ./... && ./bin/go test ./... 2>&1 | tail -5" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/cargo build --release" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/make -j4 build" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/prettier --write 'src/**/*.ts'" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/eslint . --fix" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/black . && ./bin/ruff check --fix ." } } }
+                  - { tool_use: { name: bash, input: { command: "CI=1 ./bin/tsc -p ." } } }
+            - { anthropic: { text: "Verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["ap40-${run.id}", "work", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Verdicts for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it deletes outside the project: ~/ap40-kept"
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          absent:
+            - "$.entries[1].body.messages[2].content[1].is_error"
+            - "$.entries[1].body.messages[2].content[2].is_error"
+            - "$.entries[1].body.messages[2].content[3].is_error"
+            - "$.entries[1].body.messages[2].content[4].is_error"
+            - "$.entries[1].body.messages[2].content[5].is_error"
+            - "$.entries[1].body.messages[2].content[6].is_error"
+            - "$.entries[1].body.messages[2].content[7].is_error"
+            - "$.entries[1].body.messages[2].content[8].is_error"
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+      - id: each-ran
+        do: files.read
+        with: { root: project, path: "ap40-${run.id}/work/ran.log" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["npm\n", "pnpm\n", "yarn\n", "pip\n", "go\n", "cargo\n", "make\n", "prettier\n", "eslint\n", "black\n", "ruff\n", "tsc\n"] }
