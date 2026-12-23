@@ -42,8 +42,8 @@ var (
 	}
 )
 
-func MatchGitGlob(pattern, name string) bool {
-	return globReading{asGit: true}.matches(eachByte(pattern), eachByte(name))
+func MatchGitGlob(pattern, name string, anyCase bool) bool {
+	return globReading{asGit: true, anyCase: anyCase}.matches(eachByte(pattern), eachByte(name))
 }
 
 func MatchShellGlob(pattern []rune, name string, anyCase bool) bool {
@@ -88,13 +88,15 @@ func (as globReading) matchesOne(pattern []rune, r rune) (width int, ok bool) {
 		return 1, true
 	case pattern[0] == '[':
 		if class := as.class(pattern); class.width > 0 {
-			return class.width, class.holds(r) || as.anyCase && (class.holds(unicode.ToLower(r)) || class.holds(unicode.ToUpper(r)))
+			return class.width, class.holds(r) || as.anyCase && !as.asGit && (class.holds(unicode.ToLower(r)) || class.holds(unicode.ToUpper(r)))
 		}
 		if as.asGit {
 			return 1, false
 		}
-	case pattern[0] == '\\' && as.asGit && len(pattern) > 1:
-		return 2, pattern[1] == r
+	case pattern[0] == '\\' && as.asGit:
+		return 2, len(pattern) > 1 && pattern[1] == r
+	case as.asGit:
+		return 1, pattern[0] == r || as.anyCase && asciiLower(pattern[0]) == r
 	}
 	return 1, pattern[0] == r || as.anyCase && unicode.ToLower(pattern[0]) == unicode.ToLower(r)
 }
@@ -137,6 +139,9 @@ func (as globReading) class(pattern []rune) charClass {
 		switch {
 		case as.asGit:
 			out.members = append(out.members, between(low, low))
+			if as.anyCase && low != high {
+				out.members = append(out.members, foldedInto(between(low, high)))
+			}
 		case !out.negated && low != high:
 			out.members = append(out.members, func(r rune) bool {
 				return between(low, high)(unicode.ToLower(r)) || between(low, high)(unicode.ToUpper(r))
@@ -158,10 +163,14 @@ func (as globReading) member(pattern []rune, at *int) rune {
 }
 
 func (as globReading) named(name string) func(r rune) bool {
-	if as.asGit {
+	switch {
+	case !as.asGit:
+		return shellClasses[name]
+	case as.anyCase && name == "upper":
+		return asciiLetter
+	default:
 		return gitClasses[name]
 	}
-	return shellClasses[name]
 }
 
 func namedClass(pattern []rune, colonsOnly bool) (name string, width int) {
@@ -182,6 +191,17 @@ func anyRune(rune) bool {
 
 func asciiLetter(r rune) bool {
 	return between('a', 'z')(r) || between('A', 'Z')(r)
+}
+
+func asciiLower(r rune) rune {
+	if between('A', 'Z')(r) {
+		return unicode.ToLower(r)
+	}
+	return r
+}
+
+func foldedInto(holds func(r rune) bool) func(r rune) bool {
+	return func(r rune) bool { return between('a', 'z')(r) && holds(unicode.ToUpper(r)) }
 }
 
 func between(low, high rune) func(r rune) bool {

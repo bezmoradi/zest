@@ -8,7 +8,9 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode"
 
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -16,10 +18,9 @@ const (
 	ignoreFile = ".gitignore"
 	anyDepth   = "**"
 
-	upperClass     = "[:upper:]"
-	letterClass    = "[:alpha:]"
 	patternChars   = `*?[\`
-	comparedByByte = "[?"
+	comparedByByte = `[?\`
+	readAsWritten  = `[\`
 	lettersPerTest = 8
 )
 
@@ -47,6 +48,7 @@ type latestRule struct {
 
 func parseIgnore(data []byte, fold bool) []ignoreRule {
 	var rules []ignoreRule
+	data = bytes.TrimPrefix(data, []byte(execution.ByteOrderMark))
 	for line := range bytes.SplitSeq(data, []byte{'\n'}) {
 		if rule, ok := parseIgnoreLine(string(bytes.TrimSuffix(line, []byte{'\r'})), fold); ok {
 			rules = append(rules, rule)
@@ -72,18 +74,30 @@ func parseIgnoreLine(line string, fold bool) (ignoreRule, bool) {
 	if line == "" {
 		return ignoreRule{}, false
 	}
-	if fold {
-		line = strings.ReplaceAll(strings.ToLower(line), upperClass, letterClass)
-	}
 	out.anywhere = !strings.Contains(line, "/")
 	out.parts = strings.Split(strings.TrimPrefix(line, "/"), "/")
 	for i, part := range out.parts {
 		if part != anyDepth || out.anywhere {
 			out.parts[i] = oneStar(part)
 		}
+		if fold {
+			out.parts[i] = foldedPart(out.parts[i])
+		}
 	}
 	out.cost = 1 + len(line)/lettersPerTest
 	return out, true
+}
+
+func foldedPart(part string) string {
+	if !strings.ContainsAny(part, readAsWritten) {
+		return strings.ToLower(part)
+	}
+	return strings.Map(func(r rune) rune {
+		if r <= unicode.MaxASCII {
+			return r
+		}
+		return unicode.ToLower(r)
+	}, part)
 }
 
 func oneStar(part string) string {
@@ -187,12 +201,12 @@ func (f *ignoreFrame) lastMatch(rel string, dir bool) (last, tests int) {
 		rule := f.rules[i]
 		tests += rule.cost
 		if !rule.anywhere {
-			if rule.parts[0] != anyDepth && !globSegment(rule.parts[0], parts[0]) {
+			if rule.parts[0] != anyDepth && !globSegment(rule.parts[0], parts[0], f.fold) {
 				continue
 			}
 			tests += rule.cost * len(parts)
 		}
-		if rule.matches(name, parts, dir) {
+		if rule.matches(name, parts, dir, f.fold) {
 			return i + 1, tests
 		}
 	}
@@ -207,17 +221,17 @@ func insideIgnoreDir(dir, rel string) (string, bool) {
 	return inner, ok
 }
 
-func (r ignoreRule) matches(name string, parts []string, dir bool) bool {
+func (r ignoreRule) matches(name string, parts []string, dir, fold bool) bool {
 	if r.dirOnly && !dir {
 		return false
 	}
 	if r.anywhere {
-		return globSegment(r.parts[0], name)
+		return globSegment(r.parts[0], name, fold)
 	}
-	return globParts(r.parts, parts)
+	return globParts(r.parts, parts, fold)
 }
 
-func globParts(pattern, parts []string) bool {
+func globParts(pattern, parts []string, fold bool) bool {
 	reach := make([]bool, len(parts)+1)
 	reach[0] = true
 	for i, part := range pattern {
@@ -235,7 +249,7 @@ func globParts(pattern, parts []string) bool {
 			}
 		} else {
 			for j, name := range parts {
-				next[j+1] = reach[j] && globSegment(part, name)
+				next[j+1] = reach[j] && globSegment(part, name, fold)
 			}
 		}
 		reach = next
@@ -243,9 +257,9 @@ func globParts(pattern, parts []string) bool {
 	return reach[len(parts)]
 }
 
-func globSegment(pattern, name string) bool {
+func globSegment(pattern, name string, fold bool) bool {
 	if strings.ContainsAny(pattern, comparedByByte) {
-		return permission.MatchGitGlob(pattern, name)
+		return permission.MatchGitGlob(pattern, name, fold)
 	}
 	matched, err := path.Match(pattern, name)
 	return err == nil && matched
