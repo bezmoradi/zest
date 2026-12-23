@@ -133,6 +133,8 @@ type model struct {
 	leftTyping   bool
 	letterGen    int
 	typed        []byte
+	enters       waitingEnters
+	replaying    bool
 	shownView    *tea.View
 	sessions     Sessions
 	parent       context.Context
@@ -377,6 +379,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	if cmd, held := m.hold(msg); held {
 		return cmd
 	}
+	if cmd, done := m.behindEnters(msg); done {
+		return cmd
+	}
 	switch msg := msg.(type) {
 	case tea.CursorPositionMsg:
 		return m.onSymbolProbe(&msg)
@@ -439,6 +444,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case tea.KeyPressMsg:
 		if m.stopsUpdate(msg) {
 			return nil
+		}
+		if msg.Keystroke() == "enter" && m.typing() {
+			return m.holdEnter()
 		}
 		return m.onKey(msg)
 	case tea.PasteMsg:

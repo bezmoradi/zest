@@ -27,6 +27,9 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 	if m.quitting {
 		return nil
 	}
+	if k.Text != "" && m.arrived.Sub(m.pasted) < burstGap {
+		m.pasted = m.arrived
+	}
 	if m.typeable(k) {
 		return m.bufferTyped(k.Text)
 	}

@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Text pasted in a terminal that doesn't mark pastes stays together in the input and waits for Enter; before, each line was sent as a prompt of its own.
 - Up on the empty input brings back a draft you cleared with Ctrl+C, with its pasted text and images. A draft over 1 MiB is still gone, and a hint says so.
 - On a model that takes no tool-change message, such as Claude Sonnet 5, web access you turned off stays off after a `/compact` that recorded it on; before, the model could still search.
 - What you send while a web search waits for its result, the new date and the news of a watched command go out after the search has it; before, Claude's API refused such a request. A prompt after a run you stopped at that point goes out without the search, and so does the next request, `/retry` included, once web access is off: the model is told at once, so the search doesn't run. A search whose result comes with a later reply shows its query.

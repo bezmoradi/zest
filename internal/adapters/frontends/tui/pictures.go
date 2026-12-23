@@ -135,6 +135,8 @@ func typedByUser(msg tea.Msg) bool {
 
 func (m *model) releaseHeld() []tea.Cmd {
 	var cmds []tea.Cmd
+	m.replaying = true
+	defer func() { m.replaying = false }()
 	for m.pictures == 0 {
 		next := slices.IndexFunc(m.held, func(h heldMsg) bool { return m.approval == nil || !typedByUser(h.msg) })
 		if next < 0 {
