@@ -242,7 +242,7 @@ func decodeDoc(path string, data []byte) (map[string]any, error) {
 		if de, ok := errors.AsType[*toml.DecodeError](err); ok {
 			row, col := de.Position()
 			if key := tooLargeKey(data, de); key != "" {
-				return nil, userError(path, "line %d, column %d: %s is a number too large for any setting", row, col, key)
+				return nil, userError(path, "line %d, column %d: %s holds a number too large for any setting", row, col, key)
 			}
 			return nil, userError(path, "line %d, column %d: %s", row, col, de.Error())
 		}

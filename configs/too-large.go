@@ -2,56 +2,60 @@ package configs
 
 import (
 	"bytes"
-	"maps"
 	"slices"
 	"strings"
 
 	"github.com/pelletier/go-toml/v2"
+	"github.com/pelletier/go-toml/v2/unstable"
 )
 
-const (
-	numberTooLarge = "number is too large"
-	tooLargeMarker = "zest: this number is too large"
-	numberRunes    = "0123456789abcdefABCDEFxob_+-"
-)
+var numberTooLarge = []string{"number is too large", "value out of range"}
 
 func tooLargeKey(data []byte, de *toml.DecodeError) string {
-	if !strings.Contains(de.Error(), numberTooLarge) {
+	if !slices.ContainsFunc(numberTooLarge, func(problem string) bool { return strings.Contains(de.Error(), problem) }) {
 		return ""
 	}
 	row, col := de.Position()
-	lines := bytes.Split(data, []byte("\n"))
-	if row < 1 || row > len(lines) || col < 1 || col > len(lines[row-1]) {
-		return ""
+	line := 0
+	for range row - 1 {
+		line += bytes.IndexByte(data[line:], '\n') + 1
 	}
-	line := lines[row-1]
-	after := bytes.TrimLeft(line[col-1:], numberRunes)
-	lines[row-1] = slices.Concat(line[:col-1], []byte(`"`+tooLargeMarker+`"`), after)
-	var doc map[string]any
-	if err := toml.Unmarshal(bytes.Join(lines, []byte("\n")), &doc); err != nil {
-		return ""
-	}
-	return strings.Join(pathTo(tooLargeMarker, doc), ".")
+	return numberKey(data, line+col-1)
 }
 
-func pathTo(marker string, value any) []string {
-	switch v := value.(type) {
-	case string:
-		if v == marker {
-			return []string{}
-		}
-	case map[string]any:
-		for _, key := range slices.Sorted(maps.Keys(v)) {
-			if rest := pathTo(marker, v[key]); rest != nil {
-				return append([]string{key}, rest...)
-			}
-		}
-	case []any:
-		for _, entry := range v {
-			if rest := pathTo(marker, entry); rest != nil {
-				return rest
+func numberKey(data []byte, offset int) string {
+	var p unstable.Parser
+	p.Reset(data)
+	var table []string
+	for p.NextExpression() {
+		e := p.Expression()
+		switch e.Kind {
+		case unstable.Table, unstable.ArrayTable:
+			table = keyParts(e.Key())
+		case unstable.KeyValue:
+			if path, ok := numberPath(&p, e, offset); ok {
+				return strings.Join(slices.Concat(table, path), ".")
 			}
 		}
 	}
-	return nil
+	return ""
+}
+
+func numberPath(p *unstable.Parser, node *unstable.Node, offset int) ([]string, bool) {
+	switch node.Kind {
+	case unstable.KeyValue:
+		rest, ok := numberPath(p, node.Value(), offset)
+		return slices.Concat(keyParts(node.Key()), rest), ok
+	case unstable.Array, unstable.InlineTable:
+		children := node.Children()
+		for children.Next() {
+			if path, ok := numberPath(p, children.Node(), offset); ok {
+				return path, true
+			}
+		}
+	case unstable.Integer, unstable.Float:
+		at := p.Range(node.Data)
+		return nil, offset >= int(at.Offset) && offset < int(at.Offset+at.Length)
+	}
+	return nil, false
 }
