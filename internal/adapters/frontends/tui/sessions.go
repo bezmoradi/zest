@@ -112,6 +112,10 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	m.closeApproval()
 	if msg.err != nil {
 		failed := m.openFailed(o, msg.err)
+		if o.stopping {
+			m.holdIfDue()
+			return failed
+		}
 		return tea.Batch(failed, m.wakeIfDue())
 	}
 	m.resume = ""
