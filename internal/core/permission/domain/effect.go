@@ -51,6 +51,16 @@ var (
 	ExtensionToolList = ToolList{Key: ExtensionAllowKey, Digest: "SHA-256"}
 )
 
+func (e Effect) TakenBackWith() string {
+	switch {
+	case e.Kind != EffectAllowlistAdded && e.Kind != EffectAllowlistUpdated:
+		return ""
+	case e.Tool != "":
+		return "zest config remove " + e.List.Key + " takes it back"
+	}
+	return "zest permissions remove allow takes it back"
+}
+
 func (e Effect) Describe(path, reason string) string {
 	if e.Tool != "" {
 		return e.describeTool(path, reason)

@@ -117,7 +117,7 @@ func (h *Hooks) Run(ctx context.Context, hook domain.Hook, in domain.HookInput) 
 	case err != nil:
 		return domain.HookRun{Status: domain.HookNotStarted, Why: h.cfg.Sanitizer.Sanitize(execution.StartReason(err, hook.Command[0])), Output: h.cfg.Sanitizer.Sanitize("couldn't start: " + err.Error())}, nil
 	}
-	out, _ := h.cfg.outcome(res, hook.Timeout, "")
+	out, _ := h.cfg.outcome(res, hook.Timeout, "", false)
 	run := domain.HookRun{
 		Status:      domain.HookFailed,
 		ExitCode:    out.ExitCode,

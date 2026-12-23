@@ -18,6 +18,13 @@ type Entry struct {
 	Prefix bool
 }
 
+func (e Entry) PrefixMeans() string {
+	if !e.Prefix {
+		return ""
+	}
+	return "any command that starts with " + strings.Join(e.Words, " ")
+}
+
 func ExactEntry(words ...string) Entry {
 	return Entry{Words: slices.Clone(words)}
 }

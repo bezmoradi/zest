@@ -1,6 +1,6 @@
 scenarios:
   - id: ae-01-line-prompt-always-allow
-    name: with --print on a terminal, a at the line prompt shows the exact entry and the config file, y writes the entry and runs the command, the same call later in the run runs without asking, and a later run without a terminal runs it too
+    name: with --print on a terminal, a at the line prompt shows the exact entry and the config file, p a prefix entry and that it allows any command that starts with it, y writes the exact entry, says which command takes it back and runs the command, the same call later in the run runs without asking, and a later run without a terminal runs it too
     steps:
       - id: state
         do: zest.run
@@ -46,6 +46,39 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           contains: { $.stdout_text: ["adds:", "[\"touch\", \"ae01-${run.id}-marker\"]", "/ae01-${run.id}/config.toml", "Add it to the allowlist and run? [y]es / [p]refix entry / [n]o or Enter, go back:"] }
+      - id: prefix
+        do: zest.stdin
+        on: tty
+        with: { text: "p\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: prefix-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*allows:  any command that starts with touch ae01-${run.id}-marker\r?\n.*' }
+      - id: back
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: back-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*go back: n\r?\n.*Allow\? .*' }
+      - id: always-again
+        do: zest.stdin
+        on: tty
+        with: { text: "a\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: always-again-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*go back: n\r?\n.*adds:    \["touch", "ae01-${run.id}-marker"\].*go back: $' }
       - id: not-run-yet
         do: files.read
         with: { root: project, path: "ae01-${run.id}-marker" }
@@ -61,7 +94,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
-          contains: { $.stdout_text: ["added [\"touch\", \"ae01-${run.id}-marker\"] to the allowlist in ", "Always allowed on the line for ${run.id}.", "zest-exit=0"] }
+          contains: { $.stdout_text: ["added [\"touch\", \"ae01-${run.id}-marker\"] to the allowlist in ", "zest permissions remove allow takes it back\r\n", "Always allowed on the line for ${run.id}.", "zest-exit=0"] }
       - id: config-after
         do: files.read
         with: { root: state, path: "ae01-${run.id}/config.toml" }

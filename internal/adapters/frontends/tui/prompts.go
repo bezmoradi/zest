@@ -146,7 +146,11 @@ func (m *model) approvalBody() []bodyLine {
 	case a.batch:
 		m.addBatch(add, prose, a.batchCalls())
 	case a.always != nil:
-		add(span{"adds  ", th.muted}, a.always.choices[a.always.index].String(), th.command)
+		entry := a.always.choices[a.always.index]
+		add(span{"adds  ", th.muted}, entry.String(), th.command)
+		if means := entry.PrefixMeans(); means != "" {
+			add(span{"", th.plain}, m.revealLine("allows "+means), th.plain)
+		}
 		add(span{"to    ", th.muted}, m.revealLine(a.req.Offer.AllowlistPath), th.plain)
 	case a.isEdit():
 		m.addEdit(add, a.req.Action.Edit)

@@ -300,6 +300,40 @@ scenarios:
           matches: { "$.entries[1].body.messages[2].content[1].content": '(?s).*\n/[^\n]*/project\nZ=\[\]\neof-${run.id}\n.*' }
           excludes: { "$.entries[1].body.messages[2].content[1].content": ["Piped secret", "Z=[p07"] }
 
+  - id: prt-47-a-lone-cd-moves-nothing
+    name: "the result of a bash call that is only a cd or a source tells the model that this doesn't carry over to the next command, and the result of any other command doesn't"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "cd /tmp" } } }
+                  - { tool_use: { name: bash, input: { command: "source /dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "cd /tmp && echo moved" } } }
+                  - { tool_use: { name: bash, input: { command: "cd /no-such-folder-${run.id}" } } }
+            - { anthropic: { text: "Moved nothing for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Move nothing for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Moved nothing for ${run.id}.\n" } }
+      - id: results
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nthis doesn't carry over to the next command: each starts a new shell in the session root\n"
+            "$.entries[1].body.messages[2].content[1].content": "exit code: 0\nthis doesn't carry over to the next command: each starts a new shell in the session root\n"
+          excludes:
+            "$.entries[1].body.messages[2].content[2].content": "carry over"
+            "$.entries[1].body.messages[2].content[3].content": "carry over"
+
   - id: prt-08-signal-result
     name: --print names the signal that ended a command, never calling it completed
     steps:

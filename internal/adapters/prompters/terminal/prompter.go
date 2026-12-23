@@ -127,7 +127,11 @@ func (p *Prompter) chooseEntry(l ttyLine, req domain.ApprovalRequest) (domain.En
 	index, shown := 0, -1
 	for {
 		if index != shown {
-			text := fmt.Sprintf("  adds:    %s\n  to:      %s\n", p.exact(choices[index].String()), p.line(req.Offer.AllowlistPath))
+			text := fmt.Sprintf("  adds:    %s\n", p.exact(choices[index].String()))
+			if means := choices[index].PrefixMeans(); means != "" {
+				text += fmt.Sprintf("  allows:  %s\n", p.exact(means))
+			}
+			text += fmt.Sprintf("  to:      %s\n", p.line(req.Offer.AllowlistPath))
 			if err := l.write(text); err != nil {
 				return domain.Entry{}, false, err
 			}
@@ -160,6 +164,9 @@ func (p *Prompter) Report(_ context.Context, effect domain.Effect) error {
 	text := effect.Describe(p.line(effect.Path), reason)
 	if text == "" {
 		return nil
+	}
+	if back := effect.TakenBackWith(); back != "" {
+		text += "\n" + back
 	}
 	tty, err := os.OpenFile(ttyPath, os.O_WRONLY, 0)
 	if err != nil {

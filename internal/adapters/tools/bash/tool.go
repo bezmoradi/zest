@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ const (
 	Name                  = "bash"
 	maxInputBytes         = 1 << 20
 	timeoutSetting        = "shell.timeout_seconds"
+	setupIsLost           = "this doesn't carry over to the next command: each starts a new shell in the session root\n"
 	defaultTimeout        = 120 * time.Second
 	defaultMaxOutputBytes = 64 << 10
 	inputSchema           = `{"type":"object","properties":{"command":{"type":"string"},"background":{"type":"boolean"}},"required":["command"],"additionalProperties":false}`
@@ -37,6 +39,8 @@ const (
 	searchAdvice      = " To find files or text in files, use the search tool instead of grep, rg or find."
 	noAskAdvice       = " Inside the project, read and search run without asking, while a bash command asks unless the allowlist covers it."
 )
+
+var shellSetup = []string{"cd", "pushd", "popd", "source", ".", "export"}
 
 type Config struct {
 	Runner         executionports.ShellRunner
@@ -196,13 +200,13 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 		if !started {
 			return domain.Outcome{}, fmt.Errorf("%s: %w", what, err)
 		}
-		out, _ := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint)
+		out, _ := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint, onlySetsUpShell(opts.Command))
 		out.IsError = true
 		out.Content += "\n" + c.Sanitizer.Sanitize(err.Error())
 		return out, fmt.Errorf("%s: %w", what, err)
 	}
 	if errors.Is(err, execution.ErrCleanupFailed) && started {
-		out, lead := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint)
+		out, lead := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint, onlySetsUpShell(opts.Command))
 		out.IsError = true
 		out.Content += "\n" + c.Sanitizer.Sanitize("the command ran, but "+err.Error())
 		if hooks.Capture > 0 {
@@ -226,11 +230,16 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 			IsError:      true,
 		}, nil
 	}
-	out, lead := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint)
+	out, lead := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint, onlySetsUpShell(opts.Command))
 	if hooks.Capture > 0 {
 		out.Raw = c.raw(opts, res, lead)
 	}
 	return out, nil
+}
+
+func onlySetsUpShell(command string) bool {
+	words := strings.Fields(command)
+	return len(words) > 0 && slices.Contains(shellSetup, words[0]) && !strings.ContainsAny(command, ";&|\n")
 }
 
 func cutBack(res execution.RunResult, limit int) execution.RunResult {
@@ -258,7 +267,7 @@ func rawStream(c execution.Captured) domain.RawStream {
 	return domain.RawStream{Head: string(c.Head), Tail: string(c.Tail), Total: c.Total}
 }
 
-func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutHint string) (domain.Outcome, string) {
+func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutHint string, setsUpShell bool) (domain.Outcome, string) {
 	out := domain.Outcome{
 		Status:    domain.StatusCompleted,
 		Truncated: res.Stdout.Truncated() || res.Stderr.Truncated(),
@@ -271,6 +280,9 @@ func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutH
 		out.ExitCode = res.ExitCode
 		out.HasExitCode = true
 		fmt.Fprintf(&b, "exit code: %d\n", res.ExitCode)
+		if setsUpShell && res.ExitCode == 0 {
+			b.WriteString(setupIsLost)
+		}
 	} else {
 		out.Signal = res.Signal
 		fmt.Fprintf(&b, "exit code: none, ended by signal %s\n", res.Signal)
