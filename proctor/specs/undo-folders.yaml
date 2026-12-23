@@ -2882,3 +2882,106 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+  - id: uf-24-folder-became-a-link-to-itself
+    name: "/undo works out its plan at the first try, and /undo yes takes the task back, when a folder with files was replaced by a link to itself since the task and a new repository without a commit came into the project"
+    steps:
+      - id: write-d-a-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf24-${run.id}/d/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-u-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf24-${run.id}/u.txt", "u\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'two\\n' > u.txt" } } } }
+            - { anthropic: { text: "Changed for uf24-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "uf24-${run.id}", "100", "60", "uf24-${run.id}", "uf24-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-change
+        do: zest.run
+        with: { command: tmux, args: ["type", "uf24-${run.id}", "Change for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-change
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uf24-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Changed for uf24-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: folder-gone
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/uf24-${run.id}/d", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link-to-itself
+        do: zest.run
+        with: { command: fixture, args: ["link", "project/uf24-${run.id}/d", "d"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-n--git-head
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf24-${run.id}/n/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-n--git-objects-keep
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf24-${run.id}/n/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-n--git-refs-keep
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uf24-${run.id}/n/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "uf24-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uf24-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +u\.txt\n    /undo yes undoes it\..*' }, excludes: { $.stdout_text: ["Too many levels"] } }
+      - id: type-yes
+        do: zest.run
+        with: { command: tmux, args: ["type", "uf24-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-yes
+        do: zest.run
+        with: { command: tmux, args: ["keys", "uf24-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["uf24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: u.txt\n"] } }
+      - id: tree
+        do: zest.run
+        with: { command: tree-text, args: ["uf24-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./d -> d\n./u.txt = u \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
