@@ -15,7 +15,10 @@ const commandColumnCap = 24
 
 var noArgumentCommands = []string{"/clear", "/help", "/exit", "/new", "/quit", "/status"}
 
-var quitWords = []string{"exit", "quit"}
+const (
+	exitWord = "exit"
+	quitWord = "quit"
+)
 
 func (m *model) slash(line, expanded string) tea.Cmd {
 	fields := strings.Fields(line)
@@ -33,7 +36,7 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	switch name {
 	case "/help":
 		m.commitHelp()
-	case "/exit", "/quit", "exit", "quit":
+	case "/exit", "/quit", exitWord, quitWord:
 		return m.quit(agentdomain.ExitSuccess)
 	case "/new":
 		return m.newSession()
