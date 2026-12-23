@@ -179,10 +179,11 @@ func (w *undoWork) unlistedReplacement(p *project, name string) (bool, error) {
 	return !w.listed[w.key(above)], nil
 }
 
-func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (domain.UndoPlan, error) {
+func (r *Repo) Plan(ctx context.Context, target domain.Undoable) (plan domain.UndoPlan, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, 3*takeTimeout+timeFor(r.written))
+	defer func() { err = onlyTooLong(err) }()
+	ctx, cancel := withLimit(ctx, 3*takeTimeout+timeFor(r.written))
 	defer cancel()
 	ctx, done := r.stopAtIgnorePipe(ctx)
 	defer done()
@@ -588,19 +589,26 @@ func (p *project) splitOccupied(names []string) (free, occupied []string, err er
 	return free, occupied, errors.Join(errs...)
 }
 
+func notPlanned(err error) error {
+	if slow, ok := errors.AsType[*domain.TookTooLongError](err); ok {
+		return fmt.Errorf("finding out what to undo %s, so Zest stopped; run /undo again", slow.Took())
+	}
+	return err
+}
+
 func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool, tell domain.UndoProgress) (domain.UndoRecord, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	asked := ctx
 	files := len(shown.Restore) + len(shown.Remove) + len(shown.BringBack) + len(shown.Conflicts)
-	ctx, cancel := context.WithTimeout(ctx, 4*takeTimeout+timeFor(2*files+r.written))
+	ctx, cancel := withLimit(ctx, 4*takeTimeout+timeFor(2*files+r.written))
 	defer cancel()
 	ctx, done := r.stopAtIgnorePipe(ctx)
 	defer done()
 	r.cleared = false
 	g, err := r.open(ctx)
 	if err != nil {
-		return domain.UndoRecord{}, err
+		return domain.UndoRecord{}, notPlanned(err)
 	}
 	p, err := openProject(r.root, g.foldsCase)
 	if err != nil {
@@ -647,7 +655,7 @@ func (w *undoWork) steps(p *project, overwrite bool) (undoSteps, error) {
 func (r *Repo) undo(ctx context.Context, g *git, p *project, shown domain.UndoPlan, overwrite bool, tell domain.UndoProgress) (domain.UndoRecord, error) {
 	w, err := r.plan(ctx, g, p, shown.Target)
 	if err != nil {
-		return domain.UndoRecord{}, err
+		return domain.UndoRecord{}, notPlanned(err)
 	}
 	if !w.plan.Same(shown) {
 		return domain.UndoRecord{}, ErrPlanChanged
@@ -688,7 +696,10 @@ func (r *Repo) apply(ctx context.Context, g *git, p *project, w *undoWork, s und
 	free, occupied, occupiedErr := p.splitOccupied(s.restore)
 	s.restore, rec.Left = free, append(rec.Left, occupied...)
 	written, restoreErr := r.restore(ctx, g, keeper, s.restore, progress)
-	stopped := ctx.Err()
+	stopped := context.Cause(ctx)
+	if slow, ok := errors.AsType[*domain.TookTooLongError](stopped); ok {
+		stopped = fmt.Errorf("%w, so Zest stopped; what is back stays back, and the next /undo takes back the rest", slow)
+	}
 	var notBack map[string]change
 	var checkErr error
 	if stopped == nil {

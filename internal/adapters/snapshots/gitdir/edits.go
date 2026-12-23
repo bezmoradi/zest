@@ -61,16 +61,17 @@ func (r *Repo) sortEdits(ctx context.Context, g *git, target domain.Undoable, ch
 	return edited, names, nil
 }
 
-func (r *Repo) NotCovered(ctx context.Context, target domain.Undoable) ([]string, error) {
+func (r *Repo) NotCovered(ctx context.Context, target domain.Undoable) (names []string, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, takeTimeout)
+	defer func() { err = onlyTooLong(err) }()
+	ctx, cancel := withLimit(ctx, takeTimeout)
 	defer cancel()
 	g, err := r.open(ctx)
 	if err != nil {
 		return nil, err
 	}
-	_, names, err := r.sortEdits(ctx, g, target, nil)
+	_, names, err = r.sortEdits(ctx, g, target, nil)
 	return names, err
 }
 

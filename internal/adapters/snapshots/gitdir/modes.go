@@ -358,7 +358,7 @@ func inParallel(ctx context.Context, count int, work func(k int) error) error {
 				if k >= count {
 					return
 				}
-				if errs[w] = cmp.Or(ctx.Err(), work(k)); errs[w] != nil {
+				if errs[w] = cmp.Or(context.Cause(ctx), work(k)); errs[w] != nil {
 					return
 				}
 			}

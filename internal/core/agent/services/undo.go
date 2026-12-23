@@ -83,6 +83,9 @@ func (r *Runner) planOffered(ctx context.Context) (session.UndoPlan, *session.Un
 		if plan.RepositoryErr != nil && r.deps.Tracer != nil {
 			r.deps.Tracer.Trace("snapshot", repositoryUnread(plan.RepositoryTook, plan.RepositoryErr)...)
 		}
+		if slow, ok := errors.AsType[*session.TookTooLongError](err); ok {
+			return plan, running, fmt.Errorf("planning the undo of the task %s %s, so Zest stopped; nothing was undone. Run /undo again", target.Named(), slow.Took())
+		}
 		if err != nil {
 			return plan, running, fmt.Errorf("the undo of the task %s can't be planned: %w; nothing was undone. Put that right, then run /undo again; the tasks before it can't be undone until then", target.Named(), err)
 		}
@@ -133,13 +136,20 @@ func (r *Runner) notCovered(ctx context.Context, since time.Time) ([]string, err
 func (r *Runner) besideRunning(ctx context.Context, plan session.UndoPlan, running session.Undoable) error {
 	now, err := r.deps.Snapshots.Take(ctx)
 	if err != nil {
-		return err
+		return notCompared(running, err)
 	}
 	name, err := r.deps.Snapshots.ChangedAmong(ctx, running.Before, now, slices.Concat(plan.Restore, plan.Remove, plan.BringBack, plan.Conflicts))
-	if err != nil || name == "" {
-		return err
+	if err != nil {
+		return notCompared(running, err)
+	}
+	if name == "" {
+		return nil
 	}
 	return &session.CantUndoError{Target: running, Reason: r.stillRunning(running.ID) + ", and it changed " + domain.HideKeysInProse(name, r.cfg.HiddenKeys) + ", which the task before it changed too"}
+}
+
+func notCompared(running session.Undoable, err error) error {
+	return fmt.Errorf("couldn't tell what the task %s, whose command is still running, has changed so far: %w; nothing was undone. Run /undo again, or stop the command first", running.Named(), err)
 }
 
 func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {

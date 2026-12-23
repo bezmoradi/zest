@@ -399,6 +399,16 @@ func (e *LeftAloneError) Error() string {
 
 var ErrUndoStopped = errors.New("you stopped it; what is back stays back, and the next /undo takes back the rest")
 
+type TookTooLongError struct {
+	Limit time.Duration
+}
+
+func (e *TookTooLongError) Error() string { return "it " + e.Took() }
+
+func (e *TookTooLongError) Took() string {
+	return "took longer than " + e.Limit.Truncate(time.Second).String()
+}
+
 type UndoNotSavedError struct {
 	Finished bool
 	Err      error

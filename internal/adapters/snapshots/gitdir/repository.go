@@ -18,7 +18,7 @@ func (r *Repo) Repository(ctx context.Context) (string, error) {
 	if r.unanswered != nil {
 		return "", r.unanswered
 	}
-	limited, cancel := context.WithTimeout(ctx, takeTimeout)
+	limited, cancel := withLimit(ctx, takeTimeout)
 	defer cancel()
 	state, err := r.repository(limited)
 	if err != nil && ctx.Err() == nil && errors.Is(limited.Err(), context.DeadlineExceeded) {

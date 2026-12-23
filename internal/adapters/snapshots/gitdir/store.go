@@ -256,7 +256,7 @@ func (r *Repo) Take(ctx context.Context) (string, error) {
 	} else if err := r.checkIndexed(idx); err != nil {
 		return "", err
 	}
-	limited, cancel := context.WithTimeout(ctx, takeTimeout+timeFor(r.written))
+	limited, cancel := withLimit(ctx, takeTimeout+timeFor(r.written))
 	defer cancel()
 	snap, err := r.take(limited, g)
 	if err != nil {
@@ -351,7 +351,7 @@ func (r *Repo) eachSize(ctx context.Context, g *git, visit func(name string, siz
 		return err
 	}
 	for name := range bytes.SplitSeq(bytes.TrimSuffix(out, []byte{0}), []byte{0}) {
-		if err := ctx.Err(); err != nil {
+		if err := context.Cause(ctx); err != nil {
 			return fmt.Errorf("measuring the project's files: %w", err)
 		}
 		if len(name) == 0 {
@@ -534,13 +534,13 @@ func (r *Repo) ChangedAmong(ctx context.Context, from, to string, names []string
 	return "", nil
 }
 
-func (r *Repo) changed(ctx context.Context, from, to string) ([]string, *git, error) {
+func (r *Repo) changed(ctx context.Context, from, to string) (names []string, g *git, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, takeTimeout)
+	defer func() { err = onlyTooLong(err) }()
+	ctx, cancel := withLimit(ctx, takeTimeout)
 	defer cancel()
-	g, err := r.open(ctx)
-	if err != nil {
+	if g, err = r.open(ctx); err != nil {
 		return nil, nil, err
 	}
 	older, err := r.layoutOf(ctx, g, from)
@@ -564,10 +564,11 @@ func (r *Repo) LeftOut() []string {
 	return slices.Clone(r.refused)
 }
 
-func (r *Repo) Diff(ctx context.Context, from, to, path string) (string, error) {
+func (r *Repo) Diff(ctx context.Context, from, to, path string) (diff string, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	ctx, cancel := context.WithTimeout(ctx, takeTimeout)
+	defer func() { err = onlyTooLong(err) }()
+	ctx, cancel := withLimit(ctx, takeTimeout)
 	defer cancel()
 	g, err := r.open(ctx)
 	if err != nil {

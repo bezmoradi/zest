@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
@@ -59,6 +61,17 @@ type git struct {
 
 	foldsCase   bool
 	caseSetting []string
+}
+
+func withLimit(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, limit, &domain.TookTooLongError{Limit: limit})
+}
+
+func onlyTooLong(err error) error {
+	if slow, ok := errors.AsType[*domain.TookTooLongError](err); ok {
+		return slow
+	}
+	return err
 }
 
 func newGit(path, gitDir, root string, inherited []string) *git {
