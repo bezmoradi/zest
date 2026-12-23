@@ -56,7 +56,7 @@ func (w *treeWriter) tree(entries []indexEntry, prefix int) ([]byte, error) {
 			continue
 		}
 		switch entries[i].mode {
-		case modeFile, modeExecutable, modeSymlink, modeGitlink:
+		case modeFile, modeExecutable, modeSymlink:
 		default:
 			return nil, errIndexFormat
 		}

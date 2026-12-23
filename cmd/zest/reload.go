@@ -217,7 +217,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 		if name == fresh.Provider {
 			out.NextSession = append(out.NextSession, keys...)
 		} else {
-			out.Restart = append(out.Restart, keys...)
+			out.OnSwitch = append(out.OnSwitch, keys...)
 		}
 	}
 	if fresh.Provider != s.cfg.Provider {

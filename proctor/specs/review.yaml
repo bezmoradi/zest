@@ -9219,6 +9219,86 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
 
+  - id: rv-92-tabs-in-a-finding-keep-their-columns
+    name: "in the report of /review, a code block of a finding that is indented with tabs keeps its columns, and a line of backticks indented by a tab stays inside it, on the screen and in the saved file"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: ["init", "rv92-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "rv92-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rv92-${run.id}/pkg/__init__.py", "Plain notes ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "rv92-${run.id}/pkg/__init__.py" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with: { route: reviewer_adversarial, answers: [{ anthropic: { text: "Report of the adversarial reviewer.\n\n## Findings table\n\n| # | Severity | Finding | Location |\n|---|---|---|---|\n| 1 | Medium | Stray | pkg/__init__.py:1 |\n" } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: merge
+        do: anthropic.respond
+        as: merge
+        with:
+          route: review_merge
+          answers:
+            - { anthropic: { tool_use: { name: merged_findings, input: { findings: [{ title: "First ${run.id}", severity: Low, location: "pkg/__init__.py:1", sources: [adversarial], evidence: "none", fix: "Do:\n```go\nfunc f() {\n\tif x {\n\t\treturn\n\t```\n \t}\n}\n```\nthen go on", tested: untested, group: "your decision", claim: "it is there" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "200", "60", "rv92-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: review
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: review-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n     Fix (untested): Do:\n       func f() {\n           if x {\n               return\n           ```\n           }\n       }\n     then go on\n", "\n  HEAD and the change's files stayed as they were during the review.\n", "Saved to ", "cursor-row=› Ask Zest to do something\n"] }
+        save: { review: { from: $.stdout_text, capture: "reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\\.md)" } }
+      - id: reviewer-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 1 } }
+      - id: merge-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_merge } }
+        expect: { equal: { $.count: 1 } }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "reviews/${review}" }
+        expect:
+          contains: { $.text: "   Fix (untested): Do:\n   ```go\n   func f() {\n       if x {\n           return\n       ```\n       }\n   }\n   ```\n   then go on\n" }
+
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows

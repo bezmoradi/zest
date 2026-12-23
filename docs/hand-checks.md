@@ -643,7 +643,7 @@ Proctor's specifications are YAML and JSON, which can't hold an invalid UTF-8 by
 
 ### HC-191: The terminal after a forced exit
 
-With nothing slow to stop, a second signal exits at once only in a window of a few milliseconds before the first one's shutdown ends, which no spec can hit reliably. The specs `mcp-69` to `mcp-73`, `mcp-80` to `mcp-89`, `acp-88`, `acp-98` and `acp-99` check the exit and the servers when an MCP server is slow to stop; whether the shell is usable afterwards needs a real terminal.
+With nothing slow to stop, a second signal exits at once only in a window of a few milliseconds before the first one's shutdown ends, which no spec can hit reliably. The specs `mcp-69` to `mcp-73`, `mcp-80` to `mcp-89`, `mcp-92` to `mcp-97`, `acp-88`, `acp-98` and `acp-99` check the exit and the servers when an MCP server is slow to stop; whether the shell is usable afterwards needs a real terminal.
 
 - Steps: (1) with a fresh `ZEST_HOME` and no key, run `zest` so the welcome screen opens, then from another terminal run `kill -TERM <pid>; kill -TERM <pid>` in one line; type `ls` and Enter. (2) Run `zest key set`, and at the hidden prompt do the same. (3) In a session against Proctor's simulator, approve `trap '' TERM; sleep 60`, then send SIGTERM three times a second apart.
 - Expected: (1) and (2) the shell shows what you type and `ls` runs normally, with no `reset` needed; (3) Zest exits with code 130 after the third signal, without waiting for the command, and the shell works normally.
@@ -858,7 +858,12 @@ A race between processes can't be made to happen on cue in a spec.
 ### HC-271: /undo on a slow disk keeps the screen alive
 
 - Steps: in a project of about 150 MB of files git doesn't ignore, on a slow or network disk, run a task that edits many files, then type `/undo` and, while it plans, press Enter, Ctrl+C and Ctrl+D, and resize the terminal; answer `/undo yes` and do the same while it works. Repeat with `/fork 1 undo` after two such tasks.
-- Expected: the screen keeps redrawing; the line under the input says `/undo is working: wait for it` (`/fork is undoing tasks: wait for it` for the fork), and each key only shows that line again, never quitting, sending or stopping anything; the plan or the result appears once git finishes.
+- Expected: the screen keeps redrawing; the line under the input says `/undo is working: wait for it` (`/fork is undoing tasks: wait for it` for the fork), while `/undo yes` works it says `/undo is working; Ctrl+C stops it`, or the count of files, and Enter and Ctrl+D only show that line again; Ctrl+C stops `/undo yes`, and only shows the line again while a plan or a fork works; the plan or the result appears once git finishes.
+
+### HC-290: /undo keeps files when the project is on another disk
+
+- Steps: on a Mac, `hdiutil create -size 300m -fs HFS+ -volname zesthc /tmp/zesthc.dmg`, attach it with `hdiutil attach /tmp/zesthc.dmg -mountpoint <empty folder>`, and make a project there with `a`, `b` and a link `l`. Have a task rewrite `a`, make `n`, replace `l` by another link and run `chmod 000 b`; then answer `/undo yes`. Repeat with the 300 MB disk filled by `dd` before `/undo yes`, once with `kill -9` of Zest while `/undo yes` replaces about 3,000 files, once while a loop keeps saving `a` by a rename (`while :; do date >t; mv t a; done`), and once on an image made with `-fs ExFAT`, which has no links. After another kill, move the folder that holds a `.zest-undo-…-old` file, start Zest with `--continue` and undo the task again; then move the folder back and start Zest once more. Cut the disk off with `hdiutil detach -force` while `/undo yes` works, attach it again and start Zest.
+- Expected: `a`, `b` with its mode, `l` and `n` go back or away, and the folder the result names holds the task's versions, with their modification times, `l` as a link. The 3,000 files take a few seconds, not half a minute; on exFAT about a minute. What the loop saved last is in the project or in the kept folder. A full project disk loses nothing: what can't be written is named as still not as before. After the kill, the next start leaves no `.zest-undo-…` file in the project, and the next `/undo` finishes. With the folder moved, the result names the `-old` file once, and the last start gives it its name. After the cut, every file's content is in the project or in the kept folder. Detach the disk with `hdiutil detach` and delete the image.
 
 ### HC-272: a watched shell that ends during a slow /undo
 

@@ -12,6 +12,8 @@ const (
 	indexHeader     = 12
 	oidSize         = 20
 	entryFixed      = 62
+	deviceOffset    = 16
+	inodeOffset     = 20
 	modeOffset      = 24
 	sizeOffset      = 36
 	oidOffset       = 40
@@ -33,9 +35,8 @@ type indexEntry struct {
 }
 
 type snapshotIndex struct {
-	entries  []indexEntry
-	size     int64
-	checksum []byte
+	entries []indexEntry
+	size    int64
 }
 
 func readIndex(path string) (snapshotIndex, error) {
@@ -52,7 +53,7 @@ func readIndex(path string) (snapshotIndex, error) {
 	}
 	count := binary.BigEndian.Uint32(data[8:12])
 	body := data[:len(data)-oidSize]
-	idx := snapshotIndex{entries: make([]indexEntry, 0, count), checksum: data[len(body):]}
+	idx := snapshotIndex{entries: make([]indexEntry, 0, count)}
 	at := indexHeader
 	for range count {
 		entry, length, err := readEntry(body[at:], version)

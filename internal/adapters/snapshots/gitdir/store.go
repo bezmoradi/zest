@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 	"github.com/bezmoradi/zest/internal/core/session/ports"
@@ -29,19 +30,25 @@ type Store struct {
 	own     []string
 	findGit func(root string) (string, error)
 	left    func(sessionID string, err error)
+
+	movedGit string
 }
 
-func NewStore(dir string, env, own []string, findGit func(root string) (string, error), left func(sessionID string, err error)) *Store {
-	return &Store{dir: dir, env: env, own: own, findGit: findGit, left: left}
+func NewStore(dir string, env, own []string, movedGit string, findGit func(root string) (string, error), left func(sessionID string, err error)) *Store {
+	return &Store{dir: dir, env: env, own: own, movedGit: movedGit, findGit: findGit, left: left}
 }
 
 func (s *Store) For(sessionID, root string) ports.Snapshots {
-	return &Repo{store: s.dir, env: s.env, own: s.own, id: sessionID, root: root, findGit: s.findGit, left: s.left}
+	return &Repo{store: s.dir, env: s.env, own: s.own, movedGit: s.movedGit, id: sessionID, root: root, findGit: s.findGit, left: s.left}
 }
 
 func (s *Store) Remove(sessionID string) error {
 	if err := checkSessionID(sessionID); err != nil {
 		return err
+	}
+	left, err := finishStopped(filepath.Join(s.dir, sessionID), finishing{})
+	if err := errors.Join(notClearedError(left), err); err != nil {
+		s.left(sessionID, err)
 	}
 	if err := os.RemoveAll(filepath.Join(s.dir, sessionID)); err != nil {
 		return fmt.Errorf("delete the snapshots of session %s: %w", sessionID, err)
@@ -82,16 +89,32 @@ type Repo struct {
 	findGit func(root string) (string, error)
 	left    func(sessionID string, err error)
 
+	movedGit string
+
 	mu        sync.Mutex
 	off       error
 	stored    map[string]bool
 	modes     map[string]pathModes
 	seen      []indexEntry
-	seenModes []seenMode
+	seenFiles []seenFile
 	seenAt    uint32
 	lastModes pathModes
 	refused   []string
 	spelled   map[string]spelling
+	nested    []string
+	leftOut   []string
+	indexRead bool
+	caseRule  caseRule
+	ignored   map[string]int64
+	special   map[string]bool
+	takenAt   time.Time
+	written   int
+	cleared   bool
+
+	notCleared []leftover
+
+	asking     sync.Mutex
+	unanswered error
 }
 
 func (r *Repo) open(ctx context.Context) (*git, error) {
@@ -106,13 +129,14 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 		r.off = err
 		return nil, err
 	}
+	if !r.cleared {
+		r.finishStoppedUndos()
+	}
 	gitDir := filepath.Join(r.store, r.id)
-	folds, err := foldsCase(r.root)
-	if err != nil {
+	g := newGit(path, gitDir, r.root, r.env)
+	if err := clearStaleLocks(gitDir); err != nil {
 		return nil, err
 	}
-	g := newGit(path, gitDir, r.root, r.env)
-	g.foldsCase = folds
 	if _, err := os.Stat(filepath.Join(gitDir, "HEAD")); errors.Is(err, fs.ErrNotExist) {
 		if err := os.Mkdir(gitDir, 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
 			return nil, fmt.Errorf("creating the snapshot folder: %w", err)
@@ -120,14 +144,42 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 		if _, err := g.run(ctx, nil, "init", "-q", "--template="); err != nil {
 			return nil, err
 		}
-		r.stored, r.seen, r.seenModes, r.lastModes = nil, nil, nil, nil
+		r.forgetIndex()
 	} else if err != nil {
 		return nil, fmt.Errorf("reading the snapshot folder: %w", err)
+	}
+	if err := r.decideCase(ctx, g); err != nil {
+		return nil, err
 	}
 	if err := r.writeExclude(gitDir, nil); err != nil {
 		return nil, err
 	}
 	return g, nil
+}
+
+func (r *Repo) finishStoppedUndos() {
+	r.cleared, r.notCleared = true, nil
+	here, err := placeOf(r.root)
+	if err != nil {
+		r.left(r.id, err)
+		return
+	}
+	ids, err := (&Store{dir: r.store}).IDs()
+	if err != nil {
+		r.left(r.id, err)
+		return
+	}
+	for _, id := range ids {
+		left, err := finishStopped(filepath.Join(r.store, id), finishing{here: here, own: id == r.id})
+		r.notCleared = append(r.notCleared, left...)
+		if err := errors.Join(notClearedError(left), err); err != nil {
+			r.left(id, err)
+		}
+	}
+}
+
+func (r *Repo) forgetIndex() {
+	r.stored, r.seen, r.seenFiles, r.lastModes, r.indexRead = nil, nil, nil, nil, false
 }
 
 func (r *Repo) writeExclude(gitDir string, closed []string) error {
@@ -188,6 +240,8 @@ func (r *Repo) Take(ctx context.Context) (string, error) {
 	if r.off != nil {
 		return "", r.off
 	}
+	ctx, done := r.stopAtIgnorePipe(ctx)
+	defer done()
 	g, err := r.open(ctx)
 	if err != nil {
 		return "", err
@@ -202,7 +256,7 @@ func (r *Repo) Take(ctx context.Context) (string, error) {
 	} else if err := r.checkIndexed(idx); err != nil {
 		return "", err
 	}
-	limited, cancel := context.WithTimeout(ctx, takeTimeout)
+	limited, cancel := context.WithTimeout(ctx, takeTimeout+timeFor(r.written))
 	defer cancel()
 	snap, err := r.take(limited, g)
 	if err != nil {
@@ -235,13 +289,30 @@ func (r *Repo) dropStopped(ctx context.Context, g *git, err error) error {
 	if ctx.Err() == nil {
 		return err
 	}
-	r.stored, r.seen, r.seenModes, r.lastModes = nil, nil, nil, nil
-	if rmErr := os.RemoveAll(g.gitDir); rmErr != nil {
+	r.forgetIndex()
+	if rmErr := removeSnapshots(g.gitDir); rmErr != nil {
 		rmErr = fmt.Errorf("the session's first snapshot was stopped before it finished, and deleting what it had copied failed: %w", rmErr)
 		r.left(r.id, rmErr)
 		return rmErr
 	}
 	return err
+}
+
+func removeSnapshots(gitDir string) error {
+	entries, err := os.ReadDir(gitDir)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(entries, func(e fs.DirEntry) bool { return e.Name() == keptName }) {
+		return os.RemoveAll(gitDir)
+	}
+	var errs []error
+	for _, e := range entries {
+		if e.Name() != keptName {
+			errs = append(errs, os.RemoveAll(filepath.Join(gitDir, e.Name())))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func (r *Repo) checkIndexed(idx snapshotIndex) error {
@@ -301,9 +372,8 @@ func (r *Repo) eachSize(ctx context.Context, g *git, visit func(name string, siz
 }
 
 type taken struct {
-	id     string
-	index  snapshotIndex
-	hidden map[string]bool
+	id    string
+	index snapshotIndex
 }
 
 func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
@@ -315,16 +385,31 @@ func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
 			err = errors.Join(err, &leftError{leftErr})
 		}
 	}()
+	index := filepath.Join(g.gitDir, "index")
+	if err := r.dropNested(ctx, g); err != nil {
+		return taken{}, err
+	}
+	r.indexRead = false
+	if r.seen == nil {
+		if err := r.recallLastTake(ctx, g, index); err != nil {
+			return taken{}, err
+		}
+	}
+	started := time.Now()
+	var ignored map[string]int64
+	var ignoredErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { ignored, ignoredErr = r.listIgnored(ctx, g, started) })
 	unseen, err := r.addAll(ctx, g)
+	wg.Wait()
+	if err := errors.Join(err, ignoredErr); err != nil {
+		return taken{}, err
+	}
+	idx, err := r.withoutNested(index)
 	if err != nil {
 		return taken{}, err
 	}
-	index := filepath.Join(g.gitDir, "index")
-	idx, err := readIndex(index)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return taken{}, err
-	}
-	if g.foldsCase {
+	if g.foldsCase || mayHaveAliases(idx.entries) {
 		if idx.entries, err = r.asSpelled(ctx, idx.entries); err != nil {
 			return taken{}, err
 		}
@@ -348,7 +433,11 @@ func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
 	if blob != "" {
 		id += modesSeparator + blob
 	}
-	return taken{id: id, index: idx, hidden: reading.hidden}, nil
+	r.ignored, r.takenAt, r.written = ignored, time.Now(), 0
+	if err := r.writeLastTake(g.gitDir, id); err != nil {
+		return taken{}, err
+	}
+	return taken{id: id, index: idx}, nil
 }
 
 func (r *Repo) storeModes(w *treeWriter, modes pathModes) (string, error) {
@@ -364,33 +453,49 @@ func (r *Repo) storeModes(w *treeWriter, modes pathModes) (string, error) {
 	return blob, nil
 }
 
-func (r *Repo) addAll(ctx context.Context, g *git) (unseen []string, err error) {
+func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 	var closed []string
 	for {
-		_, messages, err := g.output(ctx, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--", ".")
+		_, messages, err := g.output(ctx, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--no-warn-embedded-repo", "--", ".")
 		ge, failed := errors.AsType[*gitError](err)
 		if !failed && err != nil {
-			return nil, err
+			return unreadable{}, err
+		}
+		var unseen unreadable
+		if messages != "" || len(closed) > 0 {
+			var findErr error
+			if unseen, findErr = r.findUnreadable(ctx, g); findErr != nil {
+				return unreadable{}, findErr
+			}
+		}
+		if failed {
+			ge.stderr = unseen.oneLineEach(ge.stderr)
 		}
 		if !failed || ge.onlyUnreadable() {
-			return append(unreadPaths(messages), closed...), nil
+			special, err := r.stillSpecial()
+			unseen.files = append(unseen.files, special...)
+			unseen.folders = slices.Compact(slices.Sorted(slices.Values(slices.Concat(unseen.folders, closed))))
+			return unseen, err
 		}
-		fresh := false
+		fresh := len(unseen.special) > 0
 		for _, rel := range ge.refusedPaths() {
 			if !slices.Contains(r.refused, rel) {
 				r.refused = append(r.refused, rel)
 				fresh = true
 			}
 		}
-		if folder, ok := ge.closedFolder(); ok && !slices.Contains(closed, folder) {
-			closed = append(closed, folder)
-			fresh = true
+		for _, folder := range unseen.folders {
+			if folder != rootFolder && !slices.Contains(closed, folder) {
+				closed = append(closed, folder)
+				fresh = true
+			}
 		}
 		if !fresh {
-			return nil, err
+			return unreadable{}, err
 		}
-		if err := r.writeExclude(g.gitDir, closed); err != nil {
-			return nil, err
+		r.indexRead = false
+		if err := errors.Join(r.writeExclude(g.gitDir, closed), r.dropSpecial(ctx, g, unseen.special), r.dropNested(ctx, g)); err != nil {
+			return unreadable{}, err
 		}
 	}
 }
@@ -401,27 +506,49 @@ const (
 )
 
 func (r *Repo) Changed(ctx context.Context, from, to string) ([]string, error) {
+	names, _, err := r.changed(ctx, from, to)
+	return names, err
+}
+
+func (r *Repo) ChangedAmong(ctx context.Context, from, to string, names []string) (string, error) {
+	changed, g, err := r.changed(ctx, from, to)
+	if err != nil {
+		return "", err
+	}
+	keys := make(map[string]bool, len(changed))
+	for _, name := range changed {
+		keys[g.key(name)] = true
+	}
+	for _, name := range names {
+		if keys[g.key(name)] {
+			return name, nil
+		}
+	}
+	return "", nil
+}
+
+func (r *Repo) changed(ctx context.Context, from, to string) ([]string, *git, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, takeTimeout)
 	defer cancel()
 	g, err := r.open(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	older, err := r.layoutOf(ctx, g, from)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	newer, err := r.layoutOf(ctx, g, to)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	changes, err := r.diff(ctx, g, older, newer)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return slices.Sorted(maps.Keys(changes)), nil
+	return slices.Sorted(maps.Keys(changes)), g, nil
 }
 
 func (r *Repo) LeftOut() []string {
@@ -472,9 +599,9 @@ func removeLock(gitDir string) error {
 }
 
 func removePartialPacks(gitDir string) error {
-	packs, err := filepath.Glob(filepath.Join(gitDir, "objects", "pack", "tmp_*"))
+	packs, err := filesIn(filepath.Join(gitDir, "objects", "pack"), func(name string) bool { return strings.HasPrefix(name, "tmp_") })
 	if err != nil {
-		return fmt.Errorf("listing the pack git left when it was stopped: %w", err)
+		return err
 	}
 	var errs []error
 	for _, p := range packs {

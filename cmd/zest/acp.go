@@ -172,7 +172,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		}
 	}()
 	sanitizer := newSanitizer()
-	store, err := newJournalStore(cfg, sanitizer, stderr)
+	store, err := newJournalStore(cfg, sanitizer, stderr, logLeftFiles(ctx, logger))
 	if err != nil {
 		return agentdomain.ExitError, err
 	}

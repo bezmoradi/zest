@@ -13,6 +13,22 @@ import (
 )
 
 func (r *Repo) Repository(ctx context.Context) (string, error) {
+	r.asking.Lock()
+	defer r.asking.Unlock()
+	if r.unanswered != nil {
+		return "", r.unanswered
+	}
+	limited, cancel := context.WithTimeout(ctx, takeTimeout)
+	defer cancel()
+	state, err := r.repository(limited)
+	if err != nil && ctx.Err() == nil && errors.Is(limited.Err(), context.DeadlineExceeded) {
+		r.unanswered = fmt.Errorf("git didn't answer within %s in the project's own repository, so Zest doesn't ask it again in this session", takeTimeout)
+		return "", r.unanswered
+	}
+	return state, err
+}
+
+func (r *Repo) repository(ctx context.Context) (string, error) {
 	path, err := r.findGit(r.root)
 	if err != nil {
 		return "", err

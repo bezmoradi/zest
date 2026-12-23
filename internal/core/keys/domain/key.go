@@ -12,7 +12,7 @@ var (
 	ErrKeyRefused = errors.New("the API key's store was refused")
 )
 
-const redacted = "[redacted]"
+const hidden = "[Zest's API key, hidden]"
 
 type Key struct {
 	secret *string
@@ -36,15 +36,15 @@ func (k Key) Redact(text string) string {
 	if k.secret == nil {
 		return text
 	}
-	return strings.ReplaceAll(text, *k.secret, redacted)
+	return strings.ReplaceAll(text, *k.secret, hidden)
 }
 
 func (k Key) String() string {
-	return redacted
+	return hidden
 }
 
 func (k Key) GoString() string {
-	return redacted
+	return hidden
 }
 
 type reasonError struct {

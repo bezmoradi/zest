@@ -60,6 +60,7 @@ type Deps struct {
 	Notes              ports.SessionNotes
 	Watch              ports.ShellWatch
 	Snapshots          sessionports.Snapshots
+	OtherSessions      func(from, to time.Time) ([]string, error)
 	Instructions       ports.ProjectInstructions
 	BuilderTools       ports.ToolRegistry
 	BuilderNotes       ports.SessionNotes
@@ -111,6 +112,7 @@ type Config struct {
 	PendingUndo           string
 	Undoable              []session.Undoable
 	Undone                bool
+	PassedOver            bool
 	Worked                bool
 	EarlierPrompts        []string
 	HiddenKeys            []string
@@ -184,9 +186,12 @@ type Runner struct {
 	builderUndo      string
 	lastPolicy       *session.Policy
 	undone           bool
+	passed           bool
 	passedOver       map[string]bool
 	edited           []string
-	opened           <-chan string
+	opened           <-chan *session.TooBigError
+	warmCtx          context.Context
+	measuring        sync.Mutex
 	parent           *Runner
 	changedTools     *changedTools
 	lent             *domain.Budget
@@ -243,6 +248,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		pendingUndo:      cfg.PendingUndo,
 		undoable:         slices.Clone(cfg.Undoable),
 		undone:           cfg.Undone,
+		passed:           cfg.PassedOver,
 		builderOn:        cfg.Builder,
 		recordedBuilder:  cfg.LeftBuilder,
 		toldBefore:       cfg.ToldBefore,

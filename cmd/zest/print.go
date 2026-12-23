@@ -95,7 +95,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 	}
 
-	store, err := newJournalStore(cfg, sanitizer, stderr)
+	store, err := newJournalStore(cfg, sanitizer, stderr, logLeftFiles(ctx, logger))
 	if err != nil {
 		return agentdomain.ExitError, err
 	}

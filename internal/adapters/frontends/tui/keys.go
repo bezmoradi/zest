@@ -236,7 +236,7 @@ func (m *model) continueLine() bool {
 
 func (m *model) interrupt() tea.Cmd {
 	if m.undoing != "" {
-		return m.setHint(m.undoing, true)
+		return m.stopUndoWork()
 	}
 	if m.opening != nil {
 		if m.opening.stopping {

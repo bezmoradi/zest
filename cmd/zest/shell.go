@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"regexp"
 	"slices"
@@ -135,7 +136,7 @@ func unusableShell(err error) error {
 
 func checkShell(ctx context.Context, executable string) error {
 	root, err := sessionRoot()
-	if err != nil {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	runner := local.New(local.Config{Executable: executable, SessionRoot: root})

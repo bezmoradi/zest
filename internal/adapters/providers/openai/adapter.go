@@ -211,9 +211,6 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, onT
 		t := &timing{start: time.Now()}
 		r := a.attempt(ctx, reqCtx, req.Model, body, key, onText, t)
 		r.resp.RequestID = key.Redact(r.resp.RequestID)
-		if r.err != nil {
-			r.err.Message, r.err.RequestID = key.Redact(r.err.Message), key.Redact(r.err.RequestID)
-		}
 		took := time.Since(t.start)
 		pe := r.err
 		if pe == nil {

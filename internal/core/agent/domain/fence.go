@@ -226,18 +226,12 @@ func withoutTabs(line string) string {
 }
 
 func withoutColumns(line string, columns int) string {
-	column := 0
-	for i := range len(line) {
-		switch {
-		case column >= columns || line[i] != ' ' && line[i] != '\t':
-			return strings.Repeat(" ", max(column-columns, 0)) + line[i:]
-		case line[i] == '\t':
-			column += tabStop - column%tabStop
-		default:
-			column++
-		}
+	rest := strings.TrimLeft(line, " \t")
+	if rest == "" {
+		return ""
 	}
-	return ""
+	column := len(withoutTabs(line[:len(line)-len(rest)]))
+	return strings.Repeat(" ", max(column-columns, 0)) + rest
 }
 
 func indentOf(line string) int {

@@ -75,6 +75,10 @@ func listMCP(ctx context.Context, stdout, stderr io.Writer, exitCode *int, kills
 	}
 	defer context.AfterFunc(ctx, func() { kills.leave(stderr) })()
 	client := connectMCP(ctx, cfg, sanitizer, nil, kills)
+	if ctx.Err() != nil {
+		*exitCode = agentdomain.ExitInterrupted
+		return errors.Join(errors.New("listing the MCP servers was stopped"), stopListed(ctx, client))
+	}
 	var b strings.Builder
 	failed := false
 	for _, state := range client.States() {
@@ -95,16 +99,19 @@ func listMCP(ctx context.Context, stdout, stderr io.Writer, exitCode *int, kills
 	}
 	_, writeErr := io.WriteString(stdout, b.String())
 	kills.leave(stderr)
-	closeErr := client.Close(context.WithoutCancel(ctx))
-	if writeErr != nil {
-		return errors.Join(writeErr, closeErr)
-	}
-	if closeErr != nil {
+	closeErr := stopListed(ctx, client)
+	switch {
+	case ctx.Err() != nil:
+		*exitCode = agentdomain.ExitInterrupted
+	case failed || closeErr != nil:
 		*exitCode = agentdomain.ExitError
-		return fmt.Errorf("stopping the MCP servers: %w", closeErr)
 	}
-	if failed {
-		*exitCode = agentdomain.ExitError
+	return errors.Join(writeErr, closeErr)
+}
+
+func stopListed(ctx context.Context, client *mcp.Client) error {
+	if err := client.Close(context.WithoutCancel(ctx)); err != nil {
+		return fmt.Errorf("stopping the MCP servers: %w", err)
 	}
 	return nil
 }

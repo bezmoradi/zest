@@ -27,5 +27,8 @@ if [ -f "$home/otel-sim.pid" ]; then
 	esac
 fi
 rm -f "${home:?}/github-sim.pid" "${home:?}/otel-sim.pid"
+if [ -d "${home:?}/run" ] && [ ! -h "${home:?}/run" ]; then
+	find "${home:?}/run" -type d ! -perm -700 -exec chmod u+rwx {} \;
+fi
 rm -rf "${home:?}/bin" "${home:?}/run" "${home:?}/anthropic-sim.pid" "${home:?}/binding.yaml" "${home:?}/topology"
 echo "down: stopped the simulators and removed what up.sh made in $home"
