@@ -629,6 +629,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - When you rename a folder while `/undo` works in it, also when you make a new one of that name at once, the result names each temporary file that is left there, and Zest clears them once the folder has its name back; before, they stayed without a word.
 - When `/undo` can't put a file back or keep it, the reason names the folder to open instead of a system call and a temporary file.
 - When `/undo` can't remove an empty folder the task made, it says to delete the folder yourself, once you have opened the folder it is in; before, it gave only the system's reason.
+- When a task deleted a file in a folder, closed the folder to listing and left another path git can't read, `/undo` counts the file as back once it is; before, the result listed it as still not as before.
 - A repository without a commit, or a folder that can be listed but not entered, that turns up in a project git reads slowly costs only that task its snapshot; before, it could turn `/undo` off for the session.
 - Ctrl+C stops a task at once while it waits for the session's first snapshot, such as in a large project or on a slow disk; before, `stopping` stayed until that snapshot was done.
 - On a Mac where `xcode-select` answers late, only that task goes without a snapshot, not the whole session, it waits at most about 10 seconds, and Ctrl+C ends the wait.

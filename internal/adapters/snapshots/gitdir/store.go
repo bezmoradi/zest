@@ -165,8 +165,7 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 	if err := r.decideCase(ctx, g); err != nil {
 		return nil, err
 	}
-	r.shut = r.stillShut()
-	if err := r.writeExclude(gitDir); err != nil {
+	if err := r.leaveOut(g); err != nil {
 		return nil, err
 	}
 	return g, nil
@@ -195,6 +194,11 @@ func (r *Repo) finishStoppedUndos() {
 
 func (r *Repo) forgetIndex() {
 	r.stored, r.seen, r.seenFiles, r.lastModes, r.indexRead = nil, nil, nil, nil, false
+}
+
+func (r *Repo) leaveOut(g *git) error {
+	r.shut = r.stillShut()
+	return r.writeExclude(g.gitDir)
 }
 
 func (r *Repo) writeExclude(gitDir string) error {
@@ -469,7 +473,7 @@ func (r *Repo) storeModes(w *treeWriter, modes pathModes) (string, error) {
 }
 
 func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
-	if err := r.dropSpecial(ctx, g); err != nil {
+	if err := errors.Join(r.leaveOut(g), r.dropSpecial(ctx, g)); err != nil {
 		return unreadable{}, err
 	}
 	var firstGone time.Time
