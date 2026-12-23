@@ -212,7 +212,7 @@ func buildProvider(cfg configs.Config, keys keyports.KeyStore, secrets []string,
 	inAPIText := func(text string) string { return agentdomain.HideKeysInAPIText(text, secrets) }
 	sanitize := newSanitizer().Sanitize
 	hideKeys := func(text string) string { return agentdomain.HideAsShown(text, inAPIText, sanitize) }
-	adapter, err := wiring.build(cfg, keys, logger, tracer, hideKeys, personPauses)
+	adapter, err := wiring.build(cfg, rememberedKeys{KeyStore: keys}, logger, tracer, hideKeys, personPauses)
 	if err != nil {
 		return nil, err
 	}
