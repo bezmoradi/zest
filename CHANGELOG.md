@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- Ctrl+C in the Ctrl+O view stops the run, or quits on the second press with an empty input; before, it did nothing.
 - Each row of the `/resume` picker shows the start of the session's first message.
 - The advice for an edit of a file a package manager shares between projects no longer says to change it with a command, which would change it for all of them.
 - `/theme` and `/reload` ask the terminal for its background again, so a switch between light and dark takes effect without a restart.
