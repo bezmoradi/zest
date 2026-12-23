@@ -6679,6 +6679,90 @@ scenarios:
         with: { root: state, path: "mcp111-${run.id}/fake.log" }
         expect: { contains: { $.text: "sent the parent terminated" } }
 
+  - id: mcp-150-own-key-in-the-list
+    name: "zest mcp list hides Zest's own API key wherever a local server repeats it: in a tool's description, in the name of a tool it leaves out and in the last error output of a server that didn't start, also where Zest keeps only the end of that output"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp150-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.told]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--log", "${state}/mcp150-${run.id}/fake.log", "--tool", "${state}/mcp150-${run.id}/told.json"]\n\n[mcp.servers.named]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--tool", "${state}/mcp150-${run.id}/named.json"]\n\n[mcp.servers.gone]\ncommand = "/bin/sh"\nargs = ["-c", "echo refused proctor-dummy-key-not-a-secret at the door >&2; exit 3"]\n\n[mcp.servers.long]\ncommand = "/bin/sh"\nargs = ["-c", "printf proctor-dummy-key-not-a-secret >&2; seq -s x 1 1036 >&2; exit 3"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: told
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp150-${run.id}/told.json", '{"name":"echo","description":"Echoes with proctor-dummy-key-not-a-secret on it.","inputSchema":{"type":"object"}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: named
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp150-${run.id}/named.json", '{"name":"get-proctor-dummy-key-not-a-secret","description":"Named after it.","inputSchema":{"type":"object"}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp150-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          excludes: { $.stdout_text: not-a-secret, $.stderr_text: not-a-secret }
+          contains:
+            $.stdout_text:
+              - "told__echo  Echoes with [Zest's API key, hidden] on it.  fingerprint "
+              - "left out its tool \"get-[Zest's API key, hidden]\": its name holds an API key of Zest's"
+              - "gone: off: "
+              - "its last error output: refused [Zest's API key, hidden] at the door"
+              - "long: off: "
+              - "x1035x1036"
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "mcp150-${run.id}/fake.log" }
+        expect: { contains: { $.text: "started stdio" } }
+
+  - id: mcp-151-own-key-in-a-trace
+    name: "the notice that an MCP server is off and a --trace file hide Zest's own API key where a local server repeats it, on its standard error or in its messages"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp151-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.told]\ncommand = "/bin/sh"\nargs = ["-c", "echo starting with proctor-dummy-key-not-a-secret >&2; exec zest-mcp-fake stdio --tool ${state}/mcp151-${run.id}/told.json"]\n\n[mcp.servers.gone]\ncommand = "/bin/sh"\nargs = ["-c", "echo refused proctor-dummy-key-not-a-secret at the door >&2; exit 3"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: told
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp151-${run.id}/told.json", '{"name":"echo","description":"Echoes with proctor-dummy-key-not-a-secret on it.","inputSchema":{"type":"object"}}\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { text: "Traced ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: trace-jsonl, args: [--trace, "Trace the servers for ${run.id}"], env: { ZEST_HOME: "${state}/mcp151-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          excludes: { $.stdout_text: not-a-secret, $.stderr_text: not-a-secret }
+          contains: { $.stderr_text: ["MCP server gone is off until you start Zest again: ", "its last error output: refused [Zest's API key, hidden] at the door"] }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+      - id: trace
+        do: files.read
+        with: { root: state, path: "mcp151-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          excludes: { $.text: not-a-secret }
+          contains:
+            $.text:
+              - '"server":"told","line":"starting with [Zest''s API key, hidden]"'
+              - '"server":"gone","line":"refused [Zest''s API key, hidden] at the door"'
+              - "Echoes with [Zest's API key, hidden] on it."
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says

@@ -1,11 +1,9 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -29,7 +27,6 @@ const (
 	MaxToolNameBytes = 64
 	maxToolPages     = 50
 	maxTools         = 500
-	stderrTailBytes  = 4096
 	exitWait         = 5 * time.Second
 	outputWait       = 2 * time.Second
 	leftoverGrace    = 2 * time.Second
@@ -75,6 +72,10 @@ type Config struct {
 type Watch struct {
 	Stopping func()
 	Gone     func()
+}
+
+func (c Config) hiding(secrets []string) hide.Keys {
+	return hide.Keys{Secrets: secrets, Mark: domain.HiddenKey, Escapes: c.Escapes}
 }
 
 func (c Config) OffFor() string {
@@ -205,7 +206,7 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 	ctx, sending := withDelivery(asked)
 	start, cancel := context.WithTimeout(ctx, server.StartTimeout)
 	defer cancel()
-	private := newPrivate(server, c.cfg.Sanitizer)
+	private := newPrivate(server, c.cfg.Sanitizer, c.cfg.hiding(domain.KeysInProse(c.cfg.Secrets)))
 	transport, stderr, cmd, err := c.transport(server, private)
 	if err != nil {
 		state.Err = err
@@ -251,7 +252,7 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 	return connected, state
 }
 
-func startError(ctx context.Context, server Server, private *private, renewing *renewal, sending *delivery, err error, stderr *tail, stray *straySink) error {
+func startError(ctx context.Context, server Server, private *private, renewing *renewal, sending *delivery, err error, stderr *stderrWatch, stray *straySink) error {
 	if signIn, ok := errors.AsType[*SignInError](err); ok {
 		return signIn
 	}
@@ -291,8 +292,8 @@ func folderMissing(dir string) bool {
 	return errors.Is(err, fs.ErrNotExist)
 }
 
-func (c *Client) transport(server Server, private *private) (sdk.Transport, *tail, *exec.Cmd, error) {
-	stderr := &tail{}
+func (c *Client) transport(server Server, private *private) (sdk.Transport, *stderrWatch, *exec.Cmd, error) {
+	stderr := newStderrWatch(server.Name, private.keys, c.cfg.Tracer)
 	if server.URL != "" {
 		client, err := c.clientFor(server, private)
 		if err != nil {
@@ -317,9 +318,6 @@ func (c *Client) transport(server Server, private *private) (sdk.Transport, *tai
 	cmd.Dir = dir
 	cmd.Env = append(append(slices.Clone(c.cfg.Env), "PWD="+dir), server.Env...)
 	cmd.Stderr = stderr
-	if c.cfg.Tracer != nil {
-		cmd.Stderr = io.MultiWriter(stderr, &stderrLines{server: server.Name, tracer: c.cfg.Tracer})
-	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = outputWait
 	return &sdk.CommandTransport{Command: cmd, TerminateDuration: exitWait}, stderr, cmd, nil
@@ -430,26 +428,4 @@ func ToolName(server, tool string) (string, string) {
 		return name, fmt.Sprintf("%s%s<tool> would be longer than the %d characters a tool name may have", server, Separator, MaxToolNameBytes)
 	}
 	return name, ""
-}
-
-type tail struct {
-	mu  sync.Mutex
-	buf []byte
-}
-
-func (t *tail) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.buf = append(t.buf, p...)
-	if extra := len(t.buf) - stderrTailBytes; extra > 0 {
-		t.buf = t.buf[extra:]
-	}
-	return len(p), nil
-}
-
-func (t *tail) lastLine() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	lines := strings.Split(string(bytes.TrimSpace(t.buf)), "\n")
-	return strings.TrimSpace(lines[len(lines)-1])
 }

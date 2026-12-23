@@ -1,9 +1,7 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
-	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -66,52 +64,4 @@ func (c *tracedConn) note(direction string, msg jsonrpc.Message, err error) {
 		return
 	}
 	c.tracer.Trace("mcp", "server", c.server, "direction", direction, "message", shown)
-}
-
-const (
-	maxTracedStderrBytes = 1 << 20
-	stderrCapNote        = "[Zest traces no more of this server's standard error: it wrote more than 1 MiB]"
-)
-
-type stderrLines struct {
-	mu      sync.Mutex
-	server  string
-	tracer  contracts.Tracer
-	partial []byte
-	traced  int
-	capped  bool
-}
-
-func (s *stderrLines) Write(p []byte) (int, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.capped {
-		return len(p), nil
-	}
-	s.partial = append(s.partial, p...)
-	for !s.capped {
-		i := bytes.IndexByte(s.partial, '\n')
-		if i < 0 {
-			break
-		}
-		s.line(s.partial[:i])
-		s.partial = s.partial[i+1:]
-	}
-	if s.capped || len(s.partial) > stderrTailBytes {
-		s.line(s.partial)
-		s.partial = nil
-	}
-	return len(p), nil
-}
-
-func (s *stderrLines) line(text []byte) {
-	if s.capped {
-		return
-	}
-	if s.traced += len(text) + 1; s.traced > maxTracedStderrBytes {
-		s.capped = true
-		s.tracer.Trace("mcp_stderr", "server", s.server, "line", stderrCapNote)
-		return
-	}
-	s.tracer.Trace("mcp_stderr", "server", s.server, "line", string(text))
 }

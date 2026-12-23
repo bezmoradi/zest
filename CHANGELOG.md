@@ -691,6 +691,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - On a Mac where `xcode-select` answers late, only that task goes without a snapshot, not the whole session, it waits at most about 10 seconds, and Ctrl+C ends the wait.
 - After a kill in the middle of a note in a stopped undo's record, the result of `/undo` no longer names the same file again each time.
 - `/export` says in plain words why it can't write its file or folder, such as that the disk is full, instead of the system call that failed.
+- An MCP server's tool descriptions in `zest mcp list`, the last error output of one that didn't start and what a `--trace` file records of it no longer show Zest's own API key when the server repeats it, and a tool whose name holds the key is left out ([keys.md](docs/reference/keys.md#the-keys-other-protections)).
 
 ## 0.4.0 (2026-12-18)
 

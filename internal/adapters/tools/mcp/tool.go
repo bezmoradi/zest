@@ -15,7 +15,6 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -63,6 +62,9 @@ func (c *Client) newTool(server Server, l *link, t *sdk.Tool) (*Tool, string) {
 	name, problem := ToolName(server.Name, t.Name)
 	if problem != "" {
 		return nil, problem
+	}
+	if l.private.withoutKeys(t.Name) != t.Name {
+		return nil, "its name holds an API key of Zest's"
 	}
 	if l.private.hideCredentials(t.Name) != t.Name {
 		return nil, "its name repeats a secret Zest sends the server"
@@ -391,8 +393,7 @@ func resource(r *sdk.ResourceContents) string {
 }
 
 func (t *Tool) withoutKeys(text string) string {
-	keys := hide.Keys{Secrets: t.cfg.Secrets, Mark: domain.HiddenKey, Escapes: t.cfg.Escapes}
-	return string(keys.Bytes([]byte(text)))
+	return string(t.cfg.hiding(t.cfg.Secrets).Bytes([]byte(text)))
 }
 
 func (t *Tool) capped(text string) (string, bool) {

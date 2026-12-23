@@ -17,6 +17,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"golang.org/x/oauth2"
 
+	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -30,6 +31,7 @@ var secretFields = []string{"client_secret", "code", "code_verifier", "refresh_t
 
 type private struct {
 	sanitizer contracts.Sanitizer
+	keys      hide.Keys
 	address   string
 	origin    string
 	shown     []string
@@ -37,8 +39,8 @@ type private struct {
 	values    []sentValue
 }
 
-func newPrivate(server Server, sanitizer contracts.Sanitizer) *private {
-	p := &private{sanitizer: sanitizer, address: server.URL}
+func newPrivate(server Server, sanitizer contracts.Sanitizer, keys hide.Keys) *private {
+	p := &private{sanitizer: sanitizer, keys: keys, address: server.URL}
 	for _, h := range server.Headers {
 		p.addHeader(h.Name, h.Value)
 	}
@@ -204,6 +206,7 @@ func (p *private) hideAll(text string) string {
 }
 
 func (p *private) hide(text string, values []sentValue) string {
+	text = p.withoutKeys(text)
 	if len(values) == 0 {
 		return text
 	}
@@ -213,6 +216,10 @@ func (p *private) hide(text string, values []sentValue) string {
 		return hidden
 	}
 	return text
+}
+
+func (p *private) withoutKeys(text string) string {
+	return string(p.keys.Bytes([]byte(text)))
 }
 
 type notingTransport struct {
