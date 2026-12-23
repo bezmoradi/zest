@@ -176,13 +176,30 @@ func (k *keptFolder) take(p *project, t *takenFile) error {
 }
 
 func cause(err error) error {
-	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok && pathErr.Error() == err.Error() {
 		return pathErr.Err
 	}
-	if linkErr, ok := errors.AsType[*os.LinkError](err); ok {
+	if linkErr, ok := errors.AsType[*os.LinkError](err); ok && linkErr.Error() == err.Error() {
 		return linkErr.Err
 	}
-	return err
+	joined, ok := errors.AsType[joinedErrors](err)
+	if !ok {
+		return err
+	}
+	parts := joined.Unwrap()
+	if errors.Join(parts...).Error() != err.Error() {
+		return err
+	}
+	causes := make([]error, len(parts))
+	for i, part := range parts {
+		causes[i] = cause(part)
+	}
+	return errors.Join(causes...)
+}
+
+type joinedErrors interface {
+	error
+	Unwrap() []error
 }
 
 func leftAlone(err error) error {

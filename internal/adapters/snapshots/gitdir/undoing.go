@@ -84,7 +84,7 @@ func startUndoing(gitDir string, p *project, number int, task string, files []st
 	for held := false; !held; {
 		u.tag = rand.Text()[:tagChars]
 		if u.file, held, err = holdNewFile(filepath.Join(gitDir, undoingPrefix+u.tag)); err != nil {
-			return nil, fmt.Errorf("recording the undo: %w", err)
+			return nil, fmt.Errorf("recording the undo: %w", cause(err))
 		}
 	}
 	fields := u.fields()
@@ -93,7 +93,7 @@ func startUndoing(gitDir string, p *project, number int, task string, files []st
 		fields = append(fields, fileMark+name)
 	}
 	if err := errors.Join(u.write(fields...), withFile(gitDir, folderToDisk), u.file.Sync()); err != nil {
-		return nil, errors.Join(fmt.Errorf("recording the undo: %w", err), u.file.Close(), os.Remove(u.file.Name()))
+		return nil, errors.Join(fmt.Errorf("recording the undo: %w", cause(err)), u.file.Close(), os.Remove(u.file.Name()))
 	}
 	return u, nil
 }
@@ -134,15 +134,15 @@ func (u *undoing) write(fields ...string) error {
 func appendTo(file *os.File, fields ...string) error {
 	info, err := file.Stat()
 	if err != nil {
-		return fmt.Errorf("reading the size of an undo's record: %w", err)
+		return fmt.Errorf("reading the size of an undo's record: %w", cause(err))
 	}
 	end, err := endOfNotes(file, info.Size())
 	if err != nil {
-		return fmt.Errorf("reading the end of an undo's record: %w", err)
+		return fmt.Errorf("reading the end of an undo's record: %w", cause(err))
 	}
 	if end < info.Size() {
 		if err := file.Truncate(end); err != nil {
-			return fmt.Errorf("cutting an unfinished note off an undo's record: %w", err)
+			return fmt.Errorf("cutting an unfinished note off an undo's record: %w", cause(err))
 		}
 	}
 	if _, err := io.WriteString(file, record(fields...)); err != nil {
@@ -175,7 +175,7 @@ func (u *undoing) makes(folder string, final fs.FileMode) error {
 func (u *undoing) changesMode(mark, folder, known string, now, final fs.FileMode) error {
 	info, err := u.project.root.Lstat(localPath(known))
 	if err != nil {
-		return fmt.Errorf("recording the undo: %w", err)
+		return fmt.Errorf("recording the undo: %w", cause(err))
 	}
 	return u.write(mark + strings.Join([]string{octal(now), octal(final), strconv.FormatUint(inodeOf(info), 10), folder}, " "))
 }
@@ -188,7 +188,7 @@ func (u *undoing) empties(folders []string) error {
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("recording the undo: %w", err)
+			return fmt.Errorf("recording the undo: %w", cause(err))
 		}
 		fields = append(fields, emptiedMark+strconv.FormatUint(inodeOf(info), 10)+" "+folder)
 	}

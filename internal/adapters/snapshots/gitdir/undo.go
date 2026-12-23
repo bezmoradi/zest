@@ -924,14 +924,14 @@ func (k *folderKeeper) remove(ctx context.Context, names []string, progress *und
 			continue
 		}
 		entries, err := fs.ReadDir(k.root.FS(), dir)
-		if errors.Is(err, fs.ErrNotExist) || len(entries) > 0 {
+		if isGone(err) || len(entries) > 0 {
 			continue
 		}
 		if err != nil {
 			errs = append(errs, fmt.Errorf("reading the folder %s: %w", dir, cause(err)))
 			continue
 		}
-		if err := k.removeFolder(dir); err != nil && !errors.Is(err, fs.ErrNotExist) && !isFilled(err) {
+		if err := k.removeFolder(dir); err != nil && !isGone(err) && !isFilled(err) {
 			errs = append(errs, fmt.Errorf("removing the empty folder %s: %w", dir, k.toDeleteByHand(dir, err)))
 		}
 	}
