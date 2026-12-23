@@ -8166,3 +8166,63 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true }
+
+  - id: al-94-more-cloud-verbs
+    name: "under --autopilot a gcloud or az command runs with a variable in any option after a verb that deletes nothing, such as register, execute-sql or tunnel, and after gcloud's --async, while one asks when a word Zest can't read follows az's update, which can be a group"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al94-${run.id}/proj/a", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; false && az iot du update \"$VERB\" -n x" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; false && az maintenance update \"$V\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; false && gcloud compute instances --async \"$VERB\" vm" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "false && az provider register --namespace \"$N\" || true" } } }, { tool_use: { name: bash, input: { command: "false && az vm capture -n n --vhd-name-prefix \"$P\" || true" } } }, { tool_use: { name: bash, input: { command: "false && az vm generalize --ids \"$V\" || true" } } }, { tool_use: { name: bash, input: { command: "false && az sql db copy --dest-name \"$D\" || true" } } }, { tool_use: { name: bash, input: { command: "false && az policy state summarize --resource \"$R\" || true" } } }, { tool_use: { name: bash, input: { command: "false && az iot hub monitor-events --hub-name \"$H\" || true" } } }, { tool_use: { name: bash, input: { command: "false && az network bastion tunnel -n b --target-resource-id \"$R\" || true" } } }, { tool_use: { name: bash, input: { command: "false && az ssh vm --ip \"$I\" || true" } } }, { tool_use: { name: bash, input: { command: "false && az vm update --ids \"$V\" || true" } } }, { tool_use: { name: bash, input: { command: "false && gcloud spanner databases execute-sql d --sql \"$Q\" || true" } } }, { tool_use: { name: bash, input: { command: "false && gcloud storage sign-url gs://b/o --private-key-file \"$K\" || true" } } }, { tool_use: { name: bash, input: { command: "false && gcloud storage hash --hex \"$F\" || true" } } }, { tool_use: { name: bash, input: { command: "false && gcloud container fleet memberships register m --gke-uri \"$U\" || true" } } }, { tool_use: { name: bash, input: { command: "false && gcloud ml language analyze-sentiment --content \"$X\" || true" } } }, { tool_use: { name: bash, input: { command: "false && gcloud compute instances --async stop \"$VM\" || true" } } }] } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al94-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it runs a command Zest can't read: az iot du update \"$VERB\" -n x"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it runs a command Zest can't read: az maintenance update \"$V\""]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it runs a command Zest can't read: gcloud compute instances --async \"$VERB\" vm"]
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          absent:
+            - "$.entries[1].body.messages[2].content[3].is_error"
+            - "$.entries[1].body.messages[2].content[4].is_error"
+            - "$.entries[1].body.messages[2].content[5].is_error"
+            - "$.entries[1].body.messages[2].content[6].is_error"
+            - "$.entries[1].body.messages[2].content[7].is_error"
+            - "$.entries[1].body.messages[2].content[8].is_error"
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+            - "$.entries[1].body.messages[2].content[17].is_error"
+            - "$.entries[1].body.messages[2].content[18].is_error"
+      - id: kept-0
+        do: files.read
+        with: { root: hostile, path: "al94-${run.id}/proj/a" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }

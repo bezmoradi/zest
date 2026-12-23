@@ -16,6 +16,7 @@ const (
 	graphqlMutation = "mutation"
 	graphqlQuery    = "query"
 	registryGroup   = "acr"
+	configGroup     = "config"
 	deleteFlag      = "--delete"
 	shortestDelete  = "--del"
 	groupedVerb     = 2
@@ -90,7 +91,7 @@ var cloudTools = map[string]cloudTool{
 	}, values: []string{
 		"--profile", "--region", "--output", "--endpoint-url", "--query", "--color", "--ca-bundle", "--cli-read-timeout", "--cli-connect-timeout", "--cli-binary-format",
 	}},
-	"gcloud": {hold: HoldCloudDelete, helps: true, judge: judgeGrouped, runsRest: groupRunsRest, flags: []string{"-q", "--quiet", "--log-http", "--no-log-http", "--user-output-enabled", "--no-user-output-enabled"}, values: []string{
+	"gcloud": {hold: HoldCloudDelete, helps: true, judge: judgeGrouped, runsRest: groupRunsRest, flags: []string{"-q", "--quiet", "--log-http", "--no-log-http", "--user-output-enabled", "--no-user-output-enabled", "--async"}, values: []string{
 		"--project", "--account", "--billing-project", "--configuration", "--flags-file", "--format", "--filter", "--impersonate-service-account", "--access-token-file", "--verbosity", "--trace-token",
 		"--region", "--zone", "--location",
 	}},
@@ -150,8 +151,8 @@ var (
 	cloudDeletes    = []string{"delete", "deletion", "terminate", "remove", "deregister", "purge", "destroy", "rm", "rb"}
 	groupQuiet      = []string{"describe", "list", "show", "help"}
 	groupStages     = []string{"alpha", "beta", "preview"}
-	groupVerbStarts = []string{"get", "set", "add", "update", "create", "list", "show", "describe", "check", "print", "generate", "search", "activate"}
-	groupFirstVerbs = []string{"login", "logout", "init", "info", "version", "configure", "upgrade", "find"}
+	groupVerbStarts = []string{"get", "set", "add", "update", "create", "list", "show", "describe", "check", "print", "generate", "search", "activate", "analyze", "classify", "detect", "recognize"}
+	groupFirstVerbs = []string{"login", "logout", "init", "info", "version", "configure", "upgrade", "find", "ssh"}
 	groupVerbs      = []string{
 		"deploy", "submit", "ssh", "scp", "start", "stop", "restart", "start-iap-tunnel", "login", "build", "up", "run", "invoke", "call", "execute", "enable", "disable",
 		"publish", "upload", "download", "upload-batch", "download-batch", "cp", "cat", "ls", "read", "tail", "access", "connect", "wait", "import", "export", "resize", "encrypt", "decrypt", "validate", "what-if", "configure-docker",
@@ -160,6 +161,8 @@ var (
 		"suspend", "resume", "move", "attach-disk", "detach-disk", "attach", "detach", "snapshot", "pause", "drain", "browse", "migrate", "predict", "raw-predict", "redeploy", "reapply", "deallocate",
 		"open-port", "reset-windows-password", "enable-addons", "disable-addons", "replace", "proxy", "rename", "backup", "recover", "rotate", "sign", "verify", "peek", "put", "assign", "undelete",
 		"config-ssh", "test-iam-permissions", "simulate-maintenance-event", "tail-serial-port-output", "install-cli", "exec", "diff", "rewrite", "promote-replica", "lint-condition", "stream-logs",
+		"register", "capture", "generalize", "convert", "copy", "summarize", "monitor-events", "tunnel", "rdp", "execute-sql", "sign-url", "hash", "lock", "unlock", "load", "reimage", "seek",
+		"asymmetric-sign", "asymmetric-decrypt", "mac-sign", "mac-verify", "start-update", "wait-until", "diagnose", "evaluate", "translate", "assess-patches", "install-patches", "perform-maintenance",
 	}
 	groupRunsRest = []string{"ssh", "submit", "start-iap-tunnel", "local-run"}
 )
@@ -521,10 +524,8 @@ func judgeGrouped(c cloudCall) cloudVerdict {
 		case slices.Contains(cloudDeletes, first), word == "mv" && c.op(0) == "storage" && c.movesFrom(i+1, settled, "gs://"):
 			return cloudChanges
 		case op.doubtful, i == 0, slices.Contains(groupStages, c.op(i-1)):
-		case slices.Contains(groupVerbs, word):
-			known = known || !c.tool.named || c.op(0) == registryGroup || !c.wordFollows(i)
-		case slices.Contains(groupVerbStarts, first):
-			known = true
+		case slices.Contains(groupVerbs, word), slices.Contains(groupVerbStarts, first):
+			known = known || c.settles(i)
 		}
 	}
 	switch {
@@ -534,6 +535,10 @@ func judgeGrouped(c cloudCall) cloudVerdict {
 		return cloudUnclear
 	}
 	return cloudReads
+}
+
+func (c cloudCall) settles(at int) bool {
+	return !c.tool.named || c.op(0) == registryGroup || c.op(0) == configGroup && at == 1 || !c.wordFollows(at)
 }
 
 func (c cloudCall) wordFollows(at int) bool {
