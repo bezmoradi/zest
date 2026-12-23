@@ -321,11 +321,11 @@ func (r *Repo) checkIndexed(idx snapshotIndex) error {
 }
 
 func (r *Repo) stopOnTimeout(ctx, limited context.Context, g *git, err error) error {
-	if ctx.Err() == nil && errors.Is(limited.Err(), context.DeadlineExceeded) {
+	if slow, ok := errors.AsType[*domain.TookTooLongError](context.Cause(limited)); ok && ctx.Err() == nil {
 		if sizeErr := r.checkSize(ctx, g); sizeErr != nil {
 			return sizeErr
 		}
-		r.off = fmt.Errorf("a snapshot took longer than %s, so Zest takes no more snapshots in this session", takeTimeout)
+		r.off = fmt.Errorf("a snapshot %s, so Zest takes no more snapshots in this session", slow.Took())
 		return r.off
 	}
 	return err

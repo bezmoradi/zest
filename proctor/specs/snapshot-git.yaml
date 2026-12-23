@@ -936,3 +936,114 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+  - id: sgit-12-limit-of-a-snapshot-after-many-files
+    name: "a snapshot that takes too long after an /undo of many files names the time it really had, not the shorter one of other snapshots"
+    steps:
+      - id: set
+        do: zest.run
+        with: { command: fixture, args: ["files", "project/sgit12-${run.id}", "60"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit12-${run.id}.tools/git", "#!/bin/sh\nhere=$(dirname \"$0\")\nPATH=$(printf %s \"$PATH\" | cut -d: -f2-)\ncase \" $* \" in\n*\" add \"*) if [ -e \"$here/late\" ] && [ ! -s 1 ]; then exec sleep 40; fi ;;\nesac\nexec git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-3
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/sgit12-${run.id}.tools/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "for f in *; do echo z > \"$f\"; done"} } } }
+            - { anthropic: { text: "Done 1 for sgit12-${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo y > new"} } } }
+            - { anthropic: { text: "Done 2 for sgit12-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-with-tools", "sgit12-${run.id}", "100", "60", "sgit12-${run.id}", "sgit12-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-task
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit12-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-task
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for sgit12-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: type-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit12-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +1,.*' } }
+      - id: set-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sgit12-${run.id}.tools/late", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit12-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit12-${run.id}"] }
+        eventually: { within: 50s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*couldn.t\s+check:.*' } }
+      - id: type-task-2
+        do: zest.run
+        with: { command: tmux, args: ["type", "sgit12-${run.id}", "Turn 2 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-2
+        do: zest.run
+        with: { command: tmux, args: ["keys", "sgit12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-task-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit12-${run.id}"] }
+        eventually: { within: 40s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 2 for sgit12-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: real-limit
+        do: zest.run
+        with: { command: tmux-screen, args: ["sgit12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*a\s+snapshot\s+took\s+longer\s+than\s+6s,\s+so\s+Zest\s+takes\s+no\s+more\s+snapshots\s+in\s+this\s+session.*' } }
+      - id: tree
+        do: zest.run
+        with: { command: tree-text, args: ["sgit12-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./1 = \n./10 = \n./11 = \n./12 = \n./13 = \n./14 = \n./15 = \n./16 = \n./17 = \n./18 = \n./19 = \n./2 = \n./20 = \n./21 = \n./22 = \n./23 = \n./24 = \n./25 = \n./26 = \n./27 = \n./28 = \n./29 = \n./3 = \n./30 = \n./31 = \n./32 = \n./33 = \n./34 = \n./35 = \n./36 = \n./37 = \n./38 = \n./39 = \n./4 = \n./40 = \n./41 = \n./42 = \n./43 = \n./44 = \n./45 = \n./46 = \n./47 = \n./48 = \n./49 = \n./5 = \n./50 = \n./51 = \n./52 = \n./53 = \n./54 = \n./55 = \n./56 = \n./57 = \n./58 = \n./59 = \n./6 = \n./60 = \n./7 = \n./8 = \n./9 = \n./new = y \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
