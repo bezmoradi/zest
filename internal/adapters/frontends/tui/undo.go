@@ -28,6 +28,8 @@ const (
 	undoUnsure    = "Zest couldn't tell whether commits or staged changes were made since the task began; any stay as they are."
 	undoUncovered = "What is listed under Not covered stays as the task's edits left it. /undo yes undoes the rest."
 	undoStays     = "What is listed under Not covered stays as it is. /undo yes undoes the rest."
+	undoClosed    = " (open it and run /undo again to take back what is in it)"
+	undoClosedAll = " (open them and run /undo again to take back what is in them)"
 	undoPassOver  = "What is listed under Not covered stays as it is. /undo yes passes over this task, so the next /undo offers the task before it."
 	undoNoPlan    = "run /undo first to see what it changes"
 	undoUsage     = "usage: /undo, /undo yes or /undo overwrite"
@@ -223,6 +225,13 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 
 func (m *model) besideRows(plan session.UndoPlan) []reportRow {
 	var rows []reportRow
+	if len(plan.Closed) > 0 {
+		advice := undoClosed
+		if len(plan.Closed) > 1 {
+			advice = undoClosedAll
+		}
+		rows = append(rows, m.undoRow("Closed now", m.pathList(plan.Closed)+advice, m.th.warning))
+	}
 	for _, u := range uncoveredReasons {
 		if names := plan.UncoveredFor(u.reason); len(names) > 0 {
 			rows = append(rows, m.undoRow("Not covered", m.pathList(names)+u.text, m.th.warning))

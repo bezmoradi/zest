@@ -103,6 +103,7 @@ type UndoPlan struct {
 	OnlyModes       map[string]bool
 	NotCovered      []string
 	Uncovered       []Uncovered
+	Closed          []string
 	RepositoryMoved bool
 	RepositoryErr   error
 	RepositoryTook  time.Duration

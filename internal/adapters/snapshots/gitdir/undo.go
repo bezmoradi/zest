@@ -147,6 +147,7 @@ type undoWork struct {
 	actual  map[string]string
 	made    map[string]bool
 	edited  map[string]bool
+	closed  map[string]bool
 	origins map[stamp]bool
 	before  *layout
 	after   *layout
@@ -221,7 +222,7 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	if err != nil {
 		return nil, err
 	}
-	w := &undoWork{git: g, plan: domain.UndoPlan{Target: target}, paths: map[string]domain.PathChange{}, since: map[string]bool{}, listed: map[string]bool{}, actual: map[string]string{}, edited: map[string]bool{}, made: map[string]bool{}}
+	w := &undoWork{git: g, plan: domain.UndoPlan{Target: target}, paths: map[string]domain.PathChange{}, since: map[string]bool{}, listed: map[string]bool{}, actual: map[string]string{}, edited: map[string]bool{}, closed: map[string]bool{}, made: map[string]bool{}}
 	for _, l := range []struct {
 		id string
 		to **layout
@@ -270,7 +271,7 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	}
 	uncovered := slices.SortedFunc(slices.Values(w.plan.Uncovered), func(a, b domain.Uncovered) int { return strings.Compare(a.Path, b.Path) })
 	w.plan = domain.PlanUndo(target, w.paths, since)
-	w.plan.Uncovered = uncovered
+	w.plan.Uncovered, w.plan.Closed = uncovered, slices.Sorted(maps.Keys(w.closed))
 	if w.plan.Edited, w.plan.NotCovered, err = r.sortEdits(ctx, g, target, w.paths); err != nil {
 		return nil, err
 	}
@@ -439,7 +440,11 @@ func (w *undoWork) compareFolders(p *project) error {
 				delete(w.paths, name)
 				continue
 			}
-			if state.kind != folderHidden && (state.kind != folderReal || state.mode != w.after.modes.of(name)) {
+			shut, err := w.shutAbove(p, name)
+			if err != nil {
+				return err
+			}
+			if shut || state.kind != folderHidden && (state.kind != folderReal || state.mode != w.after.modes.of(name)) {
 				w.since[w.key(name)] = true
 			}
 			continue
@@ -454,7 +459,7 @@ func (w *undoWork) compareFolders(p *project) error {
 			}
 			continue
 		}
-		shut, err := w.closedForWriting(p, name)
+		shut, err := w.shutAbove(p, name)
 		if err != nil {
 			return err
 		}
@@ -485,22 +490,45 @@ func (w *undoWork) compareFolders(p *project) error {
 	return nil
 }
 
-func (w *undoWork) closedForWriting(p *project, name string) (bool, error) {
-	holder, mode := "", fs.FileMode(0)
+func (w *undoWork) closedAbove(p *project, name string) (string, error) {
+	type realFolder struct {
+		name string
+		mode fs.FileMode
+	}
+	var there []realFolder
+	missing := false
 	for folder := range foldersAbove(name) {
 		state, err := p.look(folder)
 		if err != nil {
-			return false, err
+			return "", err
 		}
 		if state.kind != folderReal {
+			missing = state.kind == folderMissing
 			break
 		}
-		holder, mode = folder, state.mode
+		there = append(there, realFolder{name: folder, mode: state.mode})
 	}
-	if _, listed := w.paths[holder]; listed || holder == "" || w.asTheTaskLeftIt(holder, mode) {
-		return false, nil
+	for i, folder := range there {
+		if _, listed := w.paths[folder.name]; listed || w.asTheTaskLeftIt(folder.name, folder.mode) {
+			continue
+		}
+		need := mayRead | mayEnter
+		if i == len(there)-1 && (missing || !domain.IsFolder(name)) {
+			need |= mayWrite
+		}
+		if !allows(p.dir, folder.name, need) {
+			return folder.name, nil
+		}
 	}
-	return !allows(p.dir, holder, mayWrite|mayEnter), nil
+	return "", nil
+}
+
+func (w *undoWork) shutAbove(p *project, name string) (bool, error) {
+	folder, err := w.closedAbove(p, name)
+	if folder != "" {
+		w.closed[folder] = true
+	}
+	return folder != "", err
 }
 
 func (w *undoWork) reappeared(p *project, name string) (bool, error) {
