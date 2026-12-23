@@ -55,6 +55,8 @@ type Session struct {
 	Context       agentports.ContextView
 	Undoer        sessionports.Undoer
 	Notes         func() (string, error)
+	Drafts        func() ([]session.Draft, error)
+	KeepDrafts    func(drafts []session.Draft) error
 	Watch         agentports.ShellWatch
 	Provider      *ProviderSwitch
 }
@@ -230,18 +232,19 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 			closeErr = closeSession(*o.result)
 		}
 	}
+	keepErr := m.keepUnsent()
 	closeErr = errors.Join(closeErr, closeSession(m.session))
 	if closeErr != nil {
 		closeErr = fmt.Errorf("close the session journal: %w", closeErr)
 	}
 	u.last = m.session.Info.ID
 	if u.forced.Load() && errors.Is(runErr, tea.ErrProgramKilled) {
-		return agentdomain.ExitInterrupted, closeErr
+		return agentdomain.ExitInterrupted, errors.Join(keepErr, closeErr)
 	}
 	if runErr != nil {
 		runErr = fmt.Errorf("terminal UI: %w", runErr)
 	}
-	if err := errors.Join(runErr, closeErr); err != nil {
+	if err := errors.Join(runErr, keepErr, closeErr); err != nil {
 		if code == agentdomain.ExitSuccess {
 			code = agentdomain.ExitError
 		}

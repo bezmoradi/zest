@@ -173,6 +173,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	if o.purpose == openFirst && strings.TrimSpace(m.cfg.Prompt) != "" {
 		listen = tea.Batch(listen, m.readPictures(agentdomain.PromptImagePaths(m.cfg.Prompt), m.giveFirstBack, m.startFirst))
 	}
+	listen = tea.Batch(listen, m.bringBackUnsent(o))
 	if m.pictures != 0 {
 		m.held = append(m.held, heldMsg{msg: afterOpenMsg(o.then), at: m.arrived})
 		return listen

@@ -776,6 +776,8 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		Context:       runner,
 		Undoer:        runner,
 		Notes:         func() (string, error) { return s.store.Notes(started.Header.SessionID) },
+		Drafts:        func() ([]session.Draft, error) { return s.store.Drafts(started.Header.SessionID) },
+		KeepDrafts:    func(drafts []session.Draft) error { return s.store.SetDrafts(started.Header.SessionID, drafts) },
 		Watch:         started.Watch(),
 		Resumed:       resumed,
 		ContextTokens: started.State.Context,

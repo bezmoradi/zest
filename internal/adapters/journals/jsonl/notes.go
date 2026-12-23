@@ -27,11 +27,12 @@ type notesFile struct {
 	suffix string
 	infix  string
 	name   string
+	limit  int64
 }
 
 var (
-	mainNotes    = notesFile{suffix: notesSuffix, infix: notesTempInfix, name: "session notes"}
-	builderNotes = notesFile{suffix: builderNotesSuffix, infix: builderNotesTempInfix, name: "builder's notes"}
+	mainNotes    = notesFile{suffix: notesSuffix, infix: notesTempInfix, name: "session notes", limit: maxNotesBytes}
+	builderNotes = notesFile{suffix: builderNotesSuffix, infix: builderNotesTempInfix, name: "builder's notes", limit: maxNotesBytes}
 )
 
 type BuilderNotes struct {
@@ -92,15 +93,15 @@ func (s *Store) readNotes(nf notesFile, sessionID string) (string, error) {
 	if !info.Mode().IsRegular() {
 		return "", fmt.Errorf("the %s %s: %w", nf.name, path, closeAfter(f, errors.New("not a regular file")))
 	}
-	data, err := io.ReadAll(io.LimitReader(f, maxNotesBytes+1))
+	data, err := io.ReadAll(io.LimitReader(f, nf.limit+1))
 	if err != nil {
 		return "", fmt.Errorf("read the %s %s: %w", nf.name, path, closeAfter(f, err))
 	}
 	if err := f.Close(); err != nil {
 		return "", fmt.Errorf("close the %s %s: %w", nf.name, path, err)
 	}
-	if len(data) > maxNotesBytes || !utf8.Valid(data) {
-		return "", fmt.Errorf("the %s %s are over %d KiB or not UTF-8", nf.name, path, maxNotesBytes>>10)
+	if int64(len(data)) > nf.limit || !utf8.Valid(data) {
+		return "", fmt.Errorf("the %s %s are over %d KiB or not UTF-8", nf.name, path, nf.limit>>10)
 	}
 	return string(data), nil
 }
@@ -144,6 +145,9 @@ func (s *Store) removeNotesLeftovers(id string) error {
 		rest, ok := strings.CutPrefix(entry.Name(), "."+id+notesTempInfix)
 		if !ok {
 			rest, ok = strings.CutPrefix(entry.Name(), "."+id+builderNotesTempInfix)
+		}
+		if !ok {
+			rest, ok = strings.CutPrefix(entry.Name(), "."+id+draftsFile.infix)
 		}
 		if !ok || rest == "" || strings.Trim(rest, "0123456789") != "" || !entry.Type().IsRegular() {
 			continue

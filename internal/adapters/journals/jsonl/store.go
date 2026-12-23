@@ -671,6 +671,9 @@ func (s *Store) removeFiles(id string) error {
 	if err := os.Remove(filepath.Join(s.dir, id+builderNotesSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("delete the builder's notes of session %s: %w", id, err)
 	}
+	if err := s.SetDrafts(id, nil); err != nil {
+		return err
+	}
 	return s.removeNotesLeftovers(id)
 }
 
