@@ -695,3 +695,29 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 12 } }
+
+  - id: eh-41-full-context-of-a-helper
+    name: "an explore helper whose conversation no longer fits the context window says so in its result, and names no command, since the model that reads it can type none"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where eh41 ${run.id}?" } } } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "prompt is too long: 1000321 tokens > 1000000 maximum" } } }
+            - { anthropic: { text: "Went on eh41 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Explore too much eh41 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Went on eh41 ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains: { "$.entries[2].body.messages[2].content[0].content": "longer fits the model's context window" }
+          excludes: { "$.entries[2].body.messages[2].content[0].content": ["/compact", "/new", "/retry"] }
