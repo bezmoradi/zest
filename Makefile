@@ -9,7 +9,7 @@ GITLEAKS_IMAGE := ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79
 MARKDOWNLINT_IMAGE := docker.io/davidanson/markdownlint-cli2:v0.24.2@sha256:c768e94d8bb161c449bde28f60656929ca1f02c3010a405f65c9cac71563a889
 TYPOS_VERSION := 1.53.0
 INSTRUCTIONS_MAX_BYTES := 3700
-BINARY_MAX_BYTES := 57671680
+BINARY_MAX_BYTES := 50331648
 GO_MODULES := . tools/repocheck proctor/tools/jsonlcheck proctor/tools/mcpfake proctor/tools/acpclient proctor/tools/splitproxy proctor/tools/tlsecho proctor/tools/wasmgen
 LINT_SYSTEMS := linux darwin
 WASM_GUEST_MODULES := proctor/tools/wasmguests/describer
@@ -55,8 +55,13 @@ changelog:
 instructions:
 	@go run -C tools/repocheck . instructions "$(CURDIR)" $(INSTRUCTIONS_MAX_BYTES)
 
-size: build
-	@bytes=$$(wc -c < zest | tr -d ' '); if [ "$$bytes" -gt $(BINARY_MAX_BYTES) ]; then echo "size: zest is $$bytes bytes, over BINARY_MAX_BYTES, $(BINARY_MAX_BYTES); find what grew before raising it"; exit 1; fi
+size:
+	@out=$$(mktemp -d) && trap 'rm -rf "$$out"' EXIT && for t in $(CROSS_TARGETS); do \
+		GOOS=$${t%/*} GOARCH=$${t#*/} CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o "$$out/zest" ./cmd/zest || exit 1; \
+		bytes=$$(wc -c < "$$out/zest" | tr -d ' '); \
+		echo "size: $$t $$bytes bytes"; \
+		if [ "$$bytes" -gt $(BINARY_MAX_BYTES) ]; then echo "size: zest for $$t is over BINARY_MAX_BYTES, $(BINARY_MAX_BYTES); find what grew before raising it"; exit 1; fi; \
+	done
 
 fix:
 	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go fix ./...) || exit 1; done
