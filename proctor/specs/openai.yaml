@@ -1776,6 +1776,59 @@ scenarios:
         with: { after: "${mark}", where: { $.route: responses } }
         expect: { equal: { $.count: 3, $.unmatched: 0 } }
 
+  - id: oa-50-waiting-out-a-rate-limit
+    name: "with OpenAI too, --print and JSON Lines say on stderr why Zest waits before it sends a request again and how long"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/oa50-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/oa50-${run.id}/notes.txt", "Notes.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "oa50-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "openai" } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "oa50-${run.id}/notes.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "Notes." } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { status: 429, headers: { retry-after: "2" }, json: { error: { type: requests, code: rate_limit_exceeded, message: "Slow down oa50." } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Answered oa50 ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Answered oa50 ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":30,"output_tokens":5}}}
+
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa50-${run.id}", "Wait for OpenAI ${run.id}"], env: { ZEST_HOME: "${state}/oa50-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          contains: { $.stderr_text: "zest: rate limited, trying again in 2s\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 2 } }
+
 tables:
   - id: oa-07-base-url-refused
     name: an OpenAI base URL over plain http to another machine, or one that holds a user name and password, stops zest with exit 2 naming the setting before any request, blaming the config file only for its own value and the variable alone for the environment's, and the password never appears in the message
