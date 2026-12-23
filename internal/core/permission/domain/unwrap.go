@@ -20,6 +20,7 @@ type Script struct {
 }
 
 const (
+	zshLookup       = "="
 	lastStageOption = "lastpipe"
 	xargsProgram    = "xargs"
 	loneDash        = "-"
@@ -94,6 +95,7 @@ var (
 		"-":         {},
 		"noglob":    {},
 		"nocorrect": {},
+		"repeat":    {operands: 1},
 		"builtin":   {},
 		"command":   {short: table(map[option][]byte{optFlag: []byte("p"), optLookup: []byte("vV")})},
 		"exec":      {short: table(map[option][]byte{optFlag: []byte("l"), optClear: []byte("c"), optValue: []byte("a")})},
@@ -720,7 +722,11 @@ func execCloses(words []string, start, i int) bool {
 }
 
 func programName(word string) string {
-	if name := word[strings.LastIndexByte(word, '/')+1:]; name != "" {
+	name := word[strings.LastIndexByte(word, '/')+1:]
+	if found, ok := strings.CutPrefix(name, zshLookup); ok && name == word {
+		name = found
+	}
+	if name != "" {
 		return name
 	}
 	return word
