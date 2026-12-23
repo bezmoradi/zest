@@ -152,7 +152,7 @@ func (m *model) settleKeys() tea.Cmd {
 		return nil
 	}
 	more := m.typedInput.typesBefore(m.waiting.last().Add(burstGap))
-	if m.approval == nil && more {
+	if m.approval == nil && (more || len(m.waiting.keys) > 1) {
 		return m.typeWaiting()
 	}
 	if m.approval != nil && (more || m.waitingIsText()) {
