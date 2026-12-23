@@ -79,7 +79,7 @@ type Classification struct {
 	IsFolder   func(path string) bool
 	Ignored    func(path string, effort *Effort) IgnoreFinding
 	WalkFolder FolderWalk
-	Expand     func(pattern string, settings GlobSettings, effort *Effort) []string
+	Expand     func(pattern string, settings GlobSettings, effort *Effort) (found []string, whole bool)
 }
 
 const (

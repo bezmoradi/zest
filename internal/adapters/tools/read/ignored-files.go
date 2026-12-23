@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-	"time"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -22,7 +21,6 @@ const (
 	excludesFile       = "info/exclude"
 	maxIgnoreFileBytes = 1 << 20
 	maxFolderEntries   = 100_000
-	maxFolderTime      = 2 * time.Second
 
 	testsPerStep = 8
 	bytesPerStep = 32
@@ -34,7 +32,6 @@ type IgnoredFiles struct {
 	roots        []string
 	folders      map[string]*repository
 	walked       int
-	walking      time.Duration
 }
 
 type repository struct {
@@ -68,14 +65,11 @@ func (i *IgnoredFiles) Ignored(path string, effort *permission.Effort) permissio
 }
 
 func (i *IgnoredFiles) Walk(folder string, effort *permission.Effort, visit permission.FolderVisit) (whole bool) {
-	started := time.Now()
-	until := started.Add(maxFolderTime - i.walking)
-	defer func() { i.walking += time.Since(started) }()
 	info, err := os.Lstat(folder)
 	if err != nil || !info.IsDir() {
 		return true
 	}
-	return i.walk(folder, "", until, effort, visit) != walkCut
+	return i.walk(folder, "", effort, visit) != walkCut
 }
 
 type walkEnd int
@@ -86,7 +80,7 @@ const (
 	walkCut
 )
 
-func (i *IgnoredFiles) walk(top, rel string, until time.Time, effort *permission.Effort, visit permission.FolderVisit) walkEnd {
+func (i *IgnoredFiles) walk(top, rel string, effort *permission.Effort, visit permission.FolderVisit) walkEnd {
 	folder := filepath.Join(top, filepath.FromSlash(rel))
 	entries, err := entriesOf(folder, maxFolderEntries-i.walked+1)
 	switch {
@@ -98,7 +92,7 @@ func (i *IgnoredFiles) walk(top, rel string, until time.Time, effort *permission
 	rules := i.folder(folder, effort)
 	for _, entry := range entries {
 		i.walked++
-		if i.walked > maxFolderEntries || time.Now().After(until) {
+		if i.walked > maxFolderEntries || !effort.MayLook() {
 			return walkCut
 		}
 		inner := path.Join(rel, entry.Name())
@@ -114,7 +108,7 @@ func (i *IgnoredFiles) walk(top, rel string, until time.Time, effort *permission
 		if !entry.IsDir() {
 			continue
 		}
-		if end := i.walk(top, inner, until, effort, visit); end != walkDone {
+		if end := i.walk(top, inner, effort, visit); end != walkDone {
 			return end
 		}
 	}

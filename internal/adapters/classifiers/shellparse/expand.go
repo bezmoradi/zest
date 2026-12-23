@@ -28,13 +28,14 @@ type expansion struct {
 	settings domain.GlobSettings
 	effort   *domain.Effort
 	found    []string
+	cut      bool
 }
 
-func expandPattern(pattern string, settings domain.GlobSettings, effort *domain.Effort) []string {
+func expandPattern(pattern string, settings domain.GlobSettings, effort *domain.Effort) (found []string, whole bool) {
 	e := expansion{settings: settings, effort: effort}
 	root := filepath.VolumeName(pattern) + string(filepath.Separator)
 	e.from(root, strings.Split(strings.TrimPrefix(pattern, root), string(filepath.Separator)))
-	return e.found
+	return e.found, !e.cut
 }
 
 func (e *expansion) from(folder string, parts []string) {
@@ -71,22 +72,27 @@ func (e *expansion) from(folder string, parts []string) {
 }
 
 func (e *expansion) entries(folder string, visit func(entry os.DirEntry)) {
+	if e.cut || !e.effort.MayLook() {
+		e.cut = true
+		return
+	}
 	f, err := os.Open(folder)
 	if err != nil {
 		return
 	}
 	var all []os.DirEntry
-	for err == nil && e.effort.Spend(1) {
+	for err == nil && e.effort.Spend(1) && e.effort.MayLook() {
 		var some []os.DirEntry
 		some, err = f.ReadDir(entriesAtATime)
 		all = append(all, some...)
 	}
+	e.cut = err == nil
 	if f.Close() != nil {
 		return
 	}
 	slices.SortFunc(all, func(a, b os.DirEntry) int { return cmp.Compare(a.Name(), b.Name()) })
 	for _, entry := range all {
-		if e.effort.Spent() {
+		if e.cut || e.effort.Spent() {
 			return
 		}
 		visit(entry)

@@ -68,9 +68,14 @@ func (s Spot) ignoredHold(paths []string, call Call, inside func(start string) d
 		if rebuilt(s.Root, path) {
 			continue
 		}
-		for _, target := range s.matches(path, call.Globs) {
+		targets, whole := s.matches(path, call.Globs)
+		for _, target := range targets {
 			if !s.Effort.Spend(matchSteps) {
 				return HoldExhausted
+			}
+			if len(targets) > 1 && !s.Effort.MayLook() {
+				whole = false
+				break
 			}
 			reached := s.deleted(target, written)
 			root, inProject := s.projectOf(reached)
@@ -88,6 +93,9 @@ func (s Spot) ignoredHold(paths []string, call Call, inside func(start string) d
 			if hold := s.insideHold(s.matchedName(written, path, target), reached, inside(written)); hold != "" {
 				return hold
 			}
+		}
+		if !whole {
+			return HoldOn(HoldDeleteUnchecked, Tilde(written, s.Places.Home))
 		}
 	}
 	return ""
@@ -154,11 +162,12 @@ func (s Spot) findingHold(found IgnoreFinding, written string) string {
 	return ""
 }
 
-func (s Spot) matches(path string, settings GlobSettings) []string {
+func (s Spot) matches(path string, settings GlobSettings) (targets []string, whole bool) {
 	if !strings.ContainsAny(path, GlobChars) || s.Expand == nil {
-		return []string{path}
+		return []string{path}, true
 	}
-	return append([]string{path}, s.Expand(path, settings, s.Effort)...)
+	found, whole := s.Expand(path, settings, s.Effort)
+	return append([]string{path}, slices.DeleteFunc(found, func(target string) bool { return same(target, s.Root) })...), whole
 }
 
 func rebuilt(root, path string) bool {
