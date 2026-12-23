@@ -5283,7 +5283,7 @@ scenarios:
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
 
   - id: ins-67-typed-while-forking
-    name: "what is typed while /fork opens the new session waits behind the forked prompt: Down on the empty input brings it back"
+    name: "what is pasted right behind the Enter of /fork, while the new session opens, waits behind the forked prompt: Down on the empty input brings it back"
     steps:
       - id: file
         do: zest.run
@@ -6571,6 +6571,25 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: at-open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "@"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: at-listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Tab completes · Esc closes"]}}
+      - id: clear-at
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared-at
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": ["Tab completes"]}}
       - id: two
         do: zest.run
         with: {"command": "tmux", "args": ["type", "s-${run.id}", "2"]}
@@ -6725,7 +6744,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.unmatched": 0, "$.count": 2}, "contains": {"$.entries[1].body.messages[-1].content[-1].text": ["steer third"]}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 2}, "length": {"$.entries[1].body.messages": 6}, "contains": {"$.entries[1].body.messages[-3].content[-1].text": ["steer first"], "$.entries[1].body.messages[-2].content[-1].text": ["steer second"], "$.entries[1].body.messages[-1].content[-1].text": ["steer third"]}}
 
   - id: ins-74-ctrl-c-in-the-full-output-view
     name: "in the Ctrl+O view Ctrl+C closes the view and stops the run; with no run it closes the view and keeps a draft, and with an empty input the next one quits with exit code 0"
