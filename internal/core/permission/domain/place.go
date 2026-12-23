@@ -12,10 +12,11 @@ type Place struct {
 	AfterCd bool
 	Folders []string
 	Lost    bool
+	Guessed bool
 }
 
 func (p Place) Enter(targets ...string) Place {
-	out := Place{AfterCd: true, Folders: slices.Clone(p.Folders), Lost: p.Lost}
+	out := Place{AfterCd: true, Folders: slices.Clone(p.Folders), Lost: p.Lost, Guessed: p.Guessed}
 	for _, target := range targets {
 		if target == "" || Unread(target) {
 			continue
@@ -44,13 +45,17 @@ func (p Place) Knows(target string) bool {
 }
 
 func (p Place) Key() string {
-	switch {
-	case !p.AfterCd:
+	if !p.AfterCd {
 		return ""
-	case p.Lost:
-		return "/\x00" + strings.Join(p.Folders, "\x00")
 	}
-	return "\x00" + strings.Join(p.Folders, "\x00")
+	key := "\x00" + strings.Join(p.Folders, "\x00")
+	if p.Lost {
+		key = "/" + key
+	}
+	if p.Guessed {
+		key = "?" + key
+	}
+	return key
 }
 
 func (p Place) paths(root, written string) []string {

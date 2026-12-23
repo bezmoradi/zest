@@ -68,6 +68,10 @@ var (
 	}
 )
 
+func (o options) joinedArguments(args []string) arguments {
+	return o.arguments(o.separated(args))
+}
+
 func (a arguments) destination() (string, []string) {
 	if a.has(optTarget) {
 		return a.last(optTarget), a.operands
@@ -83,7 +87,7 @@ func deletedBy(name string, args []string) ([]string, bool) {
 	if name != "mv" && name != "rsync" {
 		return nil, false
 	}
-	given := writerReadings[name][0].arguments(args)
+	given := writerReadings[name][0].joinedArguments(args)
 	folder, sources := given.destination()
 	if name == "mv" {
 		return sources, true
@@ -128,7 +132,7 @@ func writeTargets(name string, args []string) []string {
 	}
 	var targets []string
 	for _, reading := range writerReadings[name] {
-		targets = append(targets, writtenBy(name, reading.arguments(args))...)
+		targets = append(targets, writtenBy(name, reading.joinedArguments(args))...)
 	}
 	return targets
 }

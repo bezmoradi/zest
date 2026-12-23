@@ -163,6 +163,24 @@ func InHome(word, home string) (path string, ok bool) {
 	return "", false
 }
 
+func readableStart(word, home string) string {
+	bare := inputQuotes.Replace(Written(word))
+	if strings.HasPrefix(bare, "<(") || strings.HasPrefix(bare, ">(") {
+		return ""
+	}
+	before := ""
+	for _, start := range homeSpellings {
+		if rest, found := strings.CutPrefix(bare, start); found && home != "" && strings.HasPrefix(rest, "/") {
+			before, bare = home, rest
+			break
+		}
+	}
+	if at := strings.IndexAny(bare, expansionChars+GlobChars); at >= 0 {
+		bare = bare[:at]
+	}
+	return before + bare
+}
+
 func oneWord(word string) bool {
 	written := Written(word)
 	if strings.ContainsAny(written, `'\@`) {

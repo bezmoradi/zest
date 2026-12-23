@@ -1061,6 +1061,7 @@ func (w *walker) changeFolder(words []string) {
 		}
 	}
 	atHome, ok := domain.InHome(target, w.home)
+	w.place.Guessed = w.place.Guessed || !w.homeKnown && (target == "" || ok)
 	switch {
 	case target == "":
 		target = w.home

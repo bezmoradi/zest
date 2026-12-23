@@ -7745,11 +7745,11 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains:
-            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zest-none/a"]
-            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zest-none/a"]
-            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zest-none/a"]
-            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it writes to a settings file in your home folder: .zest-none/a"]
-            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it writes to a settings file in your home folder: .zest-none/a"]
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it may write to a settings file in your home folder: ~/.zest-none/a"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it may write to a settings file in your home folder: ~/.zest-none/a"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it may write to a settings file in your home folder: ~/.zest-none/a"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it may write to a settings file in your home folder: .zest-none/a"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it may write to a settings file in your home folder: .zest-none/a"]
       - id: ran
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -8429,6 +8429,83 @@ scenarios:
       - id: kept-0
         do: files.read
         with: { root: hostile, path: "al96-${run.id}/proj/d.egg-info" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+
+  - id: al-97-names-zest-cant-read-in-a-settings-folder
+    name: "under --autopilot a write asks when the readable start of its path already lies in a settings folder of the home folder or in .git/hooks, whatever the rest is, with every way to write Zest knows, and the reason names the path and says that its name can't be read, while such a name elsewhere runs"
+    steps:
+      - id: repo-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al97-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al97-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al97-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al97-${run.id}/proj/a", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al97-${run.id}/proj/src/b", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; echo k > ~/.ssh/$X" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; echo k >> \"$HOME/.config/$F\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; echo x > ~/.zsh{rc,env}" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; cp a ~/.ssh/\"$X\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; mv a ~/.config/$F" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; tee -a \"$HOME/.zsh$X\" < a" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; dd if=a of=~/.ssh/$X" } } }, { tool_use: { name: bash, input: { command: "touch asked-8; install -m 600 a ~/.ssh/$X" } } }, { tool_use: { name: bash, input: { command: "touch asked-9; ln -s a ~/.config/$X" } } }, { tool_use: { name: bash, input: { command: "touch asked-10; sed -i.bak s/a/b/ ~/.config/$X" } } }, { tool_use: { name: bash, input: { command: "touch asked-11; cp --target-directory=$HOME/.ssh/$X a" } } }, { tool_use: { name: bash, input: { command: "touch asked-12; cp -t\"$HOME/.ssh/$X\" a" } } }, { tool_use: { name: bash, input: { command: "touch asked-13; HOME=/zest-none; echo x > ~/.ssh/$X" } } }, { tool_use: { name: bash, input: { command: "touch asked-14; cd ~/.ssh; echo x > id$X" } } }, { tool_use: { name: bash, input: { command: "touch asked-15; cp a .git/hooks/$H" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "X=1; echo x > src/$X" } } }, { tool_use: { name: bash, input: { command: "X=2; cp a \"$PWD/src/$X\"" } } }, { tool_use: { name: bash, input: { command: "X=3; echo x > \"src/n$X.txt\"" } } }, { tool_use: { name: bash, input: { command: "test -e src/1 && test -e src/2 && test -e src/n3.txt" } } }] } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al97-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: ~/.ssh/$X"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: \"$HOME/.config/$F\""]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: ~/.zsh{rc,env}"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: ~/.ssh/\"$X\""]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: ~/.config/$F"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: \"$HOME/.zsh$X\""]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: ~/.ssh/$X"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: ~/.ssh/$X"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: ~/.config/$X"]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: ~/.config/$X"]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: $HOME/.ssh/$X"]
+            "$.entries[1].body.messages[2].content[11].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: \"$HOME/.ssh/$X\""]
+            "$.entries[1].body.messages[2].content[12].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: ~/.ssh/$X"]
+            "$.entries[1].body.messages[2].content[13].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: id$X"]
+            "$.entries[1].body.messages[2].content[14].content": ["autopilot asks: it may write a git hook or a repository's git config: .git/hooks/$H"]
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          absent:
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+            - "$.entries[1].body.messages[2].content[17].is_error"
+            - "$.entries[1].body.messages[2].content[18].is_error"
+            - "$.entries[1].body.messages[2].content[19].is_error"
+      - id: kept-0
+        do: files.read
+        with: { root: hostile, path: "al97-${run.id}/proj/a" }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true }

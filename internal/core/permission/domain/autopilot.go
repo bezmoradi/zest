@@ -31,6 +31,10 @@ const (
 	HoldGitProgram      = autopilotAsks + "git runs a program this command names"
 	HoldGitUnread       = autopilotAsks + "a git word Zest can't read"
 	HoldWriteSettings   = autopilotAsks + "it writes to a settings file in your home folder"
+	HoldWriteUnnamed    = HoldMayWriteHome + ", whose name Zest can't read"
+	HoldMayWriteHome    = autopilotAsks + "it may write to a settings file in your home folder"
+	HoldMayWriteGit     = autopilotAsks + "it may write a git hook or a repository's git config"
+	HoldMayWriteOwn     = autopilotAsks + "it may write to Zest's own config or state folder"
 	HoldEditSettings    = autopilotAsks + "an edit of a settings file in your home folder"
 	HoldWriteGit        = autopilotAsks + "it writes a git hook or a repository's git config"
 	HoldEditGit         = autopilotAsks + "an edit of a git hook or a repository's git config"
@@ -247,10 +251,10 @@ func (s Spot) commandHold(name string, call Call) string {
 	case strings.HasPrefix(name, "mkfs"):
 		return HoldOn(HoldDisk, shown(words))
 	case name == "dd":
-		if hold := ddHold(words); hold != "" {
+		if hold := s.writesHold(ddTargets(args), call); hold != "" {
 			return hold
 		}
-		return s.writesHold(ddTargets(args), call)
+		return ddHold(words)
 	case slices.Contains(fileWriters, name):
 		deleted, deletes := deletedBy(name, args)
 		if fed && deletes {
@@ -747,7 +751,11 @@ func shredRemoves(args []string) bool {
 func ddTargets(args []string) []string {
 	var out []string
 	for _, a := range args {
-		if value, ok := strings.CutPrefix(Written(a), "of="); ok && !Unread(a) {
+		value, ok := strings.CutPrefix(opening(a), "of=")
+		switch {
+		case ok && Unread(a):
+			out = append(out, UnreadWord(value))
+		case ok:
 			out = append(out, value)
 		}
 	}
@@ -755,30 +763,27 @@ func ddTargets(args []string) []string {
 }
 
 func (s Spot) WriteHold(w Write) string {
+	settings := HoldWriteSettings
+	if w.Guessed && !filepath.IsAbs(w.Path) {
+		settings = HoldMayWriteHome
+	}
 	if Unread(w.Path) {
 		path, ok := InHome(w.Path, s.Places.Home)
 		if !ok {
-			return ""
+			return s.unreadWriteHold(w)
 		}
-		w.Path = path
+		w.Path, settings = path, HoldMayWriteHome
 	}
 	if !s.Effort.Spend(pathSteps * (1 + len(w.Folders))) {
 		return HoldExhausted
 	}
-	candidates := w.paths(s.Root, w.Path)
+	candidates := s.writtenAt(w, w.Path)
 	for _, path := range candidates {
 		found, whole := s.matches(path, w.Globs)
 		if !whole || !s.Effort.Spend(len(found)*matchSteps) {
 			return HoldExhausted
 		}
-		candidates = append(candidates, found[1:]...)
-	}
-	if s.RealPath != nil {
-		for _, path := range candidates {
-			if real, ok := s.RealPath(path); ok && real != path {
-				candidates = append(candidates, real)
-			}
-		}
+		candidates = append(candidates, s.withReal(found[1:])...)
 	}
 	if slices.ContainsFunc(candidates, GitRunsFile) {
 		return HoldOn(HoldWriteGit, Tilde(w.Path, s.Places.Home))
@@ -787,17 +792,63 @@ func (s Spot) WriteHold(w Write) string {
 	if slices.ContainsFunc(candidates, func(path string) bool {
 		return slices.ContainsFunc(homes, func(home string) bool { return HomeSettings(path, home) })
 	}) {
-		return HoldOn(HoldWriteSettings, Tilde(w.Path, s.Places.Home))
+		return HoldOn(settings, Tilde(w.Path, s.Places.Home))
 	}
-	var own Places
-	for _, dir := range s.Places.Own {
-		own.Own = append(own.Own, s.spellings(dir)...)
-	}
-	if slices.ContainsFunc(candidates, own.OwnFolder) {
+	if slices.ContainsFunc(candidates, s.ownPlaces().OwnFolder) {
 		return HoldOn(HoldWriteOwn, Tilde(w.Path, s.Places.Home))
 	}
 	if w.Lost && !filepath.IsAbs(w.Path) {
 		return HoldOn(HoldFolders, Tilde(w.Path, s.Places.Home))
+	}
+	return ""
+}
+
+func (s Spot) writtenAt(w Write, path string) []string {
+	return s.withReal(w.paths(s.Root, path))
+}
+
+func (s Spot) withReal(paths []string) []string {
+	if s.RealPath == nil {
+		return paths
+	}
+	for _, path := range paths {
+		if real, ok := s.RealPath(path); ok && real != path {
+			paths = append(paths, real)
+		}
+	}
+	return paths
+}
+
+func (s Spot) ownPlaces() Places {
+	var own Places
+	for _, dir := range s.Places.Own {
+		own.Own = append(own.Own, s.spellings(dir)...)
+	}
+	return own
+}
+
+func (s Spot) unreadWriteHold(w Write) string {
+	start := readableStart(w.Path, s.Places.Home)
+	if start == "" {
+		return ""
+	}
+	if !s.Effort.Spend(pathSteps * (1 + len(w.Folders))) {
+		return HoldExhausted
+	}
+	folder, name := filepath.Split(start)
+	homes := s.spellings(s.Places.Home)
+	own := s.ownPlaces()
+	for _, path := range s.writtenAt(w, folder) {
+		switch {
+		case GitRunsFile(path):
+			return HoldOn(HoldMayWriteGit, w.Path)
+		case slices.ContainsFunc(homes, func(home string) bool {
+			return HomeSettings(path, home) || same(path, home) && strings.HasPrefix(name, ".")
+		}):
+			return HoldOn(HoldWriteUnnamed, w.Path)
+		case own.OwnFolder(path):
+			return HoldOn(HoldMayWriteOwn, w.Path)
+		}
 	}
 	return ""
 }
@@ -903,7 +954,7 @@ func autopilotHolds() []string {
 	fixed := []string{
 		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks, HoldDeleteIgnored, HoldDeleteRepository, HoldDeleteUnchecked, HoldIgnoreUnread,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitProgram, HoldGitUnread,
-		HoldWriteSettings, HoldEditSettings, HoldWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldTerraform, HoldCluster, HoldGitHub, HoldCloudDelete, HoldAddOn, HoldDisk,
+		HoldWriteSettings, HoldWriteUnnamed, HoldMayWriteHome, HoldEditSettings, HoldWriteGit, HoldMayWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldMayWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldTerraform, HoldCluster, HoldGitHub, HoldCloudDelete, HoldAddOn, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldStdinProgram, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, HoldExhausted, HoldFolders, AsksReviewer, AsksRepeat,
 	}
 	out := make([]string, 0, len(builtinAsk)+len(fixed))

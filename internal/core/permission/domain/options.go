@@ -106,6 +106,38 @@ func (o options) read(words []string, i int) ([]given, int) {
 	return found, 1
 }
 
+func (o options) separated(words []string) []string {
+	var out []string
+	for i, word := range words {
+		if word == "--" {
+			return append(out, words[i:]...)
+		}
+		if name, value, joined := o.joined(word); joined {
+			out = append(out, name, value)
+			continue
+		}
+		out = append(out, word)
+	}
+	return out
+}
+
+func (o options) joined(word string) (name, value string, joined bool) {
+	text := opening(word)
+	if !Unread(word) || len(text) < 2 || text[0] != '-' {
+		return "", "", false
+	}
+	if long, ok := strings.CutPrefix(text, "--"); ok {
+		long, value, attached := strings.Cut(long, "=")
+		return "--" + long, UnreadWord(value), attached && !strings.ContainsAny(long, expansionChars) && slices.Contains(valueOptions, o.named(long))
+	}
+	for i := 1; i+1 < len(text) && strings.IndexByte(expansionChars, text[i]) < 0; i++ {
+		if slices.Contains(valueOptions, o.short[text[i]]) {
+			return text[:i+1], UnreadWord(text[i+1:]), true
+		}
+	}
+	return "", "", false
+}
+
 func (o options) named(name string) option {
 	if kind, ok := o.long[name]; ok {
 		return kind
