@@ -5,6 +5,7 @@ type Survey struct {
 
 	Steps      []Step
 	Hold       string
+	LostWork   string
 	AlwaysAsks string
 	Original   bool
 	Exhausted  bool

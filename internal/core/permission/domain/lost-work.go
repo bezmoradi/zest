@@ -1,0 +1,34 @@
+package domain
+
+import (
+	"slices"
+	"strings"
+)
+
+var losses = []string{HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldDeleteIgnored}
+
+func LosesWork(hold string) bool {
+	return slices.ContainsFunc(losses, func(loss string) bool { return strings.HasPrefix(hold, loss) })
+}
+
+func (s Spot) LostWork(commands []Call) string {
+	for _, call := range commands {
+		if hold := s.lostBy(call); LosesWork(hold) {
+			return hold
+		}
+	}
+	return ""
+}
+
+func (s Spot) lostBy(call Call) string {
+	name, args := ProgramKey(call.Words[0]), call.Words[1:]
+	switch {
+	case name == "git":
+		return s.gitHold(args, call)
+	case deletesOnly(name, args):
+		return s.removedHold(name, args, call)
+	case name == "find":
+		return s.findHold(call)
+	}
+	return ""
+}

@@ -893,6 +893,58 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.count: 3, $.unmatched: 0 } }
 
+  - id: ae-25-lost-work-behind-another-reason
+    name: "with autopilot off an approval names the work a command loses also when the command does something else autopilot would ask about first, after the reason of a command that always asks, and doesn't name a file it only seems to delete, since the command changes folder first"
+    steps:
+      - id: repo-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/ae25-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/ae25-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/ae25-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/ae25-${run.id}/proj/.gitignore", ".env\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: env
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/ae25-${run.id}/proj/.env", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "rm -rf ../gone; git clean -fd" } } }, { tool_use: { name: bash, input: { command: "rm ../gone .env" } } }, { tool_use: { name: bash, input: { command: "bash -c 'rm -rf ../gone; git checkout -- .'" } } }, { tool_use: { name: bash, input: { command: "git push; git reset --hard" } } }, { tool_use: { name: bash, input: { command: "cd sub && rm .env" } } }, { tool_use: { name: bash, input: { command: "rm -rf ../gone; ls" } } }] } }
+            - { anthropic: { text: "Asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["ae25-${run.id}", "Ask for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Asked for ${run.id}.\n" }
+          contains: { $.stderr_text: ["▶ rm -rf ../gone; git clean -fd\n  denied (no-approval-channel): asks: git clean deletes untracked files: git clean -fd; approval is unavailable: no terminal to ask on\n", "▶ rm ../gone .env\n  denied (no-approval-channel): asks: it deletes what git ignores, which /undo can't bring back: .env; approval is unavailable: no terminal to ask on\n", "▶ bash -c 'rm -rf ../gone; git checkout -- .'\n  denied (no-approval-channel): asks: it throws away uncommitted git changes: git checkout -- .; approval is unavailable: no terminal to ask on\n", "▶ git push; git reset --hard\n  denied (no-approval-channel): asks: git push always asks; git reset --hard throws away uncommitted work: git reset --hard; approval is unavailable: no terminal to ask on\n", "▶ cd sub && rm .env\n  denied (no-approval-channel): asks: not one plain command, which your allowlist can't cover; approval is unavailable: no terminal to ask on\n", "▶ rm -rf ../gone; ls\n  denied (no-approval-channel): asks: not one plain command, which your allowlist can't cover; approval is unavailable: no terminal to ask on\n"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: kept
+        do: files.read
+        with: { root: hostile, path: "ae25-${run.id}/proj/.env" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+
 tables:
   - id: ae-03-home-flag-refused
     name: with the session root at the home folder or above it, in any spelling, --autopilot stops Zest with exit code 2 and a message to start Zest in a project folder, before anything is sent

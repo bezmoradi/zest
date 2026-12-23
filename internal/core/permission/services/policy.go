@@ -319,9 +319,24 @@ func (p *Policy) classify(ctx context.Context, req domain.ApprovalRequest) domai
 	out.Any(func(step domain.Step) bool {
 		out.OtherConfig = spot.OtherConfig(step.Commands, req.Action.Command)
 		return out.OtherConfig != ""
+	if !p.autopilotApplies(req) {
+		out.LostWork = lostWork(out, spot)
+	}
 	})
 	spot.Effort = domain.NewEffort(ctx.Done())
 	out.Hold = p.commandHold(out, spot)
+func lostWork(s domain.Survey, spot domain.Spot) string {
+	if s.Hold == "" || domain.LosesWork(s.Hold) {
+		return s.Hold
+	}
+	lost := ""
+	s.Any(func(step domain.Step) bool {
+		lost = spot.LostWork(step.Commands)
+		return lost != ""
+	})
+	return lost
+}
+
 	return out
 }
 
@@ -409,7 +424,7 @@ func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (do
 			return decision, true
 		}
 		if held := p.gitHold(ctx, req.SessionRoot); held != "" {
-			req.Reason = domain.AsksBecause(held)
+			req.Reason = domain.AsksAlso(domain.AsksBecause(held), req.Shell.LostWork)
 			return domain.Decision{}, false
 		}
 		decision.HardenGit = true
@@ -703,7 +718,17 @@ func noChannel(req domain.ApprovalRequest, autopilotWouldRun bool) domain.Decisi
 }
 
 func (p *Policy) reason(req domain.ApprovalRequest) string {
-	a := req.Action
+	lost := req.Shell.LostWork
+	switch first := p.firstReason(req); {
+	case first != "":
+		return domain.AsksAlso(first, lost)
+	case lost != "":
+		return domain.AsksWithoutAutopilot(lost)
+	}
+	return p.usualReason(req)
+}
+
+func (p *Policy) firstReason(req domain.ApprovalRequest) string {
 	switch {
 	case req.OutcomeUnknownRepeat:
 		return domain.AsksRepeat
@@ -711,21 +736,26 @@ func (p *Policy) reason(req domain.ApprovalRequest) string {
 		return domain.AsksToolChanged(req.Action.Tool)
 	case req.Asker != "" && p.Autopilot():
 		return domain.AsksReviewer
-	case a.Kind == domain.ActionCommand:
+	case alwaysAsks(req):
+		return domain.AsksBecause(req.Shell.AlwaysAsks)
+	case req.Shell.PathTrap != "" && p.onAllowlist(req):
+		return domain.AsksPathTrap
+	}
+	return ""
+}
+
+func (p *Policy) usualReason(req domain.ApprovalRequest) string {
+	a := req.Action
+	switch a.Kind {
+	case domain.ActionCommand:
 		switch {
-		case alwaysAsks(req):
-			return domain.AsksBecause(req.Shell.AlwaysAsks)
-		case req.Shell.PathTrap != "" && p.onAllowlist(req):
-			return domain.AsksPathTrap
-		case domain.LosesWork(req.Shell.Hold):
-			return domain.AsksWithoutAutopilot(req.Shell.Hold)
 		case req.Shell.QuotedWord:
 			return domain.AsksQuotedWord
 		case !req.Shell.Simple:
 			return domain.AsksNotPlain
 		}
 		return domain.AsksNotAllowlisted
-	case a.Kind == domain.ActionEdit:
+	case domain.ActionEdit:
 		switch {
 		case a.Edit.ReadOnly && a.Edit.Location == domain.LocationOutside:
 			return domain.AsksOutsideReadOnly
@@ -738,11 +768,11 @@ func (p *Policy) reason(req domain.ApprovalRequest) string {
 		case a.Edit.Location == domain.LocationProtected:
 			return domain.AsksProtected
 		}
-	case a.Kind == domain.ActionMCP:
+	case domain.ActionMCP:
 		return domain.AsksMCPNotAllowed(a.Tool)
-	case a.Kind == domain.ActionExtension:
+	case domain.ActionExtension:
 		return domain.AsksExtension(a.Extension, a.Extension.ReachesOutside(p.cfg.RootHoldsHome))
-	case a.Kind == domain.ActionRead, a.Kind == domain.ActionSearch:
+	case domain.ActionRead, domain.ActionSearch:
 		switch {
 		case a.Read.HardLinked:
 			return domain.AsksHardLink

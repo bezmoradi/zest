@@ -58,7 +58,7 @@ func (s Spot) ignoredHold(paths []string, call Call, inside func(start string) d
 		return ""
 	}
 	for _, written := range paths {
-		if Unread(written) {
+		if Unread(written) || call.AfterCd && !filepath.IsAbs(written) {
 			continue
 		}
 		path := filepath.Clean(written)
