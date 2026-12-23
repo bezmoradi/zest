@@ -355,13 +355,16 @@ func (s Spot) deleted(abs, written string) string {
 func ShownEditPath(path, root, home string) string {
 	if root != "" && filepath.IsAbs(path) && within(path, root) {
 		if rel, err := filepath.Rel(root, path); err == nil && rel != "." {
-			return filepath.ToSlash(rel)
+			return Tilde(filepath.ToSlash(rel), home)
 		}
 	}
 	return Tilde(path, home)
 }
 
 func Tilde(path, home string) string {
+	if strings.HasPrefix(path, "~") {
+		return "./" + path
+	}
 	if home == "" || !filepath.IsAbs(path) || !within(path, home) {
 		return path
 	}

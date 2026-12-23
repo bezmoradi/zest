@@ -32,9 +32,11 @@ const (
 	optMethod
 	optField
 	optBody
+	optClear
+	optUnset
 )
 
-var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optCode, optEach, optAssign, optMethod, optField, optBody}
+var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optCode, optEach, optAssign, optMethod, optField, optBody, optUnset}
 
 type options struct {
 	short map[byte]option

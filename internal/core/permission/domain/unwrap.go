@@ -67,10 +67,11 @@ var (
 		},
 		"doas": {short: table(map[option][]byte{optFlag: []byte("Lns"), optValue: []byte("Cu")})},
 		"env": {
-			short: table(map[option][]byte{optFlag: []byte("0iv"), optValue: []byte("Pu"), optFolder: []byte("C"), optSplit: []byte("S")}),
+			short: table(map[option][]byte{optFlag: []byte("0v"), optClear: []byte("i"), optValue: []byte("P"), optUnset: []byte("u"), optFolder: []byte("C"), optSplit: []byte("S")}),
 			long: table(map[option][]string{
-				optFlag:   {"block-signal", "debug", "default-signal", "ignore-environment", "ignore-signal", "list-signal-handling", "null"},
-				optValue:  {"unset"},
+				optFlag:   {"block-signal", "debug", "default-signal", "ignore-signal", "list-signal-handling", "null"},
+				optClear:  {"ignore-environment"},
+				optUnset:  {"unset"},
 				optFolder: {"chdir"},
 				optSplit:  {"split-string"},
 			}),
@@ -412,6 +413,11 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 			case optAssign:
 				call.Values = call.Values.Over()
 				call.assigns(option.value)
+			case optClear:
+				call.clearsHome()
+			case optUnset:
+				call.Values = call.Values.Over()
+				call.Values.Remove(Written(option.value))
 			case optUnknown:
 				guesses = true
 			}
@@ -430,6 +436,7 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 		return false
 	}
 	if w.dash && wordAt(words, i) == "-" {
+		call.clearsHome()
 		i++
 	}
 	if w.assigns {
@@ -452,9 +459,15 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	return open
 }
 
+func (c *Call) clearsHome() {
+	c.Values = c.Values.Over()
+	c.Values.Remove(homeVariable)
+}
+
 func (c *Call) assigns(word string) {
 	name, _, _ := strings.Cut(opening(word), "=")
 	c.Values.Hold(name, c.origin([]string{word}))
+	c.Values.Change(name)
 	c.LastStaysIn, c.KeepsTraps = c.LastStaysIn || ShellSettings(name), c.KeepsTraps || ShellSettings(name)
 	c.Globs = c.Globs.With(GlobSettingsFrom(name))
 }

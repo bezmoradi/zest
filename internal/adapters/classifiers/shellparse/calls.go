@@ -180,6 +180,7 @@ func (w *walker) learn(name string, origin domain.Origin) {
 func (w *walker) refers(name, target string) {
 	w.changes(name)
 	w.changes(target)
+	w.values.Change(target)
 	w.takes(name, target)
 	w.takes(target, name)
 	w.learn(name, w.values.Of(target))
@@ -208,6 +209,7 @@ func (w *walker) changes(name string) {
 }
 
 func (w *walker) changeTo(name string, origin domain.Origin) {
+	w.values.Change(name)
 	w.changes(name)
 	w.learn(name, origin)
 }
@@ -561,6 +563,7 @@ func (w *walker) define(known *domain.Definitions, name, text string) {
 
 func (w *walker) declare(assigns []*syntax.Assign) {
 	refers := false
+	changeAll(w.values, assigns)
 	for _, a := range assigns {
 		w.assign(a)
 		if a.Name == nil && a.Value != nil {
@@ -678,6 +681,14 @@ func (w *walker) assign(a *syntax.Assign) {
 	}
 }
 
+func changeAll(values *domain.Values, assigns []*syntax.Assign) {
+	for _, a := range assigns {
+		if a.Name != nil && !a.Naked {
+			values.Change(a.Name.Value)
+		}
+	}
+}
+
 func (w *walker) words(c *syntax.CallExpr) []string {
 	words := make([]string, len(c.Args))
 	for i, arg := range c.Args {
@@ -694,6 +705,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		w.substitutions(arg)
 	}
 	if len(c.Args) == 0 {
+		changeAll(w.values, c.Assigns)
 		return
 	}
 	stdin = stdin.Or(w.values.Of(domain.OpenFile(standardIn)))
@@ -713,10 +725,17 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		}
 	}
 	own := shellWords(words)
+	values := w.values
+	if len(c.Assigns) > 0 {
+		if !w.runsShellText(own[0]) {
+			values = values.Over()
+		}
+		changeAll(values, c.Assigns)
+	}
 	w.calls = append(w.calls, domain.Call{
 		Place:       w.place,
 		Stdin:       stdin,
-		Values:      w.values,
+		Values:      values,
 		Replaced:    w.script.Replaced,
 		Functions:   w.functions,
 		Depth:       w.depth,
@@ -744,6 +763,10 @@ func shellWords(words []string) []string {
 		words = rest
 	}
 	return words
+}
+
+func (w *walker) runsShellText(name string) bool {
+	return name == "eval" || len(w.functions.Of(name)) > 0 || len(w.aliases.Of(name)) > 0
 }
 
 func (w *walker) runsHere(words []string, origins []domain.Origin, stdin domain.Origin) {
@@ -790,6 +813,7 @@ func (w *walker) runsHere(words []string, origins []domain.Origin, stdin domain.
 		w.reads(words[1:], "dnOsucC", "MAPFILE", stdin, w.changeTo)
 	case "unset":
 		for _, word := range words[1:] {
+			w.values.Remove(arrayName(word))
 			w.changes(arrayName(word))
 		}
 	case "printf":
@@ -869,6 +893,7 @@ func arrayName(target string) string {
 }
 
 func (w *walker) readInLoop(name string, stdin domain.Origin) {
+	w.values.Change(name)
 	if w.looped != nil {
 		w.looped[name] = !w.refed && (stdin.Kind == domain.InputShown || stdin.Kind == domain.InputHidden)
 	}

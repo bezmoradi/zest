@@ -316,15 +316,15 @@ func (p *Policy) classify(ctx context.Context, req domain.ApprovalRequest) domai
 	out.Original = out.Any(func(step domain.Step) bool { return spot.NamesOriginal(step.Commands) })
 	out.Exhausted = out.Exhausted || spot.Effort.Spent()
 	out.AlwaysAsks = p.alwaysAsksWhy(out)
-	out.Any(func(step domain.Step) bool {
-		out.OtherConfig = spot.OtherConfig(step.Commands, req.Action.Command)
-		return out.OtherConfig != ""
+	out.OtherConfig = spot.OtherConfig(out)
+	spot.Effort = domain.NewEffort(ctx.Done())
+	out.Hold = p.commandHold(out, spot)
 	if !p.autopilotApplies(req) {
 		out.LostWork = lostWork(out, spot)
 	}
-	})
-	spot.Effort = domain.NewEffort(ctx.Done())
-	out.Hold = p.commandHold(out, spot)
+	return out
+}
+
 func lostWork(s domain.Survey, spot domain.Spot) string {
 	if s.Hold == "" || domain.LosesWork(s.Hold) {
 		return s.Hold
@@ -335,9 +335,6 @@ func lostWork(s domain.Survey, spot domain.Spot) string {
 		return lost != ""
 	})
 	return lost
-}
-
-	return out
 }
 
 func (p *Policy) alwaysAsksWhy(s domain.Survey) string {
