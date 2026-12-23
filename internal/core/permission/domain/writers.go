@@ -1,10 +1,13 @@
 package domain
 
 import (
+	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
 )
+
+const rsyncValues = "BMTe@"
 
 var (
 	copyLong = map[option][]string{
@@ -87,40 +90,69 @@ func deletedBy(name string, args []string) ([]string, bool) {
 	if name != "mv" && name != "rsync" {
 		return nil, false
 	}
-	given := writerReadings[name][0].joinedArguments(args)
-	folder, sources := given.destination()
 	if name == "mv" {
+		_, sources := moveOptions.joinedArguments(args).destination()
 		return sources, true
 	}
-	takes, extras := given.has(optSources), given.has(optExtras)
-	var out []string
-	if takes {
-		out = append(out, sources...)
+	out, emptied := synced(args)
+	if emptied != "" {
+		out = append(slices.Clone(out), emptied)
 	}
-	if extras && folder != "" {
-		if !Unread(folder) && !entersFolder(folder) {
-			folder += "/"
-		}
-		out = append(out, folder)
-	}
-	return out, takes || extras
+	given := rsyncOptions.joinedArguments(args)
+	return out, given.has(optSources) || given.has(optExtras)
 }
 
-func keepsRepositories(args []string) bool {
-	kept := false
+func synced(args []string) (taken []string, emptied string) {
+	given := rsyncOptions.joinedArguments(args)
+	folder, sources := given.destination()
+	if given.has(optSources) {
+		taken = sources
+	}
+	if given.has(optExtras) && folder != "" {
+		emptied = folder
+		if !Unread(folder) && !entersFolder(folder) {
+			emptied += "/"
+		}
+	}
+	return taken, emptied
+}
+
+func syncPreviews(args []string) bool {
+	return slices.ContainsFunc(args, func(arg string) bool { return arg == "--dry-run" || shortFlag(arg, 'n', rsyncValues) })
+}
+
+func onOtherMachine(place string) bool {
+	host, _, _ := strings.Cut(opening(place), "/")
+	return strings.Contains(host, ":")
+}
+
+func excludedFromSync(args []string) []string {
+	var out []string
 	for i, arg := range args {
 		option, value, attached := strings.Cut(arg, "=")
 		switch {
-		case option == "--delete-excluded", strings.HasPrefix(option, "--include"), option == "--filter", shortFlag(arg, 'f', "BMTe@"), shortFlag(arg, 'F', "BMTe@"):
-			return false
+		case option == "--delete-excluded", strings.HasPrefix(option, "--include"), option == "--filter", shortFlag(arg, 'f', rsyncValues), shortFlag(arg, 'F', rsyncValues):
+			return nil
 		case option == "--exclude" && !attached:
-			value = wordAt(args, i+1)
-			fallthrough
+			out = append(out, wordAt(args, i+1))
 		case option == "--exclude":
-			kept = kept || strings.TrimSuffix(value, "/") == ".git"
+			out = append(out, value)
 		}
 	}
-	return kept
+	return out
+}
+
+func excludes(patterns []string, rel string, entry fs.DirEntry) bool {
+	return slices.ContainsFunc(patterns, func(pattern string) bool {
+		pattern, onlyFolders := strings.CutSuffix(pattern, "/")
+		switch {
+		case onlyFolders && !entry.IsDir():
+			return false
+		case strings.Contains(pattern, "/"):
+			return strings.TrimPrefix(pattern, "/") == rel
+		}
+		return namedExactly(pattern, entry.Name()) == surely
+	})
 }
 
 func writeTargets(name string, args []string) []string {

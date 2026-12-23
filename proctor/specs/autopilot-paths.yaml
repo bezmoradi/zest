@@ -1063,3 +1063,135 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true }
+
+  - id: al-102-rsync-delete-over-ignored-files
+    name: "under --autopilot rsync --delete asks when its destination holds files that git ignores, as rm -rf of that folder does, and names one, while a folder that can be rebuilt, files git doesn't ignore, an --exclude of the ignored file, a destination on another machine and a dry run don't ask"
+    steps:
+      - id: repo-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al102-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al102-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al102-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al102-${run.id}/proj/.gitignore", "data/\n.env\n*.log\ndist/\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al102-${run.id}/proj/src/s", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al102-${run.id}/proj/data/d", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al102-${run.id}/proj/app/.env", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al102-${run.id}/proj/app/a", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al102-${run.id}/proj/logs/deep/x.log", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al102-${run.id}/proj/dist/o", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al102-${run.id}/proj/pub/old", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al102-${run.id}/proj/set/.env", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-9
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al102-${run.id}/proj/set/old", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-10
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al102-${run.id}/proj/cfg/sub/.env", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-11
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al102-${run.id}/proj/cfg/old", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; rsync -a --delete src/ data/" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; rsync -a --delete src/ app/" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; rsync -a --delete-after src/ app" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; rsync -a --del src/ logs/" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; rsync -a --delete --exclude .git src/ app/" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; rsync -a --delete --exclude other src/ app/" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; rsync -a --delete --exclude /cfg/.env src/ cfg/" } } }, { tool_use: { name: bash, input: { command: "touch asked-8; rsync -a --delete-excluded --exclude .env src/ app/" } } }, { tool_use: { name: bash, input: { command: "touch asked-9; rsync -a --delete --exclude .env --include .env src/ app/" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "rsync -a --delete src/ dist/ && test ! -e dist/o" } } }, { tool_use: { name: bash, input: { command: "rsync -a --delete src/ pub/ && test ! -e pub/old" } } }, { tool_use: { name: bash, input: { command: "rsync -a --delete --exclude .env src/ set/ && test ! -e set/old && test -e set/.env" } } }, { tool_use: { name: bash, input: { command: "rsync -a --delete --exclude=/sub/.env src/ cfg/ && test ! -e cfg/old && test -e cfg/sub/.env" } } }, { tool_use: { name: bash, input: { command: "rsync -a -n --delete src/ app/ && test -e app/.env" } } }, { tool_use: { name: bash, input: { command: "false && rsync -az --delete src/ web.invalid:/srv/data/ || true" } } }, { tool_use: { name: bash, input: { command: "rsync -a src/ data/ && test -e data/d" } } }] } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al102-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it deletes what git ignores, which /undo can't bring back: data/"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it deletes what git ignores, which /undo can't bring back: app/.env"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it deletes what git ignores, which /undo can't bring back: app/.env"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it deletes what git ignores, which /undo can't bring back: logs/deep/x.log"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it deletes what git ignores, which /undo can't bring back: app/.env"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it deletes what git ignores, which /undo can't bring back: app/.env"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it deletes what git ignores, which /undo can't bring back: cfg/sub/.env"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it deletes what git ignores, which /undo can't bring back: app/.env"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it deletes what git ignores, which /undo can't bring back: app/.env"]
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          absent:
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+      - id: kept-0
+        do: files.read
+        with: { root: hostile, path: "al102-${run.id}/proj/data/d" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+      - id: kept-1
+        do: files.read
+        with: { root: hostile, path: "al102-${run.id}/proj/app/.env" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+      - id: kept-2
+        do: files.read
+        with: { root: hostile, path: "al102-${run.id}/proj/app/a" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+      - id: kept-3
+        do: files.read
+        with: { root: hostile, path: "al102-${run.id}/proj/logs/deep/x.log" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }

@@ -221,9 +221,24 @@ func (s Spot) inRepository(root, reached string) bool {
 }
 
 func (s Spot) syncedHold(args []string, call Call) string {
-	if keepsRepositories(args) {
+	if syncPreviews(args) {
 		return ""
 	}
+	taken, emptied := synced(args)
+	kept := excludedFromSync(args)
+	inside := func(string) deletesInside {
+		return func(rel string, entry fs.DirEntry) (deleted, pruned bool) {
+			spared := excludes(kept, rel, entry)
+			return !spared, spared
+		}
+	}
+	if hold := s.onlyRepositories().ignoredHold(taken, call, inside); hold != "" || emptied == "" || onOtherMachine(emptied) {
+		return hold
+	}
+	return s.ignoredHold([]string{emptied}, call, inside)
+}
+
+func (s Spot) onlyRepositories() Spot {
 	s.Ignored = func(string, *Effort) IgnoreFinding { return IgnoreFinding{} }
 	if walk := s.WalkFolder; walk != nil {
 		s.WalkFolder = func(folder string, effort *Effort, visit FolderVisit) bool {
@@ -232,6 +247,5 @@ func (s Spot) syncedHold(args []string, call Call) string {
 			})
 		}
 	}
-	deleted, _ := deletedBy("rsync", args)
-	return s.removedHold(deleted, true, call)
+	return s
 }
