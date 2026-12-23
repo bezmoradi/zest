@@ -1281,6 +1281,243 @@ scenarios:
         with: { root: state, path: "keys/cs42-${run.id}/config.toml" }
         expect: { equal: { $.type: file }, contains: { $.text: "claude-haiku-4-5" } }
 
+  - id: cs-60-bad-explore-model-repaired
+    name: "zest config set explore.model replaces a value that keeps Zest from starting, one that isn't a model ID or is a model of the other provider, and another change that would leave such a value is refused"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: not-an-id
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs60-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"bad model\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repair-not-an-id
+        do: zest.run
+        with: { command: config-set, args: ["explore.model", "claude-haiku-5-5"], env: { ZEST_HOME: "${state}/keys/cs60-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set explore.model = \"claude-haiku-5-5\" in " }
+      - id: repaired-not-an-id
+        do: files.read
+        with: { root: state, path: "keys/cs60-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
+      - id: other-provider
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs60-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other-key
+        do: zest.run
+        with: { command: config-set, args: ["ui.verbosity", "normal"], env: { ZEST_HOME: "${state}/keys/cs60-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: "zest: explore\\.model \"gpt-6\\.2-sol\" isn't a model of the anthropic provider, so unset explore\\.model first; nothing was written\n" }
+      - id: other-key-unwritten
+        do: files.read
+        with: { root: state, path: "keys/cs60-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n" } }
+      - id: repair-other-provider
+        do: zest.run
+        with: { command: config-set, args: ["explore.model", "claude-haiku-5-5"], env: { ZEST_HOME: "${state}/keys/cs60-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set explore.model = \"claude-haiku-5-5\" in " }
+      - id: repaired-other-provider
+        do: files.read
+        with: { root: state, path: "keys/cs60-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
+
+  - id: cs-61-provider-that-lacks-the-explore-model
+    name: "zest config set provider.name, zest config unset provider.name and both rows of /settings that choose the provider refuse a provider that doesn't have explore.model's model, since the next start would, write nothing and say to unset explore.model first; then it works"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs61-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-provider
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "openai"], env: { ZEST_HOME: "${state}/keys/cs61-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: "zest: explore\\.model \"claude-haiku-5-5\" isn't a model of the openai provider, so unset explore\\.model first; nothing was written\n" }
+      - id: set-unwritten
+        do: files.read
+        with: { root: state, path: "keys/cs61-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "50", "cs61-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: settings
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  Provider         Anthropic\n" }
+      - id: to-provider
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "s-${run.id}", "5", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-provider
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› Provider         Anthropic\n" }
+      - id: open-provider
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: providers
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› Anthropic\n  OpenAI\n" }
+      - id: pick-openai
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✗ explore.model \"claude-haiku-5-5\" isn't a model of the openai provider, so\n  unset explore.model first; nothing was written\n", "› OpenAI\n"] }
+      - id: provider-unwritten
+        do: files.read
+        with: { root: state, path: "keys/cs61-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
+      - id: back
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› Provider         Anthropic\n" }
+      - id: to-advanced
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "s-${run.id}", "6", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-advanced
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› Advanced " }
+      - id: open-advanced
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: advanced
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› model.id " }
+      - id: to-name
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "s-${run.id}", "3", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-name
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› provider.name " }
+      - id: open-name
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: name-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "provider.name · " }
+      - id: name-openai
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: name-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✗ explore.model \"claude-haiku-5-5\" isn't a model of the openai provider, so\n  unset explore.model first; nothing was written\n"] }
+      - id: name-unwritten
+        do: files.read
+        with: { root: state, path: "keys/cs61-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
+      - id: unset-explore
+        do: zest.run
+        with: { command: config-unset, args: ["explore.model"], env: { ZEST_HOME: "${state}/keys/cs61-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Removed explore.model from " }
+      - id: set-provider-again
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "openai"], env: { ZEST_HOME: "${state}/keys/cs61-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set provider.name = \"openai\" in " }
+      - id: set-explore
+        do: zest.run
+        with: { command: config-set, args: ["explore.model", "gpt-6.2-sol"], env: { ZEST_HOME: "${state}/keys/cs61-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set explore.model = \"gpt-6.2-sol\" in " }
+      - id: unset-provider
+        do: zest.run
+        with: { command: config-unset, args: ["provider.name"], env: { ZEST_HOME: "${state}/keys/cs61-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: "zest: explore\\.model \"gpt-6\\.2-sol\" isn't a model of the anthropic provider, so unset explore\\.model first; nothing was written\n" }
+      - id: still-openai
+        do: files.read
+        with: { root: state, path: "keys/cs61-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: ["name = \"openai\"", "model = \"gpt-6.2-sol\""] } }
+
 tables:
   - id: cs-03-set-refuses-invalid-values
     name: zest config set refuses a value the loader would refuse, or one that isn't of the key's type, with exit 2 and the loader's message, and leaves the file as it was

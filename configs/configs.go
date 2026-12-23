@@ -150,6 +150,7 @@ type Sources struct {
 	Providers  map[string]ProviderDecoder
 	KeySources []string
 	OwnTools   []string
+	Startable  func(changed string, cfg Config) error
 }
 
 func Locate(src Sources) (Paths, error) {

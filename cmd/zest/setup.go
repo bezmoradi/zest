@@ -406,7 +406,7 @@ func (s uiSettings) SetKey(ctx context.Context, key, value string) (string, erro
 	if err != nil {
 		return "", err
 	}
-	if err := valueWorks(ctx, s.src, paths, key, value); err != nil {
+	if err := valueWorks(ctx, paths, key, value); err != nil {
 		return "", err
 	}
 	change, err := configs.SetValue(s.src, key, value)
@@ -455,6 +455,11 @@ func (s uiSettings) SaveProvider(name string) (bool, error) {
 	wiring, ok := providerWirings[name]
 	if !ok {
 		return false, fmt.Errorf("%q isn't a provider this Zest has", name)
+	}
+	switched := cfg
+	switched.Provider = name
+	if err := startableAfter(providerKey, switched); err != nil {
+		return false, fmt.Errorf("%w; nothing was written", err)
 	}
 	facts, err := wiring.decode(cfg.User.Providers[name], os.Getenv)
 	if err != nil {
