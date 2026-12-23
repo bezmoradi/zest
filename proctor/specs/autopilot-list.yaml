@@ -7452,3 +7452,103 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true }
+
+  - id: al-86-brace-lists-in-cloud-commands
+    name: "under --autopilot a cloud command asks when a brace list outside quotes, which the shell turns into several words, may hold its verb or an option, and rm asks for one that holds a quoted path, while a brace list that can only name things after the verb, or that stands in quotes, runs"
+    steps:
+      - id: gcloud-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al86-${run.id}/proj/bin/gcloud", "#!/bin/sh\necho gcloud >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gcloud-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "hostile/al86-${run.id}/proj/bin/gcloud", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: az-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al86-${run.id}/proj/bin/az", "#!/bin/sh\necho az >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: az-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "hostile/al86-${run.id}/proj/bin/az", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: aws-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al86-${run.id}/proj/bin/aws", "#!/bin/sh\necho aws >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: aws-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "hostile/al86-${run.id}/proj/bin/aws", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kubectl-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al86-${run.id}/proj/bin/kubectl", "#!/bin/sh\necho kubectl >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kubectl-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "hostile/al86-${run.id}/proj/bin/kubectl", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al86-${run.id}/proj/one", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al86-${run.id}/gone/f", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; ./bin/gcloud compute instances {delete,vm-1} --quiet" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; ./bin/gcloud projects {delete,\"p\"}" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; ./bin/az group {delete,--yes,-n,x}" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; ./bin/gcloud compute instances del{ete,} x" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; ./bin/gcloud --project {x,compute} instances list" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; ./bin/aws {ec2,terminate-instances} list" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; ./bin/aws s3 sync a {s3://b,--delete}" } } }, { tool_use: { name: bash, input: { command: "touch asked-8; ./bin/kubectl -n {x,delete} get pods" } } }, { tool_use: { name: bash, input: { command: "touch asked-9; rm -rf {one,\"../gone\"}" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "./bin/gcloud storage cp {a,b}.txt gs://b/" } } }, { tool_use: { name: bash, input: { command: "./bin/aws s3 sync . s3://b --include={a,b}" } } }, { tool_use: { name: bash, input: { command: "./bin/kubectl get pods {a,b}" } } }, { tool_use: { name: bash, input: { command: "./bin/gcloud compute instances list --format=\"{name,zone}\"" } } }, { tool_use: { name: bash, input: { command: "./bin/az vm list --query \"{a:b,c:d}\"" } } }, { tool_use: { name: bash, input: { command: "./bin/az vm list --query \"[].{a:$X,c:d}\" -o tsv" } } }] } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al86-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it runs a command Zest can't read: ./bin/gcloud compute instances {delete,vm-1} --quiet"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it runs a command Zest can't read: ./bin/gcloud projects {delete,\"p\"}"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it runs a command Zest can't read: ./bin/az group {delete,--yes,-n,x}"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it runs a command Zest can't read: ./bin/gcloud compute instances del{ete,} x"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it runs a command Zest can't read: ./bin/gcloud --project {x,compute} instances list"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it runs a command Zest can't read: ./bin/aws {ec2,terminate-instances} list"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it runs a command Zest can't read: ./bin/aws s3 sync a {s3://b,--delete}"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it runs a command Zest can't read: ./bin/kubectl -n {x,delete} get pods"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it deletes a path Zest can't read: {one,\"../gone\"}"]
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          absent:
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"
+      - id: ran-log
+        do: files.read
+        with: { root: hostile, path: "al86-${run.id}/proj/ran.log" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["gcloud\n", "az\n", "aws\n", "kubectl\n"] }
+      - id: gone-kept
+        do: files.read
+        with: { root: hostile, path: "al86-${run.id}/gone/f" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }

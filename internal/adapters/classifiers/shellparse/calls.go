@@ -1133,7 +1133,15 @@ func (w *walker) value(word *syntax.Word) string {
 	return text
 }
 
+func expandsBraces(word *syntax.Word) bool {
+	split := syntax.Word{Parts: slices.Clone(word.Parts)}
+	return syntax.SplitBraces(&split)
+}
+
 func (w *walker) expanded(word *syntax.Word) string {
+	if expandsBraces(word) {
+		return w.unread(word)
+	}
 	var b strings.Builder
 	for i, part := range word.Parts {
 		switch p := part.(type) {

@@ -169,7 +169,9 @@ func cloudHold(name string, call Call) string {
 	}
 	switch tool.judge(seen) {
 	case cloudReads:
-		return ""
+		if !slices.ContainsFunc(seen.args, bracesHoldOption) {
+			return ""
+		}
 	case cloudChanges:
 		return HoldOn(tool.hold, shown(call.Words))
 	case cloudAddsOn:
@@ -199,11 +201,50 @@ func readCloud(tool cloudTool, call Call) cloudCall {
 			c.ops = append(c.ops, cloudWord{text: a})
 		case slices.Contains(tool.values, a):
 			i++
+			if value := wordAt(c.args, i); bracesExpand(value) {
+				c.ops = append(c.ops, cloudWord{text: value})
+			}
 		default:
 			doubtful = !tool.attached
 		}
 	}
 	return c
+}
+
+func bracesExpand(word string) bool {
+	return Unread(word) && BraceExpands(outsideQuotes(variable.ReplaceAllString(Written(word), "")))
+}
+
+func outsideQuotes(text string) string {
+	var b strings.Builder
+	quote := byte(0)
+	for i := 0; i < len(text); i++ {
+		switch letter := text[i]; {
+		case letter == '\\' && quote != '\'':
+			i++
+		case quote == 0 && (letter == '"' || letter == '\''):
+			quote = letter
+		case letter == quote:
+			quote = 0
+		case quote == 0:
+			b.WriteByte(letter)
+		}
+	}
+	return b.String()
+}
+
+func bracesHoldOption(word string) bool {
+	if !bracesExpand(word) {
+		return false
+	}
+	bare := inputQuotes.Replace(variable.ReplaceAllString(Written(word), ""))
+	before, _, _ := strings.Cut(bare, "{")
+	if before != "" {
+		return before[0] == '-' && !strings.Contains(before, "=")
+	}
+	return slices.ContainsFunc(strings.FieldsFunc(bare, func(r rune) bool { return strings.ContainsRune("{,}", r) }), func(piece string) bool {
+		return len(piece) > 1 && piece[0] == '-'
+	})
 }
 
 func (t cloudTool) standsAlone(arg string) bool {
@@ -390,7 +431,7 @@ func graphqlReads(read arguments) bool {
 func judgeAWS(c cloudCall) cloudVerdict {
 	verb := c.op(1)
 	switch first, _, _ := strings.Cut(verb, "-"); {
-	case c.dashed:
+	case c.dashed, bracesExpand(c.op(0)):
 		return cloudUnclear
 	case len(c.ops) < groupedVerb && !c.fed:
 		if len(c.ops) == 0 || c.certain(0) {
@@ -485,6 +526,9 @@ func (c cloudCall) isArgument(at int) bool {
 	word := c.ops[at]
 	if word.doubtful && at >= groupedVerb && !slices.ContainsFunc(c.ops[:at], func(w cloudWord) bool { return Unread(w.text) }) {
 		return true
+	}
+	if bracesExpand(word.text) {
+		return false
 	}
 	start, _, _ := strings.Cut(opening(word.text), "$")
 	return !strings.ContainsAny(start, "`\"'\\") && strings.ContainsFunc(start, inNoVerb) || oneWord(word.text) && strings.ContainsFunc(besidesVariables(Written(word.text)), inNoVerb)
