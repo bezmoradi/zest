@@ -10,6 +10,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The advice for an edit of a file a package manager shares between projects no longer says to change it with a command, which would change it for all of them.
 - `/theme` and `/reload` ask the terminal for its background again, so a switch between light and dark takes effect without a restart.
 - Starting Zest in your home folder says at once that reads and searches ask there and that autopilot and `/undo` are off.
+- While a task waits for the session's first undo snapshot, as in a very large project, the line above the input says `taking the first undo snapshot`, and Ctrl+C ends the wait at once; before, only the time moved, and a stop waited for the snapshot too.
 - The `@` list says `first 20,000 files only` in a project that has more.
 - An image whose file name holds a tab or a wide space is sent; before, it was left out in silence. When you change a chip's label in the prompt, Zest says that its image or pasted text isn't sent, and Alt+U, Alt+L, Alt+C and Ctrl+T leave a chip alone.
 - What you hadn't sent when the window closed, queued messages included, is back in the input when you open the session again. Nothing is sent until you press Enter.

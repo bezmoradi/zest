@@ -272,7 +272,10 @@ func (m *model) runLines() []string {
 		return []string{spans(span{frame + " ", th.warning}, span{"stopping", th.warning})}
 	}
 	label := runLabelText(m.run.label)
-	if len(m.run.hooks) > 0 {
+	switch {
+	case m.run.awaitsSnapshot:
+		label = "taking the first undo snapshot "
+	case len(m.run.hooks) > 0:
 		label = "running " + m.reveal(m.run.hooks[0].String()) + " "
 	}
 	return m.workingRows(frame, label, m.run.started)

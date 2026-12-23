@@ -30,6 +30,8 @@ const (
 	EventDoorLine
 	EventExtensionIO
 	EventActionRefused
+	EventFirstSnapshotAwaited
+	EventFirstSnapshotTaken
 )
 
 type RecoveryStatus int

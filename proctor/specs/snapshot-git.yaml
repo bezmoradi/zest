@@ -535,3 +535,129 @@ scenarios:
         with: { root: project, path: "sg07-${run.id}/big.bin" }
         eventually: { within: 10s, every: 200ms }
         expect: { equal: { $.exists: false } }
+
+  - id: sgit-08-first-snapshot-named-while-a-task-waits
+    name: "while a task waits for the session's first undo snapshot, the line above the input says so, at 120, 80 and 40 columns, and Ctrl+C ends the wait at once; once the snapshot is taken the words go and the task runs on"
+    steps:
+      - id: file
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sg08-${run.id}/a.txt", "a\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-there
+        do: files.read
+        with: {"root": "project", "path": "sg08-${run.id}/a.txt"}
+        expect: {"equal": {"$.text": "a\n"}}
+      - id: wrapper
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sg08-${run.id}.tools/git", "#!/bin/sh\nhere=$(dirname \"$0\")\ncase \" $* \" in *\" ls-files \"*) echo reached >> \"$here/reached\"; while [ ! -e \"$here/go\" ]; do sleep 0.1; done;; esac\nexec /usr/bin/git \"$@\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: executable
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "project/sg08-${run.id}.tools/git", "755"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo b > b.txt"}}}}, {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo b > b.txt"}}}}, {"anthropic": {"text": "Written."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-with-tools", "s-${run.id}", "120", "40", "sg08-${run.id}", "sg08-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: git-waits
+        do: files.read
+        with: {"root": "project", "path": "sg08-${run.id}.tools/reached"}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"contains": {"$.text": "reached"}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "write it"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: named-120
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n[^\\n]{1,4} taking the first undo snapshot (?:[0-9]+s|1m [0-9]{2}s) · Ctrl\\+C to stop\\n.*"}}
+      - id: stop
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stopped
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 5s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› continue · Tab to use it\n"]}, "excludes": {"$.stdout_text": ["Ctrl+C to stop", "stopping"]}}
+      - id: two
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "write it again"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: named-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n[^\\n]{1,4} taking the first undo snapshot (?:[0-9]+s|1m [0-9]{2}s) · Ctrl\\+C to stop\\n.*"}}
+      - id: to-80
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "80", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: named-80
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n[^\\n]{1,4} taking the first undo snapshot (?:[0-9]+s|1m [0-9]{2}s) · Ctrl\\+C to stop\\n.*"}}
+      - id: to-40
+        do: zest.run
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "40", "40"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: named-40
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n[^\\n]{1,4} taking the first undo snapshot (?:[0-9]+s|1m\\s+[0-9]{2}s)\\s+·?\\s*Ctrl\\+C to stop\\n.*"}}
+      - id: no-file-yet
+        do: files.read
+        with: {"root": "project", "path": "sg08-${run.id}/b.txt"}
+        expect: {"equal": {"$.exists": false}}
+      - id: go
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sg08-${run.id}.tools/go", "x\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: go-there
+        do: files.read
+        with: {"root": "project", "path": "sg08-${run.id}.tools/go"}
+        expect: {"equal": {"$.exists": true}}
+      - id: written
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Written.", "cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": ["taking the first undo snapshot"]}}
+      - id: file-written
+        do: files.read
+        with: {"root": "project", "path": "sg08-${run.id}/b.txt"}
+        expect: {"equal": {"$.text": "b\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 3}}

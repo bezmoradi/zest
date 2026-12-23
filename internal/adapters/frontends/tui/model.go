@@ -65,6 +65,8 @@ type activeRun struct {
 	label    string
 	hooks    []agentdomain.Hook
 
+	awaitsSnapshot bool
+
 	startCostMicroUSD int64
 }
 
