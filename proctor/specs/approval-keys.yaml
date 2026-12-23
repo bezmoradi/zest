@@ -2717,7 +2717,7 @@ scenarios:
       - id: every-line-1
         do: zest.run
         wait: 1s
-        with: { command: tmux, args: ["pages", "s-${run.id}", "700", "15", "PageDown"] }
+        with: { command: tmux, args: ["pages", "s-${run.id}", "15", "PageDown"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: [": step 01", ": step 02", ": step 03", ": step 04", ": step 05", ": step 06", ": step 07", ": step 08", ": step 09", ": step 10", ": step 11", ": step 12", ": step 13", ": step 14", ": step 15", "y or Enter run"] }
@@ -2763,7 +2763,7 @@ scenarios:
       - id: every-line-2
         do: zest.run
         wait: 1s
-        with: { command: tmux, args: ["pages", "s-${run.id}", "700", "15", "Space"] }
+        with: { command: tmux, args: ["pages", "s-${run.id}", "15", "Space"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: [": step 01", ": step 02", ": step 03", ": step 04", ": step 05", ": step 06", ": step 07", ": step 08", ": step 09", ": step 10", ": step 11", ": step 12", ": step 13", ": step 14", ": step 15", "y or Enter run"] }
@@ -2809,7 +2809,7 @@ scenarios:
       - id: every-line-3
         do: zest.run
         wait: 1s
-        with: { command: tmux, args: ["pages", "s-${run.id}", "700", "15", "PageDown"] }
+        with: { command: tmux, args: ["pages", "s-${run.id}", "15", "PageDown"] }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: [": step 01", ": step 02", ": step 03", ": step 04", ": step 05", ": step 06", ": step 07", ": step 08", ": step 09", ": step 10", ": step 11", ": step 12", ": step 13", ": step 14", ": step 15", "y or Enter run"] }
@@ -3506,7 +3506,7 @@ scenarios:
       - id: stall-1
         do: zest.run
         wait: 1s
-        with: { command: tmux, args: ["type-stalled", "s-${run.id}", "900", "y", "es please"] }
+        with: { command: tmux, args: ["type-stalled", "s-${run.id}", "900", "y: runs it", "y", "es please"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: kept-1
         do: zest.run
@@ -3530,7 +3530,7 @@ scenarios:
       - id: stall-2
         do: zest.run
         wait: 1s
-        with: { command: tmux, args: ["type-stalled", "s-${run.id}", "900", "y", "es please"] }
+        with: { command: tmux, args: ["type-stalled", "s-${run.id}", "900", "y: runs it", "y", "es please"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: kept-2
         do: zest.run
@@ -3554,7 +3554,7 @@ scenarios:
       - id: stall-3
         do: zest.run
         wait: 1s
-        with: { command: tmux, args: ["type-stalled", "s-${run.id}", "900", "y", "es please"] }
+        with: { command: tmux, args: ["type-stalled", "s-${run.id}", "900", "y: runs it", "y", "es please"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: kept-3
         do: zest.run
@@ -3578,7 +3578,7 @@ scenarios:
       - id: stall-4
         do: zest.run
         wait: 1s
-        with: { command: tmux, args: ["type-stalled", "s-${run.id}", "900", "y", "es please"] }
+        with: { command: tmux, args: ["type-stalled", "s-${run.id}", "900", "y: runs it", "y", "es please"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: kept-4
         do: zest.run
@@ -3602,7 +3602,7 @@ scenarios:
       - id: stall-5
         do: zest.run
         wait: 1s
-        with: { command: tmux, args: ["type-stalled", "s-${run.id}", "900", "y", "es please"] }
+        with: { command: tmux, args: ["type-stalled", "s-${run.id}", "900", "y: runs it", "y", "es please"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: kept-5
         do: zest.run

@@ -1131,14 +1131,10 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Leave read-only mode?\n", "y leave · n or Esc stay"] }
           excludes: { $.stdout_text: ["read-only: off", "keep it and answer", "your text:"] }
-      - id: yes-part
+      - id: yes-and-more
         do: zest.run
         wait: 1s
-        with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: yes-rest
-        do: zest.run
-        with: { command: tmux, args: ["type", "s-${run.id}", "es, but later"] }
+        with: { command: tmux, args: ["type-slowly", "s-${run.id}", "60", "yes, but later"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: yes-typed
         do: zest.run
@@ -1201,7 +1197,8 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         eventually: { within: 20s, every: 200ms }
         expect:
-          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[-1].content[-1].text": "try the testsyes, but later" }
+          equal: { $.count: 1, $.unmatched: 0 }
+          matches: { "$.entries[0].body.messages[-1].content[-1].text": '(?s)<read-only-mode>\n.*</read-only-mode>\n\ntry the testsyes, but later' }
       - id: narrow
         do: zest.run
         with: { command: tmux, args: ["resize", "s-${run.id}", "40", "24"] }
