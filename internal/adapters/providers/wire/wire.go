@@ -99,7 +99,7 @@ func UnexpectedStatus(res *http.Response, keys KeyHider, sanitize func(string) s
 
 func NamesModel(message, model string) bool {
 	message = strings.ToLower(message)
-	return strings.HasPrefix(message, missingModelPrefix) || strings.Contains(message, strings.ToLower(model))
+	return strings.HasPrefix(message, missingModelPrefix) || model != "" && strings.Contains(message, strings.ToLower(model))
 }
 
 func ForeignBodyNote(raw []byte, keys KeyHider, sanitize func(string) string) string {
