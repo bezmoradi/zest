@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
-	"github.com/bezmoradi/zest/internal/adapters/prompters/terminal"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -179,7 +178,8 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitError, err
 	}
 	userCfg := newUserConfig(cfg)
-	policy := newApprover(sanitizer, userCfg, cfg, home)
+	prompter := newLinePrompter(sanitizer, stderr)
+	policy := newApprover(prompter, userCfg, cfg, home)
 	approver := denyFirst(userCfg, isolateApprover(opts.isolateOptions, policy))
 	if homeNotice != "" {
 		if err := printNotice(stderr, homeNotice); err != nil {
@@ -332,7 +332,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	defer func() { failWith(&code, &err, forgetUnsavedTrace(tw, store, cfg.Paths, started.Header.SessionID)) }()
 	settings.ExploreApprover = exploreApprover(started.Header.Root)
-	settings.Asker = lineQuestioner{prompter: terminal.New(terminal.Config{Sanitizer: sanitizer})}
+	settings.Asker = lineQuestioner{prompter: prompter}
 	runner, err := sessions.Runner(ctx, started, settings, approver)
 	if err != nil {
 		return agentdomain.ExitError, err

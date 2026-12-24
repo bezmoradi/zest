@@ -17,7 +17,7 @@ type LineQuestion struct {
 }
 
 func (p *Prompter) AskLine(ctx context.Context, q LineQuestion) (_ string, err error) {
-	tty, err := Open()
+	tty, err := p.open()
 	if err != nil {
 		return "", err
 	}

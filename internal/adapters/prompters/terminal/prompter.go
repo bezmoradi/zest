@@ -28,20 +28,33 @@ var errAnswerTooLong = errors.New("answer too long")
 
 type Config struct {
 	Sanitizer contracts.Sanitizer
+	Waiting   func() error
 }
 
 type Prompter struct {
 	sanitizer contracts.Sanitizer
+	waiting   func() error
 }
 
 var _ ports.Prompter = (*Prompter)(nil)
 
 func New(cfg Config) *Prompter {
-	return &Prompter{sanitizer: cfg.Sanitizer}
+	return &Prompter{sanitizer: cfg.Sanitizer, waiting: cfg.Waiting}
+}
+
+func (p *Prompter) open() (*os.File, error) {
+	tty, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	if err := p.waiting(); err != nil {
+		return nil, errors.Join(err, closeTTY(tty))
+	}
+	return tty, nil
 }
 
 func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domain.Answer, err error) {
-	tty, err := Open()
+	tty, err := p.open()
 	if err != nil {
 		return domain.Answer{}, err
 	}

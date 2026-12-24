@@ -75,8 +75,8 @@ func openTerminal(what, otherwise string) (*os.File, error) {
 	return tty, err
 }
 
-func isTerminal(r io.Reader) bool {
-	f, ok := r.(*os.File)
+func isTerminal(stream any) bool {
+	f, ok := stream.(*os.File)
 	return ok && term.IsTerminal(f.Fd())
 }
 
