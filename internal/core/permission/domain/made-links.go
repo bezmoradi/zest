@@ -8,6 +8,7 @@ import (
 
 const (
 	linkProgram  = "ln"
+	linkOnly     = "link"
 	copyProgram  = "cp"
 	maxMadeSteps = 40
 	linksPerStep = 8
@@ -147,6 +148,8 @@ func (s Spot) linking(name string, args []string, call Call) (linking, bool) {
 	case name == linkProgram:
 		given = moveOptions.joinedArguments(args)
 		out.hard = !hasFlag(args, 's', "--symbolic")
+	case name == linkOnly && len(args) == 2:
+		given, out.hard = arguments{operands: args}, true
 	case name == copyProgram && hasFlag(args, 'l', "--link"):
 		given, out.hard = copyOptions.joinedArguments(args), true
 	case name == copyProgram && hasFlag(args, 's', "--symbolic-link"):
@@ -167,7 +170,7 @@ func (s Spot) linking(name string, args []string, call Call) (linking, bool) {
 	})
 	out.inside = given.has(optTarget) || len(sources) > 1 || entersFolder(folder) || folder == currentFolder
 	out.replaces = hasFlag(args, 'f', "--force")
-	out.keepsLink = hasFlag(args, 'n', "--no-dereference") || name == linkProgram && hasFlag(args, 'h', "") || hasFlag(args, 'T', "--no-target-directory")
+	out.keepsLink = name == linkOnly || hasFlag(args, 'n', "--no-dereference") || name == linkProgram && hasFlag(args, 'h', "") || hasFlag(args, 'T', "--no-target-directory")
 	return out, true
 }
 

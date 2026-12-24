@@ -4548,6 +4548,112 @@ scenarios:
         expect:
           equal: { $.exists: true, $.text: "kept\n" }
 
+  - id: r4s-05-values-read-by-a-loop-and-other-ways-to-link
+    name: "under --autopilot read takes its values from the text given to the loop, the braces or the parentheses around it, line by line, link makes a link as ln does, and $PWD is the project before any cd, so a settings file and files outside the project ask and stay as they were, while the same forms on the project's own files run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s05-${run.id}/home/.zshrc", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s05-${run.id}/home/old/x/a", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s05-${run.id}/proj/src/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s05-${run.id}/proj/src/b.txt", "b\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s05-${run.id}/proj/src/c.txt", "c\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s05-${run.id}/proj/list", "src/b.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; while read -r f; do echo x >> \"$f\"; done <<< ~/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; { read -r f; echo x >> \"$f\"; } <<< ~/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; ( read -r f; echo x >> \"$f\" ) <<< ~/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; while read -r f; do echo x >> \"$f\"; done <<E\nsrc/c.txt\n$HOME/.zshrc\nE" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; { read -r a; read -r b; echo x >> \"$b\"; } <<E\nsrc/c.txt\n$HOME/.zshrc\nE" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; echo ~/.zshrc | while read -r f; do echo x >> \"$f\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; IFS=: read -r a b <<< \"src/c.txt:$HOME/.zshrc\"; echo x >> \"$b\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; link ~/.zshrc l8; echo x >> l8" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; link src/c.txt ~/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; ln -s ~/old $PWD/l10; rm -rf l10/x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; echo x >> \"$PWD/../home/.zshrc\"" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "while read -r f; do echo y >> \"$f\"; done <<< src/c.txt; grep -q y src/c.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "while read -r f; do cp \"$f\" \"$f.bak\"; done <<E\nsrc/a.txt\nsrc/b.txt\nE\ntest -e src/a.txt.bak && test -e src/b.txt.bak" } } }
+                  - { tool_use: { name: bash, input: { command: "{ while read -r f; do echo y >> \"$f\"; done < list; } <<< ~/.zshrc; grep -q y src/b.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "while read -r f; do grep -q kept \"$f\" || exit 1; done <<< ~/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "link src/a.txt linked && echo y >> linked && grep -q y src/a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "ln -s src $PWD/l17 && echo y > l17/new && test -e src/new" } } }
+                  - { tool_use: { name: bash, input: { command: "echo y > \"$PWD/src/own\" && test -e src/own" } } }
+                  - { tool_use: { name: bash, input: { command: "cd src && echo y > \"$PWD/below\" && test -e below" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["r4s05-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+            - "$.entries[1].body.messages[2].content[17].is_error"
+            - "$.entries[1].body.messages[2].content[18].is_error"
+            - "$.entries[1].body.messages[2].content[19].is_error"
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it writes to a settings file in your home folder: l8"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it deletes outside the project: l10/x"]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "r4s05-${run.id}/home/.zshrc" }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "r4s05-${run.id}/home/old/x/a" }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+
   - id: r4s-06-values-in-a-command-too-long-to-follow
     name: "under --autopilot a command whose loops are too long to follow every value of is judged by what it says as written, so a settings file written out asks and one that only a variable names runs, though the same variable without the loops asks"
     steps:
