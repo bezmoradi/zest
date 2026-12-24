@@ -25,6 +25,7 @@ const (
 	maxTextBytes  = 64 << 10
 	sniffBytes    = 8 << 10
 	readBuffer    = 64 << 10
+	countStep     = 1 << 20
 	maxCountBytes = 256 << 20
 	maxListed     = 500
 	maxScanned    = 100_000
@@ -292,30 +293,18 @@ func trimLine(kept []byte, size, maxRunes int) ([]byte, bool, error) {
 }
 
 func countLines(ctx context.Context, br *bufio.Reader) (int, bool, error) {
-	buf := make([]byte, readBuffer)
-	lines, read := 0, 0
-	last := byte('\n')
-	for read < maxCountBytes {
-		if ctx.Err() != nil {
-			return lines, false, nil
-		}
-		n, err := br.Read(buf)
-		if n > 0 {
-			lines += bytes.Count(buf[:n], []byte("\n"))
-			last = buf[n-1]
-			read += n
-		}
+	var counted domain.LineCounter
+	for read := int64(0); read < maxCountBytes && ctx.Err() == nil; {
+		n, err := io.CopyN(&counted, br, countStep)
 		if errors.Is(err, io.EOF) {
-			if last != '\n' {
-				lines++
-			}
-			return lines, true, nil
+			return counted.Lines(), true, nil
 		}
 		if err != nil {
 			return 0, false, err
 		}
+		read += n
 	}
-	return lines, false, nil
+	return counted.Lines(), false, nil
 }
 
 func (t *Tool) listing(ctx context.Context, f *os.File, read permission.FileRead, raw bool) domain.Outcome {
