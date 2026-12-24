@@ -152,7 +152,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	flags.BoolVar(&opts.clean, "clean", false, cleanUsage)
 	flags.BoolVar(&opts.trace, "trace", false, traceUsage)
 	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
-	flags.StringVar(&opts.effort, "effort", "", "effort level, such as low, medium or high")
+	flags.StringVar(&opts.effort, "effort", "", effortUsage())
 	flags.StringArrayVar(&opts.images, "image", nil, "attach an image `file` to the --print prompt; repeatable")
 	root.AddCommand(newVersionCommand())
 	root.AddCommand(newUpdateCommand(stdout, stderr, exitCode))

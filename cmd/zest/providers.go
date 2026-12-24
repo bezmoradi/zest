@@ -271,3 +271,7 @@ func checkExploreModel(cfg configs.Config) error {
 	}
 	return fmt.Errorf("explore.model %q isn't a model of the %s provider; its models are %s", cfg.ExploreModel, cfg.Provider, strings.Join(ids, ", "))
 }
+
+func effortUsage() string {
+	return "effort level: " + conversation.JoinOr(anthropic.Efforts)
+}
