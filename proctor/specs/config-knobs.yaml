@@ -687,6 +687,17 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
           excludes: { $.stdout_text: "cursor-row=› continue" }
+      - id: marker
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "z"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tab-read
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› z\n" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -836,6 +847,17 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
           excludes: { $.stdout_text: ["cursor-row=› Later prompt", "cursor-row=› Earlier prompt"] }
+      - id: marker
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "z"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: up-read
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› z\n" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

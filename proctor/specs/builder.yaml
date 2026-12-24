@@ -3123,3 +3123,129 @@ scenarios:
         with: { root: hostile, path: "id05-changed-${run.id}.log" }
         expect:
           equal: { $.text: "checked\nchecked\n" }
+
+  - id: r4u-03-build-that-changed-nothing
+    name: "a build that changed no file in the project says so after its report, to the main conversation and with --print, also when an earlier build of the same prompt changed one, and a build that changed a file doesn't"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/r4u03-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "r4u03-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: schema_version } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Create made.txt r4u03", tasks: [{ id: "1", task: "Create made.txt r4u03", done_when: "it is done" }] } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "made.txt", old_text: "", new_text: "made\n" } } } }
+            - { anthropic: { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "made.txt holds made" }], decisions: [], found: [], outside_changes: [] } } } }
+            - { anthropic: { text: "Built." } }
+            - { anthropic: { tool_use: { name: build, input: { task: "Create claimed.txt r4u03", tasks: [{ id: "1", task: "Create claimed.txt r4u03", done_when: "it is done" }] } } } }
+            - { anthropic: { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "created claimed.txt and verified it" }], decisions: [], found: [], outside_changes: [] } } } }
+            - { anthropic: { text: "Claimed." } }
+            - { anthropic: { text: "Done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["r4u03-${run.id}", --autopilot, "Build twice for ${run.id}"], env: { ZEST_HOME: "${state}/r4u03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Done for ${run.id}.\n" }
+          contains: { $.stderr_text: "  report complete\n    [1] done: created claimed.txt and verified it\n    this build changed no file in the project; files that /undo doesn't cover, such as those git ignores, aren't checked\n" }
+          excludes: { $.stderr_text: "made.txt holds made\n    this build" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 8, $.unmatched: 0 }
+          contains:
+            "$.entries[4].body.messages[2].content[0].content": "[the builder finished after 1 tool call; build_diff shows what it changed in this prompt]"
+            "$.entries[7].body.messages[4].content[0].content": "[1] done: created claimed.txt and verified it\n\nDecisions: none\n\nProblems found: none\n\nChanges outside the tasks: none\n\n[the builder finished after 0 tool calls; build_diff shows what it changed in this prompt]\n[this build changed no file in the project; files that /undo doesn't cover, such as those git ignores, aren't checked]"
+          excludes: { "$.entries[4].body.messages[2].content[0].content": "changed no file" }
+
+  - id: r4u-04-build-that-changed-nothing-on-screen
+    name: "in the terminal UI a build that changed no file in the project says so in a line under its report"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r4u04-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/r4u04-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: schema_version } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r4u04-${run.id}/keep.txt", "old\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: folder-made
+        do: files.read
+        with: { root: project, path: "r4u04-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "old\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: build, input: { task: "Create claimed.txt r4u04", tasks: [{ id: "1", task: "Create claimed.txt r4u04", done_when: "it is done" }] } } } }
+            - { anthropic: { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "created claimed.txt and verified it" }], decisions: [], found: [], outside_changes: [] } } } }
+            - { anthropic: { text: "Claimed." } }
+            - { anthropic: { text: "Done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "r4u04-${run.id}", "150", "40", "r4u04-${run.id}", "r4u04-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "r4u04-${run.id}", "Build for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r4u04-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  report complete\n  [1] done: created claimed.txt and verified it\n  this build changed no file in the project; files that /undo doesn't cover, such as those git ignores, aren't checked\n", "Done for ${run.id}.", "busy=no\n"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Build for ${run.id}" }

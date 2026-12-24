@@ -5,15 +5,18 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
+const autopilotDocsPage = "reference/commands.md#autopilot"
+
 func permissionsView(store *userConfig, sessions *uiSessions, isolated bool) func() tui.PermissionsView {
 	return func() tui.PermissionsView {
 		path := store.Path()
 		view := tui.PermissionsView{
-			Isolate: isolated,
-			Session: sessions.sessionGrants(),
-			Allow:   sourced(store.Current().Entries, path),
-			Deny:    sourced(store.Denylist().Entries, path),
-			Ask:     append(sourced(permission.BuiltinAsk(), tui.SourceBuiltIn), sourced(store.Asklist().Entries, path)...),
+			Isolate:       isolated,
+			AutopilotDocs: docsAddress + autopilotDocsPage,
+			Session:       sessions.sessionGrants(),
+			Allow:         sourced(store.Current().Entries, path),
+			Deny:          sourced(store.Denylist().Entries, path),
+			Ask:           append(sourced(permission.BuiltinAsk(), tui.SourceBuiltIn), sourced(store.Asklist().Entries, path)...),
 		}
 		offered := sessions.mcp.fingerprints()
 		for _, entry := range store.MCPTools() {

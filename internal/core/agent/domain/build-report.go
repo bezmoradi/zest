@@ -15,6 +15,8 @@ const (
 	ReportComplete   = "complete"
 	ReportIncomplete = "incomplete"
 
+	BuildUnchanged = "this build changed no file in the project; files that /undo doesn't cover, such as those git ignores, aren't checked"
+
 	reportEndTurn = "End your turn now with one short line and no tool call."
 )
 
@@ -81,10 +83,11 @@ func CheckReport(tasks []permission.BuildTask, r permission.BuildReport) ReportG
 }
 
 type HandoffReport struct {
-	Tasks    []permission.BuildTask
-	Report   *permission.BuildReport
-	Gaps     ReportGaps
-	SentBack bool
+	Tasks     []permission.BuildTask
+	Report    *permission.BuildReport
+	Gaps      ReportGaps
+	SentBack  bool
+	Unchanged bool
 }
 
 func (h HandoffReport) Outcome() string {

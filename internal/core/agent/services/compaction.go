@@ -227,6 +227,22 @@ func leftOutNotice(n int) string {
 	return fmt.Sprintf("the compaction left out the newest %d messages, which didn't fit the context window together with the rest: the model no longer sees them, and the journal keeps them", n)
 }
 
+func longerSummaryNotice(summary, replaced int64) string {
+	return fmt.Sprintf("the summary is longer than what it replaced: about %s tokens instead of about %s, by Zest's estimate", conversation.GroupDigits(summary), conversation.GroupDigits(replaced))
+}
+
+func (rn *run) summaryNotices(resp conversation.Response, leftOut int) []string {
+	var notices []string
+	if leftOut > 0 {
+		notices = append(notices, leftOutNotice(leftOut))
+	}
+	summary, replaced := domain.EstimateTextTokens(resp.Summary), domain.EstimateTokens(rn.messages[:len(rn.messages)-leftOut])
+	if summary > replaced {
+		notices = append(notices, longerSummaryNotice(summary, replaced))
+	}
+	return notices
+}
+
 func (rn *run) compact(focus string) domain.RunEnd {
 	rn.compactAt = 0
 	rn.trace("compaction", "reason", "asked for with /compact", "focus", focus)
@@ -256,14 +272,15 @@ func (rn *run) compact(focus string) domain.RunEnd {
 		}
 		return domain.RunEnd{Reason: domain.EndCompactionFailed, Message: rn.onDemandFailedMessage(resp.Stop)}
 	}
+	notices := rn.summaryNotices(resp, leftOut)
 	if err := rn.startFromSummary(resp, leftOut); err != nil {
 		return journalEnd(err)
 	}
 	rn.mu.Lock()
 	rn.lastEnd, rn.lastResendable, rn.noLongerFits = "", false, false
 	rn.mu.Unlock()
-	if leftOut > 0 {
-		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: leftOutNotice(leftOut)}); err != nil {
+	for _, notice := range notices {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
 			return outputError(err)
 		}
 	}
@@ -296,11 +313,12 @@ func (rn *run) compactIfDue() (domain.RunEnd, bool) {
 		}
 		return rn.autoCompactNotice(autoOnDemandFailedMessage(resp.Stop))
 	}
+	notices := rn.summaryNotices(resp, leftOut)
 	if err := rn.startFromSummary(resp, leftOut); err != nil {
 		return journalEnd(err), false
 	}
-	if leftOut > 0 {
-		if end, ok := rn.autoCompactNotice(leftOutNotice(leftOut)); !ok {
+	for _, notice := range notices {
+		if end, ok := rn.autoCompactNotice(notice); !ok {
 			return end, false
 		}
 	}

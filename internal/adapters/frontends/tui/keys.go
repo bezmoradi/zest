@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	hintRunActive        = "a run is in progress: wait for it, or press Ctrl+C to stop it"
+	hintRunActive        = "a run is in progress: wait for it, or press Ctrl+C to stop it; your text stays in the input"
 	hintQuit             = "press Ctrl+C again to quit"
 	hintSameConversation = "the conversation goes on; /new starts a new one"
 	hintStarting         = "a session is opening: wait for it, or press Ctrl+C to stop it"

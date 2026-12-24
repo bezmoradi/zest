@@ -1694,7 +1694,7 @@ scenarios:
         eventually: { within: 6s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /model claude-haiku-5-5\n", "! a run is in progress: wait for it, or press Ctrl+C to stop it\n"] }
+          contains: { $.stdout_text: ["cursor-row=› /model claude-haiku-5-5\n", "! a run is in progress: wait for it, or press Ctrl+C to stop it; your text stays in the input\n"] }
       - id: write-go
         do: zest.run
         with: { command: "fixture", args: ["write", "project/tb15-${run.id}/go", "x"] }

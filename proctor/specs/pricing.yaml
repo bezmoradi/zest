@@ -332,7 +332,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "    Tokens    0 in · 0 out · 0 cache read · 0 cache written\n\n" }
+          contains: { $.stdout_text: "    Tokens    0 uncached in · 0 out · 0 cache read · 0 cache written\n\n" }
           excludes: { $.stdout_text: "Cache " }
       - id: prompt
         do: zest.run
@@ -370,7 +370,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "    Tokens    1,000 in · 100 out · 3,000 cache read · 1,000 cache written\n    Cache     60% hit rate\n" }
+          contains: { $.stdout_text: "    Tokens    1,000 uncached in · 100 out · 3,000 cache read · 1,000 cache written\n    Cache     60% hit rate\n" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

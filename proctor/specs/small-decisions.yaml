@@ -170,7 +170,7 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           matches:
-            $.stdout_text: '(?s).*Cost(?:\x1b\[[0-9;:]*m|[ ])+\$16\.14 this session.*Tokens(?:\x1b\[[0-9;:]*m|[ ])+4,000,000 in · 7,000 out · [0-9,]+ cache read · [0-9,]+ cache written.*Commands(?:\x1b\[[0-9;:]*m|[ ])+run without asking.*'
+            $.stdout_text: '(?s).*Cost(?:\x1b\[[0-9;:]*m|[ ])+\$16\.14 this session.*Tokens(?:\x1b\[[0-9;:]*m|[ ])+4,000,000 uncached in · 7,000 out · [0-9,]+ cache read · [0-9,]+ cache written.*Commands(?:\x1b\[[0-9;:]*m|[ ])+run without asking.*'
       - id: prompt
         do: zest.stdin
         on: resumed
@@ -206,7 +206,7 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           matches:
-            $.stdout_text: '(?s).*Cost(?:\x1b\[[0-9;:]*m|[ ])+\$22\.17 this session.*Tokens(?:\x1b\[[0-9;:]*m|[ ])+5,501,000 in · 8,100 out · [0-9,]+ cache read · [0-9,]+ cache written.*'
+            $.stdout_text: '(?s).*Cost(?:\x1b\[[0-9;:]*m|[ ])+\$22\.17 this session.*Tokens(?:\x1b\[[0-9;:]*m|[ ])+5,501,000 uncached in · 8,100 out · [0-9,]+ cache read · [0-9,]+ cache written.*'
       - id: resumed-exit
         do: zest.stdin
         on: resumed

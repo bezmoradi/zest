@@ -338,7 +338,7 @@ func (m *model) commitStatus() {
 		session = append(session, row("Instructions", plain(instructionCount(n))))
 	}
 	tokens := strings.Join([]string{
-		conversation.GroupDigits(u.InputTokens) + " in",
+		conversation.GroupDigits(u.InputTokens) + " uncached in",
 		conversation.GroupDigits(u.OutputTokens) + " out",
 		conversation.GroupDigits(u.CacheReadTokens) + " cache read",
 		conversation.GroupDigits(u.CacheWrite5mTokens+u.CacheWrite1hTokens) + " cache written",
@@ -375,7 +375,7 @@ func cacheHits(u conversation.Usage) (string, bool) {
 
 func (m *model) exploreModel() string {
 	if m.session.ExploreModel == "" {
-		return "the session's model"
+		return "same as the session's model"
 	}
 	return m.friendlyModel(m.session.ExploreModel)
 }

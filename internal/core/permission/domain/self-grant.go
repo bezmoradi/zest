@@ -44,16 +44,6 @@ func zestActionEntries() []Entry {
 	return out
 }
 
-func selfGrantHolds() []string {
-	var out []string
-	for _, a := range zestActions {
-		if hold := autopilotAsks + a.why; !slices.Contains(out, hold) {
-			out = append(out, hold)
-		}
-	}
-	return append(out, autopilotAsks+zestUnreadWhy)
-}
-
 func SelfGrantHold(calls [][]string) string {
 	for _, words := range calls {
 		if why := selfGrantWhy(words); why != "" {

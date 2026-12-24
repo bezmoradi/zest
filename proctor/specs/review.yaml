@@ -8794,8 +8794,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["The adversarial reviewer asks: Run this command?", "y or Enter run"] }
-          excludes: { $.stdout_text: ["your text:"] }
+          contains: { $.stdout_text: ["The adversarial reviewer asks: Run this command?", "y or Enter run", "┃ your text: yes, as planned\n"] }
+          excludes: { $.stdout_text: ["Enter send it"] }
       - id: deny
         do: zest.run
         wait: 1s
@@ -8818,8 +8818,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["The security reviewer asks: Run this command?", "y or Enter run"] }
-          excludes: { $.stdout_text: ["your text:"] }
+          contains: { $.stdout_text: ["The security reviewer asks: Run this command?", "y or Enter run", "┃ your text: yes, as planned\n"] }
+          excludes: { $.stdout_text: ["Enter send it"] }
       - id: nothing-ran
         do: files.read
         with: { root: project, path: "rv66-${run.id}/rv66-sec-${run.id}" }

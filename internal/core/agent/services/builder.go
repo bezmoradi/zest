@@ -16,7 +16,13 @@ import (
 
 var _ ports.BuilderSwitch = (*Runner)(nil)
 
-const buildReportKind = "build_report"
+const (
+	buildReportKind = "build_report"
+
+	snapshotBeforeBuild = "the project before the build"
+	snapshotAfterBuild  = "the project after the build"
+	snapshotAfterChecks = "the project after the checks"
+)
 
 type builder struct {
 	runner  *Runner
@@ -69,8 +75,9 @@ func (rn *run) build(ctx context.Context, callID string, a permission.Action) do
 		task = domain.BuilderRestartTask(task)
 	}
 	fresh := start == startAfterContextLimit
-	h := &handoff{tasks: a.Handoff.List(), snapshot: rn.projectNow}
+	h := &handoff{tasks: a.Handoff.List(), snapshot: func() string { return rn.projectNow(snapshotAfterChecks) }}
 	b.start(callID, rn, h)
+	before := rn.projectNow(snapshotBeforeBuild)
 	rn.setActiveBuilder(b)
 	end := rn.runBuilder(ctx, b, task)
 	if end.Reason == domain.EndFinished && h.missing() {
@@ -84,6 +91,7 @@ func (rn *run) build(ctx context.Context, callID string, a permission.Action) do
 		end = outputError(b.sink.err)
 	}
 	result := domain.BuildResult{Answer: b.sink.answer, End: end, Calls: b.sink.calls, Steers: b.sink.steers, Fresh: fresh, Handoff: h.result()}
+	result.Handoff.Unchanged = before != "" && rn.projectNow(snapshotAfterBuild) == before
 	rn.trace(buildReportKind, "call_id", callID, "tasks", len(result.Handoff.Tasks), "outcome", result.Handoff.Outcome(), "received", result.Handoff.Report != nil, "sent_back", result.Handoff.SentBack)
 	switch end.Reason {
 	case domain.EndContextLimit:
@@ -144,13 +152,13 @@ func (h *handoff) result() domain.HandoffReport {
 	return domain.HandoffReport{Tasks: h.tasks, Report: h.report, Gaps: h.gaps, SentBack: h.sentBack}
 }
 
-func (rn *run) projectNow() string {
+func (rn *run) projectNow(moment string) string {
 	if rn.deps.Snapshots == nil {
 		return ""
 	}
 	started := time.Now()
 	id, err := rn.deps.Snapshots.Take(rn.ctx)
-	rn.trace("snapshot", "of", "the project after the checks", "ok", err == nil, "duration_ms", since(started))
+	rn.trace("snapshot", "of", moment, "ok", err == nil, "duration_ms", since(started))
 	if err != nil {
 		return ""
 	}
@@ -171,7 +179,7 @@ func (rn *run) noteBuilderChecks(passed bool) {
 
 func (rn *run) builderChecksHold() bool {
 	c := rn.builderChecks
-	if c == nil || c.snapshot == "" || rn.projectNow() != c.snapshot {
+	if c == nil || c.snapshot == "" || rn.projectNow(snapshotAfterChecks) != c.snapshot {
 		return false
 	}
 	for _, hook := range c.hooks {

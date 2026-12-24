@@ -2379,3 +2379,125 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.unmatched": 0, "$.count": 2}}
+
+  - id: r4u-06-when-a-session-is-saved
+    name: "/sessions in a folder without a saved session, /new and /fork say that a session is saved with its first prompt"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r4u06-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: folder-made
+        do: files.read
+        with: { root: project, path: "r4u06-${run.id}/a.txt" }
+        expect: { equal: { $.text: "a\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered r4u06 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "r4u06-${run.id}", "160", "40", "r4u06-${run.id}", "r4u06-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u06-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: none
+        do: zest.run
+        with: { command: tmux, args: ["type", "r4u06-${run.id}", "/sessions"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: none-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r4u06-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: none-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u06-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\n.*\n  no saved sessions in\s+[^\s]*/r4u06-${run.id}\s+yet;\s+a\s+session\s+is\s+saved\s+with\s+its\s+first\s+prompt\n.*' }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "r4u06-${run.id}", "/new"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: new-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r4u06-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: new-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u06-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*busy=no\n.*✓ new session [0-9a-f-]{24}, saved with its first prompt\n  model [^\n]+\n.*' }
+      - id: none-saved
+        do: files.tree
+        with: { root: state, path: "keys/r4u06-${run.id}/sessions", depth: 1 }
+        expect: { equal: { $.exists: true }, excludes: { $.entries: ".jsonl" } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "r4u06-${run.id}", "First r4u06 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r4u06-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u06-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Answered r4u06 ${run.id}.", "busy=no\n"] }
+      - id: fork
+        do: zest.run
+        with: { command: tmux, args: ["type", "r4u06-${run.id}", "/fork 1"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: fork-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r4u06-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: fork-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u06-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› First r4u06 ${run.id}\n", "busy=no\n"] }
+          matches: { $.stdout_text: '(?s).*\n✓ forked session [^\n]+\n  the forked session is saved with its first prompt\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "First r4u06 ${run.id}" }
