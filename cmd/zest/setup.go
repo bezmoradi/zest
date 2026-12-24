@@ -359,34 +359,28 @@ func (s uiSettings) SaveNotify(ctx context.Context, setting string) error {
 
 func (s uiSettings) Web() (bool, error) {
 	cfg, err := loadConfig(s.src.File)
-	if err != nil {
-		return false, err
+	return cfg.Web, err
+}
+
+func (s uiSettings) saveSwitch(ctx context.Context, key string, on bool, use func(*configs.Config)) error {
+	if _, err := configs.SetValue(ctx, s.src, key, strconv.FormatBool(on)); err != nil {
+		return err
 	}
-	return cfg.Web, nil
+	s.sessions.useSaved(use)
+	return nil
 }
 
 func (s uiSettings) SaveBuilder(ctx context.Context, on bool) error {
-	if _, err := configs.SetValue(ctx, s.src, configs.BuilderKey, strconv.FormatBool(on)); err != nil {
-		return err
-	}
-	s.sessions.useSaved(func(cfg *configs.Config) { cfg.Builder = on })
-	return nil
+	return s.saveSwitch(ctx, configs.BuilderKey, on, func(cfg *configs.Config) { cfg.Builder = on })
 }
 
 func (s uiSettings) SavedAutopilot() (bool, error) {
 	cfg, err := loadConfig(s.src.File)
-	if err != nil {
-		return false, err
-	}
-	return cfg.Autopilot, nil
+	return cfg.Autopilot, err
 }
 
 func (s uiSettings) SaveAutopilot(ctx context.Context, on bool) error {
-	if _, err := configs.SetValue(ctx, s.src, configs.AutopilotKey, strconv.FormatBool(on)); err != nil {
-		return err
-	}
-	s.sessions.useSaved(func(cfg *configs.Config) { cfg.Autopilot = on })
-	return nil
+	return s.saveSwitch(ctx, configs.AutopilotKey, on, func(cfg *configs.Config) { cfg.Autopilot = on })
 }
 
 func (s uiSettings) StartAutopilot(on bool) {
@@ -395,18 +389,11 @@ func (s uiSettings) StartAutopilot(on bool) {
 
 func (s uiSettings) SavedReadOnly() (bool, error) {
 	cfg, err := loadConfig(s.src.File)
-	if err != nil {
-		return false, err
-	}
-	return cfg.ReadOnly, nil
+	return cfg.ReadOnly, err
 }
 
 func (s uiSettings) SaveReadOnly(ctx context.Context, on bool) error {
-	if _, err := configs.SetValue(ctx, s.src, configs.ReadOnlyKey, strconv.FormatBool(on)); err != nil {
-		return err
-	}
-	s.sessions.useSaved(func(cfg *configs.Config) { cfg.ReadOnly = on })
-	return nil
+	return s.saveSwitch(ctx, configs.ReadOnlyKey, on, func(cfg *configs.Config) { cfg.ReadOnly = on })
 }
 
 func (s uiSettings) StartReadOnly(on bool) {
