@@ -57,6 +57,10 @@ func (m *model) commitBuildReport(r *agentdomain.HandoffReport) {
 		m.commitWrapped(lead, m.sanitize(line), m.th.muted)
 	}
 	if r.Unchanged {
-		m.commitWrapped(lead, agentdomain.BuildUnchanged, m.th.muted)
+		m.commit(func() string { return strings.Join(m.unchangedBuildLines(), "\n") })
 	}
+}
+
+func (m *model) unchangedBuildLines() []string {
+	return gutter(span{"  ", m.th.muted}, "  ", wrapLines(agentdomain.BuildUnchanged, m.width-2), m.th.muted)
 }

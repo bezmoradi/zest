@@ -234,6 +234,7 @@ type BuildReport struct {
 	Outcome        string
 	Received       bool
 	SentBack       bool
+	Unchanged      bool
 	Tasks          []ReportedTask
 	Missing        []string
 	Unknown        []string

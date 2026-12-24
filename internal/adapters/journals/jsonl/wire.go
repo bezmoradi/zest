@@ -221,6 +221,7 @@ type wireReport struct {
 	Outcome        string             `json:"outcome"`
 	Received       bool               `json:"received"`
 	SentBack       bool               `json:"sent_back"`
+	Unchanged      bool               `json:"unchanged,omitzero"`
 	Tasks          []wireReportedTask `json:"tasks"`
 	Missing        []string           `json:"missing"`
 	Unknown        []string           `json:"unknown"`

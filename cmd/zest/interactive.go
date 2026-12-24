@@ -817,6 +817,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		PromptSeqs:    started.State.PromptSeqs,
 		FromZest:      started.State.FromZest,
 		WebCalls:      started.State.Web,
+		EmptyBuilds:   started.State.EmptyBuilds,
 		Web:           runner,
 		Explore:       runner,
 		Usage:         started.State.Usage,

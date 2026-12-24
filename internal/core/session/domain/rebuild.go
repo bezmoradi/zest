@@ -30,6 +30,7 @@ type Resumed struct {
 	PromptSeqs                   map[int]int64
 	FromZest                     map[int]ZestMessage
 	Web                          map[int][]conversation.WebCall
+	EmptyBuilds                  map[int]bool
 	Context                      int64
 	ContextFrom                  int
 	PendingReview                string
@@ -307,6 +308,12 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				r.Worked = true
 			}
 			undo.edited(e, e.RunID)
+			if e.Type == RecordToolCompleted && e.Result.Report != nil && e.Result.Report.Unchanged {
+				if r.EmptyBuilds == nil {
+					r.EmptyBuilds = map[int]bool{}
+				}
+				r.EmptyBuilds[len(r.History)] = true
+			}
 			if e.Type == RecordToolCompleted && len(e.Result.Instructions.Folders) > 0 {
 				r.Instructions = append(r.Instructions, e.Result.Instructions)
 			}
