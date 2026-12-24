@@ -89,6 +89,9 @@ func (m *model) updateInput(msg tea.Msg) tea.Cmd {
 	input, cmd := m.input.Update(msg)
 	input.MaxHeight, input.DynamicHeight = rows, true
 	input.SetWidth(m.width)
+	if !input.HasSelection() {
+		input.ClearSelection()
+	}
 	m.input = input
 	return cmd
 }
