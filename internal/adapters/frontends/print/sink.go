@@ -69,7 +69,7 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 			return progress(line)
 		}
 	case domain.EventActionResult:
-		if s.deniedIDs[ev.CallID] && ev.Outcome.Status == domain.StatusNotRun && ev.Outcome.NotRun == domain.NotRunDenied {
+		if s.deniedIDs[ev.CallID] && ev.Outcome.Status == domain.StatusNotRun && (ev.Outcome.NotRun == domain.NotRunDenied || ev.Outcome.NotRun == domain.NotRunNoChannel) {
 			delete(s.deniedIDs, ev.CallID)
 			return s.flushAfterHooks(ev.CallID, progress)
 		}

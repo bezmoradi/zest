@@ -1078,7 +1078,7 @@ scenarios:
         with: { command: print, args: [--autopilot, "Pin it for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3 }
-          matches: { $.stderr_text: '(?s).*\n▶ zest extension pin ext206-${run.id} --yes\n  denied \(no-approval-channel\): it changes ~/[^\n;]*config\.toml, not the config file this session uses, [^\n;]*/zest-home/config\.toml; autopilot asks: zest extension always asks; approval is unavailable: no terminal to ask on\n  not run: no-approval-channel\n.*' }
+          matches: { $.stderr_text: '(?s).*\n▶ zest extension pin ext206-${run.id} --yes\n  denied \(no-approval-channel\): it changes ~/[^\n;]*config\.toml, not the config file this session uses, [^\n;]*/zest-home/config\.toml; autopilot asks: zest extension always asks; approval is unavailable: no terminal to ask on\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
