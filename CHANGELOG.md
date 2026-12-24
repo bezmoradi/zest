@@ -6,6 +6,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 - Ctrl+Z always gives the terminal back before your shell goes on; before, Zest could take it again in the instant before it stopped, and a shell that doesn't repair that, such as `ash` or `dash`, showed its prompt in the wrong column.
 - When a command leaves a process running, such as a server started with `&` or `nohup`, its result now tells the model that Zest stopped that process; before, the model could report a dead server as running ([commands.md](docs/reference/commands.md#exit-codes)).
+- When a background command ends and Zest stops a process it left running, its result says so and names the process, such as `bg1 ended: exit code 0; Zest stopped a process it left running: sleep.` ([background-shells.md](docs/reference/background-shells.md)).
 - Leaving Zest, `/fork`, `/new`, `/resume` and the end of `--print` say how many background shells they stopped, such as `stopped 1 background shell` ([background-shells.md](docs/reference/background-shells.md)).
 - Leaving Zest right after `/fork` prints the `Continue:` line of the session you forked from; before, no line showed the way back until the fork had a prompt.
 - When a stopped run gives several queued prompts back, an empty line stands between them, so you see where each begins; before, they came back as one block of lines.

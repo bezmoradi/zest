@@ -100,17 +100,17 @@ func markOf(pid int) (string, error) {
 	return "", nil
 }
 
-func killAdopted(ended *endedCommand) (bool, error) {
+func killAdopted(ended *endedCommand) (map[int]string, error) {
 	reap := ended != nil
 	if reap {
 		if err := reapOrphanZombies(); err != nil {
-			return false, err
+			return nil, err
 		}
 	}
 	own := unix.Getpgrp()
 	deadline := time.Now().Add(killWait)
 	var errs []error
-	stopped := false
+	stopped := map[int]string{}
 	for {
 		found, err := adopted(ended)
 		if err != nil {
@@ -120,7 +120,9 @@ func killAdopted(ended *endedCommand) (bool, error) {
 			return stopped, errors.Join(errs...)
 		}
 		for _, p := range found {
-			stopped = stopped || p.own && !p.zombie
+			if p.own && !p.zombie {
+				errs = append(errs, p.nameInto(stopped, own))
+			}
 			if p.pgrp > 1 && p.pgrp != own {
 				errs = append(errs, kill(-p.pgrp))
 			}
@@ -136,6 +138,60 @@ func killAdopted(ended *endedCommand) (bool, error) {
 			return stopped, errors.Join(errs...)
 		}
 	}
+}
+
+func (p *adoptee) nameInto(stopped map[int]string, own int) error {
+	if p.pgrp > 1 && p.pgrp != own {
+		members, err := groupMembers(p.pgrp)
+		maps.Copy(stopped, members)
+		return err
+	}
+	name, err := nameOf(p.pid)
+	if name != "" {
+		stopped[p.pid] = name
+	}
+	return err
+}
+
+func groupMembers(pgid int) (map[int]string, error) {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil, fmt.Errorf("listing processes in /proc: %w", err)
+	}
+	group := strconv.Itoa(pgid)
+	members := map[int]string{}
+	for _, entry := range entries {
+		pid, err := strconv.Atoi(entry.Name())
+		if err != nil {
+			continue
+		}
+		fields, skip, err := procgroup.LiveStat(pid)
+		if err != nil {
+			return members, err
+		}
+		if skip || fields[0] == "Z" || fields[2] != group {
+			continue
+		}
+		name, err := nameOf(pid)
+		if err != nil {
+			return members, err
+		}
+		if name != "" {
+			members[pid] = name
+		}
+	}
+	return members, nil
+}
+
+func nameOf(pid int) (string, error) {
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm")
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ESRCH) || errors.Is(err, os.ErrPermission) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading the name of process %d: %w", pid, err)
+	}
+	return strings.TrimSuffix(string(data), "\n"), nil
 }
 
 func kill(pid int) error {

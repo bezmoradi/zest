@@ -2,13 +2,17 @@ package local
 
 import (
 	"errors"
+	"fmt"
 	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
 )
 
-const startTimeExact = true
+const (
+	startTimeExact = true
+	endedState     = 5
+)
 
 func setupProcess() error {
 	return nil
@@ -30,8 +34,22 @@ func nextMark() string {
 	return ""
 }
 
-func killAdopted(*endedCommand) (bool, error) {
-	return false, nil
+func killAdopted(*endedCommand) (map[int]string, error) {
+	return nil, nil
+}
+
+func groupMembers(pgid int) (map[int]string, error) {
+	processes, err := unix.SysctlKinfoProcSlice("kern.proc.pgrp", pgid)
+	if err != nil {
+		return nil, fmt.Errorf("listing the processes of group %d: %w", pgid, err)
+	}
+	members := map[int]string{}
+	for _, p := range processes {
+		if p.Proc.P_stat != endedState {
+			members[int(p.Proc.P_pid)] = unix.ByteSliceToString(p.Proc.P_comm[:])
+		}
+	}
+	return members, nil
 }
 
 func newPipe() ([2]int, error) {

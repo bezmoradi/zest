@@ -4166,7 +4166,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "if command -v setsid >/dev/null; then setsid sh -c 'sleep 20; echo late-${run.id}' & else perl -e 'setpgrp(0, 0); exec @ARGV' sh -c 'sleep 20; echo late-${run.id}' & fi; echo started-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "if command -v setsid >/dev/null; then setsid sh -c 'sleep 20; echo late-${run.id}' & echo session-${run.id}; else perl -e 'setpgrp(0, 0); exec @ARGV' sh -c 'sleep 20; echo late-${run.id}' & echo group-${run.id}; fi", background: true } } } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 5 } } } }
             - { anthropic: { text: "Escaped child read for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -4183,7 +4183,8 @@ scenarios:
           equal:
             $.count: 3
             $.unmatched: 0
-            "$.entries[2].body.messages[4].content[0].content": "bg1 ended: exit code 0.\n\nstarted-${run.id}\n"
+          matches:
+            "$.entries[2].body.messages[4].content[0].content": 'bg1 ended: exit code 0(; Zest stopped 2 processes it left running: sh, sleep\.\n\nsession|\.\n\ngroup)-${run.id}\n'
 
   - id: bg-23-two-at-once-and-a-busy-port
     name: two background commands started in one reply each get their own ID; a program that isn't installed ends with exit code 127 and one that finds its port taken with its own exit code, each with its words, while the one that has the port runs on
@@ -6228,3 +6229,88 @@ scenarios:
         expect:
           equal: {"$.count": 7, "$.unmatched": 0}
           contains: {"$.entries[6].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0."}
+
+  - id: bg-90-names-what-it-stopped
+    name: when a background command ends and leaves a process running, Zest stops it, and the result of shell_output says so and names the process
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 90 & echo started-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 20 } } } }
+            - { anthropic: { text: "Read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["bg-90 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[2].body.messages[4].content[0].content": "bg1 ended: exit code 0; Zest stopped a process it left running: sleep.\n\nstarted-${run.id}\n"
+
+  - id: bg-91-names-each-process-it-stopped
+    name: when a background command that failed leaves two processes running that don't hold its output, the result of shell_output names both
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 90 >/dev/null 2>&1 & tail -f /dev/null >/dev/null 2>&1 & echo started-${run.id}; exit 3", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 20 } } } }
+            - { anthropic: { text: "Read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["bg-91 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[2].body.messages[4].content[0].content": "bg1 ended: exit code 3; Zest stopped 2 processes it left running: sleep, tail.\n\nstarted-${run.id}\n"
+
+  - id: bg-92-names-a-process-that-escaped
+    name: when a background command ends and leaves a process that went into a session of its own, the result of shell_output names that process where Zest stops it, on Linux, and doesn't say that it stopped one where it can't, on macOS
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "if command -v setsid >/dev/null; then setsid sh -c 'sleep 20; echo late-${run.id}' & echo session-${run.id}; else perl -e 'setpgrp(0, 0); exec @ARGV' sh -c 'sleep 20; echo late-${run.id}' & echo group-${run.id}; fi", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 20 } } } }
+            - { anthropic: { text: "Read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["bg-92 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+          matches:
+            "$.entries[2].body.messages[4].content[0].content": 'bg1 ended: exit code 0(; Zest stopped 2 processes it left running: sh, sleep\.\n\nsession|\.\n\ngroup)-${run.id}\n'

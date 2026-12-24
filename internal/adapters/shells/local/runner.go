@@ -121,7 +121,7 @@ func (r *Runner) leftBehind(pgid int) (bool, error) {
 	return alive, err
 }
 
-func (r *Runner) finished(pid int) (bool, error) {
+func (r *Runner) finished(pid int) (map[int]string, error) {
 	procMu.Lock()
 	defer procMu.Unlock()
 	ended := endedCommand{pid: pid, mark: shells[pid]}
@@ -366,7 +366,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if left {
 		leftErr = r.stopGroup(pgid, &termAt)
 	}
-	stoppedAdopted, finishErr := r.finished(pgid)
+	adopted, finishErr := r.finished(pgid)
 	cleanupErr := errors.Join(leftErr, finishErr)
 	if !cancelled.Load() {
 		gateErr = errors.Join(stoppedFirst, gateErr)
@@ -399,7 +399,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 			result.TimedOut = true
 		}
 	}
-	result.StoppedLeftovers = (left || stoppedAdopted) && !cancelled.Load()
+	result.StoppedLeftovers = (left || len(adopted) > 0) && !cancelled.Load()
 	if plan.marker != "" {
 		if err := domain.StartFailure(result, plan.marker); err != nil {
 			return domain.RunResult{}, errors.Join(err, cleanupErr)
