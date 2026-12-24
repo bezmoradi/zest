@@ -54,7 +54,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› Ask Zest to do something\nexited=0\n.*\n\n  Status\n    Session   [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\n    Folder    [^\n]+\n(?: {14}[^\n]+\n)*    Model     Opus 5\.6 · default effort\n    Explore   the session''s model\n    Context   not measured yet\n\n    Cost      \$0\.00 this session · [^\n]+\n    Tokens    0 in · 0 out · 0 cache read · 0 cache written\n\n    Commands  ask before running\n    Edits     ask before applying\n.*' }
+          matches: { $.stdout_text: '(?s)cursor=2,[0-9]+\ncursor-row=› Ask Zest to do something\nexited=0\n.*\n\n  Status\n    Session   [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\n    Folder    [^\n]+\n(?: {14}[^\n]+\n)*    Model     Opus 5\.6 · default effort\n    Explore   same as the session''s model\n    Context   not measured yet\n\n    Cost      \$0\.00 this session · [^\n]+\n    Tokens    0 uncached in · 0 out · 0 cache read · 0 cache written\n\n    Commands  ask before running\n    Edits     ask before applying\n.*' }
       - id: typed
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "typed-${run.id}"] }
