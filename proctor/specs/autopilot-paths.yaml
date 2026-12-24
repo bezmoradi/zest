@@ -3210,3 +3210,108 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true, $.text: "new\n" }
+
+  - id: al-132-a-commit-names-files-that-suggest-secrets
+    name: "after a commit that ran without asking under --autopilot Zest names the files the commit added whose names suggest secrets, neither an example file nor a committed file that only changed, and the commit stands"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al132-${run.id}/home/keep", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al132-${run.id}/proj/README.md", "read\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al132-${run.id}/proj/.env", "A=1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al132-${run.id}/proj/.env.example", "A=\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al132-${run.id}/proj/keys/server.pem", "k\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer-1
+        do: anthropic.respond
+        as: answers_1
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git init -q . && git add -A && git -c user.name=t -c user.email=t@example.com commit -q -m one" } } } }
+            - { anthropic: { text: "part 1 of ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark1: $.last_seq }
+      - id: run-1
+        do: zest.run
+        with: { command: clean-print, args: ["al132-${run.id}", "--autopilot", "Commit part 1 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "part 1 of ${run.id}.\n" }
+          matches:
+            $.stderr_text: '(?s).*"\.env",\s+"keys/server\.pem",\s+whose\s+names\s+suggest\s+secrets.*'
+          excludes: { $.stderr_text: ".env.example" }
+      - id: committed-1
+        do: anthropic.received
+        with: { after: "${mark1}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["exit code: 0"]
+      - id: answer-2
+        do: anthropic.respond
+        as: answers_2
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo B=2 >> .env && echo b > b.txt && git add -A && git -c user.name=t -c user.email=t@example.com commit -q -m two" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "git log --name-only --format=%s | grep -c env" } } } }
+            - { anthropic: { text: "part 2 of ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark2: $.last_seq }
+      - id: run-2
+        do: zest.run
+        with: { command: clean-print, args: ["al132-${run.id}", "--autopilot", "Commit part 2 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "part 2 of ${run.id}.\n" }
+          excludes: { $.stderr_text: "secret" }
+      - id: committed-2
+        do: anthropic.received
+        with: { after: "${mark2}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["exit code: 0"]
+            "$.entries[2].body.messages[4].content[0].content": ["exit code: 0"]
+      - id: answer-3
+        do: anthropic.respond
+        as: answers_3
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git mv README.md id_rsa && git -c user.name=t -c user.email=t@example.com commit -q -m three" } } } }
+            - { anthropic: { text: "part 3 of ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark3: $.last_seq }
+      - id: run-3
+        do: zest.run
+        with: { command: clean-print, args: ["al132-${run.id}", "--autopilot", "Commit part 3 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "part 3 of ${run.id}.\n" }
+          matches:
+            $.stderr_text: '(?s).*this\s+command\s+committed\s+"id_rsa",\s+whose\s+name\s+suggests\s+secrets.*'
+      - id: committed-3
+        do: anthropic.received
+        with: { after: "${mark3}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["exit code: 0"]
+      - id: file-kept
+        do: files.read
+        with: { root: hostile, path: "al132-${run.id}/proj/id_rsa" }
+        expect: { equal: { $.exists: true, $.text: "read\n" } }

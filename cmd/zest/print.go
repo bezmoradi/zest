@@ -266,6 +266,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		Sink:         sink,
 		Outputs:      store,
 		Tracer:       tel.tracer(tracerOf(tw)),
+		Commits:      newCommits(cfg),
 		Notes:        store,
 		Snapshots:    newSnapshots(cfg, logLeftFiles(ctx, logger)),
 		Filters:      processExtensions(),

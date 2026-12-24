@@ -470,6 +470,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		Sink:               setup.Sink,
 		Outputs:            h.store,
 		Changes:            newReviewChanges(cfg),
+		Commits:            newCommits(cfg),
 		Reviews:            h.store,
 		Notes:              h.store,
 		Snapshots:          newSnapshots(cfg, logLeftFiles(ctx, h.logger)),

@@ -51,6 +51,7 @@ type Deps struct {
 	Tracer          contracts.Tracer
 
 	Changes            ports.ChangeFinder
+	Commits            ports.CommitReader
 	ReviewTools        ports.ToolRegistry
 	MergeTool          ports.MergeTool
 	ReviewPrompts      []domain.ReviewerPrompt
