@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- When the program of a [command tool](docs/reference/command-tools.md) isn't installed, the result the model gets names it: `the command could not be started: its program deploy wasn't found`; before, it said only `the program wasn't found`.
 - *Always allow* for a tool of an MCP server that an editor names now also covers what the server is: its program with its arguments, or its address. Another server with the same name and an identical tool asks again and says why; before, it ran without asking. A tool allowed this way earlier asks once more. Servers in your config file aren't affected ([mcp.md](docs/reference/mcp.md#fingerprints)).
 - Ctrl+Z always gives the terminal back before your shell goes on; before, Zest could take it again in the instant before it stopped, and a shell that doesn't repair that, such as `ash` or `dash`, showed its prompt in the wrong column.
 - When a command leaves a process running, such as a server started with `&` or `nohup`, its result now tells the model that Zest stopped that process; before, the model could report a dead server as running ([commands.md](docs/reference/commands.md#exit-codes)).

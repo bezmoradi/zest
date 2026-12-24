@@ -170,7 +170,7 @@ scenarios:
           contains: { "$.entries[1].body.messages[2].content[0].content": "exit code: 0" }
 
   - id: ct-62-values-as-given-and-tools-that-fail
-    name: "a command tool gets a pipe, $HOME, a star and an empty value as plain text; one whose program isn't installed and one that runs past shell.timeout_seconds each give the model a result that says so, and the run goes on"
+    name: "a command tool gets a pipe, $HOME, a star and an empty value as plain text; one whose program isn't installed gives the model a result that names the program, one that runs past shell.timeout_seconds gives one that says so, and the run goes on"
     steps:
       - id: config
         do: zest.run
@@ -202,7 +202,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstdout:\n[$HOME | wc *][]\nstderr: empty" }
-          contains: { "$.entries[1].body.messages[2].content[1].content": "the command could not be started: the program wasn't found", "$.entries[1].body.messages[2].content[2].content": "timed out" }
+          contains: { "$.entries[1].body.messages[2].content[1].content": "the command could not be started: its program ct62-no-such-program wasn't found", "$.entries[1].body.messages[2].content[2].content": "timed out" }
 
   - id: cs-105-linked-config-stays-a-link
     name: "zest config set and an entry saved with zest permissions add write through a config.toml that is a link, so the file it leads to holds the change and the link stays a link"
