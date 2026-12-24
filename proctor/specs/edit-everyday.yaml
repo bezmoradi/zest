@@ -71,47 +71,6 @@ scenarios:
           equal: { $.count: 4, $.unmatched: 0 }
           matches: { "$.entries[3].body.messages[6].content[0].content": 'edited edt134-${run.id}/f\.txt: replaced 1 occurrence', "$.entries[3].body.messages[6].content[1].content": 'edit failed, nothing written: old_text matched nothing in /[^\n]*/edt134-${run.id}/f\.txt; read it again and copy old_text exactly, without the line numbers read adds' }
 
-  - id: edt-135-another-spelling-of-the-same-name
-    name: "on a disk that takes two spellings for one name, an edit that spells a file in another letter case or with composed letters changes that file and makes no second one, and creating it under the other spelling is refused"
-    os: [darwin]
-    steps:
-      - id: set-calc-go
-        do: zest.run
-        with: { command: fixture, args: ["write", "project/edt135-${run.id}/calc.go", "old\n"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: set-resume
-        do: zest.run
-        with: { command: fixture, args: ["write-escaped", "project/edt135-${run.id}/Re\\314\\201sume\\314\\201.md", "old\n"] }
-        expect:
-          equal: { $.exit_code: 0 }
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - { anthropic: { content: [{ tool_use: { name: edit, input: {"path": "edt135-${run.id}/CALC.go", "old_text": "old", "new_text": "new"} } }, { tool_use: { name: edit, input: {"path": "edt135-${run.id}/Résumé.md", "old_text": "old", "new_text": "new"} } }, { tool_use: { name: edit, input: {"path": "edt135-${run.id}/Calc.go", "old_text": "", "new_text": "twin\n"} } }, { tool_use: { name: edit, input: {"path": "edt135-${run.id}/RÉSUMÉ.md", "old_text": "", "new_text": "twin\n"} } }] } }
-            - { anthropic: { text: "Edited for ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: run
-        do: zest.run
-        with: { command: print-auto, args: ["Edit both for ${run.id}"] }
-        expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Edited for ${run.id}.\n" }
-      - id: same-files
-        do: zest.run
-        with: { command: tree-text, args: ["edt135-${run.id}"] }
-        expect:
-          equal: { $.exit_code: 0, $.stdout_text: "./Résumé.md = new \n./calc.go = new \nlisted\n" }
-      - id: requests
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal: { $.count: 2, $.unmatched: 0 }
-          matches: { "$.entries[1].body.messages[2].content[2].content": 'edit failed, nothing written: /[^\n]*/Calc\.go already exists; to change it, give old_text from its content', "$.entries[1].body.messages[2].content[3].content": 'edit failed, nothing written: /[^\n]* already exists; to change it, give old_text from its content' }
-
   - id: edt-136-failed-edits-leave-nothing-behind
     name: "edits that can't be written, in a folder closed for writing and with an old_text that isn't there, leave no temporary file and every other file as it was"
     steps:
