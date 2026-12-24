@@ -131,6 +131,9 @@ func (m *model) gatherKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 			return waiting, true
 		}
 		return tea.Batch(waiting, m.typeWaiting()), true
+	case atPrompt && !types && k.Keystroke() != "ctrl+c" && m.comesRightBehind():
+		m.waiting.behind = append(m.waiting.behind, heldMsg{msg: k, at: m.arrived})
+		return nil, true
 	case len(m.waiting.keys) > 0:
 		return m.settleThen(k), true
 	case !types || !atPrompt && !m.typing():
@@ -149,7 +152,11 @@ func (m *model) gatherKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 
 func (m *model) followsWaiting(k tea.KeyPressMsg) bool {
 	_, types := burstText(k)
-	return types && len(m.waiting.keys) > 0 && m.arrived.Sub(m.waiting.last()) < burstGap
+	return types && m.comesRightBehind()
+}
+
+func (m *model) comesRightBehind() bool {
+	return len(m.waiting.keys) > 0 && m.arrived.Sub(m.waiting.last()) < burstGap
 }
 
 func (m *model) addsToBurst(k tea.KeyPressMsg) bool {
