@@ -63,6 +63,16 @@ func lockFile(f *os.File) error {
 	}
 }
 
+func openLog(ctx context.Context, cfg configs.Config, stderr io.Writer) (contracts.Logger, func() error, error) {
+	if err := configs.MakeStatePrivate(cfg.Paths); err != nil {
+		return nil, nil, fmt.Errorf("preparing the state folder: %w", err)
+	}
+	if err := configs.MakePrivateIfPresent(cfg.Paths.Config); err != nil {
+		return nil, nil, fmt.Errorf("checking the config folder: %w", err)
+	}
+	return newLogger(ctx, cfg, stderr)
+}
+
 func newLogger(ctx context.Context, cfg configs.Config, stderr io.Writer) (contracts.Logger, func() error, error) {
 	off := func(reason string, err error) (contracts.Logger, func() error, error) {
 		if werr := printNotice(stderr, fmt.Sprintf("%s, logging is off: %v", reason, err)); werr != nil {
