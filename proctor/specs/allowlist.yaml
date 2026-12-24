@@ -1138,7 +1138,7 @@ tables:
       - [bad-toml, bad-toml, "schema_version = 1\n\n[permissions]\nallow = [\n"]
 
   - id: r4p-03-one-word-prefix-offers
-    name: "with --print on a terminal, p at the always-allow step never offers a prefix that leaves a program that deletes, writes or sends files with nothing but its options, also behind env, and wraps back to the exact entry; for a program that only reads, such as cat, it goes down to one word"
+    name: "with --print on a terminal, p at the always-allow step never offers a prefix that leaves a program that deletes, writes or sends files or runs any code with nothing but its options, also behind env, and wraps back to the exact entry; for a program that only reads, such as cat, or gofmt, which autopilot doesn't look for, it goes on"
     steps:
       - id: state
         do: zest.run
@@ -1242,5 +1242,18 @@ tables:
       - [formatter, formatter, "gzip", '"gzip"', '\["gzip", "r4p03-[^\n]*"\]']
       - [python, python, "python3", '"python3"', '\["python3", "r4p03-[^\n]*"\]']
       - [npm, npm, "npm", '"npm"', '\["npm", "r4p03-[^\n]*"\]']
+      - [vim, vim, "vim", '"vim"', '\["vim", "r4p03-[^\n]*"\]']
+      - [vim-options, vim-options, "nvim -es", '"nvim", "-es"', '\["nvim", "-es", "r4p03-[^\n]*"\]']
+      - [scp, scp, "scp", '"scp"', '\["scp", "r4p03-[^\n]*"\]']
+      - [ssh, ssh, "ssh", '"ssh"', '\["ssh", "r4p03-[^\n]*"\]']
+      - [netcat, netcat, "nc -N", '"nc", "-N"', '\["nc", "-N", "r4p03-[^\n]*"\]']
+      - [chmod, chmod, "chmod -R", '"chmod", "-R"', '\["chmod", "-R", "r4p03-[^\n]*"\]']
+      - [zip, zip, "zip", '"zip"', '\["zip", "r4p03-[^\n]*"\]']
+      - [npx, npx, "npx -y", '"npx", "-y"', '\["npx", "-y", "r4p03-[^\n]*"\]']
+      - [uv, uv, "uv", '"uv"', '\["uv", "r4p03-[^\n]*"\]']
+      - [uv-run, uv-run, "uv run", '"uv", "run"', '\["uv", "run", "r4p03-[^\n]*"\]']
+      - [java, java, "java", '"java"', '\["java", "r4p03-[^\n]*"\]']
+      - [lua-version, lua-version, "lua5.4", '"lua5.4"', '\["lua5.4", "r4p03-[^\n]*"\]']
       - [cat, cat, "cat", '"cat"', '\{ prefix = \["cat"\] \}']
+      - [gofmt, gofmt, "gofmt -w", '"gofmt", "-w"', '\{ prefix = \["gofmt", "-w"\] \}']
       - [subcommand, subcommand, "npm run", '"npm", "run"', '\{ prefix = \["npm", "run"\] \}']

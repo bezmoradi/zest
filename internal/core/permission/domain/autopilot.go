@@ -278,7 +278,7 @@ func (s Spot) commandHold(name string, call Call) string {
 		return cloudHold(name, call)
 	case publishers[name] != nil:
 		return publishHold(name, call)
-	case strings.HasPrefix(name, "mkfs"):
+	case formatsDisk(name):
 		return HoldOn(HoldDisk, call.shown(words))
 	case name == "dd":
 		if hold := s.writesHold(slices.Values(ddTargets(args)), call); hold != "" {

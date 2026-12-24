@@ -74,7 +74,7 @@ var (
 )
 
 func programHold(name string, call Call) string {
-	if name == "source" || name == "." {
+	if slices.Contains(sourcers, name) {
 		return sourceHold(call)
 	}
 	p, ok := call.program()
@@ -146,7 +146,7 @@ func isWebAddress(word string) bool {
 }
 
 func interpreterOf(name string) (interpreter, bool) {
-	name = strings.TrimRight(name, "0123456789.")
+	name = strings.TrimRight(name, versionDigits)
 	if name == "nodejs" {
 		name = "node"
 	}
