@@ -646,6 +646,14 @@ scenarios:
         do: files.read
         with: { root: project, path: "ta11-${run.id}/b.txt" }
         expect: { equal: { $.text: "old\n" } }
+      - id: git-stand-in
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ta11-${run.id}.tools/git", "#!/bin/sh\nfor a in \"$@\"; do\n  [ \"$a\" != add ] || sleep 0.5\ndone\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-stand-in-runs
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/ta11-${run.id}.tools/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -663,7 +671,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "ta11-${run.id}", "ta11-${run.id}", "--autopilot"] }
+        with: { command: tmux, args: [start-with-tools, "s-${run.id}", "200", "50", "ta11-${run.id}", "ta11-${run.id}", "--autopilot"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run

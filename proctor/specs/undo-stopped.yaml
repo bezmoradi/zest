@@ -118,7 +118,7 @@ tables:
         do: zest.run
         with: { command: tmux-screen, args: ["ks50-${row.mode}-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: d/m, e/m\n"] }, matches: { $.stdout_text: '(?s).*kept\s+the\s+2\s+files\s+it\s+replaced\s+or\s+removed\s+in\s+/[^✓]*/\s*kept/2\n.*a\s+stopped\s+undo\s+may\s+have\s+kept\s+files\s+in\s+/.*/kept/1,\s+which\s+Zest\s+can.t\s+use\s+now\n.*' } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: d/m, e/m\n"] }, matches: { $.stdout_text: '(?s).*kept\s+the\s+2\s+files\s+it\s+replaced\s+or\s+removed\s+in\s+/[^✓]*/\s*kept/\s*2\n.*a\s+stopped\s+undo\s+may\s+have\s+kept\s+files\s+in\s+/.*/\s*kept/\s*1,\s+which\s+Zest\s+can.t\s+use\s+now\n.*' } }
       - id: set-6
         do: zest.run
         with: { command: fixture, args: ["mode", "zest-home/keys/ks50-${row.mode}-${run.id}/snapshots/${sid}/kept/1/d", "700"] }

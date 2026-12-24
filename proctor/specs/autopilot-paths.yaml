@@ -3812,7 +3812,7 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "sed -i.b s/old/new/ $(rg -l old) || true" } } }
                   - { tool_use: { name: bash, input: { command: "sed -i.b s/old/new/ $(grep -l old notes/a.md) || true" } } }
                   - { tool_use: { name: bash, input: { command: "sed -i.b s/kept/kept/ $(grep -s -l kept list vendor) && grep -q kept list" } } }
-                  - { tool_use: { name: bash, input: { command: "find vendor -maxdepth 0 -exec sed -i.b s/kept/gone/ {} + 2>/dev/null; grep -q kept vendor/lib/.git/config" } } }
+                  - { tool_use: { name: bash, input: { command: "find vendor -maxdepth 0 -type f -exec sed -i.b s/kept/gone/ {} + 2>/dev/null; grep -q kept vendor/lib/.git/config" } } }
             - { anthropic: { text: "verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
