@@ -33,6 +33,18 @@ func (m *model) growSpill(text string) bool {
 	return true
 }
 
+func (m *model) takePasteHead() string {
+	head := m.pasteHead
+	m.pasteHead = ""
+	shown := []rune(inputForm.Replace(head))
+	line, at := m.inputLine()
+	if at < len(shown) || !slices.Equal(line[at-len(shown):at], shown) {
+		return ""
+	}
+	m.deleteRunes(at-len(shown), len(shown))
+	return head
+}
+
 func cutLines(text string, limit int) (string, string) {
 	at := 0
 	for range limit {

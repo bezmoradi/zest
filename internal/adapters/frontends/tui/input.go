@@ -643,9 +643,13 @@ func (m *model) leaveChip(backward bool) {
 
 func (m *model) deleteRunes(start, size int) {
 	m.input.SetCursorColumn(start + size)
-	for m.input.Column() > start {
-		m.input, _ = m.input.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+	line, at := m.inputLine()
+	if at <= start {
+		return
 	}
+	kept := string(line[:start])
+	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	m.input.InsertString(kept)
 }
 
 func unitAround(line, unit []rune, at int) (int, int, bool) {

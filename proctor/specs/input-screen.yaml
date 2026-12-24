@@ -10006,7 +10006,7 @@ scenarios:
         expect: {"equal": {"$.unmatched": 0, "$.count": 2, "$.entries[1].body.messages[-1].content[-1].text": "hello\n\nthere"}}
 
   - id: ins-104-later-paste-gets-its-own-chip
-    name: "text pasted without paste marks into a full input becomes a chip, and text pasted the same way later, right behind that chip, becomes a chip of its own; one line pasted with marks behind that stands there as text, and all of it is sent in order"
+    name: "text pasted without paste marks into a full input becomes a chip, slashes in it included, and text pasted the same way later, right behind that chip, becomes a chip of its own at once, however long its first line, with its line feeds kept; one line pasted with marks behind that stands there as text, and all of it is sent in order"
     steps:
       - id: config
         do: zest.run
@@ -10194,7 +10194,7 @@ scenarios:
       - id: more
         do: zest.run
         wait: 900ms
-        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "780d79"]}
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "782f770d79"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: chip
         do: zest.run
@@ -10204,7 +10204,7 @@ scenarios:
       - id: later
         do: zest.run
         wait: 900ms
-        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "760d770d7a"]}
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c6c2f760a770a7a"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: own-chip
         do: zest.run
@@ -10234,7 +10234,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.unmatched": 0, "$.count": 1}, "matches": {"$.entries[0].body.messages[0].content[0].text": "^(?:(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){99}1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nEND[a-j]){10}1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nEND!x\\nyv\\nw\\nzlater$"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}, "matches": {"$.entries[0].body.messages[0].content[0].text": "^(?:(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){99}1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nEND[a-j]){10}1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nEND!x/w\\nyl{200}/v\\nw\\nzlater$"}}
 
   - id: ins-105-lost-text-of-a-fork-is-named
     name: "an unsent text that waits in a fork without a prompt is lost when another Zest changed what waits in the session you forked: closing says so in one line, and what the other Zest left stays"

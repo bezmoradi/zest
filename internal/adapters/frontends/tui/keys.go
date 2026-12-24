@@ -32,7 +32,7 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	if m.typeable(k) {
-		return m.bufferTyped(k.Text)
+		return m.bufferKey(k.Text)
 	}
 	if k.Text != "" {
 		m.lengthenPaste()
@@ -46,13 +46,24 @@ func (m *model) onKey(k tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *model) typeable(k tea.KeyPressMsg) bool {
-	return k.Text != "" && k.Text != "/" && k.Mod&^tea.ModShift == 0 && m.approval == nil && m.panel == nil && m.detail == nil && !m.picking
+	return k.Text != "" && (k.Text != "/" || m.hasText()) && k.Mod&^tea.ModShift == 0 && m.approval == nil && m.panel == nil && m.detail == nil && !m.picking
+}
+
+func (m *model) hasText() bool {
+	return strings.TrimSpace(m.input.Value()+string(m.typed)) != ""
 }
 
 func (m *model) lengthenPaste() {
 	if m.arrived.Sub(m.pasted) < burstGap {
 		m.pasted = m.arrived
 	}
+}
+
+func (m *model) bufferKey(text string) tea.Cmd {
+	if m.arrived.Sub(m.burst.at) >= burstGap {
+		m.pasteHead = ""
+	}
+	return m.bufferTyped(text)
 }
 
 func (m *model) bufferTyped(text string) tea.Cmd {
@@ -81,7 +92,15 @@ func (m *model) flushTyped() tea.Cmd {
 	}
 	text := string(m.typed)
 	m.typed = m.typed[:0]
-	return m.editInput(tea.PasteMsg{Content: text})
+	if !m.fits(text) {
+		text = m.takePasteHead() + text
+	}
+	cmd := m.editInput(tea.PasteMsg{Content: text})
+	m.pasteHead += text
+	if strings.Contains(text, "\n") {
+		m.pasteHead = ""
+	}
+	return cmd
 }
 
 func (m *model) editInput(msg tea.Msg) tea.Cmd {

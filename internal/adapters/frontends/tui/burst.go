@@ -137,7 +137,7 @@ func (m *model) gatherKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		return nil, false
 	case !atPrompt && text != "\r" && m.inBurst():
 		return m.typeBurst(text, m.arrived), true
-	case atPrompt || text == "\r" || text == "\t":
+	case atPrompt || text == "\r" || text == "\t" || text == "\n" && m.inputFull():
 		return m.waitWith(k), true
 	case text == "\n":
 		cmd := m.onKey(k)
@@ -276,6 +276,9 @@ func (m *model) inputEmpty() bool {
 }
 
 func (m *model) typeWaiting() tea.Cmd {
+	if !m.waitingJoinsText() {
+		m.pasteHead = ""
+	}
 	text, at := m.takeWaiting(len(m.waiting.keys))
 	if m.inputEmpty() && len(m.typed) == 0 {
 		text = strings.TrimLeft(text, "\n")

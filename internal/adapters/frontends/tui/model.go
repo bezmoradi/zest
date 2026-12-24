@@ -145,6 +145,7 @@ type model struct {
 	replaying    bool
 	reheld       int
 	burst        typedBurst
+	pasteHead    string
 	typedInput   *typedInput
 	shownView    *tea.View
 	shownAt      time.Time
@@ -407,7 +408,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		if m.pictures == 0 && len(m.waiting.keys) == 0 && !m.spillEnds() && m.typeable(k) {
-			return m, m.bufferTyped(k.Text)
+			return m, m.bufferKey(k.Text)
 		}
 	}
 	before := m.input.Value()
