@@ -79,7 +79,6 @@ type netHandle struct {
 	packets  *net.UDPConn
 	listener *net.TCPListener
 	serveTLS *tls.Config
-	parent   *netHandle
 	peers    map[netip.AddrPort]bool
 	eof      bool
 }
@@ -462,7 +461,7 @@ func (d *doorCall) netAccept(ctx context.Context, l *netHandle, timeout time.Dur
 		return d.netFailure(ctx, nil, err)
 	}
 	l.use.Net.Connections++
-	h := &netHandle{door: permission.DoorNetListen, use: use, started: time.Now(), conn: conn, tcp: conn, parent: l}
+	h := &netHandle{door: permission.DoorNetListen, use: use, started: time.Now(), conn: conn, tcp: conn}
 	h.use.Net.Local, h.use.Remote = conn.LocalAddr().String(), conn.RemoteAddr().String()
 	answer := map[string]any{"local": h.use.Net.Local, "remote": h.use.Remote}
 	if l.serveTLS != nil {

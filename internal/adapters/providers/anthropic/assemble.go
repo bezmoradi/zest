@@ -216,7 +216,6 @@ type blockState struct {
 	input      bytes.Buffer
 	citations  []jsontext.Value
 	fields     object
-	gotDeltas  bool
 	stopped    bool
 	finalBlock domain.Block
 }
@@ -389,7 +388,6 @@ func (a *assembler) applyBlockDelta(e blockDeltaEvent, data []byte) error {
 	if err := a.applyDelta(b, e.Delta, data); err != nil {
 		return malformed("block %d: %s", *e.Index, wire.JSONProblem(err))
 	}
-	b.gotDeltas = true
 	return nil
 }
 

@@ -70,13 +70,11 @@ type ExtensionTool struct {
 }
 
 type ExtensionDescription struct {
-	BuiltRevision int
-	MinRevision   int
-	Resources     ExtensionResources
-	Sources       []string
-	Kinds         []string
-	Tools         []ExtensionTool
-	Doors         []permission.Door
+	Resources ExtensionResources
+	Sources   []string
+	Kinds     []string
+	Tools     []ExtensionTool
+	Doors     []permission.Door
 }
 
 func (d ExtensionDescription) Declares(kind string) bool { return slices.Contains(d.Kinds, kind) }

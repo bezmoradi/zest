@@ -541,14 +541,9 @@ func RanTaskDuring(entries []Entry, from, to time.Time) bool {
 	return len(open) > 0
 }
 
-type CallTask struct {
-	RunID  string
-	Before string
-}
-
-func CallTasks(entries []Entry) map[string]CallTask {
+func SnapshotsBeforeCalls(entries []Entry) map[string]string {
 	before := map[string]string{}
-	out := map[string]CallTask{}
+	out := map[string]string{}
 	for _, e := range entries {
 		switch {
 		case e.Type == RecordForked:
@@ -557,7 +552,7 @@ func CallTasks(entries []Entry) map[string]CallTask {
 			before[e.RunID] = e.Snapshot
 		case e.Type == RecordToolStarted && e.ParentCallID == "":
 			if b, ok := before[e.RunID]; ok && b != "" {
-				out[e.CallID] = CallTask{RunID: e.RunID, Before: b}
+				out[e.CallID] = b
 			}
 		}
 	}
