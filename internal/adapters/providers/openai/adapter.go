@@ -6,13 +6,12 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
-	"math/rand/v2"
 	"net/http"
 	"strings"
 	"sync/atomic"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 	"github.com/bezmoradi/zest/internal/core/conversation/ports"
@@ -20,14 +19,10 @@ import (
 )
 
 const (
-	idleTimeout    = 90 * time.Second
 	requestTimeout = 60 * time.Minute
-	maxRetries     = 2
-	minBackoff     = 500 * time.Millisecond
-	maxBackoff     = 8 * time.Second
 	maxRetryAfter  = 60 * time.Second
-	compactPrompt  = "Write a summary of the conversation so far that lets you carry on the task without it: the user's goal and how they asked for the work to be done, the decisions made and why, the commands and tests run with their results, numbers and errors, the files changed, what is done, what is left, the ID and command of each background shell still running, and the last open question word for word. Answer with the summary only."
-	focusLead      = "\n\nPay most attention to: "
+	compactTask    = "Write a summary of the conversation so far, so the work can continue from the summary alone."
+	compactClosing = "Answer with the summary only, as text; call no tools."
 )
 
 type Config struct {
@@ -36,11 +31,13 @@ type Config struct {
 	Effort    string
 	Logger    contracts.Logger
 	Tracer    contracts.Tracer
-	CompactAt int
-	AutoOff   bool
+	Tuning    wire.Tuning
+	Sanitizer contracts.Sanitizer
+	HideKeys  func(text string) string
 }
 
 type Adapter struct {
+	server    domain.Server
 	endpoint  string
 	models    string
 	keys      keyports.KeyStore
@@ -48,8 +45,10 @@ type Adapter struct {
 	effort    atomic.Pointer[string]
 	logger    contracts.Logger
 	tracer    contracts.Tracer
-	compactAt int
-	autoOff   bool
+	tuning    atomic.Pointer[wire.Tuning]
+	sanitizer contracts.Sanitizer
+	hideKeys  func(text string) string
+	custom    bool
 }
 
 var _ ports.Provider = (*Adapter)(nil)
@@ -58,41 +57,66 @@ func New(cfg Config) (*Adapter, error) {
 	if cfg.Keys == nil {
 		return nil, errors.New("openai provider: no key store")
 	}
-	endpoint, err := responsesEndpoint(cfg.BaseURL)
+	if cfg.Sanitizer == nil {
+		return nil, errors.New("openai provider: no sanitizer")
+	}
+	if cfg.HideKeys == nil {
+		return nil, errors.New("openai provider: no way to hide keys")
+	}
+	endpoint, server, err := responsesEndpoint(cfg.BaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("openai provider: the base URL is not usable: %w", err)
+	}
+	defaultEndpoint, _, err := responsesEndpoint(DefaultBaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("openai provider: the default base URL is not usable: %w", err)
 	}
 	if cfg.Effort != "" {
 		if p := EffortProblem(cfg.Effort); p != "" {
 			return nil, fmt.Errorf("openai provider: effort %s, got %q", p, cfg.Effort)
 		}
 	}
-	if cfg.CompactAt <= 0 {
-		return nil, fmt.Errorf("openai provider: the compaction trigger must be at least 1 token, got %d", cfg.CompactAt)
-	}
 	a := &Adapter{
+		server:    server,
 		endpoint:  endpoint,
 		models:    strings.TrimSuffix(endpoint, "/responses") + "/models",
 		keys:      cfg.Keys,
 		client:    &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		logger:    cfg.Logger,
 		tracer:    cfg.Tracer,
-		compactAt: min(cfg.CompactAt, contextWindow-1),
-		autoOff:   cfg.AutoOff,
+		sanitizer: cfg.Sanitizer,
+		hideKeys:  cfg.HideKeys,
+		custom:    endpoint != defaultEndpoint,
 	}
 	if a.logger == nil {
 		a.logger = nopLogger{}
 	}
 	a.effort.Store(&cfg.Effort)
+	if err := a.Retune(cfg.Tuning); err != nil {
+		return nil, err
+	}
 	return a, nil
 }
 
-func responsesEndpoint(base string) (string, error) {
+func (a *Adapter) Retune(t wire.Tuning) error {
+	if err := t.Validate(1); err != nil {
+		return fmt.Errorf("openai provider: %w", err)
+	}
+	t.CompactAt = min(t.CompactAt, contextWindow-1)
+	a.tuning.Store(&t)
+	return nil
+}
+
+func responsesEndpoint(base string) (string, domain.Server, error) {
 	u, err := domain.Endpoint(base)
 	if err != nil {
-		return "", err
+		return "", domain.Server{}, err
 	}
-	return strings.TrimSuffix(u.String(), "/") + "/responses", nil
+	return strings.TrimSuffix(u.String(), "/") + "/responses", domain.ServerOf(u), nil
+}
+
+func (a *Adapter) Server() domain.Server {
+	return a.server
 }
 
 func (a *Adapter) Name() string {
@@ -118,13 +142,13 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 	}
-	r, err := a.send(ctx, req.Trace, req.Model, body, onText)
+	r, err := a.send(ctx, req, body, onText)
 	if err != nil {
 		return domain.Response{}, err
 	}
 	resp := r.resp
-	if !a.autoOff {
-		resp.CompactAt = int64(a.compactAt)
+	if !a.tuning.Load().AutoCompactOff {
+		resp.CompactAt = int64(a.tuning.Load().CompactAt)
 		if fits := contextWindow - int64(req.MaxOutputTokens); fits > 0 {
 			resp.CompactAt = min(resp.CompactAt, fits)
 		}
@@ -133,15 +157,12 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 }
 
 func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string) (domain.Response, error) {
-	prompt := compactPrompt
-	if focus != "" {
-		prompt += focusLead + focus
-	}
+	prompt := wire.SummaryInstructions(compactTask, focus, compactClosing)
 	body, err := buildBody(req, a.Effort(), []inputMessage{{Role: "user", Content: prompt}}, true)
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the compaction request: " + err.Error()}
 	}
-	r, err := a.send(ctx, req.Trace, req.Model, body, nil)
+	r, err := a.send(ctx, req, body, nil)
 	if err != nil {
 		return domain.Response{}, err
 	}
@@ -167,7 +188,8 @@ type timing struct {
 	firstEvent time.Duration
 }
 
-func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model string, body []byte, onText domain.OnText) (attemptResult, error) {
+func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, onText domain.OnText) (attemptResult, error) {
+	scope := req.Trace
 	key, err := a.keys.Load(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -180,24 +202,27 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model strin
 	for attempt := 1; ; attempt++ {
 		a.traceRequest(scope, attempt, body)
 		t := &timing{start: time.Now()}
-		r := a.attempt(ctx, reqCtx, model, body, key.Reveal(), onText, t)
+		r := a.attempt(ctx, reqCtx, req.Model, body, key, onText, t)
 		took := time.Since(t.start)
 		pe := r.err
 		if pe == nil {
+			r.resp.FirstChunk = t.firstEvent
 			a.trace(scope, "response", "attempt", attempt, "request_id", r.resp.RequestID, "status", http.StatusOK, "first_byte_ms", t.firstByte.Milliseconds(), "first_event_ms", t.firstEvent.Milliseconds(), "duration_ms", took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
 			return r, nil
 		}
+		pe.Message = a.keysBeside(key).Message(pe.Message)
 		if r.retry && r.wait > maxRetryAfter {
 			r.retry = false
 			pe.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
 		}
-		if !r.retry || attempt > maxRetries || pe.StreamStarted {
+		if !r.retry || attempt > a.tuning.Load().MaxRetries || pe.StreamStarted {
 			a.trace(scope, "request_failed", "attempt", attempt, "status", pe.Status, "request_id", pe.RequestID, "first_byte_ms", t.firstByte.Milliseconds(), "duration_ms", took.Milliseconds(), "error", pe.Message)
 			return attemptResult{}, pe
 		}
-		wait := backoff(attempt, r.wait)
+		wait := wire.RetryWait(attempt, r.wait)
 		a.trace(scope, "retry", "attempt", attempt, "status", pe.Status, "request_id", pe.RequestID, "wait_ms", wait.Milliseconds(), "error", pe.Message)
-		a.logger.Warn(ctx, "retrying the model request", "kind", pe.Kind.String(), "status", pe.Status, "request_id", pe.RequestID, "wait", wait.String())
+		a.logger.Warn(ctx, "retrying the model request", "session", scope.SessionID, "kind", pe.Kind.String(), "status", pe.Status, "request_id", pe.RequestID, "error", pe.Message, "wait", wait.String())
+		req.Waits(pe.Kind, wait)
 		timer := time.NewTimer(wait)
 		select {
 		case <-reqCtx.Done():
@@ -211,14 +236,6 @@ func (a *Adapter) send(ctx context.Context, scope domain.TraceScope, model strin
 	}
 }
 
-func backoff(attempt int, hint time.Duration) time.Duration {
-	if hint > 0 {
-		return hint
-	}
-	d := min(minBackoff<<(attempt-1), maxBackoff)
-	return d - time.Duration(rand.Float64()*0.25*float64(d))
-}
-
 func (a *Adapter) trace(scope domain.TraceScope, kind string, fields ...any) {
 	if a.tracer == nil {
 		return
@@ -230,7 +247,7 @@ func (a *Adapter) traceRequest(scope domain.TraceScope, attempt int, body []byte
 	if a.tracer == nil {
 		return
 	}
-	a.trace(scope, "request", "attempt", attempt, "body", jsontext.Value(body))
+	a.trace(scope, "request", "attempt", attempt, "body", jsontext.Value(a.hideKeys(string(body))))
 }
 
 type nopLogger struct{}

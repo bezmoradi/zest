@@ -22,9 +22,15 @@ type BackgroundShell struct {
 	End     string
 }
 
+type StoppedShell struct {
+	AlreadyEnded bool
+	End          string
+}
+
 type BackgroundShells interface {
 	List() []BackgroundShell
-	Stop(id string) (string, error)
+	Stop(id string) (StoppedShell, error)
+	StopAll()
 }
 
 func (m *model) runningShells() int {
@@ -81,7 +87,7 @@ func (m *model) listShells() {
 		}
 		command, _, _ := strings.Cut(m.reveal(s.Command), "\n")
 		rows = append(rows, reportRow{
-			cols:  []span{{s.ID, m.th.accent}, {state, style}},
+			cols:  []span{{s.ID, m.th.accentRegular}, {state, style}},
 			value: []span{{command, m.th.plain}},
 		})
 	}
@@ -89,12 +95,16 @@ func (m *model) listShells() {
 }
 
 func (m *model) stopShell(id string) {
-	text, err := m.cfg.Shells.Stop(id)
+	stopped, err := m.cfg.Shells.Stop(id)
 	if err != nil {
 		m.commitUsage(m.sanitize(err.Error()))
 		return
 	}
-	m.commitInfo([]span{{m.sanitize(text), m.th.success}})
+	if stopped.AlreadyEnded {
+		m.commitInfo([]span{{m.sanitize(id + " had already ended: " + stopped.End), m.th.muted}})
+		return
+	}
+	m.commitDone([]span{{m.sanitize("stopped " + id), m.th.plain}})
 }
 
 func (m *model) commitShellResult(o agentdomain.Outcome, a permission.Action) {
@@ -153,5 +163,5 @@ func (m *model) pollLine() []string {
 	if m.poll == nil {
 		return nil
 	}
-	return []string{spans(span{"  " + glyphResult + " ", m.th.muted}, span{fit(m.poll.label(), m.width-4), m.th.success})}
+	return gutter(span{"  " + glyphResult + " ", m.th.muted}, "    ", wrapLines(m.poll.label(), m.width-4), m.th.success)
 }

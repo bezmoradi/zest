@@ -2,7 +2,7 @@ project: zest-docker
 manifest: manifest.yaml
 protected_owners: ["@bezmoradi"]
 requires:
-  proctor: "0.22"
+  proctor: "0.28"
 environment:
   prepare: env/prepare.sh
   up: env/up.sh
@@ -12,6 +12,9 @@ drivers:
   zest:
     official: cli
     policy:
+      defaults:
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL]
+        fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
       commands:
         fixture:
           program: sh
@@ -27,8 +30,10 @@ drivers:
               format) mk "$p"; printf "$v" >"$p";;
               mode) chmod "$v" "$p";;
               link) mk "$p"; ln -s "$v" "$p";;
+              old) touch -t 202001010000 "$p";;
               fifo) mk "$p"; mkfifo "$p";;
               remove) rm -rf "$p";;
+              git-back) mv "$p"/zest-quarantined-git-* "$p/$v";;
               fill) mk "$p"; head -c "$v" /dev/zero | tr '\000' a >"$p";;
               path) mkdir -p "$p"; cd "$p"; pwd -P; exit 0;;
               *) echo "fixture: unknown operation $op" >&2; exit 2;;
@@ -48,7 +53,6 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 120s
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -63,7 +67,6 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 120s
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -79,7 +82,6 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -94,7 +96,6 @@ drivers:
           extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 120s
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -110,7 +111,6 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 120s
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -118,6 +118,51 @@ drivers:
             ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
             ZEST_BIN: "${instance.dir}/bin/zest"
             JSONL_SCHEMA: "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"
+        wx-isolate:
+          program: /bin/sh
+          args: [-c, 'set -eu; case $1 in "" | *[!A-Za-z0-9._-]*) echo "wx-isolate: not a file name: $1" >&2; exit 64;; esac; m="$WX_WASM/door-isolate.wasm"; if command -v sha256sum >/dev/null; then h=$(sha256sum "$m"); else h=$(shasum -a 256 "$m"); fi; mkdir -p "$ZEST_HOME"; f="$ZEST_HOME/wx-isolate.toml"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n\n[permissions]\ndeny = [[\"touch\", \"%s\"]]\n\n[[extensions]]\nname = \"x\"\nmodule = \"%s\"\nsha256 = \"%s\"\ngrants = [\"exec\", \"files.write:{project}\", \"files.write:~/notes\"]\noutput_filter = { tools = [\"bash\"] }\n" "$1" "$m" "$${h%% *}" >"$f.$$"; mv -f "$f.$$" "$f"; shift; exec "$ZEST_BIN" --config "$f" --print --isolate "$@"', wx-isolate]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
+            ZEST_BIN: "${instance.dir}/bin/zest"
+            WX_WASM: "${instance.dir}/run/wasm"
+        wx-isolate-ext:
+          program: /bin/sh
+          args: [-c, 'set -eu; case $1 in "" | *[!A-Za-z0-9._-]*) echo "wx-isolate-ext: not a module name: $1" >&2; exit 64;; esac; m="$WX_WASM/$1.wasm"; if command -v sha256sum >/dev/null; then h=$(sha256sum "$m"); else h=$(shasum -a 256 "$m"); fi; mkdir -p "$ZEST_HOME"; f="$ZEST_HOME/wx-isolate-ext.toml"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n\n[[extensions]]\nname = \"x\"\nmodule = \"%s\"\nsha256 = \"%s\"\n%s\n" "$m" "$${h%% *}" "$2" >"$f.$$"; mv -f "$f.$$" "$f"; shift 2; exec "$ZEST_BIN" --config "$f" --print --isolate "$@"', wx-isolate-ext]
+          kind: act
+          targets: [model]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
+            ZEST_BIN: "${instance.dir}/bin/zest"
+            WX_WASM: "${instance.dir}/run/wasm"
+        wx-isolate-tool:
+          program: /bin/sh
+          args: [-c, 'set -eu; m="$WX_WASM/door-tool-notes.wasm"; if command -v sha256sum >/dev/null; then h=$(sha256sum "$m"); else h=$(shasum -a 256 "$m"); fi; mkdir -p "$ZEST_HOME"; f="$ZEST_HOME/wx-isolate-tool.toml"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n\n[[extensions]]\nname = \"x\"\nmodule = \"%s\"\nsha256 = \"%s\"\ngrants = [\"files.read:~/notes\"]\ntool = {}\n" "$m" "$${h%% *}" >"$f.$$"; mv -f "$f.$$" "$f"; exec "$ZEST_BIN" --config "$f" --print --isolate "$@"', wx-isolate-tool]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
+            ZEST_BIN: "${instance.dir}/bin/zest"
+            WX_WASM: "${instance.dir}/run/wasm"
         isolate-no-runtime:
           program: /bin/sh
           args:
@@ -143,7 +188,6 @@ drivers:
           extra_args: 2
           dir: "${instance.dir}/run/project"
           timeout: 60s
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -180,19 +224,22 @@ drivers:
             - >-
               set -eu;
               name=$1; mode=$2; prompt=$3;
-              case $name in '' | *[!A-Za-z0-9._-]*) echo "isolate-at: not a folder name: $name" >&2; exit 64;; esac;
+              case $name in '' | *[!][A-Za-z0-9._-]*) echo "isolate-at: not a folder name: $name" >&2; exit 64;; esac;
               base=$(pwd -P); mkdir -p "$name"; cd "$name"; here=$PWD; f="$base/$name.isolate.toml";
               case $mode in
               plain) ;;
               home) HOME=$here;;
               parent) HOME=$here/inner/home; mkdir -p "$HOME";;
               below-home) HOME=$base;;
-              zest-home) ZEST_HOME=$here/.zest;;
+              config-folder) unset ZEST_HOME XDG_CONFIG_HOME; HOME=$here/home; mkdir -p "$HOME/.config"; cd "$HOME/.config"; PWD=$HOME/.config;;
               config) f=$here/isolate.toml;;
               tmpdir) TMPDIR=$here;;
               runtime) XDG_RUNTIME_DIR=$here;;
               in-zest-home) ZEST_HOME=$base;;
               in-git) mkdir -p .git; cd .git; here=$PWD;;
+              sub) mkdir -p sub; cd sub; here=$PWD;;
+              separate-git) git init -q --separate-git-dir "$base/$name.separate" .;;
+              separate-git-inside) git init -q --separate-git-dir "$here/separate" .;;
               bare) mkdir -p objects refs; printf 'ref: refs/heads/main\n' >HEAD;;
               case) v=$(printf '%s' "$name" | tr a-z A-Z); [ -d "$base/$v" ] || ln -s "$name" "$base/$v"; HOME=$here; cd "$base/$v"; PWD=$base/$v;;
               *) echo "isolate-at: unknown mode $mode" >&2; exit 64;;
@@ -206,11 +253,31 @@ drivers:
           extra_args: 3
           dir: "${instance.dir}/run/hostile"
           timeout: 120s
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+            ZEST_BIN: "${instance.dir}/bin/zest"
+        isolate-extra:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              case $1 in '' | *[!A-Za-z0-9._-]*) echo "isolate-extra: not a file name: $1" >&2; exit 64;; esac;
+              f="$ISOLATE_CONFIG.$1"; printf 'schema_version = 1\n\n[isolate]\nimage = "debian:bookworm-slim"\n\n' >"$f.$$"; printf '%s' "$2" >>"$f.$$"; mv -f "$f.$$" "$f";
+              exec "$ZEST_BIN" --config "$f" --print --isolate "$3"
+            - zest-isolate-extra
+          kind: act
+          targets: [isolation]
+          extra_args: 3
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
             ZEST_BIN: "${instance.dir}/bin/zest"
         isolate-slow-removal:
           program: /bin/sh
@@ -234,7 +301,6 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -259,11 +325,91 @@ drivers:
           extra_args: 7
           dir: "${instance.dir}/run/hostile"
           timeout: 120s
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+            ZEST_BIN: "${instance.dir}/bin/zest"
+        ui-isolate:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              name=$1; image=$2; shift 2;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "ui-isolate: not a folder name: $name" >&2; exit 64;; esac;
+              ZEST_HOME="$HOMES/$name"; export ZEST_HOME; mkdir -p "$name" "$ZEST_HOME";
+              printf 'schema_version = 1\n\n[isolate]\nimage = "%s"\n' "$image" >"$ZEST_HOME/config.toml";
+              cd "$name"; exec "$ZEST_BIN" "$@"
+            - zest-ui-isolate
+          kind: act
+          targets: [model]
+          extra_args: 6
+          dir: "${instance.dir}/run/hostile"
+          timeout: 180s
+          grace: 5s
+          start: true
+          terminal: true
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            HOMES: "${instance.dir}/run/zest-home/ui"
+            ZEST_BIN: "${instance.dir}/bin/zest"
+        acp-gone-image:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              name=$1; script=$2; shift 2;
+              case $name in '' | *[!A-Za-z0-9._-]*) echo "acp-gone-image: not a folder name: $name" >&2; exit 64;; esac;
+              base=$(pwd -P); shim="$base/$name.bin"; mkdir -p "$name/a" "$name/b" "$shim";
+              real=$(command -v docker);
+              printf '%s\n' '#!/bin/sh' "d='$base/$name'" 'case "$1 $2 $4" in "image inspect {{.Id}}") exit 1;; "run "*) for a; do if [ "$p" = --workdir ]; then f=$(basename "$a"); fi; p=$a; done; echo $$ >>"$d/run-$f"; while [ ! -e "$d/arrived-$f" ]; do sleep 0.2; done;; esac' "if [ \"\$1\" = rm ]; then sleep 1; '$real' \"\$@\"; c=\$?; echo removed >>\"\$d/removed\"; exit \$c; fi" "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
+              printf '%s\n' "$script" | sed "s|@folder@|$base/$name|g" >"$name/script.json";
+              ZEST_HOME="$base/$name/home"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              printf 'schema_version = 1\n\n[isolate]\nimage = "debian:bookworm-slim"\n' >"$ZEST_HOME/config.toml";
+              PATH="$shim:$BIN:$PATH"; export PATH;
+              code=0; zest-acp-client "$name/script.json" acp --isolate || code=$?;
+              for p in $(cat "$name"/run-*); do if kill -0 "$p" 2>/dev/null; then echo running; else echo ended; fi; done >"$name/left";
+              if [ -e "$name/removed" ]; then cat "$name/removed" >>"$name/left"; fi;
+              exit "$code"
+            - zest-acp-gone-image
+          kind: act
+          targets: [isolation]
+          extra_args: 2
+          dir: "${instance.dir}/run/hostile"
+          timeout: 120s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            BIN: "${instance.dir}/bin"
+        ui-isolate-gone-image:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              name=$1; folder=$2; shift 2;
+              case $name$folder in '' | *[!A-Za-z0-9._-]*) echo "ui-isolate-gone-image: not a folder name: $name/$folder" >&2; exit 64;; esac;
+              real=$(command -v docker); base=$(pwd -P); shim="$base/$name.bin"; mkdir -p "$name/$folder" "$shim";
+              printf '%s\n' '#!/bin/sh' "if [ -e '$base/$name/lost' ]; then echo 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?' >&2; [ \"\$1\" != run ] || exit 125; exit 1; fi" "if [ -e '$base/$name/gone' ]; then case \"\$1 \$2 \$4\" in 'image inspect {{.Id}}') exit 1;; 'run '*) while [ ! -e '$base/$name/arrived' ]; do sleep 0.2; done;; esac; fi" "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
+              ZEST_HOME="$HOMES/$name"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
+              printf 'schema_version = 1\n\n[isolate]\nimage = "debian:bookworm-slim"\n' >"$ZEST_HOME/config.toml";
+              cd "$name/$folder"; PATH="$shim:$PATH"; export PATH; exec "$ZEST_BIN" "$@"
+            - zest-ui-isolate-gone-image
+          kind: act
+          targets: [model]
+          extra_args: 6
+          dir: "${instance.dir}/run/hostile"
+          timeout: 180s
+          grace: 5s
+          start: true
+          terminal: true
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            HOMES: "${instance.dir}/run/zest-home/ui"
             ZEST_BIN: "${instance.dir}/bin/zest"
         tty-isolate:
           program: /bin/sh
@@ -275,7 +421,6 @@ drivers:
           timeout: 120s
           grace: 5s
           start: true
-          env: [ANTHROPIC_BASE_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"

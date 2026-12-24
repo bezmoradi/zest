@@ -3,7 +3,9 @@ package services
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -22,21 +24,48 @@ var resultStatuses = map[domain.OutcomeStatus]session.ResultStatus{
 	domain.StatusNotRun:    session.ResultNotRun,
 }
 
+func resultStatus(o domain.Outcome) session.ResultStatus {
+	if o.MayHaveRun {
+		return session.ResultOutcomeUnknown
+	}
+	return resultStatuses[o.Status]
+}
+
 func newRunID() string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
 	return hex.EncodeToString(b[:])
 }
 
+func (r *Runner) unsaved(err error) error {
+	if errors.Is(err, session.ErrJournalStopped) {
+		r.journalStopped.Store(true)
+		err = fmt.Errorf("%w; quit and run zest --resume %s to go on", err, r.cfg.SessionID)
+	}
+	return &unsavedError{err: err}
+}
+
+type unsavedError struct{ err error }
+
+func (e *unsavedError) Error() string { return "recording the session journal: " + e.err.Error() }
+
+func (e *unsavedError) Unwrap() error { return e.err }
+
 func (rn *run) record(e session.Entry) error {
+	_, err := rn.recordSeq(e)
+	return err
+}
+
+func (rn *run) recordSeq(e session.Entry) (int64, error) {
 	if rn.deps.Journal == nil {
-		return nil
+		return 0, nil
 	}
 	e.RunID = rn.id
-	if err := rn.deps.Journal.Append(e); err != nil {
-		return fmt.Errorf("recording the session journal: %w", err)
+	seq, err := rn.deps.Journal.Append(e)
+	if err != nil {
+		return 0, rn.unsaved(err)
 	}
-	return nil
+	return seq, nil
 }
 
 func (rn *run) recordSync(e session.Entry) error {
@@ -45,7 +74,7 @@ func (rn *run) recordSync(e session.Entry) error {
 	}
 	e.RunID = rn.id
 	if err := rn.deps.Journal.AppendSync(e); err != nil {
-		return fmt.Errorf("recording the session journal: %w", err)
+		return rn.unsaved(err)
 	}
 	return nil
 }
@@ -55,28 +84,43 @@ type toolJournal struct {
 	parentCall string
 }
 
-func (j toolJournal) Append(e session.Entry) error {
-	if !e.Type.CallRecord() {
-		return nil
+func (j *toolJournal) Append(e session.Entry) (int64, error) {
+	if !e.Type.NestedCallRecord() {
+		return 0, nil
 	}
 	e.ParentCallID = j.parentCall
 	return j.inner.Append(e)
 }
 
-func (j toolJournal) AppendSync(e session.Entry) error {
-	if !e.Type.CallRecord() {
+func (j *toolJournal) AppendSync(e session.Entry) error {
+	if !e.Type.NestedCallRecord() {
 		return nil
 	}
 	e.ParentCallID = j.parentCall
 	return j.inner.AppendSync(e)
 }
 
-func (toolJournal) Close() error {
+func (*toolJournal) Close() error {
 	return nil
 }
 
 func journalEnd(err error) domain.RunEnd {
-	return domain.RunEnd{Reason: domain.EndError, Message: err.Error()}
+	return domain.RunEnd{Reason: domain.EndError, Message: err.Error(), Unsaved: err.Error()}
+}
+
+func alsoUnsaved(end domain.RunEnd, err error) domain.RunEnd {
+	if _, ok := errors.AsType[*unsavedError](err); ok {
+		if end.Unsaved != "" {
+			return end
+		}
+		end.Unsaved = err.Error()
+	}
+	if end.Message == end.Reason.String() {
+		end.Message = err.Error()
+	} else {
+		end.Message += "; " + err.Error()
+	}
+	return end
 }
 
 func (rn *run) recordResult(callID string, out domain.Outcome) error {
@@ -94,6 +138,9 @@ func (rn *run) recordResult(callID string, out domain.Outcome) error {
 
 func (rn *run) recordLaunch(callID string) func(execution.Launch) error {
 	return func(l execution.Launch) error {
+		if l.ShellID != "" {
+			rn.nameBackground(rn.id, callID, l.ShellID)
+		}
 		return rn.recordSync(session.Entry{
 			Type:   session.RecordToolLaunched,
 			CallID: callID,
@@ -114,7 +161,7 @@ func (rn *run) recordWriting(callID string) func(domain.EditHashes) error {
 
 func resultRecord(o domain.Outcome) session.Result {
 	return session.Result{
-		Status:       resultStatuses[o.Status],
+		Status:       resultStatus(o),
 		NotRun:       string(o.NotRun),
 		ExitCode:     o.ExitCode,
 		HasExitCode:  o.HasExitCode,
@@ -123,7 +170,27 @@ func resultRecord(o domain.Outcome) session.Result {
 		IsError:      o.IsError,
 		Images:       o.Images,
 		Instructions: session.InstructionsSent{Folders: o.Instructions.Folders, Files: recordedFiles(o.Instructions.Files), Block: o.Instructions.Block},
+		Report:       recordedReport(o.Report),
 	}
+}
+
+func recordedReport(h *domain.HandoffReport) *session.BuildReport {
+	if h == nil {
+		return nil
+	}
+	r := &session.BuildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack}
+	if h.Report == nil {
+		for _, t := range h.Tasks {
+			r.Missing = append(r.Missing, t.ID)
+		}
+		return r
+	}
+	for _, t := range h.Report.Tasks {
+		r.Tasks = append(r.Tasks, session.ReportedTask{ID: t.ID, Status: string(t.Status), Evidence: t.Evidence})
+	}
+	r.Missing, r.Unknown, r.Repeated, r.NoEvidence = h.Gaps.Missing, h.Gaps.Unknown, h.Gaps.Repeated, h.Gaps.NoEvidence
+	r.Decisions, r.Found, r.OutsideChanges = h.Report.Decisions, h.Report.Found, h.Report.OutsideChanges
+	return r
 }
 
 func recordedFiles(files []domain.InstructionFile) []session.InstructionFile {
@@ -160,6 +227,8 @@ func actionRecord(a permission.Action) session.Action {
 		return session.Action{Kind: session.ActionSkill, Tool: a.Tool, Skill: a.Skill.Name, File: a.Skill.File}
 	case permission.ActionMCP:
 		return session.Action{Kind: session.ActionMCP, Tool: a.Tool, Server: a.MCP.Server, Name: a.MCP.Tool, Args: a.MCP.Arguments}
+	case permission.ActionExtension:
+		return session.Action{Kind: session.ActionExtension, Tool: a.Tool, Server: a.Extension.Entry, Name: a.Extension.Tool, Args: a.Extension.Input}
 	case permission.ActionRead:
 		r := a.Read
 		return session.Action{Kind: session.ActionRead, Tool: a.Tool, Path: r.Path, Location: locationNames[r.Location], Offset: r.Offset, Limit: r.Limit}
@@ -167,6 +236,16 @@ func actionRecord(a permission.Action) session.Action {
 		return session.Action{Kind: session.ActionExplore, Tool: a.Tool, Question: a.Question, Helper: a.Helper, Operation: helperOps[a.HelperOp]}
 	case permission.ActionNotes:
 		return session.Action{Kind: session.ActionNotes, Tool: a.Tool}
+	case permission.ActionBuild:
+		tasks := make([]session.HandoffTask, 0, len(a.Handoff.List()))
+		for _, t := range a.Handoff.List() {
+			tasks = append(tasks, session.HandoffTask{ID: t.ID, Task: t.Task, DoneWhen: t.DoneWhen})
+		}
+		return session.Action{Kind: session.ActionBuild, Tool: a.Tool, Question: a.Task, Tasks: tasks, Fresh: a.Fresh}
+	case permission.ActionBuildDiff:
+		return session.Action{Kind: session.ActionBuildDiff, Tool: a.Tool, Path: a.DiffPath}
+	case permission.ActionBuildReport:
+		return session.Action{Kind: session.ActionBuildReport, Tool: a.Tool}
 	case permission.ActionToolbox:
 		t := a.Toolbox
 		return session.Action{Kind: session.ActionToolbox, Tool: a.Tool, Operation: t.Operation, Pattern: t.Query, Server: t.Group, Name: t.Tool, Offset: t.Page}
@@ -181,15 +260,20 @@ var helperOps = map[permission.HelperOp]string{
 	permission.HelperClose:    session.HelperClose,
 }
 
-func assistantRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {
+func (r *Runner) discardedRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {
+	e := keptRecord(domain.HideKeysInReply(resp, r.cfg.HiddenKeys))
+	e.Assistant.Kept, e.Assistant.Discard = false, reason
+	return e
+}
+
+func keptRecord(resp conversation.Response) session.Entry {
 	return session.Entry{
 		Type: session.RecordAssistantMessage,
 		Assistant: session.Assistant{
 			Message: resp.Message,
 			Stop:    resp.Stop,
 			Usage:   resp.Usage,
-			Kept:    reason == "",
-			Discard: reason,
+			Kept:    true,
 			Web:     resp.Web,
 		},
 	}
@@ -211,12 +295,28 @@ func endRecord(end domain.RunEnd) session.Entry {
 	}}
 }
 
+func (r *Runner) root() *Runner {
+	for r.parent != nil {
+		r = r.parent
+	}
+	return r
+}
+
+func (r *Runner) noteUnsure(a permission.Action, out domain.Outcome) {
+	rec := actionRecord(a)
+	if !session.MayHaveRun(rec, resultStatus(out)) {
+		return
+	}
+	root := r.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	root.unsure = append(root.unsure, rec)
+}
+
 func (rn *run) repeatsUnknown(a permission.Action) bool {
 	rec := actionRecord(a)
-	for _, u := range rn.cfg.AskAgain {
-		if session.SameAction(u, rec) {
-			return true
-		}
-	}
-	return false
+	root := rn.root()
+	root.mu.Lock()
+	defer root.mu.Unlock()
+	return slices.ContainsFunc(root.unsure, func(u session.Action) bool { return session.SameAction(u, rec) })
 }

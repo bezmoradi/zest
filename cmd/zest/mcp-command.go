@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/sanitizers/ansi"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -21,12 +22,12 @@ import (
 
 const (
 	signInWait       = 5 * time.Minute
-	secretPrompt     = "Client secret (input is hidden; press Return/Enter if the client has none): "
+	secretPrompt     = "Client secret (input is hidden; press Enter if the client has none): "
 	maxSecretBytes   = 4096
 	descriptionWidth = 100
 )
 
-func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, load configLoader) *cobra.Command {
+func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch, load configLoader) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "List MCP servers, or sign in to a remote one",
@@ -41,7 +42,7 @@ func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, loa
 		Short: "Start each MCP server, and show whether it connected and its tools",
 		Args:  exactArgs(0, "zest mcp list takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return listMCP(cmd.Context(), stdout, exitCode, load)
+			return listMCP(cmd.Context(), stdout, stderr, exitCode, kills, load)
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -57,13 +58,13 @@ func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, loa
 		Short: "Forget the saved sign-in of a remote MCP server",
 		Args:  exactArgs(1, "zest mcp logout takes the name of one remote server"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return logoutMCP(args[0], stdout, exitCode, load)
+			return logoutMCP(cmd.Context(), args[0], stdout, exitCode, load)
 		},
 	})
 	return cmd
 }
 
-func listMCP(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
+func listMCP(ctx context.Context, stdout, stderr io.Writer, exitCode *int, kills *killSwitch, load configLoader) error {
 	cfg, err := load()
 	if err != nil {
 		return err
@@ -73,7 +74,12 @@ func listMCP(ctx context.Context, stdout io.Writer, exitCode *int, load configLo
 		_, err := fmt.Fprintf(stdout, "no MCP servers in %s; add a [mcp.servers.<name>] table with command, or url\n", sanitizer.Reveal(cfg.Paths.UserConfig()))
 		return err
 	}
-	client := connectMCP(ctx, cfg, sanitizer, nil)
+	defer context.AfterFunc(ctx, func() { kills.leave(stderr) })()
+	client := mcp.Connect(ctx, mcpConfig(ctx, cfg, mcpServers(cfg), sanitizer, nil, kills))
+	if ctx.Err() != nil {
+		*exitCode = agentdomain.ExitInterrupted
+		return errors.Join(errors.New("listing the MCP servers was stopped"), stopListed(ctx, client))
+	}
 	var b strings.Builder
 	failed := false
 	for _, state := range client.States() {
@@ -83,7 +89,7 @@ func listMCP(ctx context.Context, stdout io.Writer, exitCode *int, load configLo
 			fmt.Fprintf(&b, "%s: off: %s\n", name, sanitizer.Sanitize(state.Err.Error()))
 			continue
 		}
-		fmt.Fprintf(&b, "%s: connected, %s\n", name, plural(len(state.Tools), "tool", "tools"))
+		fmt.Fprintf(&b, "%s: connected, %s\n", name, agentdomain.CountOf(len(state.Tools), "tool", "tools"))
 		for _, tool := range state.Tools {
 			line, _, _ := strings.Cut(tool.Description(), "\n")
 			fmt.Fprintf(&b, "  %s  %s  fingerprint %s\n", tool.Name(), fit(sanitizer.Sanitize(line), descriptionWidth), tool.Fingerprint())
@@ -92,16 +98,21 @@ func listMCP(ctx context.Context, stdout io.Writer, exitCode *int, load configLo
 			fmt.Fprintf(&b, "  %s\n", sanitizer.Sanitize(skipped))
 		}
 	}
-	closeErr := client.Close()
-	if _, err := io.WriteString(stdout, b.String()); err != nil {
-		return err
-	}
-	if closeErr != nil {
+	_, writeErr := io.WriteString(stdout, b.String())
+	kills.leave(stderr)
+	closeErr := stopListed(ctx, client)
+	switch {
+	case ctx.Err() != nil:
+		*exitCode = agentdomain.ExitInterrupted
+	case failed || closeErr != nil:
 		*exitCode = agentdomain.ExitError
-		return fmt.Errorf("stopping the MCP servers: %w", closeErr)
 	}
-	if failed {
-		*exitCode = agentdomain.ExitError
+	return errors.Join(writeErr, closeErr)
+}
+
+func stopListed(ctx context.Context, client *mcp.Client) error {
+	if err := errors.Join(client.NotStopped(), client.Close(context.WithoutCancel(ctx))); err != nil {
+		return fmt.Errorf("stopping the MCP servers: %w", err)
 	}
 	return nil
 }
@@ -136,6 +147,15 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 	if err != nil {
 		return err
 	}
+	if err := configs.EnsureDir(cfg.Paths.Config); err != nil {
+		*exitCode = agentdomain.ExitError
+		return fmt.Errorf("creating the config folder: %w", err)
+	}
+	tokens := mcp.NewTokenFile(cfg.Paths.Config)
+	if err := tokens.Check(ctx); err != nil {
+		*exitCode = agentdomain.ExitError
+		return err
+	}
 	secret := ""
 	if server.ClientID != "" {
 		if secret, err = clientSecret(ctx, stdin); err != nil {
@@ -143,11 +163,6 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 			return err
 		}
 	}
-	if err := configs.EnsureDir(cfg.Paths.Config); err != nil {
-		*exitCode = agentdomain.ExitError
-		return fmt.Errorf("creating the config folder: %w", err)
-	}
-	tokens := mcp.NewTokenFile(cfg.Paths.Config)
 	wait, cancel := context.WithTimeout(ctx, signInWait)
 	defer cancel()
 	var browser <-chan error
@@ -155,9 +170,10 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 		Server:       mcpServer(server),
 		Tokens:       tokens,
 		ClientSecret: secret,
-		Version:      VERSION,
+		Version:      zestVersion,
+		Escapes:      ansi.NextInEscape,
 		Show: func(address string) error {
-			text := fmt.Sprintf("To sign in to the MCP server %s, open this address; Zest tries to open it in your browser and waits up to %s:\n%s\n", name, signInWait, sanitizer.Sanitize(address))
+			text := fmt.Sprintf("To sign in to the MCP server %s, open this address; Zest tries to open it in your browser and waits up to %.0f minutes:\n%s\n", name, signInWait.Minutes(), sanitizer.Sanitize(address))
 			if _, err := io.WriteString(stdout, text); err != nil {
 				return err
 			}
@@ -179,6 +195,9 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 	}
 	if err != nil {
 		*exitCode = agentdomain.ExitError
+		if ctx.Err() != nil {
+			*exitCode = agentdomain.ExitInterrupted
+		}
 		return err
 	}
 	if result.PageErr != nil {
@@ -187,7 +206,7 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 			return err
 		}
 	}
-	_, err = fmt.Fprintf(stdout, "signed in to %s, which lists %s; the sign-in is saved in %s\n", name, plural(result.Tools, "tool", "tools"), sanitizer.Reveal(tokens.Path()))
+	_, err = fmt.Fprintf(stdout, "signed in to %s, which lists %s; the sign-in is saved in %s\n", name, agentdomain.CountOf(result.Tools, "tool", "tools"), sanitizer.Reveal(tokens.Path()))
 	return err
 }
 
@@ -250,7 +269,7 @@ func browserEnded(ended <-chan error, stderr io.Writer, sanitizer contracts.Sani
 	return nil
 }
 
-func logoutMCP(name string, stdout io.Writer, exitCode *int, load configLoader) error {
+func logoutMCP(ctx context.Context, name string, stdout io.Writer, exitCode *int, load configLoader) error {
 	cfg, err := load()
 	if err != nil {
 		return err
@@ -260,7 +279,7 @@ func logoutMCP(name string, stdout io.Writer, exitCode *int, load configLoader) 
 		return err
 	}
 	tokens := mcp.NewTokenFile(cfg.Paths.Config)
-	removed, err := tokens.Remove(name)
+	removed, err := tokens.Remove(ctx, name)
 	if err != nil {
 		*exitCode = agentdomain.ExitError
 		return err

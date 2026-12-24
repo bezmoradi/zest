@@ -17,7 +17,7 @@ type SessionsConfig struct {
 	Files         executionports.FileEditor
 	Snapshots     ports.SnapshotStore
 	RetentionDays int
-	CreateLazily  bool
+	Dropped       func(id string)
 }
 
 type Sessions struct {
@@ -35,7 +35,7 @@ func (s *Sessions) Find(req domain.FindRequest) (ports.Opened, error) {
 	if req.Continue {
 		latest, err := Latest(s.cfg.Store, req.Root)
 		if errors.Is(err, domain.ErrNotFound) {
-			return ports.Opened{}, fmt.Errorf("no session to continue for %s", req.Root)
+			return ports.Opened{}, fmt.Errorf("%w for %s", domain.ErrNoneToContinue, req.Root)
 		}
 		if err != nil {
 			return ports.Opened{}, err
@@ -59,22 +59,26 @@ func (s *Sessions) Find(req domain.FindRequest) (ports.Opened, error) {
 }
 
 func (s *Sessions) Create(header domain.Header, snapshot []domain.Setting) (ports.Journal, error) {
-	first := domain.Entry{Type: domain.RecordConfigSnapshot, Config: snapshot}
-	if s.cfg.CreateLazily {
-		return &lazyJournal{store: s.cfg.Store, header: header, first: first}, nil
-	}
-	journal, err := s.cfg.Store.Create(header)
+	reserved, err := s.cfg.Store.Reserve(header.SessionID)
 	if err != nil {
-		return nil, fmt.Errorf("creating the session journal: %w", err)
-	}
-	if err := journal.Append(first); err != nil {
-		err = fmt.Errorf("recording the session journal: %w", err)
-		if cerr := journal.Close(); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("closing the session journal: %w", cerr))
-		}
 		return nil, err
 	}
-	return journal, nil
+	first := []domain.Entry{{Type: domain.RecordConfigSnapshot, Config: snapshot}}
+	return &lazyJournal{store: s.cfg.Store, dropped: s.cfg.Dropped, reserved: reserved, header: header, first: first}, nil
+}
+
+func (s *Sessions) Fork(header domain.Header, entries []domain.Entry) (ports.Opened, error) {
+	reserved, err := s.cfg.Store.Reserve(header.SessionID)
+	if err != nil {
+		return ports.Opened{}, err
+	}
+	loaded := make([]domain.Entry, len(entries))
+	for i, e := range entries {
+		e.Seq, e.ID, e.ParentID = int64(i+1), "", ""
+		loaded[i] = e
+	}
+	journal := &lazyJournal{store: s.cfg.Store, dropped: s.cfg.Dropped, reserved: reserved, header: header, copied: entries}
+	return ports.Opened{Loaded: domain.Loaded{Header: header, Entries: loaded}, Journal: journal}, nil
 }
 
 func (s *Sessions) Recover(ctx context.Context, opened ports.Opened, chooser ports.RecoveryChooser) (domain.RecoveryReport, error) {
@@ -96,6 +100,6 @@ func (s *Sessions) Recover(ctx context.Context, opened ports.Opened, chooser por
 	}, opened.Loaded.Entries)
 }
 
-func (s *Sessions) Retain(keep string) ([]string, error) {
+func (s *Sessions) Retain(keep string) (domain.Retained, error) {
 	return Retain(s.cfg.Store, s.cfg.RetentionDays, time.Now(), keep)
 }

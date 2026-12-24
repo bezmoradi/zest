@@ -78,6 +78,10 @@
         "type": {
           "const": "assistant_text"
         },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
+        },
         "text": {
           "type": "string"
         }
@@ -97,6 +101,10 @@
         },
         "type": {
           "const": "action_requested"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
         },
         "action_id": {
           "type": "string"
@@ -188,6 +196,30 @@
               "properties": {
                 "kind": {
                   "const": "mcp"
+                },
+                "server": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "arguments": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "server",
+                "name",
+                "arguments"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "extension"
                 },
                 "server": {
                   "type": "string"
@@ -349,7 +381,6 @@
               },
               "required": [
                 "kind",
-                "helper",
                 "question"
               ],
               "additionalProperties": false
@@ -431,6 +462,133 @@
                 "id"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "build"
+                },
+                "task": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "tasks": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "task": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "done_when": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "task",
+                      "done_when"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "fresh": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "kind",
+                "task",
+                "tasks",
+                "fresh"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "build_report"
+                },
+                "tasks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "status": {
+                        "enum": [
+                          "done",
+                          "not_done",
+                          "blocked"
+                        ]
+                      },
+                      "evidence": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "status",
+                      "evidence"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "decisions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "found": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "outside_changes": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "tasks",
+                "decisions",
+                "found",
+                "outside_changes"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "const": "build_diff"
+                },
+                "path": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false
             }
           ]
         }
@@ -453,6 +611,10 @@
         "type": {
           "const": "decision"
         },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
+        },
         "action_id": {
           "type": "string"
         },
@@ -474,7 +636,10 @@
             "deny-rule",
             "saved-output",
             "own-shell",
-            "own-notes"
+            "own-notes",
+            "builder",
+            "extension",
+            "extension-tool"
           ]
         },
         "detail": {
@@ -502,6 +667,10 @@
         "type": {
           "const": "action_result"
         },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
+        },
         "action_id": {
           "type": "string"
         },
@@ -512,7 +681,8 @@
             "failed",
             "timed_out",
             "cancelled",
-            "not_run"
+            "not_run",
+            "outcome_unknown"
           ]
         },
         "not_run_reason": {
@@ -532,6 +702,107 @@
         },
         "output": {
           "type": "string"
+        },
+        "report": {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "enum": [
+                "complete",
+                "incomplete"
+              ]
+            },
+            "received": {
+              "type": "boolean"
+            },
+            "sent_back": {
+              "type": "boolean"
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "status": {
+                    "enum": [
+                      "done",
+                      "not_done",
+                      "blocked"
+                    ]
+                  },
+                  "evidence": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "status",
+                  "evidence"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "missing": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unknown": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "repeated": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "no_evidence": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "decisions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "found": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "outside_changes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "outcome",
+            "received",
+            "sent_back",
+            "tasks",
+            "missing",
+            "unknown",
+            "repeated",
+            "no_evidence",
+            "decisions",
+            "found",
+            "outside_changes"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -552,6 +823,10 @@
         },
         "type": {
           "const": "usage"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
         },
         "input_tokens": {
           "type": "integer",
@@ -590,6 +865,9 @@
         "compactions": {
           "type": "integer",
           "minimum": 1
+        },
+        "purpose": {
+          "const": "extension"
         }
       },
       "required": [
@@ -615,6 +893,10 @@
         },
         "type": {
           "const": "hook_run"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
         },
         "event": {
           "enum": [
@@ -661,6 +943,276 @@
         "status",
         "truncated",
         "output"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "extension_run"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "extension": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "output_filter",
+            "command_check",
+            "edit_check",
+            "tool"
+          ]
+        },
+        "status": {
+          "enum": [
+            "passed",
+            "warned",
+            "blocked",
+            "kept",
+            "replaced",
+            "failed"
+          ]
+        },
+        "reason": {
+          "enum": [
+            "exit_code",
+            "trap",
+            "timed_out",
+            "out_of_memory",
+            "output_too_large",
+            "bad_output",
+            "too_long",
+            "error",
+            "not_started",
+            "cancelled",
+            "original_not_saved"
+          ]
+        },
+        "detail": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "in_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "out_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "original": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "action_id",
+        "extension",
+        "kind",
+        "status",
+        "duration_ms"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "extension_io"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "extension": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "output_filter",
+            "command_check",
+            "edit_check",
+            "tool"
+          ]
+        },
+        "door": {
+          "enum": [
+            "exec",
+            "http",
+            "files.read",
+            "files.write",
+            "net.connect",
+            "net.listen",
+            "state",
+            "model",
+            "user"
+          ]
+        },
+        "error": {
+          "enum": [
+            "bad_request",
+            "too_large",
+            "timed_out",
+            "cancelled",
+            "denied",
+            "read_only",
+            "limit",
+            "failed",
+            "nospc",
+            "no_user"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "argv": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "decision": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sent_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "received_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "remote": {
+          "type": "string"
+        },
+        "op": {
+          "enum": ["connect", "listen", "accept", "show", "ask"]
+        },
+        "text": {
+          "type": "string"
+        },
+        "answer": {
+          "type": "string"
+        },
+        "protocol": {
+          "enum": ["tcp", "udp"]
+        },
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "local": {
+          "type": "string"
+        },
+        "tls_version": {
+          "type": "string"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "datagrams_sent": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "datagrams_received": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "connections": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ended": {
+          "enum": ["closed", "peer_closed", "timed_out", "error", "request_end"]
+        },
+        "path": {
+          "type": "string"
+        },
+        "files": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "read": {"type": "array", "items": {"type": "string"}},
+            "created": {"type": "array", "items": {"type": "string"}},
+            "changed": {"type": "array", "items": {"type": "string"}},
+            "renamed": {"type": "array", "items": {"type": "string"}},
+            "deleted": {"type": "array", "items": {"type": "string"}},
+            "more": {"type": "integer", "minimum": 1}
+          }
+        },
+        "input_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cost_usd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "action_id",
+        "extension",
+        "kind",
+        "door",
+        "duration_ms"
       ],
       "additionalProperties": false
     },
@@ -801,6 +1353,13 @@
         },
         "message": {
           "type": "string"
+        },
+        "check_files_changed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
         }
       },
       "required": [

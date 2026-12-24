@@ -15,21 +15,21 @@ import (
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/services"
 )
 
-func withReview(ws agentports.Workspace, cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.Workspace, error) {
+func withReview(ctx context.Context, ws agentports.Workspace, cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.Workspace, error) {
 	inner := tools.NewRegistry()
 	bashCfg := bashConfig(cfg, root, sh, sanitizer)
 	bashCfg.Background = nil
 	if err := inner.Register(bash.New(bashCfg)); err != nil {
 		return ws, err
 	}
-	readTool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated)})
+	readTool, err := newReadTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated)})
 	if err != nil {
 		return ws, err
 	}
 	if err := inner.Register(readTool); err != nil {
 		return ws, err
 	}
-	searchTool, err := newSearchTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, searchIsolated)})
+	searchTool, err := newSearchTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, searchIsolated)})
 	if err != nil {
 		return ws, err
 	}
@@ -56,8 +56,12 @@ func newReviewChanges(cfg configs.Config) gitrepo.Finder {
 	return gitrepo.Finder{Env: commandEnv(cfg), Own: own.holds, Git: reviewGit}
 }
 
-func reviewGit(root string) (string, error) {
-	path, trap, err := trustedGit(root)
+func newCommits(cfg configs.Config) gitrepo.Commits {
+	return gitrepo.Commits{Env: commandEnv(cfg), Git: gitConfigGit}
+}
+
+func reviewGit(ctx context.Context, root string) (string, error) {
+	path, trap, err := trustedGit(ctx, root)
 	if trap != "" {
 		return "", &agentdomain.ReviewRefusal{Text: "/review won't run a git the project can supply. Change PATH so it finds your own git first, then run /review again. " + trap + "."}
 	}
@@ -71,6 +75,7 @@ type loggedReviewer struct {
 	reviewer agentports.Reviewer
 	logger   contracts.Logger
 	session  string
+	deleted  *deletedWatch
 }
 
 func (r loggedReviewer) Review(ctx context.Context, req agentdomain.ReviewRequest) agentdomain.ReviewEnd {
@@ -81,6 +86,7 @@ func (r loggedReviewer) Review(ctx context.Context, req agentdomain.ReviewReques
 		return end
 	}
 	logRunEnd(ctx, r.logger, "review ended", r.session, end.RunEnd)
+	r.deleted.check(ctx, end.Reason == agentdomain.EndFinished)
 	return end
 }
 

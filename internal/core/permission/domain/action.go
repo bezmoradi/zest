@@ -18,6 +18,10 @@ const (
 	ActionShell
 	ActionNotes
 	ActionToolbox
+	ActionBuild
+	ActionBuildDiff
+	ActionExtension
+	ActionBuildReport
 )
 
 type Location int
@@ -33,9 +37,11 @@ type EditChange struct {
 	Target   string
 	Location Location
 	Create   bool
+	ReadOnly bool
 	Diff     string
 	OldText  string
 	NewText  string
+	Change   string
 }
 
 type SkillRead struct {
@@ -43,11 +49,54 @@ type SkillRead struct {
 	File string
 }
 
+const ExtensionToolPrefix = "x_"
+
+func (a Action) AllowsWholeTool() bool {
+	return a.Kind == ActionMCP || a.Kind == ActionExtension
+}
+
+func (a Action) AskTitle() string {
+	switch a.Kind {
+	case ActionCommand:
+		if a.Background {
+			return "Run this command in the background?"
+		}
+		return "Run this command?"
+	case ActionEdit:
+		if a.Edit.Change != "" {
+			return "Change this file?"
+		}
+		return "Apply this edit?"
+	case ActionMCP:
+		return "Call this MCP tool?"
+	case ActionExtension:
+		return "Call this extension tool?"
+	case ActionRead:
+		return "Read this file?"
+	case ActionSearch:
+		if a.Read.Location == LocationOutside {
+			return "Search outside the project?"
+		}
+		return "Search inside the project?"
+	}
+	return "Allow this tool call?"
+}
+
+type ExtensionCall struct {
+	Entry    string
+	SHA256   string
+	Tool     string
+	Input    string
+	Holds    *ExtensionHolds
+	ReadOnly bool
+}
+
 type MCPCall struct {
 	Server      string
 	Tool        string
 	Arguments   string
 	Fingerprint string
+	FromEditor  bool
 }
 
 type ToolboxLookup struct {
@@ -86,14 +135,15 @@ const (
 )
 
 type FileRead struct {
-	Path     string
-	Shown    string
-	Real     string
-	Linked   bool
-	Dir      bool
-	Location Location
-	Offset   int
-	Limit    int
+	Path       string
+	Shown      string
+	Real       string
+	Linked     bool
+	HardLinked bool
+	Dir        bool
+	Location   Location
+	Offset     int
+	Limit      int
 }
 
 type SearchQuery struct {
@@ -122,11 +172,13 @@ type Action struct {
 	Kind       ActionKind
 	Tool       string
 	Command    string
+	Dir        string
 	Background bool
 	Shell      ShellOp
 	Edit       EditChange
 	Skill      SkillRead
 	MCP        MCPCall
+	Extension  ExtensionCall
 	Read       FileRead
 	Search     SearchQuery
 	Question   string
@@ -134,6 +186,11 @@ type Action struct {
 	HelperOp   HelperOp
 	Notes      string
 	Toolbox    ToolboxLookup
+	Task       string
+	Handoff    *Handoff
+	Fresh      bool
+	Report     *BuildReport
+	DiffPath   string
 }
 
 type HelperOp int
@@ -159,4 +216,11 @@ func HelperLabel(id string, op HelperOp) string {
 		return "explore"
 	}
 	return id
+}
+
+func (a Action) Script() Script {
+	if a.Dir == "" {
+		return Script{Text: a.Command}
+	}
+	return Script{Text: a.Command, AfterCd: true, Folders: []string{a.Dir}}
 }

@@ -37,7 +37,7 @@ func (d *userDecoder) entryKeys(where string, table map[string]any, allowed ...s
 	if !ok {
 		return nil
 	}
-	return d.err("%s: unknown key %q; it takes %s", where, k, plainList(allowed))
+	return d.err("%s: unknown key %q; it takes %s", where, k, PlainList(allowed))
 }
 
 func (d *userDecoder) argv(where string, table map[string]any) ([]string, error) {
@@ -64,8 +64,8 @@ func (d *userDecoder) argv(where string, table map[string]any) ([]string, error)
 		}
 		args = append(args, s)
 	}
-	if args[0] == "" {
-		return nil, d.err("%s: command must start with a program, not an empty string", where)
+	if strings.TrimSpace(args[0]) == "" {
+		return nil, d.err("%s: command must start with a program, not an empty or blank string", where)
 	}
 	return args, nil
 }
@@ -91,8 +91,6 @@ const (
 	hooksKey = "hooks"
 )
 
-var listKeys = []string{allowKey, denyKey, askKey, toolsKey, hooksKey, allowMCPKey, mcpServersKey, telemetryHeadersKey}
-
 func toolsValue(c Config) string {
 	names := make([]string, len(c.User.Tools))
 	for i, t := range c.User.Tools {
@@ -104,26 +102,25 @@ func toolsValue(c Config) string {
 func hooksValue(c Config) string {
 	hooks := make([]string, len(c.User.Hooks))
 	for i, h := range c.User.Hooks {
-		command := Quote(h.ShellLine)
-		if h.ShellLine == "" {
-			command = tomlArray(h.Command)
-		}
-		extra := ""
-		if len(h.Tools) > 0 {
-			extra += ", tools = " + tomlArray(h.Tools)
-		}
-		if h.Parallel {
-			extra += ", parallel = true"
-		}
-		hooks[i] = fmt.Sprintf("{ event = %s, command = %s, timeout_seconds = %d%s }", Quote(h.Event), command, int64(h.Timeout.Seconds()), extra)
+		hooks[i] = hookText(h, true)
 	}
 	return "[" + strings.Join(hooks, ", ") + "]"
 }
 
-func tomlArray(items []string) string {
-	quoted := make([]string, len(items))
-	for i, s := range items {
-		quoted[i] = Quote(s)
+func hookText(h Hook, withDefaults bool) string {
+	command := Quote(h.ShellLine)
+	if h.ShellLine == "" {
+		command = quotedArray(h.Command)
 	}
-	return "[" + strings.Join(quoted, ", ") + "]"
+	extra := ""
+	if withDefaults || h.timeoutWritten {
+		extra += fmt.Sprintf(", timeout_seconds = %d", int64(h.Timeout.Seconds()))
+	}
+	if len(h.Tools) > 0 {
+		extra += ", tools = " + quotedArray(h.Tools)
+	}
+	if h.Parallel {
+		extra += ", parallel = true"
+	}
+	return fmt.Sprintf("{ event = %s, command = %s%s }", Quote(h.Event), command, extra)
 }

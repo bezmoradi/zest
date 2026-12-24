@@ -10,6 +10,10 @@ concurrency:
   group: pull-requests-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   linked-issue:
     name: Linked issue
@@ -25,6 +29,7 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
+          set -u
           if [ "$AUTHOR" = 'dependabot[bot]' ]; then
             echo "Dependabot's pull requests need no linked issue."
             exit 0
@@ -50,6 +55,7 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
+          set -u
           labels=$(gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels" --jq '.[].name | select(. == "breaking" or . == "not-breaking")')
           if [ -z "$labels" ] && [ "$AUTHOR" = 'dependabot[bot]' ]; then
             echo "Dependabot's pull requests count as not-breaking unless labelled breaking."

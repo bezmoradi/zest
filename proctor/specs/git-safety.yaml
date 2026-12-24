@@ -102,6 +102,11 @@ scenarios:
             "$.entries[1].body.messages[2].content[1].content": ["exit code: 0", "core.fsmonitor=false", "core.hookspath=/dev/null", "safe.barerepository=explicit", "remote.origin.url=https://example.invalid/gs01.git"]
             "$.entries[1].body.messages[2].content[2].content": "exit code: 0\nstdout:\n1\n"
           absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[1].body.messages[2].content[1].is_error", "$.entries[1].body.messages[2].content[2].is_error"]
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs01-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: gs-02-allowlisted-git-no-hooks
     name: an allowlisted git commit runs without asking and without the repository's pre-commit hook
@@ -161,6 +166,11 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": ["exit code: 0", "gs02"] }
           absent: ["$.entries[1].body.messages[2].content[0].is_error"]
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs02-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: gs-03-unknown-key-asks
     name: an allowlisted git command asks first when the repository's own config sets a key outside the harmless list, so without a terminal it is denied, names the key, and the program the key names never runs
@@ -229,6 +239,11 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: gs-04-included-key-asks
     name: a key in a file the repository's config includes counts too, so an allowlisted git command asks first and names it
@@ -292,6 +307,11 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+    cleanup:
+      - id: repository-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: gs-05-bare-repository-refused
     name: in a bare repository that git finds only by looking around, an allowlisted git command runs without asking, and git refuses the repository because bare repositories must be named explicitly
@@ -346,6 +366,11 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": ["exit code: 128", "cannot use bare repository", "safe.bareRepository is 'explicit'"] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs05-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: gs-06-held-prompt-runs-unchanged
     name: at a terminal, an allowlisted git command held back by its repository's config shows why, offers no always allow, waits, and once you allow it by hand runs as approved, without the hardened settings
@@ -408,7 +433,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: "(?s).*git status --porcelain\\s+why:     asks: the repository's git config sets core\\.fsmonitor.*asks first.*Allow\\? \\[y\\]es once / \\[n\\]o: *$" }
+          matches: { $.stdout_text: "(?s).*git status --porcelain\\s+why:     asks: the repository's git config sets core\\.fsmonitor.*asks first.*Allow\\? \\[y\\]es once / \\[n\\]o or Enter: *$" }
       - id: waits
         do: files.read
         with: { root: project, path: "gs06-${run.id}/fsmonitor-ran" }
@@ -437,6 +462,11 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "exit code: 0" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: gs-07-commit-without-message
     name: git commit without -m fails at once with git's own editor error instead of waiting for an editor until the command time limit, even when your environment names an editor
@@ -492,6 +522,11 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": ["exit code: 1", "a problem with the editor 'false'"] }
           excludes: { "$.entries[1].body.messages[2].content[0].content": "timed out" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs07-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: gs-08-interactive-rebase
     name: git rebase -i, allowed by the allowlist since autopilot asks before a rebase, fails at once with git's own editor error instead of waiting for the sequence editor your environment names until the command time limit
@@ -555,6 +590,11 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "a problem with the editor 'false'" }
           excludes: { "$.entries[1].body.messages[2].content[0].content": "timed out" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: gs-09-allowlist-entry-letter-case
     name: an allowlist entry whose program differs from git only in letter case, as Git, which a case-insensitive file system still runs as git, gets the same repository-config check, so with an unknown key it asks first, is denied without a terminal and the program the key names never runs
@@ -627,6 +667,11 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: gs-10-submodule-config-asks
     name: the allowlisted git status --porcelain asks first when a populated submodule's own config, here a repository added inside the project that the main repository's config doesn't name, sets a key outside the harmless list, such as a clean filter git would run on the submodule's changed file, so without a terminal it is denied, names the key, and the filter never runs
@@ -694,3 +739,8 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+    cleanup:
+      - id: repository-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

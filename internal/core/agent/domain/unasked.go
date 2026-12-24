@@ -21,6 +21,7 @@ var unaskedReasons = []struct {
 	{permission.SourceSession, "session grant"},
 	{permission.SourceAutopilot, "autopilot"},
 	{permission.SourceIsolated, "--isolate"},
+	{permission.SourceExtensionTool, "an extension with no asking door"},
 }
 
 var unaskedKinds = []struct {
@@ -32,6 +33,7 @@ var unaskedKinds = []struct {
 	{permission.ActionRead, "read", "reads"},
 	{permission.ActionSearch, "search", "searches"},
 	{permission.ActionMCP, "MCP call", "MCP calls"},
+	{permission.ActionExtension, "extension tool call", "extension tool calls"},
 }
 
 func AddUnasked(list []Unasked, kind permission.ActionKind, d permission.Decision) []Unasked {
@@ -93,4 +95,21 @@ func unaskedKind(kind permission.ActionKind) bool {
 		}
 	}
 	return false
+}
+
+func MergeUnasked(into, from []Unasked) []Unasked {
+	for _, u := range from {
+		found := false
+		for i := range into {
+			if into[i].Kind == u.Kind && into[i].Source == u.Source {
+				into[i].Count += u.Count
+				found = true
+				break
+			}
+		}
+		if !found {
+			into = append(into, u)
+		}
+	}
+	return into
 }

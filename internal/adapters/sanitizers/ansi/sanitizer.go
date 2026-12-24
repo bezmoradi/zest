@@ -67,6 +67,22 @@ func (Sanitizer) Reveal(text string) string {
 	return b.String()
 }
 
+var lineBreaks = strings.NewReplacer("\n", `\u000a`, "\t", `\u0009`)
+
+func (z Sanitizer) RevealLine(text string) string {
+	return lineBreaks.Replace(z.Reveal(text))
+}
+
+func (z Sanitizer) RevealDiff(diff, path string) string {
+	header := "--- " + path + "\n+++ " + path + "\n"
+	rest, ok := strings.CutPrefix(diff, header)
+	if !ok {
+		return z.Reveal(diff)
+	}
+	shown := z.RevealLine(path)
+	return "--- " + shown + "\n+++ " + shown + "\n" + z.Reveal(rest)
+}
+
 func (Sanitizer) Width(text string) int {
 	return ansi.StringWidth(text)
 }

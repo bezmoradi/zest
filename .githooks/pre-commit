@@ -1,0 +1,8 @@
+#!/bin/sh
+top=$(git rev-parse --show-toplevel) || exit 1
+staged=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit.XXXXXX") || exit 1
+trap 'rm -rf "$staged" "$staged.list"' EXIT
+trap 'exit 1' HUP INT TERM
+cd "$top" && git checkout-index --all --prefix="$staged/" && git ls-files >"$staged.list" || exit 1
+for name in $(git rev-parse --local-env-vars); do unset "$name"; done
+go run -C tools/repocheck . comments "$staged" <"$staged.list"

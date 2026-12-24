@@ -2,32 +2,39 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
+	"os"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
 type options struct {
-	config   string
-	print    bool
-	auto     bool
-	readOnly bool
-	output   string
-	model    string
-	resume   string
-	cont     bool
-	clean    bool
-	effort   string
-	images   []string
-	trace    bool
+	version     bool
+	config      string
+	print       bool
+	auto        bool
+	autoSet     bool
+	readOnly    bool
+	readOnlySet bool
+	output      string
+	model       string
+	resume      string
+	cont        bool
+	clean       bool
+	effort      string
+	images      []string
+	trace       bool
 	isolateOptions
 }
 
@@ -44,7 +51,11 @@ func exactArgs(n int, msg string) cobra.PositionalArgs {
 	}
 }
 
-func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) (*cobra.Command, error) {
+func sendsRequests(cmd *cobra.Command) bool {
+	return slices.Contains([]string{"zest", "zest acp", "zest config check", "zest mcp list", "zest mcp login", "zest update"}, cmd.CommandPath())
+}
+
+func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) *cobra.Command {
 	var opts options
 	root := &cobra.Command{
 		Use:           "zest [flags] [prompt]",
@@ -57,10 +68,26 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 				*exitCode = agentdomain.ExitUsage
 				return usageError{"--config needs the path of a config file"}
 			}
+			if sendsRequests(cmd) && !opts.version {
+				if err := configs.CheckProxy(os.Getenv); err != nil {
+					*exitCode = agentdomain.ExitUsage
+					return err
+				}
+			}
 			return nil
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if opts.version {
+				if len(args) > 0 {
+					*exitCode = agentdomain.ExitUsage
+					return usageError{"zest --version takes no arguments"}
+				}
+				_, err := fmt.Fprintf(stdout, "zest %s\n", zestVersion)
+				return err
+			}
 			opts.isolateSet = cmd.Flags().Changed("isolate")
+			opts.autoSet = cmd.Flags().Changed("autopilot")
+			opts.readOnlySet = cmd.Flags().Changed("read-only")
 			if cmd.Flags().Changed("resume") && opts.resume == "" {
 				*exitCode = agentdomain.ExitUsage
 				return usageError{"--resume needs a session ID; zest sessions list shows them"}
@@ -102,11 +129,8 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 		},
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
-	root.Version = VERSION
-	root.SetVersionTemplate("zest {{.Version}}\n")
-	root.Flags().Bool("version", false, "print Zest's version, as zest version does")
+	root.Flags().BoolVar(&opts.version, "version", false, "print Zest's version, as zest version does")
 	root.SetIn(stdin)
-	root.SetOut(stdout)
 	root.SetErr(stderr)
 	root.PersistentFlags().StringVar(&opts.config, "config", "", "use this config file instead of the default one")
 	load := func() (configs.Config, error) { return loadConfig(opts.config) }
@@ -130,11 +154,33 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	root.AddCommand(newSessionsCommand(stdout, stderr, exitCode, load))
 	sources := func() configs.Sources { return configSources(opts.config) }
 	root.AddCommand(newKeyCommand(stdout, exitCode, load))
-	root.AddCommand(newConfigCommand(stdout, exitCode, load, locate, sources))
-	root.AddCommand(newMCPCommand(stdin, stdout, stderr, exitCode, load))
+	root.AddCommand(newConfigCommand(stdout, stderr, exitCode, load, locate, sources))
+	root.AddCommand(newPermissionsCommand(stdout, stderr, exitCode, sources))
+	root.AddCommand(newMCPCommand(stdin, stdout, stderr, exitCode, kills, load))
+	root.AddCommand(newExtensionCommand(stdin, stdout, exitCode, load, sources))
 	root.AddCommand(newACPCommand(stdin, stdout, stderr, exitCode, kills, load, sources))
 	root.SetHelpCommand(newHelpCommand())
-	return root, nil
+	root.SetFlagErrorFunc(flagError)
+	return root
+}
+
+func flagError(_ *cobra.Command, err error) error {
+	if invalid, ok := errors.AsType[*pflag.InvalidValueError](err); ok {
+		flag := invalid.GetFlag()
+		switch flag.Value.Type() {
+		case "bool":
+			return usageError{fmt.Sprintf("--%s takes true or false, not %q", flag.Name, invalid.GetValue())}
+		case "int", "int64", "uint", "uint64":
+			return usageError{fmt.Sprintf("--%s takes a whole number, not %q", flag.Name, invalid.GetValue())}
+		}
+		return usageError{fmt.Sprintf("--%s can't take %q", flag.Name, invalid.GetValue())}
+	}
+	if unknown, ok := errors.AsType[*pflag.NotExistError](err); ok {
+		if short := unknown.GetSpecifiedShortnames(); short != "" && short[0] >= '0' && short[0] <= '9' {
+			return usageError{fmt.Sprintf("-%s reads as a flag: put -- before a value that starts with -, as in zest config set -- <key> -%s", short, short)}
+		}
+	}
+	return err
 }
 
 func newHelpCommand() *cobra.Command {
@@ -206,10 +252,12 @@ func readPrintPrompt(args []string, stdin io.Reader, stderr io.Writer) (printPro
 	if !utf8.Valid(data) {
 		return printPrompt{}, usageError{"the input on stdin isn't valid UTF-8 text"}
 	}
-	if piped := strings.TrimRightFunc(string(data), unicode.IsSpace); strings.TrimSpace(piped) != "" {
-		prompt.text = typed + "\n\n" + piped
+	piped := strings.TrimRightFunc(string(data), unicode.IsSpace)
+	if strings.TrimSpace(piped) == "" {
+		return prompt, nil
 	}
-	return prompt, nil
+	prompt.text = typed + "\n\n" + piped
+	return prompt, printNotice(stderr, fmt.Sprintf("added %s from stdin to the prompt", agentdomain.CountOf(len(piped), "byte", "bytes")))
 }
 
 const pipedInputWait = 3 * time.Second

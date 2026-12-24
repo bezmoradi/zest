@@ -6,33 +6,45 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/bezmoradi/zest/internal/adapters/contain"
+	"github.com/bezmoradi/zest/internal/adapters/hide"
+	"github.com/bezmoradi/zest/internal/adapters/procgroup"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	"github.com/bezmoradi/zest/internal/core/execution/ports"
-	"golang.org/x/sys/unix"
 )
 
 const (
 	gateScript     = `IFS= read -r g <&3; exec 3<&-; [ "$g" = go ] || exit 125; exec "$@"`
+	argsGateScript = `IFS= read -r g <&3; [ "$g" = go ] || exit 125; a=(); i=0; while IFS= read -r -d '' x <&3; do a[i++]=$x; done; exec 3<&-; set -- "$1" "${a[@]}"; ` + domain.ArgsScript
 	gateName       = "zest"
 	versionScript  = `printf %s "$BASH_VERSION"`
 	versionTimeout = 10 * time.Second
-	defaultGrace   = 2 * time.Second
-	killWait       = 500 * time.Millisecond
-	pollInterval   = 20 * time.Millisecond
+
+	maxVersionBytes = 256
+	defaultGrace    = 2 * time.Second
+	pollInterval    = 20 * time.Millisecond
+	settleTime      = 100 * time.Millisecond
 )
 
 type Config struct {
 	Executable  string
 	SessionRoot string
+	Warn        func(ctx context.Context, message string, args ...any)
+	Secrets     []string
+	SecretMark  string
+	Escapes     hide.Escapes
 }
 
 type Runner struct {
@@ -40,6 +52,8 @@ type Runner struct {
 	mu   sync.Mutex
 	info *domain.ShellInfo
 	live map[int]struct{}
+
+	pipeWarned atomic.Bool
 }
 
 var _ ports.ShellRunner = (*Runner)(nil)
@@ -48,11 +62,18 @@ var (
 	setupOnce sync.Once
 	setupErr  error
 
+	errVersionTooLong = errors.New("the answer is too long for a bash version")
+
 	procMu     sync.Mutex
-	shells     = map[int]struct{}{}
+	shells     = map[int]string{}
 	background = map[int]struct{}{}
 	started    = map[int]struct{}{}
 )
+
+type endedCommand struct {
+	pid  int
+	mark string
+}
 
 func New(cfg Config) *Runner {
 	return &Runner{cfg: cfg, live: map[int]struct{}{}}
@@ -61,24 +82,28 @@ func New(cfg Config) *Runner {
 func (r *Runner) KillActive() error {
 	procMu.Lock()
 	defer procMu.Unlock()
-	var errs []error
+	names := map[int]string{}
 	for pgid := range r.live {
-		if err := signalGroup(pgid, syscall.SIGKILL); err != nil {
-			errs = append(errs, fmt.Errorf("stopping process group %d: %w", pgid, err))
-		}
+		names[pgid] = fmt.Sprintf("process group %d", pgid)
 	}
-	return errors.Join(append(errs, killAdopted(false, true))...)
+	killErr := procgroup.KillEach(names)
+	_, adoptedErr := killAdopted(nil)
+	return errors.Join(killErr, adoptedErr)
 }
 
 func (r *Runner) start(cmd *exec.Cmd, inBackground bool) error {
 	procMu.Lock()
 	defer procMu.Unlock()
+	mark := nextMark()
+	if mark != "" {
+		cmd.Env = append(cmd.Env, mark)
+	}
 	if err := cmd.Start(); err != nil {
 		return err
 	}
 	pid := cmd.Process.Pid
 	r.live[pid] = struct{}{}
-	shells[pid] = struct{}{}
+	shells[pid] = mark
 	started[pid] = struct{}{}
 	if inBackground {
 		background[pid] = struct{}{}
@@ -86,13 +111,24 @@ func (r *Runner) start(cmd *exec.Cmd, inBackground bool) error {
 	return nil
 }
 
-func (r *Runner) finished(pid int) error {
+func (r *Runner) leftBehind(pgid int) (bool, error) {
 	procMu.Lock()
 	defer procMu.Unlock()
+	alive, err := procgroup.Alive(pgid)
+	if !alive {
+		delete(r.live, pgid)
+	}
+	return alive, err
+}
+
+func (r *Runner) finished(pid int) (map[int]string, error) {
+	procMu.Lock()
+	defer procMu.Unlock()
+	ended := endedCommand{pid: pid, mark: shells[pid]}
 	delete(r.live, pid)
 	delete(shells, pid)
 	delete(background, pid)
-	return killAdopted(true, false)
+	return killAdopted(&ended)
 }
 
 func (r *Runner) Describe(ctx context.Context) (domain.ShellInfo, error) {
@@ -122,34 +158,89 @@ func (r *Runner) resolve() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve session root: %w", err)
 	}
-	found, err := exec.LookPath(r.cfg.Executable)
+	abs, path, err := r.find()
 	if err != nil {
-		return "", fmt.Errorf("find shell %q: %w", r.cfg.Executable, err)
-	}
-	abs, err := filepath.Abs(found)
-	if err != nil {
-		return "", fmt.Errorf("resolve shell %q: %w", found, err)
-	}
-	path, err := filepath.EvalSymlinks(abs)
-	if err != nil {
-		return "", fmt.Errorf("resolve shell %q: %w", abs, err)
+		return "", err
 	}
 	rootInfo, err := os.Stat(root)
 	if err != nil {
 		return "", fmt.Errorf("resolve session root: %w", err)
 	}
 	for _, p := range []string{abs, path} {
-		if contain.Within(root, p) || contain.UnderByIdentity(p, rootInfo) {
+		if contain.Holds(root, rootInfo, p) {
 			return "", fmt.Errorf("refusing shell %s: it is inside the session root %s", p, root)
 		}
 	}
 	return path, nil
 }
 
+func (r *Runner) find() (named, path string, err error) {
+	name := r.cfg.Executable
+	found, err := exec.LookPath(name)
+	switch {
+	case errors.Is(err, exec.ErrDot):
+		return "", "", fmt.Errorf("PATH finds %q only through a relative folder, which Zest doesn't use", name)
+	case errors.Is(err, exec.ErrNotFound):
+		return "", "", fmt.Errorf("no program named %q is on PATH", name)
+	case errors.Is(err, fs.ErrNotExist):
+		return "", "", fmt.Errorf("there is no program at %s", name)
+	case err != nil:
+		return "", "", fmt.Errorf("%s isn't a program you can run", name)
+	}
+	abs, err := filepath.Abs(found)
+	if err != nil {
+		return "", "", fmt.Errorf("resolve shell %q: %w", found, err)
+	}
+	path, err = filepath.EvalSymlinks(abs)
+	if err != nil {
+		return "", "", fmt.Errorf("resolve shell %q: %w", abs, err)
+	}
+	return abs, path, nil
+}
+
+func (r *Runner) Locate() error {
+	_, err := r.resolve()
+	return err
+}
+
+func (r *Runner) CheckBash(ctx context.Context) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	resolve := r.resolve
+	if r.cfg.SessionRoot == "" {
+		resolve = func() (string, error) {
+			_, path, err := r.find()
+			return path, err
+		}
+	}
+	path, err := resolve()
+	if err != nil {
+		return err
+	}
+	_, err = r.shellVersion(ctx, path)
+	return err
+}
+
+type versionOutput struct {
+	text    string
+	tooLong bool
+	stop    context.CancelFunc
+}
+
+func (o *versionOutput) Write(p []byte) (int, error) {
+	if len(o.text)+len(p) > maxVersionBytes {
+		o.tooLong = true
+		o.stop()
+		return 0, errVersionTooLong
+	}
+	o.text += string(p)
+	return len(p), nil
+}
+
 func (r *Runner) shellVersion(ctx context.Context, path string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
 	defer cancel()
-	var out bytes.Buffer
+	out := versionOutput{stop: cancel}
 	cmd := exec.CommandContext(ctx, path, "-c", versionScript)
 	cmd.Env = []string{}
 	cmd.Stdout = &out
@@ -159,16 +250,25 @@ func (r *Runner) shellVersion(ctx context.Context, path string) (string, error) 
 		return "", fmt.Errorf("get version of shell %s: %w", path, err)
 	}
 	err := cmd.Wait()
-	if ferr := r.finished(cmd.Process.Pid); ferr != nil {
+	if _, ferr := r.finished(cmd.Process.Pid); ferr != nil {
 		return "", errors.Join(fmt.Errorf("get version of shell %s: %w", path, ferr), err)
 	}
-	if err != nil {
+	if out.tooLong {
+		return "", fmt.Errorf("%s isn't bash", path)
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return "", fmt.Errorf("%s didn't answer within %s when asked for its bash version", path, versionTimeout)
+	}
+	if ctx.Err() != nil {
+		return "", fmt.Errorf("asking %s for its bash version stopped: %w", path, ctx.Err())
+	}
+	if _, exited := errors.AsType[*exec.ExitError](err); err != nil && !exited {
 		return "", fmt.Errorf("get version of shell %s: %w", path, err)
 	}
-	if out.Len() == 0 {
-		return "", fmt.Errorf("shell %s reports no bash version", path)
+	if err != nil || out.text == "" {
+		return "", fmt.Errorf("%s isn't bash", path)
 	}
-	return out.String(), nil
+	return out.text, nil
 }
 
 func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(domain.Launch) error) (domain.RunResult, error) {
@@ -189,7 +289,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if err := checkDir(opts.Dir); err != nil {
 		return domain.RunResult{}, err
 	}
-	program, marker, err := programArgs(info.Path, opts)
+	plan, err := planLaunch(info.Path, opts)
 	if err != nil {
 		return domain.RunResult{}, err
 	}
@@ -211,25 +311,34 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if opts.SaveOutput != nil {
 		copies = &fullCopy{save: opts.SaveOutput}
 	}
-	stdout := newCapture(opts.MaxOutputBytes, copies)
-	stderr := newCapture(opts.MaxOutputBytes, copies)
+	limit := max(opts.MaxOutputBytes, opts.CaptureBytes)
+	stdout := newCapture(limit, copies)
+	stderr := newCapture(limit, copies)
+	stdoutPipe, err := r.openOutputPipe(ctx)
+	if err != nil {
+		return domain.RunResult{}, errors.Join(err, closeGate(gateRead), closeGate(gateWrite))
+	}
+	stderrPipe, err := r.openOutputPipe(ctx)
+	if err != nil {
+		return domain.RunResult{}, errors.Join(err, stdoutPipe.discard(), closeGate(gateRead), closeGate(gateWrite))
+	}
 	var termAt atomic.Int64
 	var cancelled atomic.Bool
-	cmd := exec.CommandContext(runCtx, info.Path, append([]string{"-c", gateScript, gateName}, program...)...)
+	cmd := exec.CommandContext(runCtx, info.Path, plan.args...)
 	cmd.Dir = opts.Dir
 	cmd.Env = append([]string{}, opts.Env...)
 	if opts.Stdin != nil {
 		cmd.Stdin = bytes.NewReader(opts.Stdin)
 	}
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
+	cmd.Stdout = stdoutPipe.writer
+	cmd.Stderr = stderrPipe.writer
 	cmd.ExtraFiles = []*os.File{gateRead}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	cmd.WaitDelay = defaultGrace
 	cmd.Cancel = func() error {
 		cancelled.Store(true)
 		termAt.CompareAndSwap(0, time.Now().UnixNano())
-		return signalGroup(cmd.Process.Pid, syscall.SIGTERM)
+		return procgroup.Terminate(cmd.Process.Pid)
 	}
 
 	err = r.start(cmd, false)
@@ -238,17 +347,35 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 		readErr = fmt.Errorf("close the launch gate's read end: %w", readErr)
 	}
 	if err != nil {
-		return domain.RunResult{}, errors.Join(fmt.Errorf("start shell %s: %w", info.Path, err), readErr, closeGate(gateWrite))
+		return domain.RunResult{}, errors.Join(fmt.Errorf("start shell %s: %w", info.Path, err), readErr, closeGate(gateWrite), stdoutPipe.discard(), stderrPipe.discard())
 	}
 	started := time.Now()
 	pgid := cmd.Process.Pid
+	go stdoutPipe.drain(stdout.keep)
+	go stderrPipe.drain(stderr.keep)
+	held := errors.Join(readErr, stdoutPipe.closeWriter(), stderrPipe.closeWriter())
 
-	gateErr := release(pgid, launched, gateWrite, readErr)
+	stoppedFirst, gateErr := release(pgid, launched, gateWrite, plan.feed, held)
 	waitErr := cmd.Wait()
+	left, leftErr := r.leftBehind(pgid)
+	outErr := waitOutputs(drainDeadline(&termAt), stdoutPipe, stderrPipe)
 	duration := time.Since(started)
-	cleanupErr := errors.Join(r.stopGroup(pgid, &termAt), r.finished(pgid))
+	if left && termAt.Load() == 0 {
+		left, leftErr = outlives(pgid)
+	}
+	if left {
+		leftErr = r.stopGroup(pgid, &termAt)
+	}
+	adopted, finishErr := r.finished(pgid)
+	cleanupErr := errors.Join(leftErr, finishErr)
+	if !cancelled.Load() {
+		gateErr = errors.Join(stoppedFirst, gateErr)
+	}
 	if gateErr != nil {
-		return domain.RunResult{}, errors.Join(gateErr, cleanupErr)
+		return domain.RunResult{}, errors.Join(gateErr, outErr, cleanupErr)
+	}
+	if outErr != nil {
+		return domain.RunResult{}, errors.Join(fmt.Errorf("read the command's output: %w", outErr), cleanupErr)
 	}
 
 	state := cmd.ProcessState
@@ -272,8 +399,9 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 			result.TimedOut = true
 		}
 	}
-	if marker != "" {
-		if err := domain.StartFailure(result, marker); err != nil {
+	result.StoppedLeftovers = (left || len(adopted) > 0) && !cancelled.Load()
+	if plan.marker != "" {
+		if err := domain.StartFailure(result, plan.marker); err != nil {
 			return domain.RunResult{}, errors.Join(err, cleanupErr)
 		}
 	}
@@ -283,8 +411,8 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	return result, nil
 }
 
-func release(pgid int, launched func(domain.Launch) error, gate io.WriteCloser, held error) error {
-	err := held
+func release(pgid int, launched func(domain.Launch) error, gate io.WriteCloser, feed []byte, held error) (stoppedFirst, err error) {
+	err = held
 	if err == nil {
 		start, serr := processStartTime(pgid)
 		if serr != nil {
@@ -293,14 +421,18 @@ func release(pgid int, launched func(domain.Launch) error, gate io.WriteCloser, 
 			err = fmt.Errorf("launch hook: %w", hookErr)
 		}
 	}
-	line := "go\n"
+	line := append([]byte("go\n"), feed...)
 	if err != nil {
-		line = "no\n"
+		line = []byte("no\n")
 	}
-	if _, werr := io.WriteString(gate, line); werr != nil {
-		err = errors.Join(err, fmt.Errorf("open the launch gate: %w", werr))
+	if _, werr := gate.Write(line); werr != nil {
+		if err == nil && errors.Is(werr, syscall.EPIPE) {
+			stoppedFirst = fmt.Errorf("open the launch gate: the command was stopped before it started: %w", werr)
+		} else {
+			err = errors.Join(err, fmt.Errorf("open the launch gate: %w", werr))
+		}
 	}
-	return errors.Join(err, closeGate(gate))
+	return stoppedFirst, errors.Join(err, closeGate(gate))
 }
 
 func closeGate(gate io.Closer) error {
@@ -310,20 +442,33 @@ func closeGate(gate io.Closer) error {
 	return nil
 }
 
-func programArgs(shell string, opts domain.RunOptions) ([]string, string, error) {
+type launchPlan struct {
+	args   []string
+	feed   []byte
+	marker string
+}
+
+func planLaunch(shell string, opts domain.RunOptions) (launchPlan, error) {
 	switch {
 	case opts.Command != "" && len(opts.Args) > 0:
-		return nil, "", errors.New("run command: both a command line and an argument list are set")
+		return launchPlan{}, errors.New("run command: both a command line and an argument list are set")
 	case len(opts.Args) > 0:
 		marker, err := domain.StartMarker()
 		if err != nil {
-			return nil, "", err
+			return launchPlan{}, err
 		}
-		return append([]string{shell, "-c", domain.ArgsScript, gateName, marker}, opts.Args...), marker, nil
+		var feed []byte
+		for _, arg := range opts.Args {
+			if strings.IndexByte(arg, 0) >= 0 {
+				return launchPlan{}, errors.New("run command: an argument holds a NUL byte")
+			}
+			feed = append(append(feed, arg...), 0)
+		}
+		return launchPlan{args: []string{"-c", argsGateScript, gateName, marker}, feed: feed, marker: marker}, nil
 	case opts.Command != "":
-		return []string{shell, "-c", "--", opts.Command}, "", nil
+		return launchPlan{args: []string{"-c", gateScript, gateName, shell, "-c", "--", opts.Command}}, nil
 	}
-	return nil, "", errors.New("run command: no command line or argument list is set")
+	return launchPlan{}, errors.New("run command: no command line or argument list is set")
 }
 
 func checkDir(dir string) error {
@@ -341,39 +486,43 @@ func checkDir(dir string) error {
 }
 
 func (r *Runner) stopGroup(pgid int, termAt *atomic.Int64) error {
-	alive, err := groupAlive(pgid)
+	alive, err := procgroup.Alive(pgid)
 	if err != nil || !alive {
 		return err
 	}
 	if termAt.CompareAndSwap(0, time.Now().UnixNano()) {
-		if err := signalGroup(pgid, syscall.SIGTERM); err != nil {
+		if err := procgroup.Terminate(pgid); err != nil {
 			return fmt.Errorf("stopping what the command left in process group %d: %w", pgid, err)
 		}
 	}
 	deadline := time.Unix(0, termAt.Load()).Add(defaultGrace)
 	for time.Now().Before(deadline) {
 		time.Sleep(pollInterval)
-		if alive, err := groupAlive(pgid); err != nil || !alive {
+		if alive, err := procgroup.Alive(pgid); err != nil || !alive {
 			return err
 		}
 	}
-	if err := signalGroup(pgid, syscall.SIGKILL); err != nil {
+	if err := procgroup.Kill(pgid); err != nil {
 		return fmt.Errorf("killing what the command left in process group %d: %w", pgid, err)
-	}
-	deadline = time.Now().Add(killWait)
-	for time.Now().Before(deadline) {
-		if alive, err := groupAlive(pgid); err != nil || !alive {
-			return err
-		}
-		time.Sleep(pollInterval)
 	}
 	return nil
 }
 
-func signalGroup(pgid int, sig syscall.Signal) error {
-	err := syscall.Kill(-pgid, sig)
-	if errors.Is(err, syscall.ESRCH) {
-		return nil
+func outlives(pgid int) (bool, error) {
+	for deadline := time.Now().Add(settleTime); ; time.Sleep(pollInterval) {
+		alive, err := procgroup.Alive(pgid)
+		if err != nil || !alive || time.Now().After(deadline) {
+			return alive, err
+		}
 	}
-	return err
+}
+
+func drainDeadline(termAt *atomic.Int64) time.Time {
+	deadline := time.Now().Add(defaultGrace)
+	if at := termAt.Load(); at != 0 {
+		if fromTerm := time.Unix(0, at).Add(defaultGrace); fromTerm.Before(deadline) {
+			return fromTerm
+		}
+	}
+	return deadline
 }

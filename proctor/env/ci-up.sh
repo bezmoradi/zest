@@ -66,8 +66,9 @@ if [ -n "${ZEST_VM_SHARE:-}" ]; then
 	printf '%s\n' "$root" >"$home/vm-root"
 fi
 run="$root/run"
-mkdir -p "$root/ca" "$root/github-ca" "$root/bin" "$run/home" "$run/zest-home" "$run/project" "$run/hostile" "$run/schemas" "$run/bin"
+mkdir -p "$root/ca" "$root/github-ca" "$root/bin" "$run/home" "$run/zest-home" "$run/project" "$run/hostile" "$run/schemas" "$run/docs" "$run/bin"
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$run/schemas/"
+cp "$checkout/docs/guides/install.md" "$run/docs/"
 cp "$here/zest-tty.sh" "$run/bin/zest-tty"
 cp "$here/zest-tmux.sh" "$run/bin/zest-tmux"
 ln -sf /usr/local/bin/zest "$root/bin/zest"
@@ -75,10 +76,13 @@ ln -sf /usr/local/bin/zest-jsonl-check "$root/bin/zest-jsonl-check"
 ln -sf /usr/local/bin/zest-mcp-fake "$root/bin/zest-mcp-fake"
 ln -sf /usr/local/bin/zest-acp-client "$root/bin/zest-acp-client"
 ln -sf /usr/local/bin/zest-split-proxy "$root/bin/zest-split-proxy"
+ln -sf /usr/local/bin/zest-tls-echo "$root/bin/zest-tls-echo"
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	ZEST_DOCKER_GID=$(docker run --rm --pull never --network none --entrypoint stat -v /var/run/docker.sock:/var/run/docker.sock:ro "$image" -c %g /var/run/docker.sock) || fail "can't read the group of the Docker socket the daemon serves"
 	export ZEST_DOCKER_GID
 fi
+docker run --rm --pull never --network none --user "$(id -u):$(id -g)" --entrypoint cp -v "$run:/out" "$image" -R /usr/local/share/zest-wasm /out/wasm || fail "can't copy the WebAssembly test modules out of $image"
+chmod -R u+w,go-w "$run/wasm"
 "$here/fixtures.sh" "$run/zest-home/sessions" "$home/run/project"
 printf 'ANTHROPIC_BASE_URL=https://anthropic-sim:8443/decoy\n' >"$run/hostile/.env"
 SIMS_DIR=$(proctor sims download --platform "linux/$(docker version --format '{{.Server.Arch}}')") || fail "proctor sims download found no Linux simulator"
@@ -155,14 +159,22 @@ cid=$(compose ps -q zest)
 running=$(docker inspect --format '{{.Image}}' "$cid") || fail "can't read the image the zest container runs"
 [ "$running" = "$built" ] || fail "the zest container runs $running, not $built"
 version=$(docker exec "$cid" zest version) || fail "zest doesn't run in its container"
-docker exec "$cid" sh -c 'command -v bash && command -v zest-jsonl-check && command -v zest-mcp-fake && command -v zest-acp-client && command -v zest-split-proxy' >/dev/null || fail "the test image has no bash, zest-jsonl-check, zest-mcp-fake, zest-acp-client or zest-split-proxy"
+docker exec "$cid" sh -c 'command -v bash && command -v zest-jsonl-check && command -v zest-mcp-fake && command -v zest-acp-client && command -v zest-split-proxy && command -v zest-tls-echo' >/dev/null || fail "the test image has no bash, zest-jsonl-check, zest-mcp-fake, zest-acp-client, zest-split-proxy or zest-tls-echo"
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	docker exec "$cid" docker version --format '{{.Server.Version}}' >/dev/null || fail "the zest container can't reach Docker through its socket"
 fi
 
-values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", HTTPS_PROXY: "https://anthropic-sim:8443", HTTP_PROXY: "https://anthropic-sim:8443", NO_PROXY: "anthropic-sim,github-sim", ZEST_RELEASES_URL: "https://github-sim:8443/repos/bezmoradi/zest/releases/latest", OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-sim:4318" }'
+values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", OPENAI_BASE_URL: "https://anthropic-sim:8443/v1", HTTPS_PROXY: "https://anthropic-sim:8443", HTTP_PROXY: "https://anthropic-sim:8443", NO_PROXY: "anthropic-sim,github-sim", ZEST_RELEASES_URL: "https://github-sim:8443/repos/bezmoradi/zest/releases/latest" }'
+telemetry_binding="  telemetry:
+    container: { name: $(q "$cid"), socket: $(q "$socket") }
+    values: { ANTHROPIC_BASE_URL: \"https://anthropic-sim:8443\", OPENAI_BASE_URL: \"https://anthropic-sim:8443/v1\", ZEST_RELEASES_URL: \"https://github-sim:8443/repos/bezmoradi/zest/releases/latest\", OTEL_EXPORTER_OTLP_ENDPOINT: \"http://otel-sim:4318\" }"
+releases_binding="  releases:
+    container: { name: $(q "$cid"), socket: $(q "$socket") }
+    values: { ANTHROPIC_BASE_URL: \"https://anthropic-sim:8443\", OPENAI_BASE_URL: \"https://anthropic-sim:8443/v1\", ZEST_RELEASES_URL: \"https://github-sim:8443/repos/bezmoradi/zest/releases/latest\" }"
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
-	values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443" }'
+	values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", OPENAI_BASE_URL: "https://anthropic-sim:8443/v1" }'
+	telemetry_binding=
+	releases_binding=
 fi
 cat >"$home/binding.yaml.part" <<YAML
 environment: $(q "$name")
@@ -170,6 +182,8 @@ drivers:
   zest:
     container: { name: $(q "$cid"), socket: $(q "$socket") }
     values: $values
+$telemetry_binding
+$releases_binding
   anthropic: { endpoint: $(q "$endpoint"), ca_bundle: $(q "$root/ca/ca.pem") }
   github: { endpoint: $(q "$releases"), ca_bundle: $(q "$root/github-ca/ca.pem") }
 $otel_binding

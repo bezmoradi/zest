@@ -10,6 +10,10 @@ concurrency:
   group: workflow-guard-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   workflow-guard:
     name: Workflow guard
@@ -23,13 +27,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.pull_request.number }}
-          ACTION: ${{ github.event.action }}
-          LABEL: ${{ github.event.label.name }}
-          SENDER: ${{ github.event.sender.login }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          SOURCE: ${{ github.event.pull_request.head.repo.full_name }}
+          OPENED: ${{ github.event.pull_request.created_at }}
           OWNER: bezmoradi
-          GUARDED: '^(\.github/|scripts/|tools/|proctor/|proctor-docker/|Makefile$|\.golangci\.yml$|\.go-arch-lint\.yml$|\.gitleaks\.toml$|\.gitattributes$|\.gitmodules$|\.lfsconfig$|CODEOWNERS$|docs/CODEOWNERS$)|(^|/)(\.markdownlint(-cli2)?\.(ya?ml|jsonc?|cjs|mjs)|(_typos|typos|\.typos)\.toml|lychee\.toml|\.shellcheckrc|\.gitleaksignore|\.lycheeignore)$'
+          GUARDED: '^(\.github/|\.githooks/|scripts/|tools/|proctor/|proctor-docker/|proctor-macos/|Makefile$|\.golangci\.yml$|\.go-arch-lint\.yml$|\.gitleaks\.toml$|\.gitmodules$|\.lfsconfig$|CODEOWNERS$|docs/CODEOWNERS$)|(^|/)(\.markdownlint(-cli2)?\.(ya?ml|jsonc?|cjs|mjs)|(_typos|typos|\.typos)\.toml|lychee\.toml|\.gitattributes|\.shellcheckrc|\.gitleaksignore|\.lycheeignore)$'
         run: |
-          set -euo pipefail
+          set -u
           gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files" > "$RUNNER_TEMP/files.json"
           listed=$(jq -s 'add | length' "$RUNNER_TEMP/files.json")
           total=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq '.changed_files')
@@ -43,11 +48,18 @@ jobs:
             echo "This pull request changes none of the files that define the checks."
             exit 0
           fi
-          if [ "$ACTION" = labeled ] && [ "$LABEL" = review-override ] && [ "$SENDER" = "$OWNER" ]; then
-            echo "The owner ($OWNER) added the review-override label to this head, so these changes are allowed:"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$NUMBER/events" | jq -s add > "$RUNNER_TEMP/events.json"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/workflow-guard.yml/runs?head_sha=$SHA" | jq -s 'map(.workflow_runs) | add' > "$RUNNER_TEMP/runs.json"
+          labelled=$(gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels" --jq 'any(.[]; .name == "review-override")')
+          approved=$(jq -r --arg owner "$OWNER" '[.[] | select(.event == "labeled" and .label.name == "review-override")] | max_by(.id) | select(.actor.login == $owner) | .created_at' "$RUNNER_TEMP/events.json")
+          moved=$(jq -r --arg opened "$OPENED" '[$opened, (.[] | select(.event == "head_ref_force_pushed" or .event == "base_ref_changed") | .created_at)] | max' "$RUNNER_TEMP/events.json")
+          pushed=$(jq -r --arg branch "$BRANCH" --arg source "$SOURCE" --arg moved "$moved" '[.[] | select(.head_branch == $branch and .head_repository.full_name == $source and .created_at >= $moved) | .created_at] | min // empty' "$RUNNER_TEMP/runs.json")
+          echo "Pushed: ${pushed:-unknown}. Opened, force-pushed or given a new base last: $moved. Label by $OWNER: ${approved:-none}."
+          if [ "$labelled" = true ] && [ -n "$pushed" ] && [[ "$approved" > "$pushed" ]]; then
+            echo "$OWNER added the review-override label after this commit was pushed and the base branch last changed, so these changes are allowed:"
             echo "$changed"
             exit 0
           fi
-          echo "::error title=Workflow change::This pull request changes files that define its own checks. The owner reads them and adds the review-override label after the latest push or edit. Changed:"
+          echo "::error title=Workflow change::This pull request changes files that define its own checks. The owner reads them and adds the review-override label after the latest push and the latest change of the base branch. Changed:"
           echo "$changed"
           exit 1

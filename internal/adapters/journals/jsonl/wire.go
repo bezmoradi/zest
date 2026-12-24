@@ -14,6 +14,7 @@ type wireHeader struct {
 	ZestVersion   string     `json:"zest_version"`
 	System        string     `json:"system"`
 	Tools         []wireTool `json:"tools"`
+	WebAccess     *bool      `json:"web_access,omitzero"`
 	ForkedFrom    string     `json:"forked_from,omitzero"`
 	ForkedAtSeq   int64      `json:"forked_at_seq,omitzero"`
 }
@@ -23,6 +24,8 @@ type wireTool struct {
 	Description string `json:"description"`
 	InputSchema string `json:"input_schema"`
 	Native      string `json:"native,omitzero"`
+	Runs        string `json:"runs,omitzero"`
+	Build       string `json:"build,omitzero"`
 }
 
 type wireEnvelope struct {
@@ -42,16 +45,23 @@ type wireEntry struct {
 	Added       *wireAllow     `json:"added,omitzero"`
 	MCPTools    []string       `json:"allow_mcp_tools,omitzero"`
 	AddedMCP    string         `json:"added_mcp_tool,omitzero"`
+	ExtTools    []string       `json:"allow_extension_tools,omitzero"`
+	AddedExt    string         `json:"added_extension_tool,omitzero"`
 	Text        *string        `json:"text,omitzero"`
 	Typed       string         `json:"typed,omitzero"`
+	Note        string         `json:"note,omitzero"`
+	FromZest    bool           `json:"from_zest,omitzero"`
+	ShellEnded  bool           `json:"shell_ended,omitzero"`
 	Images      []wireImage    `json:"images,omitzero"`
 	Blocks      []wireBlock    `json:"blocks,omitzero"`
 	Stop        *wireStop      `json:"stop,omitzero"`
 	Usage       *wireUsage     `json:"usage,omitzero"`
 	Disposition string         `json:"disposition,omitzero"`
+	LeftOut     int            `json:"left_out,omitzero"`
 	Web         []wireWeb      `json:"web,omitzero"`
 	CallID      string         `json:"call_id,omitzero"`
 	ParentCall  string         `json:"parent_call_id,omitzero"`
+	Agent       string         `json:"agent,omitzero"`
 	Tool        string         `json:"tool,omitzero"`
 	Action      *wireAction    `json:"action,omitzero"`
 	Allowed     *bool          `json:"allowed,omitzero"`
@@ -75,12 +85,23 @@ type wireEntry struct {
 	Config      []wireSetting  `json:"config,omitzero"`
 	Model       string         `json:"model,omitzero"`
 	ReadOnly    *bool          `json:"read_only,omitzero"`
+	Builder     *bool          `json:"builder,omitzero"`
+	Date        string         `json:"date,omitzero"`
+	Mode        string         `json:"mode,omitzero"`
+	WebAccess   *bool          `json:"web_access,omitzero"`
+	System      string         `json:"system,omitzero"`
+	Tools       []wireTool     `json:"tools,omitzero"`
 	Hook        *wireHook      `json:"hook,omitzero"`
+	Extension   *wireExtension `json:"extension,omitzero"`
+	Door        *wireDoor      `json:"door,omitzero"`
 	HookStart   *wireHookStart `json:"started,omitzero"`
 	Outcome     string         `json:"outcome,omitzero"`
 	Path        string         `json:"path,omitzero"`
+	Focus       string         `json:"focus,omitzero"`
 	Snapshot    string         `json:"snapshot,omitzero"`
 	Changed     []string       `json:"changed,omitzero"`
+	Repository  string         `json:"repository,omitzero"`
+	Began       string         `json:"began,omitzero"`
 	Undone      string         `json:"undone_id,omitzero"`
 	Restored    []string       `json:"restored,omitzero"`
 	Removed     []string       `json:"removed,omitzero"`
@@ -88,6 +109,7 @@ type wireEntry struct {
 	Left        []string       `json:"left,omitzero"`
 	Failed      []string       `json:"failed,omitzero"`
 	Unchecked   []string       `json:"unchecked,omitzero"`
+	NotCovered  []string       `json:"not_covered,omitzero"`
 }
 
 type wireAllow struct {
@@ -112,6 +134,9 @@ type wireBlock struct {
 type wireImage struct {
 	Name      string `json:"name"`
 	MediaType string `json:"media_type"`
+	Number    int    `json:"number,omitzero"`
+	Path      string `json:"path,omitzero"`
+	SourceSum string `json:"source_sha256,omitzero"`
 	Data      []byte `json:"data"`
 }
 
@@ -149,27 +174,35 @@ type wireUsage struct {
 }
 
 type wireAction struct {
-	Kind        string  `json:"kind"`
-	Command     string  `json:"command,omitzero"`
-	Path        string  `json:"path,omitzero"`
-	Location    string  `json:"location,omitzero"`
-	Pattern     string  `json:"pattern,omitzero"`
-	Question    string  `json:"question,omitzero"`
-	Helper      string  `json:"helper,omitzero"`
-	Background  bool    `json:"background,omitzero"`
-	Operation   string  `json:"operation,omitzero"`
-	ShellID     string  `json:"id,omitzero"`
-	WaitSeconds int     `json:"wait_seconds,omitzero"`
-	Create      bool    `json:"create,omitzero"`
-	OldText     *string `json:"old_text,omitzero"`
-	NewText     *string `json:"new_text,omitzero"`
-	Skill       string  `json:"skill,omitzero"`
-	File        string  `json:"file,omitzero"`
-	Server      string  `json:"server,omitzero"`
-	Name        string  `json:"name,omitzero"`
-	Args        string  `json:"arguments,omitzero"`
-	Offset      int     `json:"offset,omitzero"`
-	Limit       int     `json:"limit,omitzero"`
+	Kind        string      `json:"kind"`
+	Command     string      `json:"command,omitzero"`
+	Path        string      `json:"path,omitzero"`
+	Location    string      `json:"location,omitzero"`
+	Pattern     string      `json:"pattern,omitzero"`
+	Question    string      `json:"question,omitzero"`
+	Tasks       *[]wireTask `json:"tasks,omitzero"`
+	Fresh       bool        `json:"fresh,omitzero"`
+	Helper      string      `json:"helper,omitzero"`
+	Background  bool        `json:"background,omitzero"`
+	Operation   string      `json:"operation,omitzero"`
+	ShellID     string      `json:"id,omitzero"`
+	WaitSeconds int         `json:"wait_seconds,omitzero"`
+	Create      bool        `json:"create,omitzero"`
+	OldText     *string     `json:"old_text,omitzero"`
+	NewText     *string     `json:"new_text,omitzero"`
+	Skill       string      `json:"skill,omitzero"`
+	File        string      `json:"file,omitzero"`
+	Server      string      `json:"server,omitzero"`
+	Name        string      `json:"name,omitzero"`
+	Args        string      `json:"arguments,omitzero"`
+	Offset      int         `json:"offset,omitzero"`
+	Limit       int         `json:"limit,omitzero"`
+}
+
+type wireTask struct {
+	ID       string `json:"id"`
+	Task     string `json:"task"`
+	DoneWhen string `json:"done_when"`
 }
 
 type wireResult struct {
@@ -181,6 +214,27 @@ type wireResult struct {
 	IsError      bool        `json:"is_error"`
 	Images       []wireImage `json:"images,omitzero"`
 	Instructions *wireSent   `json:"instructions,omitzero"`
+	Report       *wireReport `json:"report,omitzero"`
+}
+
+type wireReport struct {
+	Outcome        string             `json:"outcome"`
+	Received       bool               `json:"received"`
+	SentBack       bool               `json:"sent_back"`
+	Tasks          []wireReportedTask `json:"tasks"`
+	Missing        []string           `json:"missing"`
+	Unknown        []string           `json:"unknown"`
+	Repeated       []string           `json:"repeated"`
+	NoEvidence     []string           `json:"no_evidence"`
+	Decisions      []string           `json:"decisions"`
+	Found          []string           `json:"found"`
+	OutsideChanges []string           `json:"outside_changes"`
+}
+
+type wireReportedTask struct {
+	ID       string `json:"id"`
+	Status   string `json:"status"`
+	Evidence string `json:"evidence"`
 }
 
 type wireSent struct {
@@ -210,5 +264,5 @@ type wireHook struct {
 	Status    string   `json:"status"`
 	ExitCode  *int     `json:"exit_code,omitzero"`
 	Truncated bool     `json:"truncated"`
-	Output    string   `json:"output"`
+	Output    string   `json:"output,omitzero"`
 }

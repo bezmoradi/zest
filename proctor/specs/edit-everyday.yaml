@@ -1,0 +1,182 @@
+scenarios:
+  - id: edt-133-several-edits-of-one-file-in-one-reply
+    name: "three edits of one file in one reply are all kept, in order: each works on the file as the one before left it, also when its old_text is text the one before wrote"
+    steps:
+      - id: set-f-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/edt133-${run.id}/f.txt", "one\ntwo\nthree\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: edit, input: {"path": "edt133-${run.id}/f.txt", "old_text": "one", "new_text": "uno"} } }, { tool_use: { name: edit, input: {"path": "edt133-${run.id}/f.txt", "old_text": "uno\ntwo", "new_text": "uno\ndos"} } }, { tool_use: { name: edit, input: {"path": "edt133-${run.id}/f.txt", "old_text": "three", "new_text": "tres"} } }] } }
+            - { anthropic: { text: "Edited for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Edit three times for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Edited for ${run.id}.\n" }
+      - id: all-three
+        do: files.read
+        with: { root: project, path: "edt133-${run.id}/f.txt" }
+        expect:
+          equal: { $.type: file, $.text: "uno\ndos\ntres\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": 'edited edt133-${run.id}/f\.txt: replaced 1 occurrence', "$.entries[1].body.messages[2].content[1].content": 'edited edt133-${run.id}/f\.txt: replaced 1 occurrence', "$.entries[1].body.messages[2].content[2].content": 'edited edt133-${run.id}/f\.txt: replaced 1 occurrence' }
+
+  - id: edt-134-changed-elsewhere-since-the-read
+    name: "an edit of a file that changed at another line since the model read it keeps that change, and an edit of the line that changed writes nothing and tells the model to read the file again"
+    steps:
+      - id: set-f-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/edt134-${run.id}/f.txt", "first\nsecond\nthird\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: {"path": "edt134-${run.id}/f.txt"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'first\\nsecond\\nyours\\n' > edt134-${run.id}/f.txt"} } } }
+            - { anthropic: { content: [{ tool_use: { name: edit, input: {"path": "edt134-${run.id}/f.txt", "old_text": "first", "new_text": "edited"} } }, { tool_use: { name: edit, input: {"path": "edt134-${run.id}/f.txt", "old_text": "third", "new_text": "lost"} } }] } }
+            - { anthropic: { text: "Edited for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Edit after a change for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Edited for ${run.id}.\n" }
+      - id: both-changes
+        do: files.read
+        with: { root: project, path: "edt134-${run.id}/f.txt" }
+        expect:
+          equal: { $.type: file, $.text: "edited\nsecond\nyours\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          matches: { "$.entries[3].body.messages[6].content[0].content": 'edited edt134-${run.id}/f\.txt: replaced 1 occurrence', "$.entries[3].body.messages[6].content[1].content": 'edit failed, nothing written: old_text matched nothing in /[^\n]*/edt134-${run.id}/f\.txt; read it again and copy old_text exactly, without the line numbers read adds' }
+
+  - id: edt-136-failed-edits-leave-nothing-behind
+    name: "edits that can't be written, in a folder closed for writing and with an old_text that isn't there, leave no temporary file and every other file as it was"
+    steps:
+      - id: set-keep-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/edt136-${run.id}/shut/keep.txt", "keep\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: set-f-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/edt136-${run.id}/open/f.txt", "old\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: shut
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/edt136-${run.id}/shut", "0500"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: before
+        do: zest.run
+        with: { command: tree-sum, args: ["edt136-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '2 files, 0 of them temporary, sum [0-9 ]+\n' }
+        save: { before: $.stdout_text }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: edit, input: {"path": "edt136-${run.id}/shut/keep.txt", "old_text": "keep", "new_text": "gone"} } }, { tool_use: { name: edit, input: {"path": "edt136-${run.id}/shut/new.txt", "old_text": "", "new_text": "new\n"} } }, { tool_use: { name: edit, input: {"path": "edt136-${run.id}/open/f.txt", "old_text": "nowhere", "new_text": "gone"} } }] } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Try three for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Tried for ${run.id}.\n" }
+      - id: after
+        do: zest.run
+        with: { command: tree-sum, args: ["edt136-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "${before}" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": 'edit failed, nothing written: [^\n]+', "$.entries[1].body.messages[2].content[1].content": 'edit failed, nothing written: [^\n]+', "$.entries[1].body.messages[2].content[2].content": 'edit failed, nothing written: [^\n]+' }
+    cleanup:
+      - id: open-again
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/edt136-${run.id}/shut", "0700"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: opened
+        do: files.read
+        with: { root: project, path: "edt136-${run.id}/shut" }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.mode: "0700" }
+
+  - id: rd-57-empty-and-closed-files
+    name: "a read of an empty file says that it is empty instead of giving nothing, and a read of a file your account can't open says so in plain words"
+    steps:
+      - id: set-empty-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rd57-${run.id}/empty.txt", ""] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: set-closed-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rd57-${run.id}/closed.txt", "hidden words\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: close
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/rd57-${run.id}/closed.txt", "0000"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: read, input: {"path": "rd57-${run.id}/empty.txt"} } }, { tool_use: { name: read, input: {"path": "rd57-${run.id}/closed.txt"} } }] } }
+            - { anthropic: { text: "Read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Read both for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read for ${run.id}.\n" }
+      - id: files-stay
+        do: zest.run
+        with: { command: tree-text, args: ["rd57-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "./closed.txt is closed\n./empty.txt = \nlisted\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].content": "[the file is empty]" }
+          excludes: { "$.entries[1].body.messages": "hidden words" }
+          matches: { "$.entries[1].body.messages[2].content[1].content": 'read failed: rd57-${run.id}/closed\.txt can.t be opened: permission denied' }

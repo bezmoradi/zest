@@ -4,15 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/bezmoradi/zest/internal/adapters/contain"
-	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -20,7 +21,7 @@ import (
 )
 
 const (
-	searchName          = "search"
+	SearchName          = "search"
 	searchRefusedPrefix = "search refused: "
 	searchFailedPrefix  = "search failed: "
 	maxResults          = 200
@@ -65,13 +66,14 @@ func NewSearch(cfg Config) (*Search, error) {
 }
 
 func (s *Search) Name() string {
-	return searchName
+	return SearchName
 }
 
 func (s *Search) Spec() conversation.ToolSpec {
 	return conversation.ToolSpec{
 		ReadOnly:    true,
-		Name:        searchName,
+		Role:        conversation.RolePlanning,
+		Name:        SearchName,
 		Description: searchDescription,
 		InputSchema: []byte(searchSchema),
 	}
@@ -86,58 +88,58 @@ func (s *Search) Prepare(_ context.Context, callID string, raw []byte) (domain.P
 	if !filepath.IsAbs(folder) {
 		folder = filepath.Join(cfg.SessionRoot, folder)
 	}
-	read := permission.FileRead{Path: filepath.Clean(folder)}
+	read := permission.FileRead{Path: filepath.Clean(folder), Shown: filepath.Clean(folder)}
 	realRoot, err := filepath.EvalSymlinks(cfg.SessionRoot)
 	if err != nil {
-		return domain.PreparedCall{}, s.refused(fmt.Sprintf("the session root %s can't be resolved: %v", cfg.SessionRoot, err))
+		return domain.PreparedCall{}, s.refused(read, query, fmt.Sprintf("the session root %s can't be resolved: %v", cfg.SessionRoot, err))
 	}
 	read.Shown = shownPath(cfg.SessionRoot, realRoot, read.Path)
 	real, exists, err := resolve(read.Path)
 	if err != nil {
-		return domain.PreparedCall{}, s.refused(fmt.Sprintf("%s can't be reached: %v", read.Shown, unwrapPath(err)))
+		return domain.PreparedCall{}, s.refused(read, query, fmt.Sprintf("%s can't be reached: %v", read.Shown, unwrapPath(err)))
 	}
 	if s.read.guarded(read.Path, real) {
-		return domain.PreparedCall{}, s.refused(read.Shown + " is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the search tool never searches it")
+		return domain.PreparedCall{}, s.refused(read, query, read.Shown+" is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the search tool never searches it")
+	}
+	if ownProcess(read.Path, real) {
+		return domain.PreparedCall{}, s.refused(read, query, read.Shown+ownProcessRefusal+", so the search tool never searches it")
 	}
 	if !exists {
-		return domain.PreparedCall{}, s.refused(read.Shown + " does not exist")
+		return domain.PreparedCall{}, s.refused(read, query, read.Shown+" does not exist")
 	}
 	read.Real, read.Linked = real, linked(cfg.SessionRoot, realRoot, read.Path, real)
 	_, inside := contain.Rel(realRoot, real)
 	if !inside && cfg.InsideOnly != "" {
-		return domain.PreparedCall{}, s.refused(read.Shown + " is outside the project, and " + cfg.InsideOnly)
+		return domain.PreparedCall{}, s.refused(read, query, read.Shown+" is outside the project, and "+cfg.InsideOnly)
 	}
 	info, err := os.Lstat(real)
 	if err != nil {
-		return domain.PreparedCall{}, s.refused(fmt.Sprintf("%s can't be checked: %v", read.Shown, unwrapPath(err)))
+		return domain.PreparedCall{}, s.refused(read, query, fmt.Sprintf("%s can't be checked: %v", read.Shown, unwrapPath(err)))
 	}
 	if problem := kindProblem(info.Mode()); problem != "" {
-		return domain.PreparedCall{}, s.refused(read.Shown + problem)
+		return domain.PreparedCall{}, s.refused(read, query, read.Shown+problem)
 	}
 	read.Dir = info.IsDir()
 	if inside && hardLinked(info) {
 		if cfg.InsideOnly != "" {
-			return domain.PreparedCall{}, s.refused(read.Shown + hardLinkedOutside + ", and " + cfg.InsideOnly)
+			return domain.PreparedCall{}, s.refused(read, query, read.Shown+hardLinkedOutside+", and "+cfg.InsideOnly)
 		}
-		inside = false
+		inside, read.HardLinked = false, true
 	}
 	read.Location = permission.ReadLocation(inside, read.Path, read.Real)
 	if cfg.NeverAsks != "" && read.Location == permission.LocationProtected {
-		return domain.PreparedCall{}, s.refused(read.Shown + " has a secret-looking name, and " + cfg.NeverAsks + ", so it can't search it")
+		return domain.PreparedCall{}, s.refused(read, query, read.Shown+" has a secret-looking name, and "+cfg.NeverAsks+", so it can't search it")
 	}
 	return domain.PreparedCall{
 		CallID: callID,
-		Tool:   searchName,
-		Action: permission.Action{Kind: permission.ActionSearch, Tool: searchName, Read: read, Search: query},
+		Tool:   SearchName,
+		Action: permission.Action{Kind: permission.ActionSearch, Tool: SearchName, Read: read, Search: query},
 	}, nil
 }
 
 func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
-	if len(raw) > maxInputBytes {
-		return permission.SearchQuery{}, "", fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
-	}
 	var in searchInput
-	if err := toolinput.Decode(raw, &in); err != nil {
+	if err := toolinput.Decode(raw, maxInputBytes, &in); err != nil {
 		return permission.SearchQuery{}, "", err
 	}
 	var q permission.SearchQuery
@@ -163,9 +165,15 @@ func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
 	case strings.Contains(q.Name, "{") && strings.Contains(q.Name, ","):
 		return q, "", errors.New(`"name" can't hold {a,b}: search once for each name`)
 	}
+	if err := toolinput.CheckPath(folder); err != nil {
+		return q, "", err
+	}
 	if q.Pattern != "" {
 		if err := (&searchRun{}).setPattern(q.Pattern); err != nil {
 			return q, "", fmt.Errorf(`"pattern" is not a valid regular expression: %w; RE2 has no lookaround or backreferences, and a literal ( [ . * + ? needs a \ before it`, err)
+		}
+		if holdsNewline(q.Pattern) {
+			return q, "", errors.New(`"pattern" holds a newline, which never matches: search matches one line at a time, so search for one of the lines`)
 		}
 	}
 	if q.Name != "" {
@@ -176,9 +184,9 @@ func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
 	return q, folder, nil
 }
 
-func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
+func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
 	a := call.Action
-	if a.Kind != permission.ActionSearch || a.Tool != searchName {
+	if a.Kind != permission.ActionSearch || a.Tool != SearchName {
 		return domain.Outcome{}, fmt.Errorf("search tool: call %s is not a search", call.CallID)
 	}
 	read := a.Read
@@ -199,9 +207,12 @@ func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, _ domain
 	if err != nil {
 		return s.failure(fmt.Sprintf("%s can't be opened: %v", read.Shown, unwrapPath(err))), nil
 	}
-	run := &searchRun{query: a.Search, root: root, show: show, base: base, start: start, inside: read.Location != permission.LocationOutside}
-	run.guarded = func(rel string) bool { return s.read.guardedByName(filepath.Join(base, filepath.FromSlash(rel))) }
-	folders := s.read.guardedFolders()
+	run := &searchRun{query: a.Search, root: root, show: show, base: base, start: start, inside: read.Location != permission.LocationOutside, keys: s.read.cfg.keys()}
+	run.guarded = func(rel string) bool {
+		p := filepath.Join(base, filepath.FromSlash(rel))
+		return s.read.guardedByName(p) || ownProcess(p)
+	}
+	folders := append(s.read.guardedFolders(), ownProcessFolders()...)
 	run.guardedFolder = func(info fs.FileInfo) bool { return sameAsAny(info, folders) }
 	if a.Search.Pattern != "" {
 		if err := run.setPattern(a.Search.Pattern); err != nil {
@@ -219,12 +230,16 @@ func (s *Search) Execute(ctx context.Context, call domain.PreparedCall, _ domain
 		return s.failure(fmt.Sprintf("%s can't be searched: %v", read.Shown, unwrapPath(walkErr))), nil
 	}
 	content, summary := run.describe()
-	return domain.Outcome{
+	out := domain.Outcome{
 		Status:    domain.StatusCompleted,
 		Content:   s.read.cfg.Sanitizer.Sanitize(content),
 		Truncated: run.results > len(run.shown),
 		Summary:   s.read.cfg.Sanitizer.Sanitize(summary),
-	}, nil
+	}
+	if hooks.Capture > 0 {
+		out.Raw = run.raw(read.Shown, content, s.read.cfg.Sanitizer.Sanitize)
+	}
+	return out, nil
 }
 
 func (s *Search) walkBase(read permission.FileRead) (string, string, func(string) string, string) {
@@ -288,6 +303,12 @@ func (r *searchRun) add(line shownLine) {
 		return
 	}
 	r.shown = append(r.shown, line.text)
+	if line.line > 0 {
+		r.matches = append(r.matches, domain.SearchMatch{Path: line.path, Line: line.line, Text: line.part})
+	}
+	if !slices.Contains(r.shownFiles, line.path) {
+		r.shownFiles = append(r.shownFiles, line.path)
+	}
 	r.bytes += len(line.text) + 1
 	r.cut = r.cut || line.cut
 }
@@ -299,16 +320,16 @@ func (r *searchRun) describe() (string, string) {
 		summary = "no matches"
 		footer = summary
 	case r.re == nil && len(r.shown) == r.results:
-		summary = count(r.results, "file", "files")
+		summary = domain.CountOf(r.results, "file", "files")
 		footer = summary
 	case r.re == nil:
 		summary = fmt.Sprintf("the first %d of %d files", len(r.shown), r.results)
 		footer = summary + "; narrow the name or the path to see the rest"
 	case len(r.shown) == r.results:
-		summary = count(r.results, "match", "matches") + " in " + count(r.files, "file", "files")
+		summary = domain.CountOf(r.results, "match", "matches") + " in " + domain.CountOf(r.files, "file", "files")
 		footer = summary
 	default:
-		summary = fmt.Sprintf("the first %d of %d matches, in %s", len(r.shown), r.results, count(r.files, "file", "files"))
+		summary = fmt.Sprintf("the first %d of %d matches, in %s", len(r.shown), r.results, domain.CountOf(r.files, "file", "files"))
 		footer = summary + "; narrow the pattern or the path to see the rest"
 	}
 	if skipped := r.skipped(); skipped != "" {
@@ -327,34 +348,51 @@ func (r *searchRun) describe() (string, string) {
 	return strings.Join(r.shown, "\n") + "\n\n" + footer, summary
 }
 
+func (r *searchRun) raw(path, content string, sanitize func(string) string) *domain.RawResult {
+	text := ""
+	if len(r.shown) > 0 {
+		text = strings.Join(r.shown, "\n") + "\n"
+	}
+	return &domain.RawResult{
+		Source:         domain.SourceSearch,
+		Trail:          sanitize("\n" + strings.TrimPrefix(content, text+"\n")),
+		MaxOutputBytes: maxTextBytes,
+		Search: &domain.RawSearch{
+			Path: path, Pattern: r.query.Pattern, Name: r.query.Name,
+			Matches: r.matches, Files: r.shownFiles, Complete: r.results == len(r.shown) && !r.stopped,
+			Text: domain.WholeStream(text),
+		},
+	}
+}
+
 func (r *searchRun) skipped() string {
 	var parts []string
 	if r.binary > 0 {
-		parts = append(parts, count(r.binary, "binary file", "binary files"))
+		parts = append(parts, domain.CountOf(r.binary, "binary file", "binary files"))
 	}
 	if r.large > 0 {
-		parts = append(parts, count(r.large, "file", "files")+" over 1 MiB")
+		parts = append(parts, domain.CountOf(r.large, "file", "files")+" over 1 MiB")
 	}
 	if failed := r.failed + r.unread + int(r.closeFails.Load()); failed > 0 {
-		parts = append(parts, count(failed, "file or folder", "files or folders")+" that couldn't be read")
+		parts = append(parts, domain.CountOf(failed, "file or folder", "files or folders")+" that couldn't be read")
 	}
 	if r.ignored > 0 {
-		parts = append(parts, count(r.ignored, "file or folder", "files or folders")+" listed in .gitignore")
+		parts = append(parts, domain.CountOf(r.ignored, "file or folder", "files or folders")+" listed in .gitignore")
 	}
 	if r.secret > 0 {
-		parts = append(parts, count(r.secret, "file", "files")+" with a secret-looking name, which read asks for")
+		parts = append(parts, domain.CountOf(r.secret, "file", "files")+" with a secret-looking name, which read asks for")
 	}
 	if r.linked > 0 {
-		parts = append(parts, count(r.linked, "file", "files")+" with more than one hard link, which read asks for")
+		parts = append(parts, domain.CountOf(r.linked, "file", "files")+" with more than one hard link, which read asks for, since "+pronoun(r.linked)+" may be a file outside the project under another name")
 	}
 	return strings.Join(parts, ", ")
 }
 
-func count(n int, one, many string) string {
+func pronoun(n int) string {
 	if n == 1 {
-		return "1 " + one
+		return "it"
 	}
-	return fmt.Sprintf("%d %s", n, many)
+	return "each"
 }
 
 func closeRoot(root *os.Root) string {
@@ -364,10 +402,14 @@ func closeRoot(root *os.Root) string {
 	return "nothing was searched"
 }
 
-func (s *Search) refused(text string) error {
-	return &domain.RejectedError{Text: s.read.cfg.Sanitizer.Sanitize(searchRefusedPrefix + text)}
+func (s *Search) refused(read permission.FileRead, query permission.SearchQuery, text string) error {
+	return &domain.RejectedError{
+		Text:   s.read.cfg.Sanitizer.Sanitize(searchRefusedPrefix + text),
+		Reason: s.read.cfg.Sanitizer.Sanitize(text),
+		Action: permission.Action{Kind: permission.ActionSearch, Tool: SearchName, Read: read, Search: query},
+	}
 }
 
 func (s *Search) failure(text string) domain.Outcome {
-	return domain.Outcome{Status: domain.StatusFailed, Content: s.read.cfg.Sanitizer.Sanitize(searchFailedPrefix + text), IsError: true}
+	return domain.Outcome{Status: domain.StatusFailed, Content: s.read.cfg.Sanitizer.Sanitize(searchFailedPrefix + text), Summary: s.read.cfg.Sanitizer.Sanitize(text), IsError: true}
 }

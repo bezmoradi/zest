@@ -1,0 +1,338 @@
+scenarios:
+  - id: ext-152
+    name: "a at the prompt of a tool whose extension holds an asking door saves { tool, sha256 } in permissions.allow_extension_tools and runs it; a later run without a terminal runs that tool from the list, and zest config shows and removes the entry"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"touch\",\"e152a-${run.id}\"]}\n" } } } }
+            - { anthropic: { text: "Saved for ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"touch\",\"e152b-${run.id}\"]}\n" } } } }
+            - { anthropic: { text: "Reused for ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "" } } } }
+            - { anthropic: { text: "Removed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-152-${run.id}", x, "wasm:door-tool-exec", pin, "grants = [\"exec\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pinned
+        do: files.read
+        with: { root: state, path: "wx/ext-152-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+        save: { sum: { from: $.text, capture: '(?m)^sha256 = "([0-9a-f]{64})"$' } }
+      - id: first
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Run and always allow for ${run.id}"], env: { ZEST_HOME: "${state}/wx/ext-152-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["Zest needs your approval to call an extension tool.", "  tool:    x_x__run", "  doors:   exec", "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:"] }
+      - id: always
+        do: zest.stdin
+        on: tty
+        with: { text: "a\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["added x_x__run to permissions.allow_extension_tools in", "Saved for ${run.id}.", "zest-exit=0"] }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "wx/ext-152-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["\n[permissions]\nallow_extension_tools = [\n  { tool = \"x_x__run\", sha256 = \"${sum}\" },\n]\n"] }
+      - id: later
+        do: zest.run
+        with: { command: wx-print, args: ["ext-152-${run.id}", project, "Again for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Reused for ${run.id}.\n" }
+      - id: made
+        do: files.read
+        with: { root: project, path: "e152b-${run.id}" }
+        expect: { equal: { $.exists: true } }
+      - id: show
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/wx/ext-152-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\npermissions.allow_extension_tools = [\"x_x__run\"]"] }
+      - id: remove
+        do: zest.run
+        with: { command: config-remove, args: [permissions.allow_extension_tools, x_x__run], env: { ZEST_HOME: "${state}/wx/ext-152-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: removed
+        do: files.read
+        with: { root: state, path: "wx/ext-152-${run.id}/config.toml" }
+        expect:
+          excludes: { $.text: ["x_x__run"] }
+      - id: asks-again
+        do: zest.start
+        as: again
+        with: { command: tty-home, args: ["Removed for ${run.id}"], env: { ZEST_HOME: "${state}/wx/ext-152-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: again-prompt
+        do: zest.output
+        on: again
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:"] }
+      - id: again-refuse
+        do: zest.stdin
+        on: again
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: again-exited
+        do: zest.output
+        on: again
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Removed for ${run.id}.", "zest-exit=0"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, "$.entries[5].body.messages[2].content[0].content": "Not run (denied): the user or the approval policy declined this call, so it never ran." }
+  - id: ext-153
+    name: "an entry in permissions.allow_extension_tools whose sha256 isn't the extension's asks again, says why and offers a, which saves the new SHA-256; a tool whose extension holds a grant reaching outside the project asks despite a matching entry and isn't offered a"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "exec {\"argv\":[\"touch\",\"e153-${run.id}\"]}\n" } } } }
+            - { anthropic: { text: "Renewed for ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "" } } } }
+            - { anthropic: { text: "Outside for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-153-${run.id}", x, "wasm:door-tool-exec", pin, "grants = [\"exec\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stale
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow_extension_tools, '{tool = "x_x__run", sha256 = "0000000000000000000000000000000000000000000000000000000000000000"}'], env: { ZEST_HOME: "${state}/wx/ext-153-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pinned
+        do: files.read
+        with: { root: state, path: "wx/ext-153-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+        save: { sum: { from: $.text, capture: '(?m)^sha256 = "([0-9a-f]{64})"$' } }
+      - id: changed
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Renew for ${run.id}"], env: { ZEST_HOME: "${state}/wx/ext-153-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: changed-prompt
+        do: zest.output
+        on: tty
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["  why:     asks: the extension x changed since you allowed x_x__run: its module's SHA-256 isn't the one saved in permissions.allow_extension_tools", "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:"] }
+      - id: renew
+        do: zest.stdin
+        on: tty
+        with: { text: "a\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: renewed
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["saved the new SHA-256 of x_x__run in permissions.allow_extension_tools in", "Renewed for ${run.id}.", "zest-exit=0"] }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "wx/ext-153-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["\n  { tool = \"x_x__run\", sha256 = \"${sum}\" },\n"] }
+      - id: notes
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-153n-${run.id}", x, "wasm:door-tool-notes", pin, "grants = [\"files.read:~/notes\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "home/notes/e153-${run.id}.txt", "note-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes-pinned
+        do: files.read
+        with: { root: state, path: "wx/ext-153n-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+        save: { notes: { from: $.text, capture: '(?m)^sha256 = "([0-9a-f]{64})"$' } }
+      - id: notes-listed
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow_extension_tools, '{tool = "x_x__run", sha256 = "${notes}"}'], env: { ZEST_HOME: "${state}/wx/ext-153n-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: outside
+        do: zest.start
+        as: outside
+        with: { command: tty-home, args: ["Outside for ${run.id}"], env: { ZEST_HOME: "${state}/wx/ext-153n-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: outside-prompt
+        do: zest.output
+        on: outside
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: [" can read outside the project: ", "\nAllow? [y]es once / [n]o or Enter:"] }
+      - id: refuse
+        do: zest.stdin
+        on: outside
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: outside-exited
+        do: zest.output
+        on: outside
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Outside for ${run.id}.", "zest-exit=0"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, "$.entries[3].body.messages[2].content[0].content": "Not run (denied): the user or the approval policy declined this call, so it never ran." }
+
+  - id: ext-157
+    name: "at 80 columns, /permissions lists permissions.allow_extension_tools under extension, an entry whose extension's SHA-256 changed as changed, will ask again and one no extension offers as such, and the rules panel lists both entries and removes one from the config file"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-157-${run.id}", x, "wasm:door-tool-exec", pin, "grants = [\"exec\"]\ntool = {}\n\n[permissions]\nallow_extension_tools = [{ tool = \"x_x__run\", sha256 = \"0000000000000000000000000000000000000000000000000000000000000000\" }, { tool = \"x_gone__run\", sha256 = \"1111111111111111111111111111111111111111111111111111111111111111\" }]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "e157-${run.id}", "--config=../zest-home/wx/ext-157-${run.id}/config.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["›"] }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/permissions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Edit rules · ↑↓ to move · Enter to choose · Esc to close\n› Add a rule\n  extension    \"x_x__run\"\n  extension    \"x_gone__run\"\nEnter on an entry removes it after asking;"] }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n    mcp           none\n\n    extension     x_x__run · changed, will ask again\n    extension     x_gone__run · no extension in this session offers it\n\n    session       none\n"] }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Down, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: confirm
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Remove \"x_gone__run\" from permissions.allow_extension_tools?"] }
+      - id: remove
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: removed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ removed \"x_gone__run\" from permissions.allow_extension_tools\n"] }
+      - id: gone
+        do: files.read
+        with: { root: state, path: "wx/ext-157-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["x_x__run"] }
+          excludes: { $.text: [x_gone__run] }
+
+  - id: ext-226-autopilot-says-changed
+    name: "under --autopilot a tool of an extension whose module changed since you allowed it runs, and a line says that it changed and that autopilot runs it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "" } } } }
+            - { anthropic: { text: "Ran for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-226-${run.id}", x, "wasm:door-tool-exec", pin, "grants = [\"exec\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stale
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow_extension_tools, '{tool = "x_x__run", sha256 = "0000000000000000000000000000000000000000000000000000000000000000"}'], env: { ZEST_HOME: "${state}/wx/ext-226-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", --autopilot, "Run it for ${run.id}"], env: { ZEST_HOME: "${state}/wx/ext-226-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran for ${run.id}.\n" }
+          contains: { $.stderr_text: ["zest: the extension x changed since you allowed x_x__run: its module's SHA-256 isn't the one saved in permissions.allow_extension_tools; autopilot runs it all the same\n"] }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "wx/ext-226-${run.id}/config.toml" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["0000000000000000"] }
+      - id: all-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }

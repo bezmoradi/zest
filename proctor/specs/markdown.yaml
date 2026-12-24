@@ -236,7 +236,7 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1;[0-9;]*38;5;[0-9]+mHead line.*\x1b\[1(?:;[0-9;]*)?mstrong words.*\x1b\[3(?:;[0-9;]*)?mslanted words.*\x1b\[38;5;[0-9]+mcode words.*link text(?:\x1b\[[0-9;]*m| )*\x1b\[38;5;[0-9]+m\(https://example\.com/x\).*│(?:\x1b\[[0-9;]*m| )*quoted words.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;[0-9;]*38;5;[0-9]+mHead line.*\x1b\[1(?:;[0-9;]*)?mstrong words.*\x1b\[3(?:;[0-9;]*)?mslanted words.*\x1b\[38;5;[0-9]+mcode words.*link text(?:\x1b\[[0-9;]*m| )*\x1b\[38;5;[0-9]+m\((?:\x1b\[[0-9;]*m)*\x1b\]8;id=zest-[0-9a-f]+;https://example\.com/x\x07(?:\x1b\[[0-9;]*m)*https://example\.com/x(?:\x1b\[[0-9;]*m)*\x1b\]8;;\x07(?:\x1b\[[0-9;]*m)*\).*│(?:\x1b\[[0-9;]*m| )*quoted words.*' }
           excludes: { $.stdout_text: ["`code words`", "**strong", "](https"] }
       - id: run-ended
         do: zest.output
@@ -289,7 +289,7 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1(?:;[0-9;]*)?mHead line.*\x1b\[1(?:;[0-9;]*)?mstrong words.*\x1b\[3(?:;[0-9;]*)?mslanted words.*`code words`.*link text(?:\x1b\[[0-9;]*m| )*\(https://example\.com/x\).*•(?:\x1b\[[0-9;]*m| )*item words.*│(?:\x1b\[[0-9;]*m| )*quoted words.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1(?:;[0-9;]*)?mHead line.*\x1b\[1(?:;[0-9;]*)?mstrong words.*\x1b\[3(?:;[0-9;]*)?mslanted words.*`code words`.*link text(?:\x1b\[[0-9;]*m| )*\((?:\x1b\[[0-9;]*m)*\x1b\]8;id=zest-[0-9a-f]+;https://example\.com/x\x07(?:\x1b\[[0-9;]*m)*https://example\.com/x(?:\x1b\[[0-9;]*m)*\x1b\]8;;\x07(?:\x1b\[[0-9;]*m)*\).*•(?:\x1b\[[0-9;]*m| )*item words.*│(?:\x1b\[[0-9;]*m| )*quoted words.*' }
           excludes: { $.stdout_text: ["38;5;", "38;2;", "**strong", "- item"] }
       - id: run-ended
         do: zest.output
@@ -342,7 +342,7 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1(?:;[0-9;]*)?mbold red words.*\x1b\[38;5;[0-9]+mcode words.*a link(?:\x1b\[[0-9;]*m| )*\x1b\[38;5;[0-9]+m\(https://example\.com/x\).*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1(?:;[0-9;]*)?mbold red words.*\x1b\[38;5;[0-9]+mcode words.*a link(?:\x1b\[[0-9;]*m| )*\x1b\[38;5;[0-9]+m\((?:\x1b\[[0-9;]*m)*\x1b\]8;id=zest-[0-9a-f]+;https://example\.com/x\x07(?:\x1b\[[0-9;]*m)*https://example\.com/x(?:\x1b\[[0-9;]*m)*\x1b\]8;;\x07(?:\x1b\[[0-9;]*m)*\).*' }
           excludes: { $.stdout_text: ["\e[31m", "\e[33m", "\e]0;", pwned, "\e[5m", "**bold"] }
       - id: run-ended
         do: zest.output
@@ -540,7 +540,7 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          contains: { $.stdout_text: '    func main() { s := "hi" } // note' }
+          matches: { $.stdout_text: '(?s).*(    |◆ \x1b\[mGo code:\n\n\x1b\[6D)func main\(\) \{ s := "hi" \} // note.*' }
       - id: run-ended
         do: zest.output
         on: zest
@@ -911,3 +911,329 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: md-029-answer-opening-with-code
+    name: an answer that opens with a code block draws ◆ on a line of its own and the code indented under it, as code later in an answer is, while it streams and once it is done
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                text: "```sh\necho code-first-${run.id}\necho second line\n```\n\nAfter the code ${run.id}."
+                stream: { pause: 400ms }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Code first for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: streaming
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n◆\n    echo[^\n]*\n.*Ctrl\+C to stop.*' }
+          excludes: { $.stdout_text: ["◆   echo", "```"] }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› Code first for ${run.id}\n\n◆\n    echo code-first-${run.id}\n    echo second line\n\n  After the code ${run.id}.\n" }
+          excludes: { $.stdout_text: ["◆   echo", "```", "Ctrl+C to stop"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+
+  - id: md-030-thinking-between-tall-texts
+    name: "an answer taller than the window whose thinking stands between two texts reads once in the scrollback, with a paragraph break where the thinking stood"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ text: "Before 01 of md30.\n\nBefore 02 of md30.\n\nBefore 03 of md30.\n\nBefore 04 of md30.\n\nBefore 05 of md30.\n\nBefore 06 of md30.\n\nBefore 07 of md30.\n\nBefore 08 of md30.\n\nBefore 09 of md30.\n\nBefore 10 of md30.\n\nBefore 11 of md30.\n\nBefore 12 of md30." }, { thinking: { text: "Hm ${run.id}.", signature: "sig-${run.id}" } }, { text: "After 01 of md30.\n\nAfter 02 of md30.\n\nAfter 03 of md30.\n\nAfter 04 of md30.\n\nAfter 05 of md30.\n\nAfter 06 of md30.\n\nAfter 07 of md30.\n\nAfter 08 of md30.\n\nAfter 09 of md30.\n\nAfter 10 of md30.\n\nAfter 11 of md30.\n\nAfter 12 of md30.\n\nEnd ${run.id}." }] } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "14"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Think between ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["End ${run.id}.\n\n─"] }
+      - id: history
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["◆ Before 01 of md30.\n\n", "  Before 02 of md30.\n\n  Before 03 of md30.\n\n  Before 04 of md30.\n\n  Before 05 of md30.\n\n  Before 06 of md30.\n\n  Before 07 of md30.\n\n  Before 08 of md30.\n\n  Before 09 of md30.\n\n  Before 10 of md30.\n\n  Before 11 of md30.\n\n  Before 12 of md30.\n\n  After 01 of md30.\n\n  After 02 of md30.\n\n  After 03 of md30.\n\n  After 04 of md30.\n\n  After 05 of md30.\n\n  After 06 of md30.\n\n  After 07 of md30.\n\n  After 08 of md30.\n\n  After 09 of md30.\n\n  After 10 of md30.\n\n  After 11 of md30.\n\n  After 12 of md30.\n\n  End ${run.id}.\n"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: md-051-wide-character-after-kept-spaces
+    name: "a character two columns wide after a run of spaces in code as long as the window ends its row at the window's edge, not one column past it"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                text: "`start                                                            界 end` for ${run.id}."
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "40", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wide for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n◆ start *\n {38}界\n  end for\n.*' }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+
+  - id: md-031-joined-emoji-before-a-later-emoji
+    name: "a long word with a joined emoji, and later one with the emoji selector U+FE0F, is cut where its row is as wide as the window, not past it"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                text: "👨‍👩‍👧wwwwwwwwwwwwwwwwwwwwwwwwwwwwww界word❤️ for ${run.id}."
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "40", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wide for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n◆ 👨‍👩‍👧w{30}界\n  word❤️ for\n.*' }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+
+  - id: md-050-deep-nesting-fits-the-window
+    name: "in a window of 20 columns, quotes nested deeper than the window has room for lose their innermost bars instead of making rows wider than the window"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                text: "> > > > > > > > > > deep word ends\n\nDone ${run.id}."
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "20", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wide for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n◆ (│ ){7}deep\n  (│ ){7}word\n  (│ ){7}ends\n\n  Done\n.*' }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+
+  - id: id-06-web-addresses-are-links
+    name: a public http or https address in an answer is a link in the terminal, the same whole address on each row when it wraps, the address of a named link stays on the screen, and an address on this computer, one with a name before the @ or one of another kind is no link
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Read https://go.dev/doc for ${run.id} and [the label](https://example.org/guide).\n\nWrapped: https://example.com/docs/part-part-part-part-part-part-part-part-part-part-part-part-end\n\nNot public: http://localhost:8080/app and https://good.com@example.net/ and [run](javascript:alert)" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start", "s-${run.id}", "60", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Name the pages for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["https://go.dev/doc", "the label", "(https://example.org/guide)", "http://localhost:8080/app", "run (javascript:alert)"] }
+      - id: links
+        do: zest.run
+        with: { command: tmux-colors, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          excludes: { $.stdout_text: [";http://localhost", ";https://good.com", ";javascript"] }
+          matches: { $.stdout_text: '(?s).*\x1b\]8;id=[a-z0-9-]+;https://go\.dev/doc(\x1b\\|\x07)(\x1b\[[0-9;]*m)*https://go.*\x1b\]8;id=[a-z0-9-]+;https://example\.org/guide(\x1b\\|\x07)(\x1b\[[0-9;]*m)*https://example.*\x1b\]8;id=[a-z0-9-]+;https://example\.com/docs/part-part-part-part-part-part-part-part-part-part-part-part-end(\x1b\\|\x07)(\x1b\[[0-9;]*m)*https://example.*\x1b\]8;id=[a-z0-9-]+;https://example\.com/docs/part-part-part-part-part-part-part-part-part-part-part-part-end(\x1b\\|\x07)(\x1b\[[0-9;]*m)*part-.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }

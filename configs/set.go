@@ -2,8 +2,11 @@ package configs
 
 import (
 	"bytes"
+	"cmp"
+	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -23,17 +26,61 @@ const (
 )
 
 var valueKinds = map[string]valueKind{
-	"model.max_output_tokens":   kindWhole,
-	"agent.max_turns":           kindWhole,
-	"agent.max_tool_calls":      kindWhole,
-	runCostKey:                  kindDollars,
-	"shell.timeout_seconds":     kindWhole,
-	"shell.max_output_bytes":    kindWhole,
-	"context.compact_at_tokens": kindWhole,
-	"sessions.retention_days":   kindWhole,
-	"updates.check":             kindBool,
-	telemetryContentKey:         kindBool,
-	"web.enabled":               kindBool,
+	"model.max_output_tokens":    kindWhole,
+	"agent.max_turns":            kindWhole,
+	"agent.max_tool_calls":       kindWhole,
+	runCostKey:                   kindDollars,
+	BuilderKey:                   kindBool,
+	AutopilotKey:                 kindBool,
+	ReadOnlyKey:                  kindBool,
+	"shell.timeout_seconds":      kindWhole,
+	"shell.max_output_bytes":     kindWhole,
+	"context.compact_at_tokens":  kindWhole,
+	"sessions.retention_days":    kindWhole,
+	"updates.check":              kindBool,
+	telemetryContentKey:          kindBool,
+	"web.enabled":                kindBool,
+	"shell.watch_notice_seconds": kindWhole,
+	"shell.watch_repeat_seconds": kindWhole,
+	"read.max_lines":             kindWhole,
+	"read.max_line_chars":        kindWhole,
+	"ui.suggestions":             kindBool,
+	"ui.highlight_code":          kindBool,
+	"ui.paste_chip_lines":        kindWhole,
+	"ui.paste_chip_chars":        kindWhole,
+	"ui.prompt_history":          kindWhole,
+	"ui.resumed_messages":        kindWhole,
+}
+
+const providerRetriesKey = "max_retries"
+
+var keyChoices = map[string][]string{
+	"shell.runner":       {RunnerLocal, RunnerContainer},
+	"context.compaction": {CompactionAuto, CompactionOff},
+	"ui.notify":          {NotifyAuto, NotifyBell, NotifyOff},
+	"ui.settings_scope":  {ScopeAsk, ScopeSession, ScopeDefault},
+	"ui.verbosity":       {VerbosityMinimal, VerbosityNormal, VerbosityVerbose},
+	"ui.context_usage":   {ContextUsageAuto, ContextUsageAlways, ContextUsageOff},
+}
+
+func KeyChoices(src Sources, key string) []string {
+	if kindOf(key) == kindBool {
+		return []string{"true", "false"}
+	}
+	if key == providerNameKey {
+		return sortedKeys(src.Providers)
+	}
+	if rest, ok := strings.CutPrefix(key, providerPrefix); ok && strings.HasSuffix(rest, ".key_source") {
+		return slices.Clone(src.KeySources)
+	}
+	return slices.Clone(keyChoices[key])
+}
+
+func kindOf(key string) valueKind {
+	if rest, ok := strings.CutPrefix(key, providerPrefix); ok && strings.HasSuffix(rest, "."+providerRetriesKey) {
+		return kindWhole
+	}
+	return valueKinds[key]
 }
 
 const (
@@ -42,8 +89,12 @@ const (
 	denyKey       = "permissions.deny"
 	askKey        = "permissions.ask"
 	allowMCPKey   = "permissions.allow_mcp_tools"
+	allowExtKey   = "permissions.allow_extension_tools"
 	mcpServersKey = "mcp.servers"
 	runCostKey    = "agent.max_run_cost_usd"
+	BuilderKey    = "agent.builder"
+	AutopilotKey  = "agent.autopilot"
+	ReadOnlyKey   = "agent.read_only"
 )
 
 type KeyError struct{ Problem string }
@@ -66,6 +117,9 @@ func (e *EditError) Error() string {
 type Change struct {
 	Path    string
 	Literal string
+	Wrote   bool
+
+	StillWrong error
 }
 
 func SettableKeys(src Sources) []string {
@@ -78,7 +132,7 @@ func SettableKeys(src Sources) []string {
 	var keys []string
 	for _, name := range names {
 		for _, s := range (Config{Provider: name}).Settings() {
-			if slices.Contains(listKeys, s.Key) || slices.Contains(keys, s.Key) {
+			if _, list := listKinds[s.Key]; list || slices.Contains(keys, s.Key) {
 				continue
 			}
 			at := len(keys)
@@ -91,7 +145,10 @@ func SettableKeys(src Sources) []string {
 	return keys
 }
 
-const providerPrefix = "provider."
+const (
+	providerPrefix  = "provider."
+	providerNameKey = "provider.name"
+)
 
 func lastProviderKey(keys []string) int {
 	last := len(keys) - 1
@@ -104,74 +161,180 @@ func lastProviderKey(keys []string) int {
 }
 
 func ValidRunCost(dollars string) bool {
-	_, _, err := ParseRunCost(dollars)
+	_, err := ParseRunCost(dollars)
 	return err == nil
 }
 
-func ParseRunCost(dollars string) (int64, string, error) {
+func ParseRunCost(dollars string) (int64, error) {
 	literal, want, err := parseValue(runCostKey, dollars)
 	if err != nil {
-		return 0, "", err
+		return 0, err
 	}
 	micro, problem := runCostMicroUSD(dollarAmount(want), literal)
 	if problem != "" {
-		return 0, "", &ValueError{Problem: problem}
+		return 0, &ValueError{Problem: problem + "; nothing was written"}
 	}
-	return micro, literal, nil
+	return micro, nil
 }
 
-func SetValue(src Sources, key, value string) (Change, error) {
-	if err := checkKey(src, key); err != nil {
+const (
+	setCommand   = "set"
+	getCommand   = "get"
+	unsetCommand = "unset"
+)
+
+func SetValue(ctx context.Context, src Sources, key, value string) (Change, error) {
+	if err := checkKey(src, key, setCommand); err != nil {
 		return Change{}, err
 	}
 	literal, want, err := parseValue(key, value)
 	if err != nil {
 		return Change{}, err
 	}
-	return edit(src, key, &literal, want)
+	return edit(ctx, src, key, &literal, want)
 }
 
-func UnsetValue(src Sources, key string) (Change, error) {
-	if err := checkKey(src, key); err != nil {
+func UnsetValue(ctx context.Context, src Sources, key string) (Change, error) {
+	if err := checkKey(src, key, unsetCommand); err != nil {
 		return Change{}, err
 	}
-	return edit(src, key, nil, nil)
+	return edit(ctx, src, key, nil, nil)
 }
 
-func checkKey(src Sources, key string) error {
-	switch key {
-	case schemaKey:
-		return &KeyError{Problem: "schema_version is the config file's format version, which Zest writes itself; zest config set doesn't change it"}
-	case allowKey:
-		return &KeyError{Problem: "permissions.allow is a list: add entries with a at an approval prompt or /allowlist-defaults in the session, or edit the file by hand"}
-	case denyKey, askKey:
-		return &KeyError{Problem: key + " is a list: edit the file by hand"}
-	case toolsKey, hooksKey:
-		return &KeyError{Problem: key + " is a list of tables: edit the file by hand"}
-	case allowMCPKey:
-		return &KeyError{Problem: allowMCPKey + " is a list of tables: add entries with a (always allow this tool) at an MCP approval prompt, or edit the file by hand"}
-	case mcpServersKey:
-		return &KeyError{Problem: mcpServersKey + " is a table of servers: edit the file by hand"}
-	case telemetryHeadersKey:
-		return &KeyError{Problem: telemetryHeadersKey + " is a table of secret header values: edit the file by hand, so no value lands in your shell history"}
+func GetValue(src Sources, key string) (Setting, error) {
+	if err := checkKey(src, key, getCommand); err != nil {
+		return Setting{}, err
+	}
+	cfg, err := Load(src)
+	if err != nil {
+		return Setting{}, err
+	}
+	if rest, ok := strings.CutPrefix(key, providerPrefix); ok {
+		if name, _, found := strings.Cut(rest, "."); found && name != cfg.Provider {
+			if cfg, err = cfg.WithProvider(src, name); err != nil {
+				return Setting{}, err
+			}
+		}
+	}
+	for _, s := range cfg.Settings() {
+		if s.Key == key {
+			return s, nil
+		}
+	}
+	return Setting{}, fmt.Errorf("%s is settable but missing from the effective config", key)
+}
+
+var listKinds = map[string]string{
+	allowKey:            "a list",
+	denyKey:             "a list",
+	askKey:              "a list",
+	toolsKey:            "a list of tables",
+	hooksKey:            "a list of tables",
+	allowMCPKey:         "a list of tables",
+	allowExtKey:         "a list of tables",
+	mcpServersKey:       "a table of servers",
+	telemetryHeadersKey: "a table of secret header values",
+	extensionsKey:       "a list of tables",
+}
+
+func refusal(key, command string) (string, bool) {
+	if key == schemaKey {
+		switch command {
+		case getCommand:
+			return "schema_version is the config file's format version, which Zest writes itself; zest config get prints a setting, such as model.id", true
+		case unsetCommand:
+			return "schema_version is the config file's format version, which Zest writes itself; zest config unset doesn't remove it", true
+		}
+		return "schema_version is the config file's format version, which Zest writes itself; zest config set doesn't change it", true
+	}
+	kind, ok := listKinds[key]
+	if !ok {
+		return "", false
+	}
+	hint := "zest config add and zest config remove change it"
+	switch {
+	case command == getCommand && key == telemetryHeadersKey:
+		hint = "zest config show prints its header names, never their values"
+	case command == getCommand:
+		hint = "zest config show prints it"
+	case key == telemetryHeadersKey:
+		hint = "edit the file by hand, so no value lands in your shell history"
+	case key == extensionsKey:
+		hint = extensionsHint
+	case slices.Contains(patternKeys, key):
+		hint = "zest permissions add and remove, or zest config add and remove, change it"
+	}
+	return key + " is " + kind + ": " + hint, true
+}
+
+func checkKey(src Sources, key, command string) error {
+	if problem, refused := refusal(key, command); refused {
+		return &KeyError{Problem: problem}
 	}
 	keys := SettableKeys(src)
 	if slices.Contains(keys, key) {
 		return nil
 	}
-	for _, k := range append([]string{schemaKey, allowKey, denyKey, askKey, toolsKey, hooksKey, allowMCPKey, mcpServersKey, telemetryHeadersKey}, keys...) {
+	return unknownKeyError(src, key, command)
+}
+
+const closeKeyEdits = 2
+
+func unknownKeyError(src Sources, key, command string) error {
+	keys := SettableKeys(src)
+	if command == addCommand || command == removeCommand {
+		keys = ListKeys()
+	}
+	for _, k := range slices.Concat([]string{schemaKey}, slices.Sorted(maps.Keys(listKinds)), SettableKeys(src)) {
 		if strings.EqualFold(k, key) {
 			return &KeyError{Problem: fmt.Sprintf("unknown key %q; keys are case-sensitive: did you mean %q?", key, k)}
 		}
 	}
-	return &KeyError{Problem: fmt.Sprintf("unknown key %q; zest config set takes %s", key, plainList(keys))}
+	if near, ok := closestKey(key, keys); ok {
+		return &KeyError{Problem: fmt.Sprintf("unknown key %q; did you mean %q? zest config show lists every key", key, near)}
+	}
+	return &KeyError{Problem: fmt.Sprintf("unknown key %q; zest config show lists every key", key)}
+}
+
+func closestKey(key string, keys []string) (string, bool) {
+	best, bestEdits, ties := "", closeKeyEdits+1, 0
+	for _, k := range keys {
+		switch d := editDistance(key, k); {
+		case d < bestEdits:
+			best, bestEdits, ties = k, d, 1
+		case d == bestEdits:
+			ties++
+		}
+	}
+	return best, bestEdits <= closeKeyEdits && ties == 1
+}
+
+func editDistance(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	row := make([]int, len(rb)+1)
+	for j := range row {
+		row[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		diag := row[0]
+		row[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			next := min(row[j]+1, row[j-1]+1, diag+cost)
+			diag, row[j] = row[j], next
+		}
+	}
+	return row[len(rb)]
 }
 
 func parseValue(key, value string) (string, any, error) {
 	refuse := func(what string) error {
 		return &ValueError{Problem: fmt.Sprintf("%s takes %s, got %q; nothing was written", key, what, value)}
 	}
-	switch valueKinds[key] {
+	switch kindOf(key) {
 	case kindWhole:
 		n, err := strconv.ParseInt(value, 10, 64)
 		if err != nil {
@@ -186,11 +349,10 @@ func parseValue(key, value string) (string, any, error) {
 		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 			return "", nil, refuse("a number of dollars")
 		}
-		literal := strconv.FormatFloat(f, 'f', -1, 64)
-		if !strings.Contains(literal, ".") {
-			literal += ".0"
+		if f == math.Trunc(f) && math.Abs(f) < 1<<53 {
+			return strconv.FormatInt(int64(f), 10), int64(f), nil
 		}
-		return literal, f, nil
+		return strconv.FormatFloat(f, 'f', -1, 64), f, nil
 	case kindBool:
 		if value != "true" && value != "false" {
 			return "", nil, refuse("true or false")
@@ -203,7 +365,7 @@ func parseValue(key, value string) (string, any, error) {
 	return Quote(value), value, nil
 }
 
-func edit(src Sources, key string, literal *string, want any) (_ Change, err error) {
+func edit(ctx context.Context, src Sources, key string, literal *string, want any) (_ Change, err error) {
 	paths, err := Locate(src)
 	if err != nil {
 		return Change{}, err
@@ -217,7 +379,7 @@ func edit(src Sources, key string, literal *string, want any) (_ Change, err err
 	if err != nil {
 		return Change{}, err
 	}
-	unlock, err := lockFile(target)
+	unlock, err := lockFile(ctx, target)
 	if err != nil {
 		return Change{}, err
 	}
@@ -238,7 +400,9 @@ func edit(src Sources, key string, literal *string, want any) (_ Change, err err
 	if err != nil {
 		return Change{}, err
 	}
-	if err := holds(src, paths, path, updated, parts, want); err != nil {
+	_, broken := loadable(src, paths, path, data)
+	wasLoadable := broken == nil
+	if change.StillWrong, err = holds(src, paths, path, updated, parts, want, wasLoadable); err != nil {
 		return Change{}, fmt.Errorf("%w; nothing was written", err)
 	}
 	if bytes.Equal(updated, data) {
@@ -247,11 +411,12 @@ func edit(src Sources, key string, literal *string, want any) (_ Change, err err
 	if err := writeAtomic(target, updated, mode); err != nil {
 		return Change{}, err
 	}
+	change.Wrote = true
 	written, err := readUserFile(path)
 	if err != nil {
 		return Change{}, fmt.Errorf("reading %s again: %w", path, err)
 	}
-	if err := holds(src, paths, path, written, parts, want); err != nil {
+	if change.StillWrong, err = holds(src, paths, path, written, parts, want, wasLoadable); err != nil {
 		return Change{}, fmt.Errorf("%s changed after it was written: %w", path, err)
 	}
 	return change, nil
@@ -275,27 +440,77 @@ func candidate(path string, data []byte, parts []string, literal *string) ([]byt
 	return updated, err
 }
 
-func holds(src Sources, paths Paths, path string, data []byte, parts []string, want any) error {
+func loadable(src Sources, paths Paths, path string, data []byte) (Config, error) {
 	user, err := DecodeUser(path, data)
 	if err != nil {
-		return err
+		return Config{}, err
 	}
 	user.Found = true
-	if _, err := settle(src, paths, user); err != nil {
-		return err
-	}
+	return settle(src, paths, user)
+}
+
+func holds(src Sources, paths Paths, path string, data []byte, parts []string, want any, wasLoadable bool) (stillWrong, err error) {
 	doc, err := decodeDoc(path, data)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	cfg, problem := loadable(src, paths, path, data)
+	if problem != nil {
+		if wasLoadable {
+			return nil, problem
+		}
+		if cfg, err = alone(src, paths, path, doc, parts); err != nil {
+			return nil, err
+		}
+	}
+	if src.Startable != nil {
+		unfit, refused := src.Startable(strings.Join(parts, "."), wasLoadable, cfg)
+		if refused != nil {
+			return nil, &ValueError{Problem: refused.Error()}
+		}
+		problem = cmp.Or(problem, unfit)
 	}
 	got, ok := lookup(doc, parts)
 	if want == nil && !ok {
-		return nil
+		return problem, nil
 	}
 	if want == nil || !ok || got != want {
-		return fmt.Errorf("the file wouldn't hold exactly the new value of %s", strings.Join(parts, "."))
+		return nil, fmt.Errorf("the file wouldn't hold exactly the new value of %s", strings.Join(parts, "."))
 	}
-	return nil
+	return problem, nil
+}
+
+func alone(src Sources, paths Paths, path string, doc map[string]any, parts []string) (Config, error) {
+	only := map[string]any{}
+	if version, ok := doc[schemaKey]; ok {
+		only[schemaKey] = version
+	}
+	provider := strings.Split(providerNameKey, ".")
+	if name, ok := lookup(doc, provider); ok {
+		if text, isText := name.(string); isText && src.Providers[text] != nil {
+			place(only, provider, name)
+		}
+	}
+	if value, ok := lookup(doc, parts); ok {
+		place(only, parts, value)
+	}
+	user, err := validateUser(path, only)
+	if err != nil {
+		return Config{}, err
+	}
+	return settle(src, paths, user)
+}
+
+func place(doc map[string]any, parts []string, value any) {
+	for _, name := range parts[:len(parts)-1] {
+		table, ok := doc[name].(map[string]any)
+		if !ok {
+			table = map[string]any{}
+			doc[name] = table
+		}
+		doc = table
+	}
+	doc[parts[len(parts)-1]] = value
 }
 
 func lookup(doc map[string]any, parts []string) (any, bool) {

@@ -51,11 +51,11 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 			err = errors.Join(err, fmt.Errorf("closing the terminal: %w", cerr))
 		}
 	}()
-	l := ttyLine{ctx: ctx, tty: tty, fd: int(tty.Fd())}
+	l := newTTYLine(ctx, tty, p.sanitizer.Width)
 
-	intro := p.describe(req) + p.reason(req) + p.others(req)
+	intro := p.describe(req) + l.wrap(p.warnings(req)+p.asker(req)+p.reason(req)+p.others(req))
 	if req.Notice != "" {
-		intro = "\n" + p.sanitizer.Sanitize(req.Notice) + "\n" + intro
+		intro = "\n" + l.wrap(p.sanitizer.Sanitize(req.Notice)) + "\n" + intro
 	}
 	if err := l.write(intro); err != nil {
 		return domain.Answer{}, err
@@ -63,12 +63,12 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 	if err := l.warnTall(intro, p.sanitizer.Width); err != nil {
 		return domain.Answer{}, err
 	}
-	question, retry := "Allow? [y]es once / [n]o: ", "Please answer y or n.\n"
+	question, retry := "Allow? [y]es once / [n]o or Enter: ", "Please answer y or n.\n"
 	switch {
-	case req.Offer.AlwaysAllow && req.Action.Kind == domain.ActionMCP:
-		question, retry = "Allow? [y]es once / [a]lways allow this tool / [n]o: ", "Please answer y, a or n.\n"
+	case req.Offer.AlwaysAllow && req.Action.AllowsWholeTool():
+		question, retry = "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter: ", "Please answer y, a or n.\n"
 	case req.Offer.AllowSession:
-		question, retry = "Allow? [y]es once / [a]lways allow / [s]ession / [n]o: ", "Please answer y, a, s or n.\n"
+		question, retry = "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter: ", "Please answer y, a, s or n.\n"
 	}
 	if len(req.Batch) > 0 {
 		retry = strings.TrimSuffix(retry, ".\n") + ", or b to see all " + strconv.Itoa(len(req.Batch)+1) + ".\n"
@@ -84,7 +84,7 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 		case "", "n", "no":
 			return domain.Answer{Choice: domain.ChoiceDeny}, nil
 		case "a", "always":
-			if req.Offer.AlwaysAllow && req.Action.Kind == domain.ActionMCP {
+			if req.Offer.AlwaysAllow && req.Action.AllowsWholeTool() {
 				return domain.Answer{Choice: domain.ChoiceAlwaysAllow}, nil
 			}
 			if req.Offer.AlwaysAllow {
@@ -107,13 +107,13 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 				if err != nil || choice != 0 {
 					return domain.Answer{Choice: choice}, err
 				}
-				if err := l.write(p.describe(req) + p.reason(req) + p.others(req)); err != nil {
+				if err := l.write(p.describe(req) + l.wrap(p.asker(req)+p.reason(req)+p.others(req))); err != nil {
 					return domain.Answer{}, err
 				}
 				continue
 			}
 		}
-		if err := l.write(retry); err != nil {
+		if err := l.write(l.wrap(retry)); err != nil {
 			return domain.Answer{}, err
 		}
 	}
@@ -127,13 +127,17 @@ func (p *Prompter) chooseEntry(l ttyLine, req domain.ApprovalRequest) (domain.En
 	index, shown := 0, -1
 	for {
 		if index != shown {
-			text := fmt.Sprintf("  adds:    %s\n  to:      %s\n", p.exact(choices[index].String()), p.exact(req.Offer.AllowlistPath))
+			text := fmt.Sprintf("  adds:    %s\n", p.exact(choices[index].String()))
+			if means := choices[index].PrefixMeans(); means != "" {
+				text += fmt.Sprintf("  allows:  %s\n", p.exact(means))
+			}
+			text += fmt.Sprintf("  to:      %s\n", p.line(req.Offer.AllowlistPath))
 			if err := l.write(text); err != nil {
 				return domain.Entry{}, false, err
 			}
 			shown = index
 		}
-		answer, err := l.ask("Add it to the allowlist and run? [y]es / [p]refix entry / [n]o, go back: ")
+		answer, err := l.ask("Add it to the allowlist and run? [y]es / [p]refix entry / [n]o or Enter, go back: ")
 		if err != nil {
 			return domain.Entry{}, false, err
 		}
@@ -146,7 +150,7 @@ func (p *Prompter) chooseEntry(l ttyLine, req domain.ApprovalRequest) (domain.En
 		case "", "n", "no":
 			return domain.Entry{}, false, nil
 		}
-		if err := l.write("Please answer y, p or n.\n"); err != nil {
+		if err := l.write(l.wrap("Please answer y, p or n.\n")); err != nil {
 			return domain.Entry{}, false, err
 		}
 	}
@@ -157,15 +161,18 @@ func (p *Prompter) Report(_ context.Context, effect domain.Effect) error {
 	if effect.Err != nil {
 		reason = p.sanitizer.Sanitize(effect.Err.Error())
 	}
-	text := effect.Describe(p.exact(effect.Path), reason)
+	text := effect.Describe(p.line(effect.Path), reason)
 	if text == "" {
 		return nil
+	}
+	if back := effect.TakenBackWith(); back != "" {
+		text += "\n" + back
 	}
 	tty, err := os.OpenFile(ttyPath, os.O_WRONLY, 0)
 	if err != nil {
 		return fmt.Errorf("opening the terminal to show %q: %w", text, err)
 	}
-	_, err = io.WriteString(tty, text+"\n")
+	_, err = io.WriteString(tty, newTTYLine(context.Background(), tty, p.sanitizer.Width).wrap(text)+"\n")
 	if err != nil {
 		err = fmt.Errorf("showing %q on the terminal: %w", text, err)
 	}
@@ -176,21 +183,35 @@ func (p *Prompter) Report(_ context.Context, effect domain.Effect) error {
 }
 
 type ttyLine struct {
-	ctx context.Context
-	tty *os.File
-	fd  int
+	ctx   context.Context
+	tty   *os.File
+	fd    int
+	cols  int
+	width func(string) int
+}
+
+func newTTYLine(ctx context.Context, tty *os.File, width func(string) int) ttyLine {
+	l := ttyLine{ctx: ctx, tty: tty, fd: int(tty.Fd()), width: width}
+	if size, err := unix.IoctlGetWinsize(l.fd, unix.TIOCGWINSZ); err == nil {
+		l.cols = int(size.Col)
+	}
+	return l
+}
+
+func (l ttyLine) wrap(text string) string {
+	return wrapProse(text, l.cols, l.width)
 }
 
 func (l ttyLine) warnTall(shown string, width func(string) int) error {
 	size, err := unix.IoctlGetWinsize(l.fd, unix.TIOCGWINSZ)
 	if err != nil {
-		return l.write(fmt.Sprintf("(the request above is %d lines, and the window's size can't be read: %v; scroll up to read all of it before you answer)\n", strings.Count(shown, "\n"), err))
+		return l.write(l.wrap(fmt.Sprintf("(the request above is %d lines, and the window's size can't be read: %v; scroll up to read all of it before you answer)\n", strings.Count(shown, "\n"), err)))
 	}
 	rows := shownRows(shown, int(size.Col), width)
 	if size.Row == 0 || rows < int(size.Row)-1 {
 		return nil
 	}
-	return l.write(fmt.Sprintf("(the request above takes %d rows, more than this window's %d: scroll up to read all of it before you answer)\n", rows, size.Row))
+	return l.write(l.wrap(fmt.Sprintf("(the request above takes %d rows, more than this window's %d: scroll up to read all of it before you answer)\n", rows, size.Row)))
 }
 
 func shownRows(text string, cols int, width func(string) int) int {
@@ -217,13 +238,13 @@ func (l ttyLine) ask(question string) (string, error) {
 	if err := discardInput(l.fd); err != nil {
 		return "", fmt.Errorf("discard input typed before the prompt: %w", err)
 	}
-	if err := l.write(question); err != nil {
+	if err := l.write(l.wrap(question)); err != nil {
 		return "", err
 	}
-	text, err := readLine(l.ctx, l.fd)
+	text, err := readLine(l.ctx, l.fd, maxAnswerBytes)
 	switch {
 	case l.ctx.Err() != nil:
-		return "", fmt.Errorf("%w: %w", domain.ErrPromptCancelled, l.ctx.Err())
+		return "", errors.Join(fmt.Errorf("%w: %w", domain.ErrPromptCancelled, l.ctx.Err()), l.write("\n"))
 	case errors.Is(err, errAnswerTooLong):
 		return invalidAnswer, nil
 	case err != nil:
@@ -232,7 +253,7 @@ func (l ttyLine) ask(question string) (string, error) {
 	return strings.ToLower(strings.TrimSpace(text)), nil
 }
 
-func readLine(ctx context.Context, fd int) (string, error) {
+func readLine(ctx context.Context, fd, most int) (string, error) {
 	var line []byte
 	tooLong := false
 	var buf [256]byte
@@ -265,7 +286,7 @@ func readLine(ctx context.Context, fd int) (string, error) {
 				break
 			}
 		}
-		if len(line)+end > maxAnswerBytes {
+		if len(line)+end > most {
 			tooLong = true
 		} else {
 			line = append(line, chunk[:end]...)
@@ -291,6 +312,7 @@ func (p *Prompter) askBatch(l ttyLine, req domain.ApprovalRequest) (domain.Choic
 		}
 		fmt.Fprintf(&b, "\nCall %d of %d: %s\n", i+1, n, what)
 		b.WriteString(p.body(call))
+		b.WriteString(p.warnings(call))
 		b.WriteString(p.reason(call))
 	}
 	if err := l.write(b.String()); err != nil {
@@ -299,7 +321,7 @@ func (p *Prompter) askBatch(l ttyLine, req domain.ApprovalRequest) (domain.Choic
 	if err := l.warnTall(b.String(), p.sanitizer.Width); err != nil {
 		return 0, err
 	}
-	question := fmt.Sprintf("Allow all %d? [y]es, these %d once / [n]o to all %d / [o]ne at a time: ", n, n, n)
+	question := fmt.Sprintf("Allow all %d? [y]es, these %d once / [n]o to all %d, or Enter / [o]ne at a time: ", n, n, n)
 	for {
 		answer, err := l.ask(question)
 		if err != nil {
@@ -313,10 +335,25 @@ func (p *Prompter) askBatch(l ttyLine, req domain.ApprovalRequest) (domain.Choic
 		case "o", "one":
 			return 0, nil
 		}
-		if err := l.write("Please answer y, n or o.\n"); err != nil {
+		if err := l.write(l.wrap("Please answer y, n or o.\n")); err != nil {
 			return 0, err
 		}
 	}
+}
+
+func (p *Prompter) asker(req domain.ApprovalRequest) string {
+	if req.Extension == "" {
+		return ""
+	}
+	return "  asked by the extension " + p.sanitizer.Sanitize(req.Extension) + "\n"
+}
+
+func (p *Prompter) warnings(req domain.ApprovalRequest) string {
+	var b strings.Builder
+	for _, line := range req.Warnings {
+		b.WriteString("  ⚑ " + p.sanitizer.Sanitize(line) + "\n")
+	}
+	return b.String()
 }
 
 func (p *Prompter) reason(req domain.ApprovalRequest) string {
@@ -341,9 +378,14 @@ func (p *Prompter) others(req domain.ApprovalRequest) string {
 func (p *Prompter) describe(req domain.ApprovalRequest) string {
 	switch req.Action.Kind {
 	case domain.ActionEdit:
+		if req.Action.Edit.Change != "" {
+			return "\nZest needs your approval to change a file.\n" + p.body(req)
+		}
 		return "\nZest needs your approval to apply an edit.\n" + p.body(req)
 	case domain.ActionMCP:
 		return "\nZest needs your approval to call an MCP tool.\n" + p.body(req)
+	case domain.ActionExtension:
+		return "\nZest needs your approval to call an extension tool.\n" + p.body(req)
 	case domain.ActionRead:
 		return "\nZest needs your approval to read a file.\n" + p.body(req)
 	case domain.ActionSearch:
@@ -361,6 +403,8 @@ func (p *Prompter) body(req domain.ApprovalRequest) string {
 		return p.describeEdit(req)
 	case domain.ActionMCP:
 		return p.describeMCP(req)
+	case domain.ActionExtension:
+		return p.describeExtension(req.Action)
 	case domain.ActionRead:
 		return p.describeRead(req.Action.Read)
 	case domain.ActionSearch:
@@ -368,7 +412,7 @@ func (p *Prompter) body(req domain.ApprovalRequest) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "  tool:    %s\n", p.exact(req.Action.Tool))
-	fmt.Fprintf(&b, "  runs in: %s\n", p.exact(req.SessionRoot))
+	fmt.Fprintf(&b, "  runs in: %s\n", p.exact(req.RunsIn()))
 	p.block(&b, "command", req.Action.Command)
 	if len(req.Shell.Hints) > 0 {
 		hints := make([]string, len(req.Shell.Hints))
@@ -386,17 +430,22 @@ func (p *Prompter) body(req domain.ApprovalRequest) string {
 func (p *Prompter) describeEdit(req domain.ApprovalRequest) string {
 	change := req.Action.Edit
 	var b strings.Builder
-	fmt.Fprintf(&b, "  file:    %s\n", p.exact(change.Path))
+	fmt.Fprintf(&b, "  file:    %s\n", p.line(change.Path))
 	if change.Target != "" {
-		fmt.Fprintf(&b, "  leads to: %s\n", p.exact(change.Target))
+		fmt.Fprintf(&b, "  leads to: %s\n", p.line(change.Target))
 	}
 	fmt.Fprintf(&b, "  where:   %s\n", change.Location.Describe())
-	if change.Location == domain.LocationOutside || change.Diff == "" {
-		p.block(&b, "old text", change.OldText)
-		p.block(&b, "new text", change.NewText)
+	if change.Change != "" {
+		fmt.Fprintf(&b, "  change:  %s\n", p.exact(change.Change))
 		return b.String()
 	}
-	p.block(&b, "diff", strings.TrimSuffix(change.Diff, "\n"))
+	if change.Location == domain.LocationOutside || change.Diff == "" {
+		removed, added := domain.MarkSpacingChanges(strings.Split(p.exactText(change.OldText), "\n"), strings.Split(p.exactText(change.NewText), "\n"))
+		p.lines(&b, "old text", removed)
+		p.lines(&b, "new text", added)
+		return b.String()
+	}
+	p.lines(&b, "diff", domain.ShortenLongLines(domain.MarkDiffSpacing(strings.Split(strings.TrimSuffix(domain.EscapeMarks(p.sanitizer.RevealDiff(change.Diff, change.Path)), "\n"), "\n"))))
 	return b.String()
 }
 
@@ -409,11 +458,21 @@ func (p *Prompter) describeMCP(req domain.ApprovalRequest) string {
 	return b.String()
 }
 
+func (p *Prompter) describeExtension(a domain.Action) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "  tool:    %s\n", p.exact(a.Tool))
+	if doors := a.Extension.OpenDoors(); len(doors) > 0 {
+		fmt.Fprintf(&b, "  doors:   %s\n", p.exact(domain.DoorNames(doors)))
+	}
+	p.block(&b, "input", a.Extension.Input)
+	return b.String()
+}
+
 func (p *Prompter) describeRead(read domain.FileRead) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "  file:    %s\n", p.exact(read.Path))
+	fmt.Fprintf(&b, "  file:    %s\n", p.line(read.Path))
 	if read.Linked {
-		fmt.Fprintf(&b, "  leads to: %s\n", p.exact(read.Real))
+		fmt.Fprintf(&b, "  leads to: %s\n", p.line(read.Real))
 	}
 	fmt.Fprintf(&b, "  where:   %s\n", read.Where())
 	fmt.Fprintf(&b, "  lines:   %s\n", read.Range())
@@ -422,17 +481,20 @@ func (p *Prompter) describeRead(read domain.FileRead) string {
 
 func (p *Prompter) describeSearch(a domain.Action) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "  folder:  %s\n", p.exact(a.Read.Path))
+	fmt.Fprintf(&b, "  folder:  %s\n", p.line(a.Read.Path))
 	if a.Read.Linked {
-		fmt.Fprintf(&b, "  leads to: %s\n", p.exact(a.Read.Real))
+		fmt.Fprintf(&b, "  leads to: %s\n", p.line(a.Read.Real))
 	}
 	fmt.Fprintf(&b, "  where:   %s\n", a.Read.Where())
-	fmt.Fprintf(&b, "  finds:   %s\n", p.exact(a.Search.Describe("")))
+	fmt.Fprintf(&b, "  finds:   %s\n", p.line(a.Search.Describe("")))
 	return b.String()
 }
 
 func (p *Prompter) block(b *strings.Builder, label, text string) {
-	lines := strings.Split(p.exact(text), "\n")
+	p.lines(b, label, strings.Split(domain.MarkTabs(p.exactText(text)), "\n"))
+}
+
+func (p *Prompter) lines(b *strings.Builder, label string, lines []string) {
 	if len(lines) > 1 {
 		fmt.Fprintf(b, "  %s (%d lines):\n", label, len(lines))
 	} else {
@@ -440,7 +502,7 @@ func (p *Prompter) block(b *strings.Builder, label, text string) {
 	}
 	for i := 0; i < len(lines); {
 		blank := i
-		for blank < len(lines) && strings.TrimSpace(lines[blank]) == "" {
+		for blank < len(lines) && strings.Trim(lines[blank], domain.Blanks+string(domain.MarkedTab)) == "" {
 			blank++
 		}
 		if run := blank - i; run >= minBlankRun {
@@ -448,11 +510,19 @@ func (p *Prompter) block(b *strings.Builder, label, text string) {
 			i = blank
 			continue
 		}
-		fmt.Fprintf(b, "    %s\n", lines[i])
+		fmt.Fprintf(b, "    %s\n", domain.SpacingShown(lines[i]))
 		i++
 	}
 }
 
 func (p *Prompter) exact(text string) string {
 	return p.sanitizer.Reveal(text)
+}
+
+func (p *Prompter) exactText(text string) string {
+	return domain.EscapeMarks(p.exact(text))
+}
+
+func (p *Prompter) line(text string) string {
+	return p.sanitizer.RevealLine(text)
 }

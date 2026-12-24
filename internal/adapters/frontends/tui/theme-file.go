@@ -97,6 +97,8 @@ func ReadTheme(dir, name string) (Theme, error) {
 	return t, nil
 }
 
+const onlyRegularThemes = "; Zest reads only regular theme files"
+
 func readThemeFile(path string) (data []byte, problem string) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -106,10 +108,10 @@ func readThemeFile(path string) (data []byte, problem string) {
 		return nil, err.Error()
 	}
 	if info.Mode()&fs.ModeSymlink != 0 {
-		return nil, "it is a symbolic link; Zest reads only regular theme files"
+		return nil, "it is a symbolic link" + onlyRegularThemes
 	}
 	if !info.Mode().IsRegular() {
-		return nil, "it is not a regular file"
+		return nil, "it is not a regular file" + onlyRegularThemes
 	}
 	if info.Size() > maxThemeBytes {
 		return nil, "it is larger than 64 KiB"
@@ -128,7 +130,7 @@ func readThemeFile(path string) (data []byte, problem string) {
 		return nil, err.Error()
 	}
 	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
-		return nil, "it is not a regular file"
+		return nil, "it is not a regular file" + onlyRegularThemes
 	}
 	read, err := io.ReadAll(io.LimitReader(f, maxThemeBytes+1))
 	if err != nil {
@@ -160,6 +162,10 @@ type themeColors struct {
 }
 
 func parseTheme(name string, data []byte) (Theme, string) {
+	var raw jsontext.Value
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return Theme{}, decodeProblem(err)
+	}
 	var doc themeDoc
 	if err := json.Unmarshal(data, &doc, json.RejectUnknownMembers(true)); err != nil {
 		return Theme{}, decodeProblem(err)
@@ -214,7 +220,10 @@ func decodeProblem(err error) string {
 		if errors.Is(serr.Err, jsontext.ErrDuplicateName) {
 			return fmt.Sprintf("duplicate key %q", dotted(serr.JSONPointer))
 		}
-		return "it isn't valid JSON: " + serr.Err.Error()
+		if errors.Is(serr.Err, io.ErrUnexpectedEOF) {
+			return "it isn't valid JSON: it ends too early"
+		}
+		return fmt.Sprintf("it isn't valid JSON at byte %d", serr.ByteOffset+1)
 	}
 	if serr, ok := errors.AsType[*json.SemanticError](err); ok {
 		key := dotted(serr.JSONPointer)

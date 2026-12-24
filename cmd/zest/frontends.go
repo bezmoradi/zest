@@ -6,12 +6,14 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/frontends/jsonl"
 	printsink "github.com/bezmoradi/zest/internal/adapters/frontends/print"
 	"github.com/bezmoradi/zest/internal/adapters/sanitizers/ansi"
+	"github.com/bezmoradi/zest/internal/adapters/sanitizers/hiding"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
 func newSanitizer() contracts.Sanitizer {
-	return ansi.New()
+	return hiding.New(hiding.Config{Sanitizer: ansi.New(), Keys: keysRead.inProse, Mark: agentdomain.HiddenKey})
 }
 
 func newSink(output string, stdout, stderr io.Writer, sanitizer contracts.Sanitizer) agentports.EventSink {

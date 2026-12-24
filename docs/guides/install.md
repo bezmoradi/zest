@@ -60,7 +60,7 @@ Use the newest tag that `git tag` lists. `make build` writes `./zest`; copy it t
 
 ## Store the API key
 
-Zest needs an API key for its provider: Anthropic's by default, or OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)). The first time you run `zest` with no key, its welcome screen asks for the key, which it hides behind `********` and a count of its characters, and stores it in the key file, then lets you pick the default model; `/settings` in a session changes the rest. To store only the key, use Zest's key file:
+Zest needs an API key for its provider: Anthropic's by default, or OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)). The first time you run `zest` with no key, its welcome screen asks for the provider, Anthropic or OpenAI, then for its key, which it hides behind `********` and a count of its characters, and stores it in the key file, then lets you pick the default model; `/settings` in a session changes the rest. To store only the key, use Zest's key file:
 
 ```sh
 zest key set
@@ -91,7 +91,7 @@ cd ~/projects/my-app
 zest
 ```
 
-With no API key yet, Zest first opens the [welcome screen](../reference/commands.md#the-welcome-screen): paste the key, pick the default model, and the session opens. At the top of the session, Zest shows these notices, each only when it applies:
+With no API key yet, Zest first opens the [welcome screen](../reference/commands.md#the-welcome-screen): pick the provider, paste its key, pick the default model, and the session opens. At the top of the session, Zest shows these notices, each only when it applies:
 
 - once per state folder, a notice on what Zest can do with your permissions (see [The security model](../security.md)); `zest --print` writes it on stderr instead;
 - once per state folder, when the key comes from `ANTHROPIC_API_KEY` rather than the key file, that it uses the variable, and that `zest key set` stores the key in the key file;
@@ -125,17 +125,22 @@ It is also off whenever `CI` or `GITHUB_ACTIONS` is set to a non-empty value. [T
 
 ## Uninstall
 
-`zest config path` prints Zest's folders; run it first, while `zest` is still there. Then delete the binary from the folder you installed it in, `~/.local/bin` unless you set `ZEST_INSTALL_DIR`:
+Do two things first, while `zest` is still there:
+
+- With `key_source = "keychain"`, the key is in the system keychain, not in Zest's folders: `zest key rm` deletes the entry, named `zest`, of the current provider. If you stored a key for both providers, set `provider.name` to the other one and run it again.
+- A [background command](../reference/background-shells.md) of a session that crashed can still run. Start `zest` in the project's folder: it names such commands and asks whether to stop them; press `y`.
+
+Then print Zest's folders and delete the binary from the folder you installed it in, `~/.local/bin` unless you set `ZEST_INSTALL_DIR`:
 
 ```sh
 zest config path
 rm ~/.local/bin/zest
 ```
 
-The config folder holds your config file and key file; the state folder holds your sessions and logs. To delete them too, remove the folders `zest config path` printed. On macOS both are one folder, whose name has a space in it, so quote it:
+The config folder holds your config file and key file; the state folder holds your sessions and logs. To delete them too, remove the folders `zest config path` printed. On macOS both are one folder:
 
 ```sh
-rm -r "$HOME/Library/Application Support/zest"
+rm -r ~/.zest
 ```
 
 On Linux, without `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or `ZEST_HOME` set:
@@ -143,5 +148,7 @@ On Linux, without `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or `ZEST_HOME` set:
 ```sh
 rm -r ~/.config/zest ~/.local/state/zest
 ```
+
+A Zest that crashed can leave background commands running. Before you uninstall, start `zest` once more in the folder where it crashed: it lists them and offers to stop them.
 
 Remove the `export PATH=...` line from your shell's profile if you added one only for Zest. Skills in `~/.agents/skills/` and your `~/.agents/AGENTS.md` belong to every agent that reads them, so Zest's uninstall leaves them.

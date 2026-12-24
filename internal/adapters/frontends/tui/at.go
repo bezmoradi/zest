@@ -1,14 +1,21 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const maxFileRows = 8
+const (
+	maxFileRows     = 8
+	minFileListRows = 2
+)
 
 type fileListState int
 
@@ -20,12 +27,14 @@ const (
 
 type filesMsg struct {
 	files []string
+	cut   bool
 	err   error
 }
 
 type fileCompletion struct {
 	state  fileListState
 	files  []string
+	cut    bool
 	token  string
 	sel    int
 	top    int
@@ -50,15 +59,17 @@ func (m *model) atToken() (string, bool) {
 	return word, true
 }
 
+func (m *model) fileListOpen() bool {
+	_, ok := m.atToken()
+	return ok && m.at.state == filesListed && m.input.Value() != m.at.closed
+}
+
 func (m *model) fileItems() []string {
-	token, ok := m.atToken()
-	if !ok || m.input.Value() == m.at.closed {
+	if !m.fileListOpen() {
 		return nil
 	}
-	if m.at.state != filesListed {
-		return nil
-	}
-	typed := strings.ToLower(strings.TrimPrefix(token, "@"))
+	token, _ := m.atToken()
+	typed := strings.ToLower(agentdomain.MentionTyped(token))
 	var first, rest []string
 	for _, f := range m.at.files {
 		lower := strings.ToLower(f)
@@ -70,7 +81,7 @@ func (m *model) fileItems() []string {
 		}
 	}
 	items := append(first, rest...)
-	if len(items) == 1 && "@"+items[0] == token {
+	if len(items) == 1 && agentdomain.Mention(items[0]) == token {
 		return nil
 	}
 	if token != m.at.token {
@@ -81,6 +92,7 @@ func (m *model) fileItems() []string {
 
 func (m *model) listFiles() tea.Cmd {
 	if _, ok := m.atToken(); !ok {
+		m.at.token = ""
 		if m.at.state == filesListed {
 			m.at.state = filesNotListed
 		}
@@ -92,32 +104,31 @@ func (m *model) listFiles() tea.Cmd {
 	m.at.state = filesListing
 	list, ctx := m.cfg.ProjectFiles, m.parent
 	return func() tea.Msg {
-		files, err := list(ctx)
-		return filesMsg{files: files, err: err}
+		files, cut, err := list(ctx)
+		return filesMsg{files: files, cut: cut, err: err}
 	}
 }
 
 func (m *model) onFiles(msg filesMsg) {
 	if msg.err != nil {
 		m.at.state = filesListed
-		m.at.files = nil
+		m.at.files, m.at.cut = nil, false
 		m.commitError("couldn't list the project's files for @: " + m.sanitize(msg.err.Error()))
 		return
 	}
-	m.at.state, m.at.files = filesListed, msg.files
+	m.at.state, m.at.files, m.at.cut = filesListed, msg.files, msg.cut
 }
 
 func (m *model) fileKey(stroke string, items []string) bool {
 	m.at.sel = min(m.at.sel, len(items)-1)
 	switch stroke {
 	case "up":
-		m.at.sel = max(m.at.sel-1, 0)
+		m.at.sel = (m.at.sel + len(items) - 1) % len(items)
 	case "down":
-		m.at.sel = min(m.at.sel+1, len(items)-1)
+		m.at.sel = (m.at.sel + 1) % len(items)
 	case "tab":
 		token, _ := m.atToken()
-		value := m.input.Value()
-		m.setInput(strings.TrimSuffix(value, token) + "@" + items[m.at.sel] + " ")
+		m.setInput(strings.TrimSuffix(m.typedText(), token) + agentdomain.Mention(items[m.at.sel]) + " ")
 	case "esc":
 		m.at.closed = m.input.Value()
 	default:
@@ -137,12 +148,35 @@ func (m *model) fileLines(items []string, room int) []string {
 	for i := m.at.top; i < m.at.top+rows; i++ {
 		lead, style := span{"  ", th.plain}, th.muted
 		if i == m.at.sel {
-			lead, style = span{glyphSelected + " ", th.accent}, th.accent
+			lead, style = span{glyphSelected + " ", th.accentRegular}, th.accentRegular
 		}
 		lines = append(lines, fit(spans(lead, span{m.reveal(items[i]), style}), m.width))
 	}
+	var parts []string
 	if more := len(items) - rows; more > 0 {
-		lines = append(lines, th.muted.Render(fit("  "+plural(more, "more file", "more files")+" · Tab completes · Esc closes", m.width)))
+		parts = append(parts, agentdomain.CountOf(more, "more file", "more files"))
 	}
-	return lines
+	if m.at.cut {
+		parts = append(parts, m.cutListText())
+	}
+	if len(parts) == 0 {
+		return lines
+	}
+	parts[0] = "  " + parts[0]
+	return append(lines, th.muted.Render(droppingParts(append(parts, "Tab completes", "Esc closes"), m.width)))
+}
+
+func (m *model) cutListText() string {
+	return "first " + conversation.GroupDigits(int64(m.cfg.MaxProjectFiles)) + " files only"
+}
+
+func (m *model) noFileLines() []string {
+	if !m.fileListOpen() || !m.at.cut {
+		return nil
+	}
+	token, _ := m.atToken()
+	if slices.ContainsFunc(m.at.files, func(f string) bool { return agentdomain.Mention(f) == token }) {
+		return nil
+	}
+	return []string{m.th.muted.Render(droppingParts([]string{"  no match", m.cutListText()}, m.width))}
 }

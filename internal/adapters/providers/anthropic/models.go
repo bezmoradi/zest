@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -49,7 +50,7 @@ func (a *Adapter) ListsModel(ctx context.Context, id string) (bool, error) {
 	}
 	after := ""
 	for range maxModelPages {
-		page, err := a.modelPage(ctx, key.Reveal(), after)
+		page, err := a.modelPage(ctx, key, after)
 		if err != nil {
 			return false, err
 		}
@@ -74,11 +75,11 @@ func (a *Adapter) ChecksKey(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("loading the API key from %s: %w", a.keys.Source(), err)
 	}
-	_, err = a.modelPage(ctx, key.Reveal(), "")
+	_, err = a.modelPage(ctx, key, "")
 	return err
 }
 
-func (a *Adapter) modelPage(ctx context.Context, key, after string) (_ modelPage, err error) {
+func (a *Adapter) modelPage(ctx context.Context, key apiKey, after string) (_ modelPage, err error) {
 	endpoint := strings.TrimSuffix(a.endpoint, "/messages") + "/models"
 	query := url.Values{"limit": {strconv.Itoa(modelPageSize)}}
 	if after != "" {
@@ -88,15 +89,15 @@ func (a *Adapter) modelPage(ctx context.Context, key, after string) (_ modelPage
 	if err != nil {
 		return modelPage{}, fmt.Errorf("creating the model list request: %w", err)
 	}
-	req.Header.Set("x-api-key", key)
+	req.Header.Set("x-api-key", key.Reveal())
 	req.Header.Set("anthropic-version", apiVersion)
 	req.Header.Set("accept", "application/json")
 	res, err := a.client.Do(req)
 	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil && !wire.NamesProxy(err) {
 			return modelPage{}, ctxErr
 		}
-		return modelPage{}, fmt.Errorf("the model list request failed: %w", err)
+		return modelPage{}, fmt.Errorf("the model list request failed: %s", key.Redact(wire.ConnectionFailure(err)))
 	}
 	defer func() {
 		if cerr := res.Body.Close(); cerr != nil {

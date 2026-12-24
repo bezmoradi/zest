@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -15,7 +15,8 @@ import (
 )
 
 const (
-	name             = "explore"
+	Name             = "explore"
+	name             = Name
 	maxInputBytes    = 64 << 10
 	maxQuestionRunes = 4000
 	inputSchema      = `{"type":"object","properties":{"question":{"type":"string"},"helper":{"type":"string"},"close":{"type":"string"}},"additionalProperties":false}`
@@ -55,15 +56,12 @@ func (t *Tool) Name() string {
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
-	return conversation.ToolSpec{Name: name, Description: t.description, InputSchema: []byte(inputSchema), ReadOnly: true}
+	return conversation.ToolSpec{Name: name, Description: t.description, InputSchema: []byte(inputSchema), ReadOnly: true, Role: conversation.RolePlanning}
 }
 
 func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
-	if len(raw) > maxInputBytes {
-		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
-	}
 	var in input
-	if err := toolinput.Decode(raw, &in); err != nil {
+	if err := toolinput.Decode(raw, maxInputBytes, &in); err != nil {
 		return domain.PreparedCall{}, err
 	}
 	if in.Close != nil {
@@ -123,30 +121,50 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks doma
 		return domain.Outcome{}, fmt.Errorf("explore tool: call %s has no helper to run", call.CallID)
 	}
 	result := hooks.Explore(ctx, call.CallID, call.Action)
+	out := t.outcome(call, hooks, result)
+	if result.Helper != "" {
+		out.WithoutID = strings.ReplaceAll(out.Content, result.Helper, "the helper")
+	}
+	out.Took, out.CostMicroUSD = result.Took, result.Cost
+	return out, nil
+}
+
+func (t *Tool) outcome(call domain.PreparedCall, hooks domain.ExecHooks, result domain.ExploreResult) domain.Outcome {
 	if result.Refused != "" {
-		return domain.Outcome{Status: domain.StatusFailed, Content: t.sanitizer.Sanitize(result.Refused), IsError: true, Summary: t.sanitizer.Sanitize(result.Refused)}, nil
+		return domain.Outcome{Status: domain.StatusFailed, Content: t.sanitizer.Sanitize(result.Refused), IsError: true, Summary: t.sanitizer.Sanitize(result.Refused)}
 	}
 	summary := t.sanitizer.Sanitize(result.Summary())
 	if result.Op == permission.HelperClose {
-		return domain.Outcome{Status: domain.StatusCompleted, Content: "closed " + result.Helper, Summary: summary}, nil
+		return domain.Outcome{Status: domain.StatusCompleted, Content: "closed " + result.Helper, Summary: summary}
 	}
 	switch result.End.Reason {
 	case domain.EndCancelled:
-		return domain.Outcome{Status: domain.StatusCancelled, Content: "cancelled: the run was cancelled while " + result.Helper + " worked", IsError: true}, nil
+		return domain.Outcome{Status: domain.StatusCancelled, Content: "cancelled: the run was cancelled while " + result.Helper + " worked", IsError: true}
 	case domain.EndFinished, domain.EndLimit:
 		answer := strings.TrimSpace(result.Answer)
-		if answer == "" {
-			answer = "[" + result.Helper + " ended without an answer]"
+		shown := answer
+		if shown == "" {
+			shown = "[" + result.Helper + " ended without an answer]"
 		}
+		trail := "\n"
 		if note := result.LimitNote(); note != "" {
-			answer += "\n\n" + note
+			trail += note + "\n\n"
 		}
-		answer += "\n\n" + result.Footer()
-		return domain.Outcome{Status: domain.StatusCompleted, Content: t.sanitizer.Sanitize(answer), Summary: summary}, nil
+		trail += result.Footer()
+		out := domain.Outcome{Status: domain.StatusCompleted, Content: t.sanitizer.Sanitize(shown + "\n" + trail), Summary: summary}
+		if hooks.Capture > 0 {
+			out.Raw = &domain.RawResult{
+				Source:         domain.SourceExplore,
+				Trail:          t.sanitizer.Sanitize(trail),
+				MaxOutputBytes: domain.FilterOutputCap,
+				Explore:        &domain.RawExplore{Helper: result.Helper, Question: call.Action.Question, Answer: domain.WholeStream(answer)},
+			}
+		}
+		return out
 	}
 	text := "explore failed: " + result.Helper + "'s run ended with " + result.End.Reason.String()
 	if result.End.Message != "" {
 		text += ": " + result.End.Message
 	}
-	return domain.Outcome{Status: domain.StatusFailed, Content: t.sanitizer.Sanitize(text), IsError: true, Summary: summary}, nil
+	return domain.Outcome{Status: domain.StatusFailed, Content: t.sanitizer.Sanitize(text), IsError: true, Summary: summary}
 }

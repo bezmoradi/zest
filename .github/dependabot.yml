@@ -3,7 +3,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: quarterly
     cooldown:
       default-days: 7
     groups:
@@ -15,7 +15,7 @@ updates:
       - /tools/repocheck
       - /proctor/tools/jsonlcheck
     schedule:
-      interval: weekly
+      interval: quarterly
     cooldown:
       default-days: 7
     groups:
@@ -24,9 +24,18 @@ updates:
   - package-ecosystem: docker
     directory: /proctor/environments/image
     schedule:
-      interval: weekly
+      interval: quarterly
     cooldown:
       default-days: 7
     groups:
       base-images:
+        patterns: ["*"]
+  - package-ecosystem: docker-compose
+    directory: /proctor/environments
+    schedule:
+      interval: quarterly
+    cooldown:
+      default-days: 7
+    groups:
+      compose-images:
         patterns: ["*"]

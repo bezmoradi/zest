@@ -18,7 +18,10 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/keys/env"
 	"github.com/bezmoradi/zest/internal/adapters/keys/file"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/contracts"
 )
+
+const stillWrong = "something else in the config file is still wrong, and Zest doesn't start until you correct it: "
 
 type configLoader func() (configs.Config, error)
 
@@ -30,6 +33,8 @@ func configSources(path string) configs.Sources {
 		File:       path,
 		Providers:  providerDecoders(),
 		KeySources: keySourceNames(),
+		OwnTools:   ownToolNames(),
+		Startable:  startableAfter,
 	}
 }
 
@@ -41,12 +46,12 @@ func keySourceNames() []string {
 	return []string{file.New("", "").Source(), env.New("").Source(), keychainSource}
 }
 
-func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate configLocator, sources func() configs.Sources) *cobra.Command {
+func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader, locate configLocator, sources func() configs.Sources) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "config",
-		Short: "Show, locate, check or change the config file",
+		Short: "Show, locate, check, read or change the config file",
 		Long:  "Zest reads one config file: config.toml in its config folder, or the file\n--config names. It never reads config from the project.",
-		Args:  exactArgs(0, "zest config takes show, path, check or set"),
+		Args:  exactArgs(0, "zest config takes show, path, check, get, set, unset, add or remove"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -70,7 +75,7 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 	cmd.AddCommand(&cobra.Command{
 		Use:   "check",
 		Short: "Check the config file, risky allowlist entries and the model ID",
-		Long:  "zest config check loads the config file and its theme as starting Zest does,\nwarns about risky allowlist entries, and checks model.id with\none request for the provider's model list.",
+		Long:  "zest config check loads the config file, its theme and the extensions that are\non as starting Zest does, checks that shell.executable is bash and lies outside\nthe current folder and that explore.model is a model of the provider, warns\nabout risky allowlist entries, and checks model.id with\none request for the provider's model list.",
 		Args:  exactArgs(0, "zest config check takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return checkConfig(cmd.Context(), stdout, exitCode, load)
@@ -79,35 +84,170 @@ func newConfigCommand(stdout io.Writer, exitCode *int, load configLoader, locate
 	cmd.AddCommand(&cobra.Command{
 		Use:   "set <key> <value>",
 		Short: "Set one key in the config file",
-		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new file must pass the\nsame checks as loading, and a new ui.theme must load as starting Zest loads it,\nor nothing is written. Put -- before a value that starts with -.",
-		Args:  exactArgs(2, "zest config set takes a key and a value, such as zest config set model.id claude-sonnet-5-5"),
+		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new value must pass the\nsame checks as loading, a new ui.theme must load as starting Zest loads it, a\nnew shell.executable must be bash and lie outside the current folder, and a new\nexplore.model or provider.name must leave explore.model a model of the\nprovider, or nothing is written. When another key is already wrong, a correct\nvalue is saved all the same, with a warning that names what is still wrong.\nPut -- before a value that starts with -.",
+		Args:  exactArgs(2, "zest config set takes a key and a value, such as zest config set model.id claude-sonnet-5-6"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return setConfig(cmd.Context(), stdout, stderr, exitCode, sources(), args[0], args[1])
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "get <key>",
+		Short: "Print the effective value of one key",
+		Long:  "zest config get prints the value of one key that zest config set takes, after\ndefaults, the file and the environment, as zest config show prints it.",
+		Args:  exactArgs(1, "zest config get takes a key, such as zest config get model.id"),
 		RunE: func(_ *cobra.Command, args []string) error {
-			return setConfig(stdout, exitCode, sources(), args[0], args[1])
+			return getConfig(stdout, exitCode, sources(), args[0])
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "unset <key>",
+		Short: "Remove one key from the config file, so its default applies",
+		Long:  "zest config unset removes one key that zest config set takes from the config\nfile, keeping every other byte, so its default applies again. A key that isn't\nset leaves the file as it is. The new file must pass the same checks as\nloading, except that a key which was wrong before may stay wrong, with a warning\nthat names it, and without provider.name explore.model must be a model of the\ndefault provider, or nothing is written.",
+		Args:  exactArgs(1, "zest config unset takes a key, such as zest config unset model.id"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return unsetConfig(cmd.Context(), stdout, stderr, exitCode, sources(), args[0])
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "add <list-key> <entry>",
+		Short: "Add one entry to a list in the config file",
+		Long:  "zest config add adds one entry to a list key, keeping every other byte of the\nfile. permissions.allow, permissions.deny and permissions.ask take a command,\nsuch as 'npm test', or 'npm *' for every npm command. hooks, tools,\npermissions.allow_mcp_tools and mcp.servers take one TOML inline table, such as\n'{event = \"turn_end\", command = [\"make\", \"check\"]}'; an mcp.servers entry\nalso holds the server's name = \"…\". The new file must pass the same checks as\nloading, or nothing is written. telemetry.headers holds secrets: edit it by\nhand.",
+		Args:  exactArgs(2, "zest config add takes a list key and an entry, such as zest config add permissions.allow 'npm test'"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return addConfig(cmd.Context(), stdout, stderr, exitCode, sources(), args[0], args[1])
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "remove <list-key> <entry|name|number>",
+		Short: "Remove one entry from a list in the config file",
+		Long:  "zest config remove removes one entry from a list key, keeping every other byte\nof the file. Name the entry as zest config add takes it for the permissions\nlists, by its name for tools, permissions.allow_mcp_tools and mcp.servers, or\nby its number as zest config show lists it, counting from 1. The new file must\npass the same checks as loading, or nothing is written.",
+		Args:  exactArgs(2, "zest config remove takes a list key and an entry, such as zest config remove permissions.allow 'npm test' or zest config remove hooks 1"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return removeConfig(cmd.Context(), stdout, exitCode, sources(), args[0], args[1])
 		},
 	})
 	return cmd
 }
 
-func setConfig(stdout io.Writer, exitCode *int, src configs.Sources, key, value string) error {
+func addConfig(ctx context.Context, stdout, stderr io.Writer, exitCode *int, src configs.Sources, key, value string) error {
+	sanitizer := newSanitizer()
+	change, err := configs.AddListEntry(ctx, src, key, value)
+	if err != nil {
+		*exitCode = configWriteExit(err)
+		return errors.New(sanitizer.Reveal(err.Error()))
+	}
+	if _, err := fmt.Fprintf(stdout, "Added %s to %s in %s.\n", sanitizer.Reveal(change.Entry), key, sanitizer.Reveal(change.Path)); err != nil {
+		return err
+	}
+	if change.Warning == "" {
+		return nil
+	}
+	return printNotice(stderr, "warning: "+sanitizer.Reveal(change.Warning))
+}
+
+func removeConfig(ctx context.Context, stdout io.Writer, exitCode *int, src configs.Sources, key, which string) error {
+	sanitizer := newSanitizer()
+	change, err := configs.RemoveListEntry(ctx, src, key, which)
+	if err != nil {
+		*exitCode = configWriteExit(err)
+		return errors.New(sanitizer.Reveal(err.Error()))
+	}
+	_, err = fmt.Fprintf(stdout, "Removed %s from %s in %s.\n", sanitizer.Reveal(change.Entry), key, sanitizer.Reveal(change.Path))
+	return err
+}
+
+func getConfig(stdout io.Writer, exitCode *int, src configs.Sources, key string) error {
+	sanitizer := newSanitizer()
+	s, err := configs.GetValue(src, key)
+	if err != nil {
+		*exitCode = configWriteExit(err)
+		return errors.New(sanitizer.Reveal(err.Error()))
+	}
+	_, err = fmt.Fprintln(stdout, settingText(s, sanitizer))
+	return err
+}
+
+func unsetConfig(ctx context.Context, stdout, stderr io.Writer, exitCode *int, src configs.Sources, key string) error {
+	sanitizer := newSanitizer()
+	change, err := configs.UnsetValue(ctx, src, key)
+	if err != nil {
+		*exitCode = configWriteExit(err)
+		return errors.New(sanitizer.Reveal(err.Error()))
+	}
+	if !change.Wrote {
+		_, err = fmt.Fprintf(stdout, "%s isn't set in %s, so nothing was written.\n", key, sanitizer.Reveal(change.Path))
+		return err
+	}
+	if _, err = fmt.Fprintf(stdout, "Removed %s from %s.\n", key, sanitizer.Reveal(change.Path)); err != nil {
+		return err
+	}
+	return noteStillWrong(stderr, sanitizer, change.StillWrong)
+}
+
+func noteStillWrong(stderr io.Writer, sanitizer contracts.Sanitizer, problem error) error {
+	if problem == nil {
+		return nil
+	}
+	return printNotice(stderr, "warning: "+stillWrong+sanitizer.Reveal(problem.Error()))
+}
+
+func settingText(s configs.Setting, sanitizer contracts.Sanitizer) string {
+	switch {
+	case s.Value == "":
+		return "(" + sanitizer.Reveal(s.Note) + ")"
+	case s.Note == "":
+		return sanitizer.Reveal(s.Value)
+	}
+	return sanitizer.Reveal(s.Value) + " (" + sanitizer.Reveal(s.Note) + ")"
+}
+
+func setConfig(ctx context.Context, stdout, stderr io.Writer, exitCode *int, src configs.Sources, key, value string) error {
 	sanitizer := newSanitizer()
 	paths, err := configs.Locate(src)
 	if err != nil {
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}
-	if key == themeKey && configs.ValidThemeName(value) {
-		if _, err := loadTheme(newThemeFiles(paths), value); err != nil {
-			*exitCode = agentdomain.ExitUsage
-			return errors.New(sanitizer.Reveal(err.Error() + "; nothing was written"))
-		}
+	if err := valueWorks(ctx, paths, key, value); err != nil {
+		*exitCode = agentdomain.ExitUsage
+		return err
 	}
-	change, err := configs.SetValue(src, key, value)
+	change, err := configs.SetValue(ctx, src, key, value)
 	if err != nil {
 		*exitCode = configWriteExit(err)
 		return errors.New(sanitizer.Reveal(err.Error()))
 	}
-	_, err = fmt.Fprintf(stdout, "Set %s = %s in %s.\n", key, sanitizer.Reveal(change.Literal), sanitizer.Reveal(change.Path))
-	return err
+	if _, err = fmt.Fprintf(stdout, "Set %s = %s in %s.\n", key, sanitizer.Reveal(change.Literal), sanitizer.Reveal(change.Path)); err != nil {
+		return err
+	}
+	return noteStillWrong(stderr, sanitizer, change.StillWrong)
+}
+
+func valueWorks(ctx context.Context, paths configs.Paths, key, value string) error {
+	var err error
+	switch {
+	case key == themeKey && configs.ValidThemeName(value):
+		_, err = loadTheme(newThemeFiles(paths), value)
+	case key == shellKey && configs.ValidShellName(value):
+		err = checkShell(ctx, value)
+	}
+	if err != nil {
+		return fmt.Errorf("%w; nothing was written", err)
+	}
+	return nil
+}
+
+func startableAfter(changed string, wasLoadable bool, cfg configs.Config) (stillWrong, refused error) {
+	problem := checkExploreModel(cfg)
+	switch {
+	case problem == nil:
+		return nil, nil
+	case changed == exploreModelKey:
+		return nil, problem
+	case changed != providerKey || !wasLoadable:
+		return problem, nil
+	}
+	return nil, fmt.Errorf("explore.model %q isn't a model of the %s provider, so unset explore.model first", cfg.ExploreModel, cfg.Provider)
 }
 
 func configWriteExit(err error) int {
@@ -115,7 +255,8 @@ func configWriteExit(err error) int {
 	_, isValue := errors.AsType[*configs.ValueError](err)
 	_, isEdit := errors.AsType[*configs.EditError](err)
 	_, isConfig := errors.AsType[*configs.UserConfigError](err)
-	if isKey || isValue || isEdit || isConfig {
+	_, isEnvironment := errors.AsType[*configs.EnvironmentError](err)
+	if isKey || isValue || isEdit || isConfig || isEnvironment {
 		return agentdomain.ExitUsage
 	}
 	return agentdomain.ExitError
@@ -142,14 +283,7 @@ func showConfig(ctx context.Context, stdout io.Writer, exitCode *int, load confi
 	}
 	b.WriteString("\n")
 	for _, s := range cfg.Settings() {
-		switch {
-		case s.Value == "":
-			fmt.Fprintf(&b, "%s = (%s)\n", s.Key, sanitizer.Reveal(s.Note))
-		case s.Note == "":
-			fmt.Fprintf(&b, "%s = %s\n", s.Key, sanitizer.Reveal(s.Value))
-		default:
-			fmt.Fprintf(&b, "%s = %s (%s)\n", s.Key, sanitizer.Reveal(s.Value), sanitizer.Reveal(s.Note))
-		}
+		fmt.Fprintf(&b, "%s = %s\n", s.Key, settingText(s, sanitizer))
 	}
 	b.WriteString("\n")
 	sources := newKeySources(cfg)
@@ -199,7 +333,23 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 	if err != nil {
 		return err
 	}
-	if _, err := loadTheme(newThemeFiles(cfg.Paths), cfg.Theme); err != nil {
+	if _, err := themeAtStart(cfg); err != nil {
+		*exitCode = agentdomain.ExitUsage
+		return err
+	}
+	if err := checkShell(ctx, cfg.Shell); err != nil {
+		*exitCode = agentdomain.ExitUsage
+		return err
+	}
+	if err := checkExploreModel(cfg); err != nil {
+		*exitCode = agentdomain.ExitUsage
+		return err
+	}
+	extensions, err := loadExtensions(ctx, processExtensionLoader(), cfg, "", false)
+	if err == nil {
+		err = extensions.unavailable
+	}
+	if err != nil {
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}
@@ -221,7 +371,7 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 			fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
 		}
 	}
-	for _, w := range configs.Lint(cfg, shellparse.RepositoryTop) {
+	for _, w := range slices.Concat(configs.Lint(cfg, shellparse.RepositoryTop, shellparse.UserHome), hookWarnings(cfg, "", cfg.ShellRunner == configs.RunnerContainer, nil), extensions.notices) {
 		fmt.Fprintf(&b, "warning: %s\n", sanitizer.Sanitize(w))
 	}
 	if w := modelWarning(ctx, cfg); w != "" {

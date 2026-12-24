@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
@@ -18,16 +20,18 @@ import (
 	sessionservices "github.com/bezmoradi/zest/internal/core/session/services"
 )
 
-func newSessionLifecycle(store sessionports.JournalStore, iso isolateOptions, cfg configs.Config, lazy bool) *sessionservices.Sessions {
+func newSessionLifecycle(ctx context.Context, store sessionports.JournalStore, iso isolateOptions, cfg configs.Config, logger contracts.Logger) *sessionservices.Sessions {
 	return sessionservices.NewSessions(sessionservices.SessionsConfig{
 		Store: store,
 		Inspector: func(root string) executionports.ProcessInspector {
 			return isolateInspector(iso, cfg, root, local.NewInspector())
 		},
 		Files:         newFileEditor(),
-		Snapshots:     newSnapshots(cfg),
+		Snapshots:     newSnapshots(cfg, logLeftFiles(ctx, logger)),
 		RetentionDays: cfg.RetentionDays,
-		CreateLazily:  lazy,
+		Dropped: func(id string) {
+			logger.Info(ctx, "session dropped, since it got no prompt or review", "session", id)
+		},
 	})
 }
 
@@ -42,7 +46,11 @@ func findSession(sessions sessionports.Sessions, opts options, cfg configs.Confi
 		return opened, agentdomain.ExitSuccess, nil
 	}
 	err = withRunnerHint(err, cfg)
-	if _, fixed := errors.AsType[*session.FixedSettingError](err); fixed || errors.Is(err, session.ErrInvalidID) {
+	_, fixed := errors.AsType[*session.FixedSettingError](err)
+	if opts.cont && !fixed && !errors.Is(err, session.ErrNoneToContinue) {
+		err = fmt.Errorf("%w; zest sessions list shows the others, and zest --resume <id> opens one", err)
+	}
+	if fixed || errors.Is(err, session.ErrInvalidID) || errors.Is(err, session.ErrNotFound) || errors.Is(err, session.ErrNoneToContinue) {
 		return sessionports.Opened{}, agentdomain.ExitUsage, usageError{err.Error()}
 	}
 	return sessionports.Opened{}, agentdomain.ExitError, err
@@ -94,10 +102,12 @@ func sessionSettings(cfg configs.Config, client conversationports.Provider, auto
 			MaxToolCalls:       cfg.MaxToolCalls,
 			MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 		},
-		Runner:   runnerOf(iso),
-		Snapshot: snapshotSettings(cfg, autopilot, readOnly),
-		ReadOnly: readOnly,
-		Web:      cfg.Web,
+		Runner:    runnerOf(iso),
+		Snapshot:  snapshotSettings(cfg, autopilot, readOnly),
+		Autopilot: autopilot,
+		ReadOnly:  readOnly,
+		Builder:   cfg.Builder,
+		Web:       cfg.Web,
 	}
 }
 
@@ -114,17 +124,26 @@ func (w fixedWorkspace) For(context.Context, string) (agentports.Workspace, erro
 }
 
 type instructionsFor struct {
-	rules instructionRules
+	rules     instructionRules
+	withLocal bool
 }
 
 var _ agentports.ProjectInstructions = instructionsFor{}
 
+func sessionInstructions(paths configs.Paths) instructionsFor {
+	return instructionsFor{rules: newInstructionRules(paths), withLocal: true}
+}
+
+func reviewerInstructions(paths configs.Paths) instructionsFor {
+	return instructionsFor{rules: newInstructionRules(paths)}
+}
+
 func (i instructionsFor) Load(ctx context.Context, root string) agentdomain.Instructions {
-	return projectInstructions(ctx, root, i.rules)
+	return projectInstructions(ctx, root, i.rules, i.withLocal)
 }
 
 func (i instructionsFor) Folders(ctx context.Context, root string, folders []string, used int) agentdomain.Instructions {
-	return folderInstructions(ctx, root, folders, used, i.rules)
+	return folderInstructions(ctx, root, folders, used, i.rules, i.withLocal)
 }
 
 func modelFlagSwitch(info agentdomain.SessionInfo, flag string) (string, bool) {
@@ -138,5 +157,15 @@ func providerRefused(h session.Header, provider string, sanitizer contracts.Sani
 	if h.Provider == provider {
 		return nil
 	}
-	return usageError{fmt.Sprintf("session %s uses the provider %s, which this Zest isn't set up for", sanitizer.Reveal(h.SessionID), sanitizer.Reveal(h.Provider))}
+	name := sanitizer.Reveal(h.Provider)
+	return usageError{fmt.Sprintf("session %s uses the provider %s, and Zest is set to %s; run zest config set provider.name %s, then open it again",
+		sanitizer.Reveal(h.SessionID), name, sanitizer.Reveal(provider), name)}
+}
+
+func rootGone(h session.Header, sanitizer contracts.Sanitizer) error {
+	if _, err := os.Stat(h.Root); !errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return fmt.Errorf("session %s belongs to the folder %s, which is gone; put the folder back there to go on with it, or run zest in another folder to start a new session",
+		sanitizer.Reveal(h.SessionID), sanitizer.Reveal(h.Root))
 }

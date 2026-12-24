@@ -9,34 +9,37 @@ import (
 	"path/filepath"
 )
 
-const maxProjectFiles = 20_000
+const MaxProjectFiles = 20_000
 
-func ProjectFiles(ctx context.Context, root string, guarded []string) ([]string, error) {
+func ProjectFiles(ctx context.Context, root string, guarded []string) (files []string, cut bool, err error) {
 	t := &Tool{cfg: Config{Guarded: guarded}}
 	real, err := filepath.EvalSymlinks(root)
 	if err != nil {
-		return nil, fmt.Errorf("listing the project's files: %w", err)
+		return nil, false, fmt.Errorf("listing the project's files: %w", err)
 	}
 	opened, err := os.OpenRoot(real)
 	if err != nil {
-		return nil, fmt.Errorf("listing the project's files: %w", err)
+		return nil, false, fmt.Errorf("listing the project's files: %w", err)
 	}
-	folders := t.guardedFolders()
+	folders := append(t.guardedFolders(), ownProcessFolders()...)
 	run := &searchRun{
-		root:          opened,
-		base:          real,
-		start:         ".",
-		inside:        true,
-		listing:       true,
-		guarded:       func(rel string) bool { return t.guardedByName(filepath.Join(real, filepath.FromSlash(rel))) },
+		root:    opened,
+		base:    real,
+		start:   ".",
+		inside:  true,
+		listing: true,
+		guarded: func(rel string) bool {
+			p := filepath.Join(real, filepath.FromSlash(rel))
+			return t.guardedByName(p) || ownProcess(p)
+		},
 		guardedFolder: func(info fs.FileInfo) bool { return sameAsAny(info, folders) },
 	}
 	walkErr := run.walkFrom(ctx)
 	if errors.Is(walkErr, errWalkStopped) {
-		walkErr = nil
+		cut, walkErr = true, nil
 	}
 	if err := errors.Join(walkErr, opened.Close()); err != nil {
-		return nil, fmt.Errorf("listing the project's files: %w", err)
+		return nil, false, fmt.Errorf("listing the project's files: %w", err)
 	}
-	return run.listed, nil
+	return run.listed, cut, nil
 }

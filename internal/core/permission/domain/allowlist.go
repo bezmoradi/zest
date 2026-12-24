@@ -8,11 +8,22 @@ import (
 	"unicode"
 )
 
-const forbiddenWordChars = "'\"$`\\*?[]{}~;|&<>()#"
+const (
+	PrefixCovers       = "any command that starts with "
+	forbiddenWordChars = "'\"$`\\*?[]{}~;|&<>()#"
+	allowEntryWarning  = "%s lets %s run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks"
+)
 
 type Entry struct {
 	Words  []string
 	Prefix bool
+}
+
+func (e Entry) PrefixMeans() string {
+	if !e.Prefix {
+		return ""
+	}
+	return PrefixCovers + strings.Join(e.Words, " ")
 }
 
 func ExactEntry(words ...string) Entry {
@@ -62,13 +73,18 @@ func (e Entry) Validate() error {
 }
 
 func (e Entry) Matches(words []string) bool {
-	if len(e.Words) == 0 {
+	return len(words) > 0 && e.names(words[0], words[1:])
+}
+
+func (e Entry) names(program string, args []string) bool {
+	if len(e.Words) == 0 || e.Words[0] != program {
 		return false
 	}
+	named := e.Words[1:]
 	if e.Prefix {
-		return len(words) >= len(e.Words) && slices.Equal(words[:len(e.Words)], e.Words)
+		return len(args) >= len(named) && slices.Equal(args[:len(named)], named)
 	}
-	return slices.Equal(words, e.Words)
+	return slices.Equal(args, named)
 }
 
 func (e Entry) Equal(other Entry) bool {
@@ -105,12 +121,25 @@ func quoteWord(w string) string {
 	return b.String()
 }
 
+func AllowEntryWarning(e Entry, ask Asklist) string {
+	covered := e.alwaysAskCovered(ask)
+	if covered == "" && AlwaysAsksWhy([][]string{e.Words}, ask) != "" {
+		covered = shown(e.Words)
+	}
+	if covered == "" {
+		return ""
+	}
+	return fmt.Sprintf(allowEntryWarning, e, covered)
+}
+
+const maxPrefixWords = 64
+
 func EntryChoices(words []string, ask Asklist) []Entry {
 	if len(words) == 0 {
 		return nil
 	}
 	choices := []Entry{ExactEntry(words...)}
-	for n := len(words); n >= 1; n-- {
+	for n := min(len(words), maxPrefixWords); n >= 1; n-- {
 		prefix := PrefixEntry(words[:n]...)
 		if prefix.coversAlwaysAsk(ask) {
 			break
@@ -131,6 +160,16 @@ func (a Allowlist) Match(words []string) (Entry, bool) {
 		}
 	}
 	return Entry{}, false
+}
+
+func (a Allowlist) MissingDefaults() []Entry {
+	var missing []Entry
+	for _, e := range DefaultEntries() {
+		if !a.Has(e) {
+			missing = append(missing, e)
+		}
+	}
+	return missing
 }
 
 func (a Allowlist) Has(entry Entry) bool {

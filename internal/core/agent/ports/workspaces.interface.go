@@ -14,10 +14,15 @@ type Workspace struct {
 	Skills        domain.Skills
 	SkillCommands SkillCommands
 	Hooks         []domain.Hook
+	RootSpellings []string
 	HookRunner    HookRunner
 	ExploreTools  ToolRegistry
 	ReviewTools   ToolRegistry
+	BuilderTools  ToolRegistry
+	BuilderNotes  SessionNotes
 	Watch         ShellWatch
+	DoorCommands  DoorCommands
+	Extensions    []domain.ActiveExtension
 }
 
 type Workspaces interface {

@@ -42,7 +42,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo started-${run.id}; exec sleep 300", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo started-${run.id}; exec sleep 90", background: true } } } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 3 } } } }
             - { anthropic: { tool_use: { name: shell_stop, input: { id: bg1 } } } }
             - { anthropic: { text: "Stopped for ${run.id}." } }
@@ -88,7 +88,7 @@ scenarios:
         with: { command: isolate-at, args: ["bgplant-${run.id}", plain, "Plant in the background for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1 }
-          contains: { $.stderr_text: ["bgplant-${run.id}/sub/.git", "no more commands run in this session"] }
+          contains: { $.stderr_text: ["bgplant-${run.id}/sub/.git", "no more commands run in this session; if you made a moved .git yourself, rename it back to .git and start a new session"] }
       - id: read-says-moved
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -134,13 +134,14 @@ scenarios:
           equal: { $.exists: true, $.text: "ref: refs/heads/main\n" }
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
         with: { command: isolate-at, args: ["prefix-${run.id}", plain, "Run with the hooks setting for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
+          equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["zest: can't start isolated: ", "core.hooksPath", "can't tell where %(prefix)/hooks points"] }
       - id: nothing-sent
         do: anthropic.received
@@ -172,13 +173,14 @@ scenarios:
           equal: { $.exists: true, $.text: "ref: refs/heads/main\n" }
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
         with: { command: isolate-at, args: ["tilde-${run.id}", plain, "Run with the hooks setting for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
+          equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["zest: can't start isolated: ", "core.hooksPath", "can't tell where ~zest-no-such-user/hooks points"] }
       - id: nothing-sent
         do: anthropic.received
@@ -311,6 +313,7 @@ scenarios:
           contains: { $.stdout_text: "zest-toolu_sim_${first}_0-" }
       - id: before-new
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark2: $.last_seq }
       - id: new-session
@@ -318,7 +321,8 @@ scenarios:
         with: { command: session-at, args: ["left-${run.id}", container, "Start another session for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: ["zest: can't start isolated: container zest-toolu_sim_${first}_0-", "still runs a command from another Zest session in this project", "commands never run on this machine instead"] }
+          contains: { $.stderr_text: ["zest: can't start isolated: container zest-toolu_sim_${first}_0-", "commands never run on this machine instead"] }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?zest: can''t start isolated: container zest-toolu_sim_${first}_0-[^ ]+ still runs a command from another Zest session in this project, and a \.git it makes couldn''t be checked; stop it with [a-z]+ rm --force zest-toolu_sim_${first}_0-[^ ]+ once you have looked at it, wait for it to end, or resume the session that started it; commands never run on this machine instead\n' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark2}" }
@@ -329,7 +333,7 @@ scenarios:
         with: { command: session-at, args: ["left-${run.id}", container, --continue, "Resume after the crash for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "toolu_sim_${first}_0" }
+          contains: { $.stderr_text: ["this command may still be running in process group ", ":\n    touch started-${run.id}; exec sleep 40\n"] }
           excludes: { $.stderr_text: "still runs a command from another Zest session" }
       - id: nothing-sent-on-resume
         do: anthropic.received
@@ -392,6 +396,7 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "listed\n" }
       - id: before-next
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark2: $.last_seq }
       - id: next-start
@@ -507,7 +512,7 @@ scenarios:
         with: { command: session-at, args: ["own-${run.id}", container, --continue, "Resume while the command runs for ${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "toolu_sim_${first}_0" }
+          contains: { $.stderr_text: ["this command may still be running in process group ", ":\n    touch started-${run.id}; sleep 12; mkdir -p sub/.git"] }
       - id: not-yet-planted
         do: files.read
         with: { root: hostile, path: "own-${run.id}/sub/.git/HEAD" }
@@ -527,6 +532,7 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "listed\n" }
       - id: before-next
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark2: $.last_seq }
       - id: next-start
@@ -552,13 +558,14 @@ tables:
     steps:
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
         with: { command: isolate-at, args: ["${row.mode}-${run.id}", "${row.mode}", "Run in the refused folder for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
+          equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["zest: can't start isolated: the session root ", "${row.mode}-${run.id}", "${row.why}", "commands never run on this machine instead"] }
       - id: nothing-sent
         do: anthropic.received
@@ -570,6 +577,6 @@ tables:
       - [isg-04-root-is-tmpdir, tmpdir, "a temporary or runtime folder"]
       - [isg-04-root-is-runtime-dir, runtime, "a temporary or runtime folder"]
       - [isg-04-root-in-zest-home, in-zest-home, "one of Zest's own folders"]
-      - [isg-04-root-in-git-folder, in-git, "inside the git folder"]
-      - [isg-04-root-is-bare-repository, bare, "git treats as a repository folder"]
+      - [isg-04-root-in-git-folder, in-git, "in-git-${run.id}/.git is a git folder, which commands must not change"]
+      - [isg-04-root-is-bare-repository, bare, "bare-${run.id} is a folder git treats as a repository (it holds HEAD, objects and refs)"]
 

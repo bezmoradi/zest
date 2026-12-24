@@ -32,7 +32,7 @@ scenarios:
           equal: { $.exists: true, $.type: file, $.mode: "0600" }
           length: { $.lines: 13 }
           matches:
-            "$.lines[0]": '\{"schema_version":4,"type":"header","session_id":"${sid}",.*'
+            "$.lines[0]": '\{"schema_version":5,"type":"header","session_id":"${sid}",.*'
             "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot".*'
             "$.lines[2]": '\{"seq":2,.*"type":"user_message".*'
             "$.lines[3]": '\{"seq":3,.*"type":"assistant_message".*'
@@ -65,7 +65,7 @@ scenarios:
         expect:
           equal:
             "$.entries[2].body.system[0].text": "${system}"
-            "$.entries[2].body.model": claude-opus-5-5
+            "$.entries[2].body.model": claude-opus-5-6
             "$.entries[2].body.messages[0].content[0].text": "Journal this run ${run.id}"
             "$.entries[2].body.messages[1].content[0].id": "toolu_sim_${first}_0"
             "$.entries[2].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
@@ -150,7 +150,7 @@ scenarios:
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)\AID +LAST ACTIVITY +MODEL +ROOT\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} .*' }
+          matches: { $.stdout_text: '(?s)\AID +LAST ACTIVITY +MODEL +SIZE +ROOT\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} .*' }
         save:
           sid: { from: $.stdout_text, capture: '\AID[^\n]*\n([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' }
       - id: held-journal
@@ -279,6 +279,15 @@ scenarios:
   - id: s31-schema-v2
     name: a session fixture in journal schema version 3 resumes with its header's model, system prompt and tools, and its history
     steps:
+      - id: recent
+        do: zest.run
+        with: { command: fixture, args: [age, "zest-home/sessions/f31-v3.jsonl", "0"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { opened: { from: $.stdout_text, capture: '^(20[^\n]+)' } }
+      - id: recent-set
+        do: files.read
+        with: { root: state, path: "sessions/f31-v3.jsonl" }
+        expect: { contains: { $.text: '"time":"${opened}"' } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -327,14 +336,14 @@ scenarios:
         do: zest.run
         with: { command: jsonl, args: ["Start on the default model ${run.id}"] }
         expect:
-          equal: { $.exit_code: 0, "$.stdout_json.records[0].model": claude-opus-5-5 }
+          equal: { $.exit_code: 0, "$.stdout_json.records[0].model": claude-opus-5-6 }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: run
         do: zest.run
         with: { command: print-resume-model, args: ["${sid}", "Another model ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Answered by another model for ${run.id}.\n" }
-          contains: { $.stderr_text: [claude-fixture-other-model, claude-opus-5-5] }
+          contains: { $.stderr_text: [claude-fixture-other-model, claude-opus-5-6] }
       - id: journal
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl" }
@@ -348,7 +357,7 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[0].body.model": claude-opus-5-5
+            "$.entries[0].body.model": claude-opus-5-6
             "$.entries[1].body.model": claude-fixture-other-model
             "$.entries[1].body.messages[0].content[0].text": "Start on the default model ${run.id}"
             "$.entries[1].body.messages[2].content[0].text": "Another model ${run.id}"
@@ -377,7 +386,7 @@ scenarios:
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm)\AID +LAST ACTIVITY +MODEL +ROOT\n.*^${sid} +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} +claude-opus-5-5 +/[^\n]*/run/project\n.*' }
+          matches: { $.stdout_text: '(?sm)\AID +LAST ACTIVITY +MODEL +SIZE +ROOT\n.*^${sid} +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} UTC +Opus 5\.6 +[0-9.]+ [KM]iB +/[^\n]*/run/project\n.*' }
           excludes: { $.stdout_text: [FIRST PROMPT, "List me ${run.id}"] }
       - id: journal-before-rm
         do: files.read
@@ -408,7 +417,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: s28-ctrl-c-resume
-    name: Ctrl+C at the second of three approval prompts stops the run, and resuming sends one result per call, the first with its output and the others not run (cancelled)
+    name: Ctrl+C at the second of three approval prompts stops the run, saying once that it was cancelled, and resuming sends one result per call, the first with its output and the others not run (cancelled)
     steps:
       - id: answer
         do: anthropic.respond
@@ -434,7 +443,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["one-${run.id}", "Allow? [y]es once / [n]o:"] }
+          contains: { $.stdout_text: ["one-${run.id}", "Allow? [y]es once / [n]o or Enter:"] }
       - id: approve-first
         do: zest.stdin
         on: tty
@@ -457,7 +466,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
-          contains: { $.stdout_text: "zest-exit=130" }
+          contains: { $.stdout_text: ["zest: run ended: cancelled", "zest-exit=130"] }
+          excludes: { $.stdout_text: "cancelled: cancelled" }
       - id: only-first-ran
         do: files.read
         with: { root: project, path: "m28-${run.id}", format: lines }
@@ -492,7 +502,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[2].content": "Not run (cancelled)"
 
   - id: s32-journal-version
-    name: a new session's journal is in schema version 3, a version 1 session saved by Zest 0.1.0 is still listed but refused on resume as written by an older Zest, and a version 4 one as written by a newer Zest, each with nothing sent and the file unchanged
+    name: a new session's journal is in schema version 5, a version 1 and a version 3 session saved by older Zests are still listed but refused on resume as written by an older Zest, and a version 6 one as written by a newer Zest, each with nothing sent and the file unchanged
     steps:
       - id: answer
         do: anthropic.respond
@@ -514,13 +524,13 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":4,"type":"header","session_id":"${sid}",.*' }
+          matches: { "$.lines[0]": '\{"schema_version":5,"type":"header","session_id":"${sid}",.*' }
       - id: list
         do: zest.run
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm).*^f32-v1 +[0-9-]+ [0-9:]+ +claude-opus-5-5 +/[^ \n]*$.*' }
+          matches: { $.stdout_text: '(?sm).*^f32-v1 +[0-9-]+ [0-9:]+ UTC +Opus 5\.5 +[0-9.]+ [KM]iB +/[^ \n]* +\(from an older Zest: it can.t be continued\)$.*' }
       - id: v1-before
         do: files.read
         with: { root: state, path: sessions/f32-v1.jsonl }
@@ -534,7 +544,7 @@ scenarios:
           equal:
             $.exit_code: 1
             $.stdout_text: ""
-            $.stderr_text: "zest: session f32-v1 was written by an older version of Zest (journal schema version 1; this Zest writes version 4), so it can't be continued; the file is unchanged\n"
+            $.stderr_text: "zest: session f32-v1 was written by an older version of Zest (journal schema version 1; this Zest writes version 5), so it can't be continued; the file is unchanged. Run zest to start a new session\n"
       - id: v1-unchanged
         do: files.read
         with: { root: state, path: sessions/f32-v1.jsonl }
@@ -553,7 +563,7 @@ scenarios:
           equal:
             $.exit_code: 1
             $.stdout_text: ""
-            $.stderr_text: "zest: session f32-v3 was written by an older version of Zest (journal schema version 3; this Zest writes version 4), so it can't be continued; the file is unchanged\n"
+            $.stderr_text: "zest: session f32-v3 was written by an older version of Zest (journal schema version 3; this Zest writes version 5), so it can't be continued; the file is unchanged. Run zest to start a new session\n"
       - id: v3old-unchanged
         do: files.read
         with: { root: state, path: sessions/f32-v3.jsonl }
@@ -561,21 +571,21 @@ scenarios:
           equal: { $.exists: true, $.sha256: "${v3oldsum}" }
       - id: v3-before
         do: files.read
-        with: { root: state, path: sessions/f32-v5.jsonl }
+        with: { root: state, path: sessions/f32-v6.jsonl }
         expect:
           equal: { $.exists: true }
         save: { v3sum: $.sha256 }
       - id: v3-resume
         do: zest.run
-        with: { command: print-auto-resume, args: [f32-v5, "Resume version five ${run.id}"] }
+        with: { command: print-auto-resume, args: [f32-v6, "Resume version six ${run.id}"] }
         expect:
           equal:
             $.exit_code: 1
             $.stdout_text: ""
-            $.stderr_text: "zest: session f32-v5: written by a newer version of Zest (journal schema version 5; this Zest reads version 4)\n"
+            $.stderr_text: "zest: session f32-v6: written by a newer version of Zest (journal schema version 6; this Zest reads version 5); run zest update to open it\n"
       - id: v3-unchanged
         do: files.read
-        with: { root: state, path: sessions/f32-v5.jsonl }
+        with: { root: state, path: sessions/f32-v6.jsonl }
         expect:
           equal: { $.exists: true, $.sha256: "${v3sum}" }
       - id: requests
@@ -589,7 +599,7 @@ scenarios:
     steps:
       - id: newer-before
         do: files.read
-        with: { root: state, path: sessions/f32-v5.jsonl }
+        with: { root: state, path: sessions/f32-v6.jsonl }
         expect:
           equal: { $.exists: true }
         save: { newer: $.sha256 }
@@ -604,18 +614,18 @@ scenarios:
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm).*^f32-v5 +[0-9-]+ [0-9:]+ +\(written by a newer version of Zest \(journal schema version 5; this Zest reads version [0-9]+\)\)$.*' }
+          matches: { $.stdout_text: '(?sm).*^f32-v6 +[0-9-]+ [0-9:]+ UTC +[0-9.]+ [KM]iB +/[^ \n]* +\(written by a newer version of Zest \(journal schema version 6; this Zest reads version [0-9]+\); run zest update to open it\)$.*' }
           excludes: { $.stdout_text: "(damaged: written by" }
       - id: list-damaged
         do: zest.run
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm).*^f33-damaged +[0-9-]+ [0-9:]+ +\(damaged: line 1: [^()\n]+\)$.*' }
+          matches: { $.stdout_text: '(?sm).*^f33-damaged +[0-9-]+ [0-9:]+ UTC +[0-9.]+ [KM]iB +\(damaged: line 1: [^()\n]+\)$.*' }
           excludes: { $.stdout_text: "damaged: damaged" }
       - id: newer-unchanged
         do: files.read
-        with: { root: state, path: sessions/f32-v5.jsonl }
+        with: { root: state, path: sessions/f32-v6.jsonl }
         expect:
           equal: { $.exists: true, $.sha256: "${newer}" }
       - id: damaged-unchanged
@@ -625,7 +635,7 @@ scenarios:
           equal: { $.exists: true, $.sha256: "${damaged}" }
 
   - id: s34-wrong-arguments
-    name: zest sessions, zest sessions list and zest sessions rm given the wrong arguments exit 2 saying what each takes, in Zest's words rather than cobra's, and delete nothing
+    name: zest sessions, zest sessions list and zest sessions rm given the wrong arguments exit 2 saying what each takes, in Zest's words rather than cobra's, and delete nothing; an ID no session has, given to zest sessions rm or --resume, is a usage error too and exits 2
     steps:
       - id: answer
         do: anthropic.respond
@@ -646,7 +656,7 @@ scenarios:
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)\AID +LAST ACTIVITY +MODEL +ROOT\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} .*' }
+          matches: { $.stdout_text: '(?s)\AID +LAST ACTIVITY +MODEL +SIZE +ROOT\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} .*' }
         save:
           sid: { from: $.stdout_text, capture: '\AID[^\n]*\n([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' }
       - id: kept-journal
@@ -674,6 +684,17 @@ scenarios:
         with: { command: sessions-cmd, args: ["s34-extra-${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: zest sessions takes list or rm <id>\n" }
+      - id: rm-unknown
+        do: zest.run
+        with: { command: sessions-rm, args: ["20000101-000000-0000a534"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: no such session 20000101-000000-0000a534\n" }
+      - id: resume-unknown
+        do: zest.run
+        with: { command: print-resume, args: ["20000101-000000-0000a534", "s34 resumes nothing ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: no such session 20000101-000000-0000a534\n" }
       - id: journal-kept
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl" }
@@ -684,3 +705,175 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: ses-continue-nothing
+    name: "--continue in a folder with no session to continue is a usage error, exit code 2, naming the folder, and sends nothing to the model"
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/scn-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--continue, "Never sent ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: 'zest: no session to continue for /[^\n]+\n' }
+      - id: no-session-made
+        do: files.read
+        with: { root: state, path: "scn-${run.id}/logs/zest.log" }
+        expect: { excludes: { $.text: "session started" }, equal: { $.type: file } }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: ses-dropped-is-logged
+    name: "a session that got no prompt, left with /new or by quitting, is logged as dropped in zest.log, so its session started line doesn't point at a journal that never was"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/sdrop-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/sdrop-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "30", "sdrop-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: started
+        do: files.read
+        with: { root: state, path: "keys/sdrop-${run.id}/logs/zest.log" }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.text: 'msg="session started"' }
+        save: { first: { from: $.text, capture: 'msg="session started" session=([0-9a-f-]+) ' } }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-dropped
+        do: files.read
+        with: { root: state, path: "keys/sdrop-${run.id}/logs/zest.log" }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.text: 'level=INFO msg="session dropped, since it got no prompt or review" session=${first}' }
+        save: { second: { from: $.text, capture: 'msg="session started"(?:[^\n]*\n)+?[^\n]*msg="session started" session=([0-9a-f-]+) ' } }
+      - id: new-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: exit
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exit-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["exited=1\nexit-code=0\n"] }
+      - id: second-dropped
+        do: files.read
+        with: { root: state, path: "keys/sdrop-${run.id}/logs/zest.log" }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          contains: { $.text: 'level=INFO msg="session dropped, since it got no prompt or review" session=${second}' }
+
+  - id: id-01-session-size
+    name: zest sessions list shows how much disk space each session takes, its undo snapshots included
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Small session for ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: {"command": "head -c 3000000 /dev/urandom > data.bin"} } }
+            - { anthropic: { text: "Big session for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: small
+        do: zest.run
+        with: { command: ext-print, args: ["id01-${run.id}-small", "Say hello for ${run.id}"], env: { ZEST_HOME: "${state}/keys/id01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: big
+        do: zest.run
+        with: { command: ext-print, args: ["id01-${run.id}-big", "--autopilot", "Make a data file for ${run.id}"], env: { ZEST_HOME: "${state}/keys/id01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: listed
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/id01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT\n[0-9a-f-]+ [^\n]* UTC +Opus 5\.6 +[23]\.[0-9] MiB +/[^\n]*/id01-${run.id}-big\n[0-9a-f-]+ [^\n]* UTC +Opus 5\.6 +[0-9]+\.[0-9] KiB +/[^\n]*/id01-${run.id}-small\n$' }
+      - id: closed
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/keys/id01-${run.id}/snapshots", "0000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unmeasured
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/id01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches:
+            $.stdout_text: '(?s).*\n[0-9a-f-]+ [^\n]* UTC +Opus 5\.6 +- +/[^\n]*/id01-${run.id}-big\n.*'
+            $.stderr_text: '(?s).*warning: couldn''t measure the size of session [0-9a-f-]+: [^\n]*permission denied.*'
+      - id: opened
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/keys/id01-${run.id}/snapshots", "0700"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+      - id: kept
+        do: files.tree
+        with: { root: state, path: "keys/id01-${run.id}/snapshots", depth: 1 }
+        expect: { equal: { $.exists: true } }

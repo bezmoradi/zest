@@ -67,7 +67,7 @@ func init() {
 }
 
 func highlightedLines(lang string, lines []string, final bool, th theme) ([][]span, bool) {
-	if lang == "" || th.noColor {
+	if lang == "" || th.noColor || th.plainCode {
 		return nil, false
 	}
 	code := strings.Join(lines, "\n")

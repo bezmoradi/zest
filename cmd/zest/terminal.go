@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"sync/atomic"
+	"time"
 
 	"github.com/charmbracelet/x/term"
 	"golang.org/x/sys/unix"
@@ -22,7 +24,42 @@ type terminalState struct {
 var (
 	savedTerminal atomic.Pointer[terminalState]
 	terminalModes atomic.Bool
+	promptOpen    atomic.Bool
 )
+
+type failureRecorder struct {
+	to  io.Writer
+	err error
+}
+
+func (r *failureRecorder) Write(p []byte) (int, error) {
+	n, err := r.to.Write(p)
+	if err != nil && r.err == nil {
+		r.err = err
+	}
+	return n, err
+}
+
+func failedWrite(err error) bool {
+	pathErr, ok := errors.AsType[*fs.PathError](err)
+	return ok && pathErr.Op == "write"
+}
+
+func endEchoedKeyLine(stderr, out io.Writer) error {
+	f, ok := stderr.(*os.File)
+	if !ok || !term.IsTerminal(f.Fd()) || terminalModes.Load() || promptOpen.Load() {
+		return nil
+	}
+	now, err := unix.IoctlGetTermios(int(f.Fd()), getTermios)
+	if err != nil {
+		return fmt.Errorf("reading the terminal's settings: %w", err)
+	}
+	if now.Lflag&unix.ECHO == 0 {
+		return nil
+	}
+	_, err = io.WriteString(out, "\n")
+	return err
+}
 
 func isTerminal(r io.Reader) bool {
 	f, ok := r.(*os.File)
@@ -59,15 +96,26 @@ func restoreTerminal() error {
 		return nil
 	}
 	var err error
+	if serr := unix.IoctlSetTermios(state.fd, setTermios, state.saved); serr != nil {
+		err = fmt.Errorf("restoring the terminal's settings: %w", serr)
+	}
 	if state.out != nil && terminalModes.Load() {
 		if _, werr := io.WriteString(state.out, terminalModesOff); werr != nil {
-			err = fmt.Errorf("turning off the terminal UI's modes: %w", werr)
+			err = errors.Join(err, fmt.Errorf("turning off the terminal UI's modes: %w", werr))
 		}
 	}
-	if serr := unix.IoctlSetTermios(state.fd, setTermios, state.saved); serr != nil {
-		err = errors.Join(err, fmt.Errorf("restoring the terminal's settings: %w", serr))
-	}
 	return err
+}
+
+func hurriedRestore() error {
+	restored := make(chan error, 1)
+	go func() { restored <- restoreTerminal() }()
+	select {
+	case err := <-restored:
+		return err
+	case <-time.After(unreadAfter):
+		return fmt.Errorf("giving the terminal back: %w", errUnread)
+	}
 }
 
 func restoreTerminalOnPanic() {

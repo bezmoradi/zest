@@ -2,6 +2,7 @@ package shellparse
 
 import (
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -13,10 +14,21 @@ import (
 	"github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
-const literalOnlyChars = "\\*?[]{}~#"
+const (
+	literalOnlyChars = "\\*?[]{}~#"
+	maxListFile      = 256 << 10
+)
+
+type IgnoredFiles interface {
+	Ignored(path string, effort *domain.Effort) domain.IgnoreFinding
+	Walk(folder string, effort *domain.Effort, visit domain.FolderVisit) (whole bool)
+}
+
+type OpenIgnoredFiles func(home, configHome string, roots []string) IgnoredFiles
 
 type Classifier struct {
-	env map[string]string
+	env         map[string]string
+	openIgnored OpenIgnoredFiles
 }
 
 var _ ports.Classifier = Classifier{}
@@ -25,87 +37,195 @@ func New() Classifier {
 	return Classifier{}
 }
 
-func ForEnv(environ []string) Classifier {
+func ForEnv(environ []string, openIgnored OpenIgnoredFiles) Classifier {
 	env := make(map[string]string, len(environ))
 	for _, kv := range environ {
 		if name, value, ok := strings.Cut(kv, "="); ok {
 			env[name] = value
 		}
 	}
-	return Classifier{env: env}
+	return Classifier{env: env, openIgnored: openIgnored}
 }
 
-func (c Classifier) Classify(script domain.Script, sessionRoot string) domain.Classification {
+func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessionRoot string) domain.Classification {
 	command := script.Text
+	if !effort.Spend(1 + len(command)/bytesPerStep) {
+		return domain.Classification{Unreadable: true}
+	}
 	file, err := parse(command)
 	if err != nil {
 		return domain.Classification{Unreadable: true}
 	}
-	out := domain.Classification{Hints: hints(file, sessionRoot), Calls: calls(file)}
-	e := newExpander(file, sessionRoot, os.Getenv("HOME"), c.lookup, positional(script))
-	out.Paths, out.DeletesOutside, out.Unclear, out.UnclearWord = paths(command, file, e, sessionRoot)
-	if words, ok := simpleWords(command, file); ok {
+	links := contain.NewResolver()
+	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder, Exists: contain.Exists, ReadText: readText}
+	home, homeSet := c.home()
+	w := newWalker(effort, script, home, homeSet)
+	w.wholeTemps = domain.UnsplitTempPlace(c.env["TMPDIR"])
+	w.walk(file)
+	out.Unreadable, out.TooDeep = w.garbled, w.tooDeep
+	out.Calls, out.Writes = w.calls, w.writes
+	if real, ok := links.RealPath(filepath.Clean(sessionRoot)); ok {
+		out.RealRoot = real
+	}
+	if c.openIgnored != nil {
+		files := c.openIgnored(home, c.env["XDG_CONFIG_HOME"], []string{filepath.Clean(sessionRoot), out.RealRoot})
+		out.Ignored, out.WalkFolder = files.Ignored, files.Walk
+	}
+	out.Expand = expandPattern
+	words, shape := simpleWords(command, file)
+	switch {
+	case shape == plainCommand && !script.AfterCd:
 		out.Simple = true
 		out.Words = words
-		out.PathTrap = pathTrap(words[0], os.Getenv("PATH"), sessionRoot)
+		out.PathTrap = pathTrap(words[0], os.Getenv("PATH"), sessionRoot, c.userHome)
+	case shape == quotedCommand:
+		out.QuotedWord = true
 	}
 	return out
 }
 
-func (c Classifier) lookup(name string) (string, bool) {
-	if c.env == nil {
-		return os.LookupEnv(name)
-	}
-	if shellSets(name) {
+func readText(path string) (string, bool) {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxListFile {
 		return "", false
 	}
-	return c.env[name], true
+	text, err := os.ReadFile(path)
+	return string(text), err == nil
 }
 
-func positional(script domain.Script) []string {
-	if script.ArgsUnknown {
-		return nil
+func (c Classifier) userHome(name string) (string, bool) {
+	if name == "" && c.env != nil {
+		if home, ok := c.env["HOME"]; ok {
+			return home, true
+		}
+		return accountHome(user.Current())
 	}
-	return append([]string{}, script.Args...)
+	return UserHome(name)
+}
+
+func (c Classifier) home() (string, bool) {
+	if c.env == nil {
+		return os.LookupEnv("HOME")
+	}
+	home, ok := c.env["HOME"]
+	return home, ok
 }
 
 func parse(command string) (*syntax.File, error) {
 	parser := syntax.NewParser(syntax.Variant(syntax.LangBash), syntax.KeepComments(true))
-	return parser.Parse(strings.NewReader(command), "")
-}
-
-func simpleWords(command string, file *syntax.File) ([]string, bool) {
-	if strings.ContainsAny(command, "\n\r") || len(file.Stmts) != 1 || len(file.Last) != 0 {
-		return nil, false
+	file, err := parser.Parse(strings.NewReader(command), "")
+	if err != nil {
+		return nil, err
 	}
-	stmt := file.Stmts[0]
-	if len(stmt.Comments) != 0 || stmt.Semicolon.IsValid() || stmt.Negated || stmt.Background || stmt.Coprocess || stmt.Disown || len(stmt.Redirs) != 0 {
-		return nil, false
-	}
-	call, ok := stmt.Cmd.(*syntax.CallExpr)
-	if !ok || len(call.Assigns) != 0 || len(call.Args) == 0 {
-		return nil, false
-	}
-	words := make([]string, 0, len(call.Args))
-	for _, w := range call.Args {
-		text, ok := plainLiteral(w)
-		if !ok {
-			return nil, false
-		}
-		words = append(words, text)
-	}
-	return words, true
-}
-
-func calls(file *syntax.File) [][]string {
-	var out [][]string
-	syntax.Walk(file, func(node syntax.Node) bool {
-		if call, ok := node.(*syntax.CallExpr); ok && len(call.Args) > 0 {
-			out = append(out, wordTexts(call.Args))
+	syntax.Walk(file, func(n syntax.Node) bool {
+		if s, ok := n.(*syntax.Stmt); ok {
+			endAtBody(s)
 		}
 		return true
 	})
-	return out
+	return file, nil
+}
+
+func endAtBody(s *syntax.Stmt) {
+	declared, ok := s.Cmd.(*syntax.FuncDecl)
+	if !ok || declared.Body == nil {
+		return
+	}
+	list, ok := declared.Body.Cmd.(*syntax.BinaryCmd)
+	if !ok {
+		return
+	}
+	first := list
+	for {
+		inner, ok := first.X.Cmd.(*syntax.BinaryCmd)
+		if !ok {
+			break
+		}
+		first = inner
+	}
+	own := *declared
+	own.Body = first.X
+	first.X = &syntax.Stmt{Position: s.Position, Cmd: &own}
+	s.Cmd = list
+}
+
+type commandShape int
+
+const (
+	otherCommand commandShape = iota
+	plainCommand
+	quotedCommand
+)
+
+func simpleWords(command string, file *syntax.File) ([]string, commandShape) {
+	if strings.ContainsAny(command, "\n\r") || len(file.Stmts) != 1 || len(file.Last) != 0 {
+		return nil, otherCommand
+	}
+	stmt := file.Stmts[0]
+	if len(stmt.Comments) != 0 || stmt.Semicolon.IsValid() || stmt.Negated || stmt.Background || stmt.Coprocess || stmt.Disown || len(stmt.Redirs) != 0 {
+		return nil, otherCommand
+	}
+	call, ok := stmt.Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Assigns) != 0 || len(call.Args) == 0 {
+		return nil, otherCommand
+	}
+	words := make([]string, 0, len(call.Args))
+	shape := plainCommand
+	for _, w := range call.Args {
+		text, ok := plainLiteral(w)
+		switch {
+		case ok:
+			words = append(words, text)
+		case quotedLiteral(w):
+			shape = quotedCommand
+		default:
+			return nil, otherCommand
+		}
+	}
+	if shape != plainCommand {
+		return nil, shape
+	}
+	return words, shape
+}
+
+func quotedLiteral(w *syntax.Word) bool {
+	quoted := false
+	for _, part := range w.Parts {
+		switch p := part.(type) {
+		case *syntax.Lit:
+			literal, escaped := escapedLiteral(p.Value)
+			if !literal {
+				return false
+			}
+			quoted = quoted || escaped
+		case *syntax.SglQuoted:
+			if p.Dollar {
+				return false
+			}
+			quoted = true
+		case *syntax.DblQuoted:
+			if p.Dollar || slices.ContainsFunc(p.Parts, func(inner syntax.WordPart) bool { _, lit := inner.(*syntax.Lit); return !lit }) {
+				return false
+			}
+			quoted = true
+		default:
+			return false
+		}
+	}
+	return quoted
+}
+
+func escapedLiteral(text string) (literal, escaped bool) {
+	for i := 0; i < len(text); i++ {
+		switch {
+		case text[i] == '\\' && i+1 < len(text) && text[i+1] != '\n':
+			i++
+			escaped = true
+		case strings.IndexByte(literalOnlyChars, text[i]) >= 0:
+			return false, false
+		}
+	}
+	return true, escaped
 }
 
 func plainLiteral(w *syntax.Word) (string, bool) {
@@ -119,18 +239,18 @@ func plainLiteral(w *syntax.Word) (string, bool) {
 	return lit.Value, true
 }
 
-func hints(file *syntax.File, root string) []domain.Hint {
+func hints(links *contain.Resolver, file *syntax.File, root string) []domain.Hint {
 	found := map[domain.Hint]bool{}
 	syntax.Walk(file, func(node syntax.Node) bool {
 		switch n := node.(type) {
 		case *syntax.CallExpr:
 			words := wordTexts(n.Args)
-			for _, h := range callHints(words, root) {
+			for _, h := range callHints(links, words, root) {
 				found[h] = true
 			}
 		case *syntax.Redirect:
-			if writesTo(n.Op) {
-				if target, ok := wordText(n.Word); ok && outside(target, root) {
+			if writesFile(n) {
+				if target, ok := wordText(n.Word); ok && outside(links, target, root) {
 					found[domain.HintWritesOutside] = true
 				}
 			}
@@ -146,12 +266,19 @@ func hints(file *syntax.File, root string) []domain.Hint {
 	return out
 }
 
-func writesTo(op syntax.RedirOperator) bool {
-	switch op {
+func writesFile(r *syntax.Redirect) bool {
+	switch r.Op {
 	case syntax.RdrOut, syntax.AppOut, syntax.RdrInOut, syntax.RdrClob, syntax.AppClob, syntax.RdrAll, syntax.RdrAllClob, syntax.AppAll, syntax.AppAllClob:
-		return true
+		return r.Word != nil
+	case syntax.DplOut:
+		return r.Word != nil && !namesDescriptor(r.Word)
 	}
 	return false
+}
+
+func namesDescriptor(w *syntax.Word) bool {
+	target, literal := wordText(w)
+	return literal && strings.Trim(strings.TrimSuffix(target, "-"), "0123456789") == ""
 }
 
 func wordTexts(args []*syntax.Word) []string {
@@ -209,7 +336,7 @@ func unescape(text string, quoted bool) string {
 }
 
 var (
-	wrappers       = []string{"sudo", "doas", "command", "exec", "nohup", "time", "env", "nice", "xargs"}
+	wrappers       = []string{"sudo", "doas", "command", "builtin", "exec", "nohup", "time", "env", "nice", "xargs", "arch", "noglob", "nocorrect", "-"}
 	networkFirst   = []string{"curl", "wget", "ssh", "scp", "sftp", "ftp", "rsync", "nc", "ncat", "netcat", "telnet", "socat", "http", "https", "aria2c"}
 	networkSecond  = map[string][]string{"git": {"push", "fetch", "pull", "clone", "ls-remote", "submodule"}, "npm": {"install", "i", "ci", "add", "update", "publish"}, "pnpm": {"install", "i", "add", "update", "publish"}, "yarn": {"install", "add", "upgrade", "publish"}, "pip": {"install", "download"}, "pip3": {"install", "download"}, "go": {"get", "install"}, "cargo": {"install", "fetch", "publish"}, "brew": {"install", "upgrade", "update"}, "apt": {"install", "update", "upgrade"}, "apt-get": {"install", "update", "upgrade"}, "docker": {"pull", "push", "login"}, "gem": {"install"}, "bundle": {"install"}, "uv": {"pip", "add", "sync"}}
 	deleteFirst    = []string{"rm", "rmdir", "unlink", "shred"}
@@ -229,7 +356,7 @@ func unwrapped(words []string) []string {
 	return words
 }
 
-func callHints(words []string, root string) []domain.Hint {
+func callHints(links *contain.Resolver, words []string, root string) []domain.Hint {
 	words = unwrapped(words)
 	if len(words) == 0 || words[0] == "" {
 		return nil
@@ -248,7 +375,7 @@ func callHints(words []string, root string) []domain.Hint {
 	}
 	if slices.Contains(writeFirst, first) {
 		for _, w := range words[1:] {
-			if w != "" && !strings.HasPrefix(w, "-") && outside(w, root) {
+			if w != "" && !strings.HasPrefix(w, "-") && outside(links, w, root) {
 				out = append(out, domain.HintWritesOutside)
 				break
 			}
@@ -258,61 +385,6 @@ func callHints(words []string, root string) []domain.Hint {
 		out = append(out, domain.HintProjectCode)
 	}
 	return out
-}
-
-func paths(command string, file *syntax.File, e *expander, root string) (out []string, deletesOutside bool, word string, unclear bool) {
-	add := func(w *syntax.Word) ([]string, bool) {
-		found, ok := e.paths(w)
-		if !ok && !unclear {
-			unclear = true
-			word = sourceText(command, w)
-		}
-		out = append(out, found...)
-		return found, ok
-	}
-	syntax.Walk(file, func(node syntax.Node) bool {
-		switch n := node.(type) {
-		case *syntax.CallExpr:
-			args := unwrappedWords(n.Args)
-			texts := wordTexts(args)
-			removes := len(texts) > 0 && deletes(domain.ProgramKey(texts[0]), texts)
-			for i, w := range n.Args {
-				found, ok := add(w)
-				if removes && i > len(n.Args)-len(args) && (!ok || anyOutside(found, root)) {
-					deletesOutside = true
-				}
-			}
-		case *syntax.Redirect:
-			if readsWord(n.Op) {
-				add(n.Word)
-			}
-		}
-		return true
-	})
-	return out, deletesOutside, word, unclear || e.unclear
-}
-
-func sourceText(command string, node syntax.Node) string {
-	start, end := int(node.Pos().Offset()), int(node.End().Offset())
-	if start < 0 || end > len(command) || start >= end {
-		return ""
-	}
-	return command[start:end]
-}
-
-func anyOutside(paths []string, root string) bool {
-	realRoot, _ := contain.RealPath(filepath.Clean(root))
-	return slices.ContainsFunc(paths, func(p string) bool {
-		return outside(p, root) && (realRoot == "" || outside(p, realRoot))
-	})
-}
-
-func readsWord(op syntax.RedirOperator) bool {
-	switch op {
-	case syntax.Hdoc, syntax.DashHdoc, syntax.WordHdoc, syntax.DplIn, syntax.DplOut:
-		return false
-	}
-	return true
 }
 
 func deletes(first string, words []string) bool {
@@ -329,7 +401,7 @@ func deletes(first string, words []string) bool {
 	return false
 }
 
-func outside(target, root string) bool {
+func outside(links *contain.Resolver, target, root string) bool {
 	if target == "" {
 		return false
 	}
@@ -341,10 +413,22 @@ func outside(target, root string) bool {
 		if slices.Contains(devicesAllowed, clean) || strings.HasPrefix(clean, "/dev/fd/") {
 			return false
 		}
-		return root == "" || !contain.Within(root, clean)
+		return root == "" || !inside(links, root, clean)
 	}
 	if root == "" {
 		return strings.HasPrefix(filepath.Clean(target), "..")
 	}
-	return !contain.Within(root, filepath.Join(root, target))
+	return !inside(links, root, filepath.Join(root, target))
+}
+
+func inside(links *contain.Resolver, root, path string) bool {
+	reached := path
+	if real, ok := links.RealPath(path); ok {
+		reached = real
+	}
+	roots := []string{root}
+	if real, ok := links.RealPath(root); ok {
+		roots = append(roots, real)
+	}
+	return slices.ContainsFunc(roots, func(r string) bool { return contain.Within(r, reached) })
 }

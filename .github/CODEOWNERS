@@ -6,13 +6,14 @@
 /.golangci.yml @bezmoradi
 /.go-arch-lint.yml @bezmoradi
 /.gitleaks.toml @bezmoradi
-/.gitattributes @bezmoradi
+.gitattributes @bezmoradi
 /.gitmodules @bezmoradi
 /.lfsconfig @bezmoradi
 /CODEOWNERS @bezmoradi
 /docs/CODEOWNERS @bezmoradi
 /tools/ @bezmoradi
 /scripts/ @bezmoradi
+/.githooks/ @bezmoradi
 .markdownlint* @bezmoradi
 .typos.toml @bezmoradi
 _typos.toml @bezmoradi

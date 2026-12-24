@@ -18,10 +18,47 @@ type Skills struct {
 	UserFolder    string
 	ProjectFolder string
 	rules         ports.FileRules
+	builtIn       BuiltIn
+}
+
+type BuiltIn struct {
+	Name        string
+	Description string
+	Text        func() (string, error)
 }
 
 func (s Skills) Block() string {
-	return domain.SkillsBlock(s.ForModel())
+	return domain.SkillsBlock(slices.DeleteFunc(s.ForModel(), builtInSkill))
+}
+
+func (s Skills) BuiltIn() (domain.Skill, bool) {
+	i := slices.IndexFunc(s.List, builtInSkill)
+	if i < 0 {
+		return domain.Skill{}, false
+	}
+	return s.List[i], true
+}
+
+func builtInSkill(skill domain.Skill) bool {
+	return skill.Scope == domain.ScopeBuiltIn
+}
+
+func (s Skills) With(b BuiltIn) Skills {
+	mine := domain.Skill{Name: b.Name, Description: b.Description, Scope: domain.ScopeBuiltIn}
+	at, taken := slices.BinarySearchFunc(s.List, mine, func(a, b domain.Skill) int { return cmp.Compare(a.Name, b.Name) })
+	s.List = slices.Clone(s.List)
+	switch {
+	case taken && s.List[at].Scope == domain.ScopeUser:
+		return s
+	case taken:
+		s.note("%s: Zest has a built-in skill of this name, so it ignores the project's in %s; one of your own would replace the built-in one", b.Name, s.List[at].Found)
+		mine.Shadows = true
+		s.List[at] = mine
+	default:
+		s.List = slices.Insert(s.List, at, mine)
+	}
+	s.builtIn = b
+	return s
 }
 
 func (s Skills) ForModel() []domain.Skill {
@@ -54,6 +91,8 @@ func FindSkills(ctx context.Context, src ports.SkillSource, rules ports.FileRule
 	}
 	for _, s := range proj {
 		if mine, ok := byName[s.Name]; ok {
+			mine.Shadows = true
+			byName[s.Name] = mine
 			out.Notices = append(out.Notices, fmt.Sprintf("%s: two skills have this name: Zest uses yours in %s and ignores the project's in %s", s.Name, mine.Found, s.Found))
 			continue
 		}
@@ -107,18 +146,19 @@ func (s *Skills) scan(ctx context.Context, src ports.SkillSource, scope domain.S
 }
 
 func (s *Skills) read(ctx context.Context, src ports.SkillSource, scope domain.SkillScope, f domain.SkillFolder) (domain.Skill, bool) {
+	folder := filepath.Base(f.Found)
 	c, err := s.readText(ctx, src, domain.Skill{Scope: scope, Folder: f.Real, Found: f.Found}, domain.SkillFileName)
 	if err != nil {
-		s.note("skipped the skill in %s: its %s: %v", f.Found, domain.SkillFileName, err)
+		s.note("%s: skipped the skill in %s: its %s: %v", folder, f.Found, domain.SkillFileName, err)
 		return domain.Skill{}, false
 	}
 	fm, _, err := domain.ParseSkill(string(c.Data))
 	switch {
 	case err != nil:
-		s.note("skipped the skill in %s: %v", f.Found, err)
+		s.note("%s: skipped the skill in %s: %v", folder, f.Found, err)
 		return domain.Skill{}, false
 	case fm.Name == "":
-		s.note("skipped the skill in %s: its %s has no name", f.Found, domain.SkillFileName)
+		s.note("%s: skipped the skill in %s: its %s has no name", folder, f.Found, domain.SkillFileName)
 		return domain.Skill{}, false
 	}
 	description, cut := domain.ListedDescription(fm.Description)
@@ -127,10 +167,13 @@ func (s *Skills) read(ctx context.Context, src ports.SkillSource, scope domain.S
 		return domain.Skill{}, false
 	}
 	if problem := domain.NameProblem(fm.Name); problem != "" {
-		s.note("%s: the skill in %s: %s; loaded anyway", fm.Name, f.Found, problem)
+		s.note("%s: the skill in %s: %s, so it can't be started as a command; loaded anyway", fm.Name, f.Found, problem)
 	}
-	if folder := filepath.Base(f.Found); fm.Name != folder {
+	if fm.Name != folder {
 		s.note("%s: the skill in %s isn't named %s like its folder; loaded anyway", fm.Name, f.Found, folder)
+	}
+	if c.Truncated {
+		s.note("%s: the skill in %s has a %s over %d KiB, so the model gets only its first %d KiB", fm.Name, f.Found, domain.SkillFileName, domain.MaxSkillBytes>>10, domain.MaxSkillBytes>>10)
 	}
 	if cut {
 		s.note("%s: the skill in %s has a description longer than %d characters, so the list gives only the first %d", fm.Name, f.Found, domain.MaxDescription, domain.MaxDescription)
@@ -161,6 +204,9 @@ func (s Skills) Load(ctx context.Context, src ports.SkillSource, name, file stri
 	}
 	if skill.CommandOnly {
 		return "", fmt.Errorf("only the user can start the skill %s, as /%s", name, name)
+	}
+	if file != "" && builtInSkill(skill) {
+		return "", fmt.Errorf("the skill %s is built into Zest and has no other files; leave file out to load it", name)
 	}
 	if file == "" {
 		return s.instructionsText(ctx, src, skill, func(body string) string { return body })
@@ -202,6 +248,13 @@ func (s Skills) Command(ctx context.Context, src ports.SkillSource, name, argume
 }
 
 func (s Skills) instructionsText(ctx context.Context, src ports.SkillSource, skill domain.Skill, edit func(body string) string) (string, error) {
+	if builtInSkill(skill) {
+		text, err := s.builtIn.Text()
+		if err != nil {
+			return "", fmt.Errorf("couldn't write the guide: %w", err)
+		}
+		return domain.BuiltInText(skill, edit(text)), nil
+	}
 	c, err := s.readText(ctx, src, skill, domain.SkillFileName)
 	if err != nil {
 		return "", fmt.Errorf("couldn't read %s: %w", domain.SkillFileName, err)

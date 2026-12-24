@@ -96,7 +96,7 @@ func resolveProgram(found, root string) (string, error) {
 		return "", fmt.Errorf("check the session root: %w", err)
 	}
 	for _, p := range []string{abs, path} {
-		if contain.Within(root, p) || contain.UnderByIdentity(p, rootInfo) {
+		if contain.Holds(root, rootInfo, p) {
 			return "", fmt.Errorf("refusing %s: it is inside the session root %s, so the project could supply it", p, root)
 		}
 	}

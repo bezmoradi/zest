@@ -142,7 +142,7 @@ func (r *Reader) run(ctx context.Context, tool, from string, args ...string) ([]
 	note := clean(stderr.String())
 	switch {
 	case stdout.over:
-		return nil, note, fmt.Errorf("the clipboard's image is larger than the %d MB Zest reads", maxImageBytes>>20)
+		return nil, note, fmt.Errorf("the clipboard's image is larger than the %d MiB Zest reads", maxImageBytes>>20)
 	case ctx.Err() != nil:
 		return nil, note, fmt.Errorf("%s didn't answer within %s", tool, readTimeout)
 	case err != nil && note != "":

@@ -3,6 +3,17 @@ package domain
 import (
 	"fmt"
 	"math"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+const (
+	wakeHeld         = "a watched background command has news, but no turn starts for it"
+	WakeNoLongerFits = wakeHeld + ": the conversation no longer fits the model's context window. /compact makes room, and the model then gets the news; /new starts a new session."
+	wakeNextTurn     = ". The next turn, such as the one your next message starts, brings the model the news."
+	WakeAfterStop    = wakeHeld + " now, because the last request didn't finish" + wakeNextTurn
+	WakeAfterOpening = wakeHeld + " now, because it came while the session you stopped was opening" + wakeNextTurn
+	WakeAfterSwitch  = wakeHeld + " now, because it came before you switched the model" + wakeNextTurn
 )
 
 type Budget struct {
@@ -10,6 +21,8 @@ type Budget struct {
 	turns        int
 	toolCalls    int
 	costMicroUSD int64
+	refusedCall  bool
+	repeated     bool
 }
 
 func NewBudget(limits Limits) *Budget {
@@ -28,10 +41,29 @@ func (b *Budget) BeforeRequest() LimitKind {
 }
 
 func (b *Budget) BeforeToolCall() LimitKind {
-	if b.limits.MaxToolCalls > 0 && b.toolCalls >= b.limits.MaxToolCalls {
+	if b.toolCallsUsed() {
+		b.refusedCall = true
 		return LimitToolCalls
 	}
 	return b.costHit()
+}
+
+func (b *Budget) toolCallsUsed() bool {
+	return b.limits.MaxToolCalls > 0 && b.toolCalls >= b.limits.MaxToolCalls
+}
+
+func (b *Budget) StopForRepeats() {
+	b.repeated = true
+}
+
+func (b *Budget) beforeWake() LimitKind {
+	if b.repeated {
+		return LimitRepeats
+	}
+	if b.refusedCall && b.toolCallsUsed() {
+		return LimitToolCalls
+	}
+	return b.BeforeRequest()
 }
 
 func (b *Budget) OverCost() bool {
@@ -82,20 +114,13 @@ func (b *Budget) HelperLimits() Limits {
 func HelperLimitName(kind LimitKind, limits Limits) string {
 	switch kind {
 	case LimitTurns:
-		return "its limit of " + countOf(limits.MaxTurns, "reply", "replies")
+		return "its limit of " + CountOf(limits.MaxTurns, "reply", "replies")
 	case LimitToolCalls:
-		return "its limit of " + countOf(limits.MaxToolCalls, "tool call", "tool calls")
+		return "its limit of " + CountOf(limits.MaxToolCalls, "tool call", "tool calls")
 	case LimitCost:
 		return "the run's spending limit"
 	}
 	return "a limit"
-}
-
-func countOf(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return fmt.Sprintf("%d %s", n, many)
 }
 
 func (b *Budget) Describe(kind LimitKind) string {
@@ -106,13 +131,30 @@ func (b *Budget) Describe(kind LimitKind) string {
 		return fmt.Sprintf("the run stopped at its limit of tool calls (%s = %d)", kind, b.limits.MaxToolCalls)
 	case LimitCost:
 		return fmt.Sprintf("the run stopped at its spending limit (%s = %s); it has cost %s so far",
-			kind, FormatMicroUSD(b.limits.MaxRunCostMicroUSD), FormatMicroUSD(b.costMicroUSD))
+			kind, conversation.FormatDollars(b.limits.MaxRunCostMicroUSD), conversation.FormatDollars(b.costMicroUSD))
 	default:
 		return "the run stopped at a limit"
 	}
 }
 
-func FormatMicroUSD(microUSD int64) string {
+func (b *Budget) WakeRefusal() string {
+	var why string
+	switch kind := b.beforeWake(); kind {
+	case LimitNone:
+		return ""
+	case LimitTurns:
+		why = fmt.Sprintf("reached its limit of model replies (%s = %d)", kind, b.limits.MaxTurns)
+	case LimitToolCalls:
+		why = fmt.Sprintf("reached its limit of tool calls (%s = %d)", kind, b.limits.MaxToolCalls)
+	case LimitRepeats:
+		why = "stopped because the model kept repeating a tool call"
+	default:
+		why = fmt.Sprintf("reached its spending limit (%s = %s)", kind, conversation.FormatDollars(b.limits.MaxRunCostMicroUSD))
+	}
+	return wakeHeld + ": since your last message, Zest has " + why + ". Your next message brings the model the news and starts a new count; /shells lists the commands."
+}
+
+func FormatRoundedDollars(microUSD int64) string {
 	cents := (microUSD + 5_000) / 10_000
 	return fmt.Sprintf("$%d.%02d", cents/100, cents%100)
 }

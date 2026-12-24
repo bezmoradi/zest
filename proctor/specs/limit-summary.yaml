@@ -117,7 +117,28 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.tool_choice": { type: none }
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[0].body.tools[1].name": edit
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[0].body.tools[3].name": search
+            "$.entries[0].body.tools[5].name": explore
+            "$.entries[0].body.tools[6].name": shell_output
+            "$.entries[0].body.tools[7].name": shell_stop
+            "$.entries[0].body.tools[8].name": shell_watch
+            "$.entries[0].body.tools[9].name": notes
+            "$.entries[0].body.tools[12].name": web_search
+            "$.entries[0].body.tools[13].name": web_fetch
             "$.entries[1].body.tools[0].name": bash
+            "$.entries[1].body.tools[1].name": edit
+            "$.entries[1].body.tools[2].name": read
+            "$.entries[1].body.tools[3].name": search
+            "$.entries[1].body.tools[5].name": explore
+            "$.entries[1].body.tools[6].name": shell_output
+            "$.entries[1].body.tools[7].name": shell_stop
+            "$.entries[1].body.tools[8].name": shell_watch
+            "$.entries[1].body.tools[9].name": notes
+            "$.entries[1].body.tools[12].name": web_search
+            "$.entries[1].body.tools[13].name": web_fetch
             "$.entries[1].body.messages[0]": { role: user, content: [{ type: text, text: "Stop after one reply lsum01 for ${run.id}" }] }
             "$.entries[1].body.messages[1].role": assistant
             "$.entries[1].body.messages[2].role": user
@@ -125,7 +146,7 @@ scenarios:
             "$.entries[1].body.messages[3].role": user
             "$.entries[1].body.messages[3].content[0].type": text
           absent: ["$.entries[0].body.tool_choice"]
-          length: { "$.entries[1].body.messages": 4, "$.entries[1].body.messages[3].content": 1 }
+          length: { "$.entries[0].body.tools": 14, "$.entries[1].body.tools": 14, "$.entries[1].body.messages": 4, "$.entries[1].body.messages[3].content": 1 }
           contains:
             "$.entries[1].body.messages[3].content[0].text": ["reached a limit", "no more tools can run", "short summary", "what is done", "what to do next"]
 
@@ -241,10 +262,66 @@ scenarios:
             "$.stdout_json.records[-1].exit_code": 4
           at_least: { "$.stdout_json.records[5].run_cost_usd": 28 }
           at_most: { "$.stdout_json.records[2].run_cost_usd": 24.01 }
-          contains: { "$.stdout_json.records[-1].message": "it has cost $28.00 so far" }
+          contains: { "$.stdout_json.records[-1].message": "it has cost $28.0004 so far" }
       - id: no-marker
         do: files.read
         with: { root: project, path: "lsum03-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
+
+  - id: lsum-12-cost-cap-under-a-cent
+    name: a run stopped at a spending limit under a cent says exactly what it cost, not $0.00
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/lsum12-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 0.001\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "lsum12-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_run_cost_usd = 0.001" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use: { name: bash, input: { command: "touch lsum12-${run.id}" } }
+                usage: { input_tokens: 300, output_tokens: 10 }
+            - anthropic:
+                text: "Summary lsum12 for ${run.id}: nothing ran, the budget ran out."
+                usage: { input_tokens: 100, output_tokens: 5 }
+            - { anthropic: { text: "Never asked for lsum12 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: [--autopilot, "Spend past the budget lsum12 for ${run.id}"], env: { ZEST_HOME: "${state}/lsum12-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 4
+            $.stdout_json.invalid: []
+            $.stdout_json.types: [session, user_message, usage, action_requested, action_result, usage, assistant_text, run_end]
+            "$.stdout_json.records[4].not_run_reason": limit
+            "$.stdout_json.records[6].text": "Summary lsum12 for ${run.id}: nothing ran, the budget ran out."
+            "$.stdout_json.records[-1].reason": limit
+            "$.stdout_json.records[-1].limit": max_run_cost_usd
+            "$.stdout_json.records[-1].exit_code": 4
+          contains: { "$.stdout_json.records[-1].message": "the run stopped at its spending limit (max_run_cost_usd = $0.001); it has cost $0.0019 so far" }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "lsum12-${run.id}" }
         expect:
           equal: { $.exists: false }
       - id: requests
@@ -439,7 +516,7 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           equal: { $.exists: true }
-          contains: { $.text: ["## You\n\nSpend past the budget lsum08 for ${run.id}\n", "## Zest\n\nThis run has reached a limit", "short summary", "## Opus 5.5\n\nSession summary lsum08 for ${run.id}\n"] }
+          contains: { $.text: ["## You\n\nSpend past the budget lsum08 for ${run.id}\n", "## Zest\n\nThis run has reached a limit", "short summary", "## Opus 5.6\n\nSession summary lsum08 for ${run.id}\n"] }
       - id: no-marker
         do: files.read
         with: { root: project, path: "lsum08-${run.id}" }
@@ -603,3 +680,83 @@ scenarios:
             "$.entries[2].body.messages[1].content[0].text": "smaller steps"
             "$.entries[2].body.messages[2].content[0].text": "short summary"
           excludes: { "$.entries[2].body.messages": ["First cut lsum10.", "Second cut lsum10."] }
+  - id: lsum-11-openai-turn-limit
+    name: with OpenAI, the summary request at the turn limit keeps the same tools as the request before it and allows none (tool_choice none), so the cached prefix still matches and the model keeps its tool definitions; the run still ends at max_turns with exit 4
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/lsum11-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n\n[agent]\nmax_turns = 1\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "lsum11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_turns = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_lsum11_1","call_id":"call_lsum11_1","name":"bash","arguments":"{\"command\":\"echo lsum11\"}","status":"completed"}],"usage":{"input_tokens":1000,"output_tokens":20}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Summary lsum11 for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Summary lsum11 for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1100,"output_tokens":10}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: [., --autopilot, "Stop after one reply lsum11 for ${run.id}"], env: { ZEST_HOME: "${state}/lsum11-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 4
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-2].text": "Summary lsum11 for ${run.id}."
+            "$.stdout_json.records[-1].limit": max_turns
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.tool_choice": none
+            "$.entries[0].body.tools[0].name": bash
+            "$.entries[0].body.tools[1].name": edit
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[0].body.tools[3].name": search
+            "$.entries[0].body.tools[5].name": explore
+            "$.entries[0].body.tools[6].name": shell_output
+            "$.entries[0].body.tools[7].name": shell_stop
+            "$.entries[0].body.tools[8].name": shell_watch
+            "$.entries[0].body.tools[9].name": notes
+            "$.entries[0].body.tools[12].type": web_search
+            "$.entries[1].body.tools[0].name": bash
+            "$.entries[1].body.tools[1].name": edit
+            "$.entries[1].body.tools[2].name": read
+            "$.entries[1].body.tools[3].name": search
+            "$.entries[1].body.tools[5].name": explore
+            "$.entries[1].body.tools[6].name": shell_output
+            "$.entries[1].body.tools[7].name": shell_stop
+            "$.entries[1].body.tools[8].name": shell_watch
+            "$.entries[1].body.tools[9].name": notes
+            "$.entries[1].body.tools[12].type": web_search
+            "$.entries[1].body.input[1].content": "Stop after one reply lsum11 for ${run.id}"
+            "$.entries[1].body.input[2].type": function_call
+            "$.entries[1].body.input[3].type": function_call_output
+            "$.entries[1].body.input[4].role": user
+          absent: ["$.entries[0].body.tool_choice"]
+          length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 13, "$.entries[1].body.input": 5 }
+          contains:
+            "$.entries[1].body.input[4].content": ["reached a limit", "no more tools can run", "short summary"]

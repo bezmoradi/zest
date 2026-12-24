@@ -1,0 +1,174 @@
+tables:
+  - id: ext-104
+    name: "under --isolate an extension's command runs in a container through the approval policy, the deny list refuses one and an always-ask one is denied with nobody to ask; its files.write:{project} grant writes the project but not the container's read-only .git, and its ~/notes grant isn't mounted"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/i104-${run.id}/.git/config", "[core]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hooks
+        do: zest.run
+        with: { command: fixture, args: [write, "project/i104-${run.id}/.git/hooks/old", "old"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "home/notes/n.txt", "notes-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted
+        do: files.read
+        with: { root: project, path: "i104-${run.id}/.git/config" }
+        expect: { equal: { $.text: "[core]\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "cat <<'WX'\nexec {\"argv\":[\"sh\",\"-c\",\"test -e ../home/notes/n.txt && echo on-host || echo in-container-${run.id}\"]}\nexec {\"argv\":[\"touch\",\"i104-denied-${run.id}\"]}\nexec {\"argv\":[\"git\",\"push\"]}\nfs write {root}/i104-${run.id}/.git/config x\nfs write {root}/i104-${run.id}/.git/hooks/pre-commit x\nfs write {root}/i104-${run.id}/plain.txt plain-${run.id}\nfs write {root}/../home/notes/w.txt w\nWX"} } } }
+            - { anthropic: { text: "Isolated ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: wx-isolate, args: ["i104-denied-${run.id}", "Isolated for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Isolated ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ x was refused exec touch i104-denied-${run.id} (the user's rule", "⚑ x was refused exec git push (needs your answer, and nobody can answer)", "⚑ x changed 1 file"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"stdout\":\"in-container-${run.id}\\n\"", "/i104-${run.id}/.git/config: Read-only file system\n", "/i104-${run.id}/.git/hooks/pre-commit: Read-only file system\n", "/i104-${run.id}/plain.txt\n", "/home/notes/w.txt: "] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["on-host"] }
+      - id: plain
+        do: files.read
+        with: { root: project, path: "i104-${run.id}/plain.txt" }
+        expect: { equal: { $.text: "plain-${run.id}" } }
+      - id: hook
+        do: files.read
+        with: { root: project, path: "i104-${run.id}/.git/hooks/pre-commit" }
+        expect: { equal: { $.exists: false } }
+      - id: kept
+        do: files.read
+        with: { root: project, path: "i104-${run.id}/.git/config" }
+        expect: { equal: { $.text: "[core]\n" } }
+    columns: [case]
+    rows:
+      - [ext-104]
+  - id: ext-38
+    name: "under --isolate a filtered command's result is filtered and marked, and a command reaching for the saved original finds no such file in the container, so none of the original reaches the model"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [path, "project/i38-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { run_dir: { from: $.stdout_text, capture: '^(/[^\n]+)/project/i38-' } }
+      - id: folder-made
+        do: files.tree
+        with: { root: project, path: "i38-${run.id}" }
+        expect: { equal: { $.exists: true, $.type: folder } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'ok-i38-${run.id}\\n--- FAIL: I38\\n'" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "cat ${run_dir}/zest-home/originals/*/*.txt 2>&1 | sed 's/^/FAIL /'" } } } }
+            - { anthropic: { text: "Isolated ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: wx-isolate-ext, args: [keep-failures, "output_filter = { tools = [\"bash\"] }", "Filter for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Isolated ${run.id}.\n" }
+          contains: { $.stderr_text: ["⚑ filtered by x: ", " · original: ${run_dir}/zest-home/originals/"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["--- FAIL: I38\n", "Filtered by the extension x ("]
+            "$.entries[2].body.messages[4].content[0].content": ["FAIL cat: '${run_dir}/zest-home/originals/*/*.txt': No such file or directory\n"]
+          excludes:
+            "$.entries[1].body.messages[2].content[0].content": ["ok-i38-${run.id}", "/originals/"]
+            "$.entries[2].body.messages[4].content[0].content": ["ok-i38-${run.id}"]
+      - id: original
+        do: files.tree
+        with: { root: state, path: originals, depth: 2 }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.last_path: '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[A-Za-z0-9_-]+\.txt' }
+    columns: [case]
+    rows:
+      - [ext-38]
+  - id: ext-49
+    name: "under --isolate, where commands don't ask, a command_check still runs before a command and its block keeps the command from running"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch i49-${run.id}" } } } }
+            - { anthropic: { text: "Blocked ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: wx-isolate-ext, args: [check-block, "command_check = { tools = [\"bash\"] }", "Block for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Blocked ${run.id}.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the extension x blocked this call, so it never ran. Its reason: check-block blocks touch i49-${run.id}" }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "i49-${run.id}" }
+        expect: { equal: { $.exists: false } }
+    columns: [case]
+    rows:
+      - [ext-49]
+  - id: ext-145
+    name: "under --isolate a tool whose only outside grant isn't mounted holds no grant reaching outside, so with no asking door and autopilot off it runs without asking, though nothing it wasn't granted is mounted for it"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/i145-${run.id}.txt", "inside-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planted
+        do: files.read
+        with: { root: project, path: "i145-${run.id}.txt" }
+        expect: { equal: { $.text: "inside-${run.id}" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs read {root}/i145-${run.id}.txt\n" } } } }
+            - { anthropic: { text: "Tool ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: wx-isolate-tool, args: ["Tool for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Tool ${run.id}.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '^err:open /.*/i145-${run.id}\.txt: .*\n$' }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["inside-${run.id}", "Not run"] }
+    columns: [case]
+    rows:
+      - [ext-145]

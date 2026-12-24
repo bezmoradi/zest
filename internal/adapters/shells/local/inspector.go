@@ -4,12 +4,13 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"syscall"
 	"time"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/bezmoradi/zest/internal/adapters/procgroup"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	"github.com/bezmoradi/zest/internal/core/execution/ports"
-	"golang.org/x/sys/unix"
 )
 
 type Inspector struct{}
@@ -24,7 +25,7 @@ func (i *Inspector) Inspect(_ context.Context, l domain.Launch) (domain.ProcessS
 	if err := checkLaunch(l); err != nil {
 		return 0, err
 	}
-	alive, err := groupAlive(l.PGID)
+	alive, err := procgroup.Alive(l.PGID)
 	if err != nil {
 		return 0, err
 	}
@@ -51,7 +52,7 @@ func (i *Inspector) Terminate(ctx context.Context, l domain.Launch) error {
 	if done, err := i.stillOurs(ctx, l); done || err != nil {
 		return err
 	}
-	if err := signalGroup(l.PGID, syscall.SIGTERM); err != nil {
+	if err := procgroup.Terminate(l.PGID); err != nil {
 		return fmt.Errorf("send SIGTERM to process group %d: %w", l.PGID, err)
 	}
 	if gone, err := waitGroupGone(ctx, l.PGID, time.Now().Add(defaultGrace)); err != nil || gone {
@@ -60,16 +61,10 @@ func (i *Inspector) Terminate(ctx context.Context, l domain.Launch) error {
 	if done, err := i.stillOurs(ctx, l); done || err != nil {
 		return err
 	}
-	if err := signalGroup(l.PGID, syscall.SIGKILL); err != nil {
-		return fmt.Errorf("send SIGKILL to process group %d: %w", l.PGID, err)
+	if err := procgroup.Kill(l.PGID); err != nil {
+		return fmt.Errorf("killing process group %d: %w", l.PGID, err)
 	}
-	if gone, err := waitGroupGone(ctx, l.PGID, time.Now().Add(killWait)); err != nil || gone {
-		return err
-	}
-	if ctx.Err() != nil {
-		return ctx.Err()
-	}
-	return fmt.Errorf("process group %d is still there after SIGKILL", l.PGID)
+	return nil
 }
 
 func (i *Inspector) stillOurs(ctx context.Context, l domain.Launch) (bool, error) {
@@ -97,7 +92,7 @@ func checkLaunch(l domain.Launch) error {
 
 func waitGroupGone(ctx context.Context, pgid int, deadline time.Time) (bool, error) {
 	for time.Now().Before(deadline) {
-		if alive, err := groupAlive(pgid); err != nil || !alive {
+		if alive, err := procgroup.Alive(pgid); err != nil || !alive {
 			return err == nil, err
 		}
 		select {
@@ -106,6 +101,6 @@ func waitGroupGone(ctx context.Context, pgid int, deadline time.Time) (bool, err
 		case <-time.After(pollInterval):
 		}
 	}
-	alive, err := groupAlive(pgid)
+	alive, err := procgroup.Alive(pgid)
 	return err == nil && !alive, err
 }

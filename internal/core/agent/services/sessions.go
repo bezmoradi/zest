@@ -5,11 +5,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"github.com/bezmoradi/zest/internal/core/contracts"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
@@ -25,35 +25,43 @@ type SessionDeps struct {
 	Outputs      sessionports.OutputStore
 	Tracer       contracts.Tracer
 
-	Changes       ports.ChangeFinder
-	Reviews       sessionports.ReviewStore
-	ReviewPrompts []domain.ReviewerPrompt
-	MergeTool     ports.MergeTool
-	Notes         ports.SessionNotes
-	TypedText     func(message string) string
-	Snapshots     sessionports.SnapshotStore
+	Changes            ports.ChangeFinder
+	Commits            ports.CommitReader
+	Reviews            sessionports.ReviewStore
+	ReviewPrompts      []domain.ReviewerPrompt
+	ReviewInstructions ports.ProjectInstructions
+	MergeTool          ports.MergeTool
+	Notes              ports.SessionNotes
+	TypedText          func(message string) string
+	Snapshots          sessionports.SnapshotStore
+	Filters            ports.FilterRunner
+	Checks             ports.CheckRunner
+	Sanitizer          contracts.Sanitizer
 }
 
 type SessionConfig struct {
 	ZestVersion           string
 	ResendInterruptedOnce bool
-	Autopilot             bool
 	HiddenKeys            []string
+	WaysOn                domain.WaysOn
 }
 
 type SessionSettings struct {
-	Model           string
-	ExploreModel    string
-	Provider        string
-	Client          conversationports.Provider
-	MaxOutputTokens int
-	Limits          domain.Limits
-	ShareBudget     bool
-	Runner          string
-	Snapshot        []session.Setting
-	ReadOnly        bool
-	Web             bool
-	ExploreApprover permissionports.Approver
+	Model            string
+	ExploreModel     string
+	Provider         string
+	Client           conversationports.Provider
+	MaxOutputTokens  int
+	Limits           domain.Limits
+	ChecksMustFinish bool
+	Runner           string
+	Snapshot         []session.Setting
+	Autopilot        bool
+	ReadOnly         bool
+	Builder          bool
+	Web              bool
+	ExploreApprover  permissionports.Approver
+	Asker            ports.Questioner
 }
 
 type Session struct {
@@ -66,6 +74,9 @@ type Session struct {
 	State         session.Resumed
 	Recovery      session.RecoveryReport
 	LeftReadOnly  bool
+	LeftBuilder   bool
+	LastActivity  time.Time
+	Forked        bool
 	workspace     ports.Workspace
 }
 
@@ -108,6 +119,7 @@ func (s *Sessions) Create(ctx context.Context, root string, settings SessionSett
 			StartedAt:    started,
 		}),
 		Tools: ws.Tools.Specs(),
+		Web:   conversation.SwitchWeb(settings.Web),
 	}
 	journal, err := s.deps.Sessions.Create(header, settings.Snapshot)
 	if err != nil {
@@ -133,13 +145,28 @@ func (s *Sessions) Resume(ctx context.Context, opened sessionports.Opened, choos
 	}
 	resumed := s.session(h, opened.Loaded.Model(), ws, opened.Journal, report.Resumed)
 	resumed.Recovery = report
+	if len(report.Resumed.History) > 0 {
+		resumed.LastActivity, resumed.Forked = opened.Loaded.LastActivity(), opened.Loaded.JustForked()
+	}
 	resumed.LeftReadOnly = opened.Loaded.ReadOnly()
+	resumed.LeftBuilder = opened.Loaded.Builder()
 	return resumed, nil
 }
 
 func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSettings, approver permissionports.Approver) (*Runner, error) {
 	instructions := s.deps.Instructions.Load(ctx, sess.Header.Root)
 	for _, notice := range instructions.Notices {
+		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+			return nil, fmt.Errorf("writing output: %w", err)
+		}
+	}
+	if settings.Web && !conversation.WebCanChange(liveHistory(sess.State), webAtStart(sess), true) {
+		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: domain.WebStaysOffNotice}); err != nil {
+			return nil, fmt.Errorf("writing output: %w", err)
+		}
+	}
+	changed, notices := toolsSince(sess.Header.Tools, sess.workspace.Tools.Specs())
+	for _, notice := range notices {
 		if err := s.deps.Sink.Emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
 			return nil, fmt.Errorf("writing output: %w", err)
 		}
@@ -152,6 +179,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Provider: settings.Client,
 		Tools:    sess.workspace.Tools,
 		Approver: approver,
+		Asker:    settings.Asker,
 		Sink:     s.deps.Sink,
 		Journal:  sess.Journal,
 		Hooks:    sess.workspace.HookRunner,
@@ -163,28 +191,43 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		ExploreApprover: settings.ExploreApprover,
 		Tracer:          s.deps.Tracer,
 
-		Changes:       s.deps.Changes,
-		ReviewTools:   sess.workspace.ReviewTools,
-		ReviewPrompts: s.deps.ReviewPrompts,
-		MergeTool:     s.deps.MergeTool,
-		Reviews:       s.deps.Reviews,
-		Notes:         s.deps.Notes,
-		Watch:         sess.workspace.Watch,
-		Snapshots:     s.snapshots(sess.Header),
+		Changes:            s.deps.Changes,
+		Commits:            s.deps.Commits,
+		ReviewTools:        sess.workspace.ReviewTools,
+		ReviewPrompts:      s.deps.ReviewPrompts,
+		ReviewInstructions: s.deps.ReviewInstructions,
+		MergeTool:          s.deps.MergeTool,
+		Reviews:            s.deps.Reviews,
+		Notes:              s.deps.Notes,
+		Watch:              sess.workspace.Watch,
+		Snapshots:          s.snapshots(sess.Header),
+		OtherSessions:      func(from, to time.Time) ([]string, error) { return s.deps.Sessions.RanDuring(sess.Header, from, to) },
+		BuilderTools:       sess.workspace.BuilderTools,
+		BuilderNotes:       sess.workspace.BuilderNotes,
+		Filters:            s.deps.Filters,
+		Checks:             s.deps.Checks,
+		DoorCommands:       sess.workspace.DoorCommands,
+		Sanitizer:          s.deps.Sanitizer,
+		TypedText:          s.deps.TypedText,
 	}, Config{
 		Model:                 sess.Info.Model,
 		ExploreModel:          settings.ExploreModel,
 		System:                sess.Header.System,
 		MaxOutputTokens:       settings.MaxOutputTokens,
 		Limits:                settings.Limits,
-		ShareBudget:           settings.ShareBudget,
+		ChecksMustFinish:      settings.ChecksMustFinish,
 		SessionID:             sess.Header.SessionID,
 		SessionRoot:           sess.Header.Root,
+		RootSpellings:         sess.workspace.RootSpellings,
 		SavedOutput:           outputFolder,
 		Web:                   settings.Web,
+		WebDeclared:           webAtStart(sess),
+		ToldBefore:            sess.State.ToldBefore,
+		DropThinking:          sess.State.DropThinking,
 		Hooks:                 sess.workspace.Hooks,
 		ResendInterruptedOnce: s.cfg.ResendInterruptedOnce,
 		Tools:                 sess.Header.Tools,
+		ChangedTools:          changed,
 		History:               sess.State.History,
 		AskAgain:              sess.State.Unknown,
 		Instructions:          instructions,
@@ -192,7 +235,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Skills:                sess.Skills.List,
 		ResendBlocks:          sess.State.NoUserMessageSinceCompaction,
 		ResendNotes:           len(sess.State.History) > 0 && !sess.State.NoUserMessageSinceCompaction,
-		Autopilot:             s.cfg.Autopilot,
+		Autopilot:             settings.Autopilot,
 		ReadOnly:              settings.ReadOnly,
 		LeftReadOnly:          sess.LeftReadOnly,
 		LastEnd:               sess.State.LastEnd,
@@ -201,11 +244,33 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		PendingReview:         pendingReview(sess.State.PendingReview),
 		PendingUndo:           sess.State.PendingUndo,
 		Undoable:              sess.State.Undoable,
+		Undone:                sess.State.Undone,
+		PassedOver:            sess.State.PassedOver,
+		ReviewRan:             sess.State.ReviewRan,
+		Worked:                sess.State.Worked,
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,
+		WaysOn:                s.cfg.WaysOn,
+		Extensions:            sess.workspace.Extensions,
+		Builder:               settings.Builder,
+		LeftBuilder:           sess.LeftBuilder,
+		BuilderState:          sess.State.Builder,
+		BuilderFresh:          sess.State.BuilderFresh,
+		BuilderUndo:           sess.State.BuilderUndo,
+		LastActivity:          sess.LastActivity,
+		Forked:                sess.Forked,
+		LastPolicy:            sess.State.Policy,
 	})
 	runner.warmSnapshots(ctx)
 	return runner, nil
+}
+
+func webAtStart(sess Session) bool {
+	return conversation.WebAtStart(sess.State.History, sess.Header.Web == conversation.WebTurnedOn)
+}
+
+func liveHistory(state session.Resumed) []conversation.Message {
+	return state.History[min(state.ContextFrom, len(state.History)):]
 }
 
 func (s *Sessions) snapshots(h session.Header) sessionports.Snapshots {
@@ -223,18 +288,9 @@ func typedPrompts(state session.Resumed, typedText func(string) string) []string
 		}
 		text, ok := state.Typed[i]
 		if !ok {
-			text = msg.Text()
-			if typedText != nil {
-				text = typedText(text)
-			}
+			text = session.StripBlocks(msg.Text(), typedText)
 		}
-		images := 0
-		for _, b := range msg.Blocks {
-			if b.Kind == conversation.BlockImage {
-				images++
-			}
-		}
-		if line := domain.ReviewPromptLine(text, images); line != "" {
+		if line := domain.ReviewPromptLine(text, len(msg.Images())); line != "" {
 			out = append(out, line)
 		}
 	}

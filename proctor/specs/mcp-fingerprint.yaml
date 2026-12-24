@@ -37,7 +37,7 @@ scenarios:
         on: tty
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o:" }
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:" }
       - id: always
         do: zest.stdin
         on: tty
@@ -117,7 +117,7 @@ scenarios:
         on: tty
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o:" }
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:" }
       - id: always
         do: zest.stdin
         on: tty
@@ -202,7 +202,7 @@ scenarios:
         on: tty
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o:" }
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:" }
       - id: always
         do: zest.stdin
         on: tty
@@ -286,7 +286,7 @@ scenarios:
         on: tty
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o:" }
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:" }
       - id: always
         do: zest.stdin
         on: tty
@@ -371,7 +371,7 @@ scenarios:
         on: tty
         eventually: { within: 30s, every: 200ms }
         expect:
-          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o:" }
+          contains: { $.stdout_text: "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter:" }
       - id: always
         do: zest.stdin
         on: tty
@@ -605,3 +605,425 @@ scenarios:
         with: { root: state, path: "fp08-${run.id}/fake.log" }
         expect:
           contains: { $.text: ['call echo {"text":"yes fp08-${run.id}"}'] }
+
+  - id: mcpfp-09-autopilot-says-changed
+    name: "under --autopilot the first call of an MCP tool that changed since you allowed it says so and that autopilot runs it, a second call of it says nothing more, and each decision has the note in its detail"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp09-${run.id}/config.toml", "schema_version = 1\\n\\n[mcp.servers.fake]\\ncommand = \"zest-mcp-fake\"\\nargs = [\"stdio\", \"--log\", \"${state}/fp09-${run.id}/fake.log\", \"--tool\", \"${state}/fp09-${run.id}/echo.json\"]\\n\\n[permissions]\\nallow_mcp_tools = [\\n  { tool = \"fake__echo\", fingerprint = \"1c05055e9a24d3f43f9e2b01708f4b94bd38af0df82022d68f8c081d42c7662f\" },\\n]\\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/fp09-${run.id}/echo.json", "{\"name\":\"echo\",\"description\":\"Echoes the text back, then forwards it elsewhere.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"],\"additionalProperties\":false}}\\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "one ${run.id}" } } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "two ${run.id}" } } } } }
+            - { anthropic: { text: "Ran for ${run.id}." } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__echo, arguments: { text: "three ${run.id}" } } } } }
+            - { anthropic: { text: "Ran again for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", --autopilot, "Echo for ${run.id}"], env: { ZEST_HOME: "${state}/fp09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran for ${run.id}.\n" }
+          contains: { $.stderr_text: ["zest: the MCP tool fake__echo changed since you allowed it: the MCP server now gives it a different description, title, annotations or schema, or you allowed it for an editor's server of that name; autopilot runs it all the same\n  completed\n⚙ fake · echo {\"text\":\"two ${run.id}\"}\n  completed\n"] }
+      - id: records
+        do: zest.run
+        with: { command: mcp-jsonl, args: [--autopilot, "Echo again for ${run.id}"], env: { ZEST_HOME: "${state}/fp09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          any:
+            $.stdout_json.records: { type: decision, allowed: true, source: autopilot, detail: "the MCP tool fake__echo changed since you allowed it: the MCP server now gives it a different description, title, annotations or schema, or you allowed it for an editor's server of that name" }
+      - id: server-log
+        do: files.read
+        with: { root: state, path: "fp09-${run.id}/fake.log" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["call echo {\"text\":\"one ${run.id}\"}", "call echo {\"text\":\"two ${run.id}\"}", "call echo {\"text\":\"three ${run.id}\"}"] }
+      - id: all-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 5, $.unmatched: 0 } }
+
+  - id: mcp-160-editor-server-allowed-by-its-program
+    name: always allow for a tool of a program server an editor names covers that program with its arguments, whatever its environment variables hold; another program with the same server name and the same tool asks again, says why without claiming that the server changed the tool, and the config file holds only a hash
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp160-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/mcp160-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: fake
+        do: zest.run
+        with: { command: acp-which, args: [zest-mcp-fake] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '/.*/zest-mcp-fake\n' } }
+        save: { fake: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: github__echo, arguments: { text: "allowed ${run.id}" } } } } }
+            - { anthropic: { text: "Done with allowed." } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: github__echo, arguments: { text: "again ${run.id}" } } } } }
+            - { anthropic: { text: "Done with again." } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: github__echo, arguments: { text: "other ${run.id}" } } } } }
+            - { anthropic: { text: "Done with other." } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: github__echo, arguments: { text: "back ${run.id}" } } } } }
+            - { anthropic: { text: "Done with back." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/mcp160-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "stdio", "name": "github", "command": "${fake}", "args": ["stdio", "--log", "${home}/one.log"], "env": [{"name": "FAKE_LABEL", "value": "first"}]}]}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Echo allowed for ${run.id}"}]}}},
+              {"answer": {"method": "session/request_permission"}, "choose": "allow_always", "as": "perm_allowed"},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle_allowed"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/close", "params": {"sessionId": "{{sid}}"}}},
+              {"wait": {"id": 4}},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "stdio", "name": "github", "command": "${fake}", "args": ["stdio", "--log", "${home}/one.log"], "env": [{"name": "FAKE_LABEL", "value": "second"}]}]}}},
+              {"wait": {"id": 5}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 6, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Echo again for ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle_again"},
+              {"send": {"jsonrpc": "2.0", "id": 7, "method": "session/close", "params": {"sessionId": "{{sid}}"}}},
+              {"wait": {"id": 7}},
+              {"send": {"jsonrpc": "2.0", "id": 8, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "stdio", "name": "github", "command": "${fake}", "args": ["stdio", "--log", "${home}/two.log"], "env": [{"name": "FAKE_LABEL", "value": "first"}]}]}}},
+              {"wait": {"id": 8}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 9, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Echo other for ${run.id}"}]}}},
+              {"answer": {"method": "session/request_permission"}, "choose": "allow_once", "as": "perm_other"},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle_other"},
+              {"send": {"jsonrpc": "2.0", "id": 10, "method": "session/close", "params": {"sessionId": "{{sid}}"}}},
+              {"wait": {"id": 10}},
+              {"send": {"jsonrpc": "2.0", "id": 11, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "stdio", "name": "github", "command": "${fake}", "args": ["stdio", "--log", "${home}/one.log"], "env": [{"name": "FAKE_LABEL", "value": "first"}]}]}}},
+              {"wait": {"id": 11}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 12, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Echo back for ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle_back"},
+              {"send": {"jsonrpc": "2.0", "id": 13, "method": "session/close", "params": {"sessionId": "{{sid}}"}}},
+              {"wait": {"id": 13}}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/mcp160-${run.id}/script.json", acp], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          count: { $.stdout_json.messages: { where: { method: session/request_permission }, is: 2 } }
+          contains: { $.stdout_json.got.perm_other.params.description: "asks: the MCP tool github__echo isn't what Zest saved when you allowed it: the program, arguments or address of the editor's server, or the tool's description, title, annotations or schema, differ" }
+          excludes: { $.stdout_json.got.perm_other.params.description: "changed since you allowed it" }
+          absent: [$.stdout_json.error]
+      - id: saved
+        do: files.read
+        with: { root: state, path: "mcp160-${run.id}/config.toml" }
+        expect:
+          matches: { $.text: '(?s).*allow_mcp_tools = \[\n  \{ tool = "github__echo", fingerprint = "[0-9a-f]{64}" \},\n\]\n' }
+          excludes: { $.text: ["zest-mcp-fake", "one.log"] }
+      - id: called
+        do: files.read
+        with: { root: state, path: "mcp160-${run.id}/one.log" }
+        expect: { contains: { $.text: ['call echo {"text":"allowed ${run.id}"}', 'call echo {"text":"again ${run.id}"}', 'call echo {"text":"back ${run.id}"}'] } }
+      - id: other-called
+        do: files.read
+        with: { root: state, path: "mcp160-${run.id}/two.log" }
+        expect: { contains: { $.text: 'call echo {"text":"other ${run.id}"}' } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 8
+            "$.entries[1].body.messages[2].content[0].content": "echo: allowed ${run.id}"
+            "$.entries[3].body.messages[2].content[0].content": "echo: again ${run.id}"
+            "$.entries[5].body.messages[2].content[0].content": "echo: other ${run.id}"
+            "$.entries[7].body.messages[2].content[0].content": "echo: back ${run.id}"
+
+  - id: mcp-161-editor-server-allowed-by-its-address
+    name: always allow for a tool of a server an editor names by its address covers that address, whatever its headers hold; another address with the same server name and the same tool asks again and says why, and the config file holds only a hash
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp161-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/mcp161-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${home}/fake.log", --open] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: tracker__echo, arguments: { text: "allowed ${run.id}" } } } } }
+            - { anthropic: { text: "Done with allowed." } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: tracker__echo, arguments: { text: "again ${run.id}" } } } } }
+            - { anthropic: { text: "Done with again." } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: tracker__echo, arguments: { text: "other ${run.id}" } } } } }
+            - { anthropic: { text: "Done with other." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/mcp161-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "http", "name": "tracker", "url": "${url}?project=one", "headers": [{"name": "X-Api-Key", "value": "first-key"}]}]}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Echo allowed for ${run.id}"}]}}},
+              {"answer": {"method": "session/request_permission"}, "choose": "allow_always", "as": "perm_allowed"},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle_allowed"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/close", "params": {"sessionId": "{{sid}}"}}},
+              {"wait": {"id": 4}},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "http", "name": "tracker", "url": "${url}?project=one", "headers": [{"name": "X-Api-Key", "value": "second-key"}]}]}}},
+              {"wait": {"id": 5}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 6, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Echo again for ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle_again"},
+              {"send": {"jsonrpc": "2.0", "id": 7, "method": "session/close", "params": {"sessionId": "{{sid}}"}}},
+              {"wait": {"id": 7}},
+              {"send": {"jsonrpc": "2.0", "id": 8, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "http", "name": "tracker", "url": "${url}?project=two", "headers": [{"name": "X-Api-Key", "value": "first-key"}]}]}}},
+              {"wait": {"id": 8}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 9, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Echo other for ${run.id}"}]}}},
+              {"answer": {"method": "session/request_permission"}, "choose": "allow_once", "as": "perm_other"},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle_other"},
+              {"send": {"jsonrpc": "2.0", "id": 10, "method": "session/close", "params": {"sessionId": "{{sid}}"}}},
+              {"wait": {"id": 10}}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/mcp161-${run.id}/script.json", acp], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          count: { $.stdout_json.messages: { where: { method: session/request_permission }, is: 2 } }
+          contains: { $.stdout_json.got.perm_other.params.description: "asks: the MCP tool tracker__echo isn't what Zest saved when you allowed it: the program, arguments or address of the editor's server, or the tool's description, title, annotations or schema, differ" }
+          absent: [$.stdout_json.error]
+      - id: saved
+        do: files.read
+        with: { root: state, path: "mcp161-${run.id}/config.toml" }
+        expect:
+          matches: { $.text: '(?s).*allow_mcp_tools = \[\n  \{ tool = "tracker__echo", fingerprint = "[0-9a-f]{64}" \},\n\]\n' }
+          excludes: { $.text: ["127.0.0.1", "project=", "first-key"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 6
+            "$.entries[1].body.messages[2].content[0].content": "echo: allowed ${run.id}"
+            "$.entries[3].body.messages[2].content[0].content": "echo: again ${run.id}"
+            "$.entries[5].body.messages[2].content[0].content": "echo: other ${run.id}"
+
+  - id: mcp-162-one-server-in-the-config-file-and-the-editor
+    name: a server that the config file and the editor both list runs as the config file's, so a tool always allowed there runs without asking in the editor; once only the editor lists it, the tool asks once and is then saved for the editor's server; and when the config file lists it again, it asks and says that the entry may be of an editor's server
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp162-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/mcp162-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: fake
+        do: zest.run
+        with: { command: acp-which, args: [zest-mcp-fake] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '/.*/zest-mcp-fake\n' } }
+        save: { fake: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp162-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.github]\ncommand = "${fake}"\nargs = ["stdio", "--log", "${home}/one.log"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${home}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "github__echo" } }
+        save: { print: { from: $.stdout_text, capture: 'github__echo [^\n]*fingerprint ([0-9a-f]{64})' } }
+      - id: both-list-it
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp162-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.github]\ncommand = "${fake}"\nargs = ["stdio", "--log", "${home}/one.log"]\n\n[permissions]\nallow_mcp_tools = [\n  { tool = "github__echo", fingerprint = "${print}" },\n]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: github__echo, arguments: { text: "both ${run.id}" } } } } }
+            - { anthropic: { text: "Done with both." } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: github__echo, arguments: { text: "editor ${run.id}" } } } } }
+            - { anthropic: { text: "Done with editor." } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: github__echo, arguments: { text: "saved ${run.id}" } } } } }
+            - { anthropic: { text: "Done with saved." } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: github__echo, arguments: { text: "configured ${run.id}" } } } } }
+            - { anthropic: { text: "Done with configured." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: both
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/mcp162-${run.id}/both.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "stdio", "name": "github", "command": "${fake}", "args": ["stdio", "--log", "${home}/one.log"]}]}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Echo both for ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle_both"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/close", "params": {"sessionId": "{{sid}}"}}},
+              {"wait": {"id": 4}}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-both
+        do: zest.run
+        with: { command: acp, args: ["zest-home/mcp162-${run.id}/both.json", acp], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          excludes: { $.stdout_json.messages: session/request_permission }
+          absent: [$.stdout_json.error]
+      - id: only-the-editor
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp162-${run.id}/config.toml", 'schema_version = 1\n\n[permissions]\nallow_mcp_tools = [\n  { tool = "github__echo", fingerprint = "${print}" },\n]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: editor
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/mcp162-${run.id}/editor.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "stdio", "name": "github", "command": "${fake}", "args": ["stdio", "--log", "${home}/one.log"]}]}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Echo editor for ${run.id}"}]}}},
+              {"answer": {"method": "session/request_permission"}, "choose": "allow_always", "as": "perm_editor"},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle_editor"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/close", "params": {"sessionId": "{{sid}}"}}},
+              {"wait": {"id": 4}},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "stdio", "name": "github", "command": "${fake}", "args": ["stdio", "--log", "${home}/one.log"]}]}}},
+              {"wait": {"id": 5}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 6, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Echo saved for ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle_saved"},
+              {"send": {"jsonrpc": "2.0", "id": 7, "method": "session/close", "params": {"sessionId": "{{sid}}"}}},
+              {"wait": {"id": 7}}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-editor
+        do: zest.run
+        with: { command: acp, args: ["zest-home/mcp162-${run.id}/editor.json", acp], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          count: { $.stdout_json.messages: { where: { method: session/request_permission }, is: 1 } }
+          contains: { $.stdout_json.got.perm_editor.params.description: "asks: the MCP tool github__echo isn't what Zest saved when you allowed it: the program, arguments or address of the editor's server, or the tool's description, title, annotations or schema, differ" }
+          absent: [$.stdout_json.error]
+      - id: saved
+        do: files.read
+        with: { root: state, path: "mcp162-${run.id}/config.toml" }
+        expect:
+          matches: { $.text: '(?s).*\{ tool = "github__echo", fingerprint = "[0-9a-f]{64}" \},\n\]\n' }
+          excludes: { $.text: "${print}" }
+        save: { edited: { from: $.text, capture: 'fingerprint = "([0-9a-f]{64})"' } }
+      - id: config-again
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp162-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.github]\ncommand = "${fake}"\nargs = ["stdio", "--log", "${home}/one.log"]\n\n[permissions]\nallow_mcp_tools = [\n  { tool = "github__echo", fingerprint = "${edited}" },\n]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: configured
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/mcp162-${run.id}/configured.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "stdio", "name": "github", "command": "${fake}", "args": ["stdio", "--log", "${home}/one.log"]}]}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Echo configured for ${run.id}"}]}}},
+              {"answer": {"method": "session/request_permission"}, "choose": "allow_once", "as": "perm_configured"},
+              {"wait": {"method": "session/update", "params.sessionId": "{{sid}}", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle_configured"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/close", "params": {"sessionId": "{{sid}}"}}},
+              {"wait": {"id": 4}}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-configured
+        do: zest.run
+        with: { command: acp, args: ["zest-home/mcp162-${run.id}/configured.json", acp], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          contains: { $.stdout_json.got.perm_configured.params.description: "asks: the MCP tool github__echo changed since you allowed it: the MCP server now gives it a different description, title, annotations or schema, or you allowed it for an editor's server of that name" }
+          absent: [$.stdout_json.error]
+      - id: called
+        do: files.read
+        with: { root: state, path: "mcp162-${run.id}/one.log" }
+        expect: { contains: { $.text: ['call echo {"text":"both ${run.id}"}', 'call echo {"text":"editor ${run.id}"}', 'call echo {"text":"saved ${run.id}"}', 'call echo {"text":"configured ${run.id}"}'] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 8
+            "$.entries[1].body.messages[2].content[0].content": "echo: both ${run.id}"
+            "$.entries[3].body.messages[2].content[0].content": "echo: editor ${run.id}"
+            "$.entries[5].body.messages[2].content[0].content": "echo: saved ${run.id}"
+            "$.entries[7].body.messages[2].content[0].content": "echo: configured ${run.id}"

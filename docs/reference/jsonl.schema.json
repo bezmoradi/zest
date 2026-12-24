@@ -77,6 +77,10 @@
         "type": {
           "const": "assistant_text"
         },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
+        },
         "text": {
           "type": "string"
         }
@@ -95,6 +99,10 @@
         },
         "type": {
           "const": "action_requested"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
         },
         "action_id": {
           "type": "string"
@@ -171,6 +179,56 @@
             "limit": {
               "type": "integer",
               "minimum": 1
+            },
+            "task": {
+              "type": "string"
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "done_when": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            },
+            "decisions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "found": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "outside_changes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "fresh": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -194,6 +252,10 @@
         },
         "type": {
           "const": "decision"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
         },
         "action_id": {
           "type": "string"
@@ -228,6 +290,10 @@
         "type": {
           "const": "action_result"
         },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
+        },
         "action_id": {
           "type": "string"
         },
@@ -245,6 +311,87 @@
         },
         "output": {
           "type": "string"
+        },
+        "report": {
+          "type": "object",
+          "properties": {
+            "outcome": {
+              "type": "string"
+            },
+            "received": {
+              "type": "boolean"
+            },
+            "sent_back": {
+              "type": "boolean"
+            },
+            "tasks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "evidence": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            },
+            "missing": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "unknown": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "repeated": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "no_evidence": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "decisions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "found": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "outside_changes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "outcome",
+            "tasks",
+            "missing"
+          ]
         }
       },
       "required": [
@@ -264,6 +411,10 @@
         },
         "type": {
           "const": "usage"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
         },
         "input_tokens": {
           "type": "integer",
@@ -302,6 +453,9 @@
         "compactions": {
           "type": "integer",
           "minimum": 1
+        },
+        "purpose": {
+          "const": "extension"
         }
       },
       "required": [
@@ -326,6 +480,10 @@
         },
         "type": {
           "const": "hook_run"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
         },
         "event": {
           "type": "string"
@@ -361,6 +519,224 @@
         "status",
         "truncated",
         "output"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "extension_run"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "extension": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "in_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "out_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "original": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "action_id",
+        "extension",
+        "kind",
+        "status",
+        "duration_ms"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
+          "const": "extension_io"
+        },
+        "parent_action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "action_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "extension": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string"
+        },
+        "door": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        },
+        "argv": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "cwd": {
+          "type": "string"
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "decision": {
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "status": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sent_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "received_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "remote": {
+          "type": "string"
+        },
+        "op": {
+          "enum": ["connect", "listen", "accept", "show", "ask"]
+        },
+        "text": {
+          "type": "string"
+        },
+        "answer": {
+          "type": "string"
+        },
+        "protocol": {
+          "enum": ["tcp", "udp"]
+        },
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "local": {
+          "type": "string"
+        },
+        "tls_version": {
+          "type": "string"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "datagrams_sent": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "datagrams_received": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "connections": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ended": {
+          "enum": ["closed", "peer_closed", "timed_out", "error", "request_end"]
+        },
+        "path": {
+          "type": "string"
+        },
+        "files": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "read": {"type": "array", "items": {"type": "string"}},
+            "created": {"type": "array", "items": {"type": "string"}},
+            "changed": {"type": "array", "items": {"type": "string"}},
+            "renamed": {"type": "array", "items": {"type": "string"}},
+            "deleted": {"type": "array", "items": {"type": "string"}},
+            "more": {"type": "integer", "minimum": 1}
+          }
+        },
+        "input_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cost_usd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "action_id",
+        "extension",
+        "kind",
+        "door",
+        "duration_ms"
       ]
     },
     {
@@ -471,6 +847,13 @@
         },
         "message": {
           "type": "string"
+        },
+        "check_files_changed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
         }
       },
       "required": [
@@ -498,6 +881,8 @@
               "action_result",
               "usage",
               "hook_run",
+              "extension_run",
+              "extension_io",
               "output_limit_continue",
               "recovery",
               "web",

@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -50,6 +51,7 @@ type HookInput struct {
 	Tool        string
 	ToolInput   []byte
 	Action      permission.Action
+	Extension   string
 }
 
 type HookStatus int
@@ -70,6 +72,7 @@ type HookRun struct {
 	ExitCode    int
 	HasExitCode bool
 	Signal      string
+	Why         string
 	Truncated   bool
 	Output      string
 }
@@ -85,9 +88,9 @@ func (r HookRun) Describe() string {
 	case HookFailed:
 		return fmt.Sprintf("failed: exit code %d", r.ExitCode)
 	case HookTimedOut:
-		return "couldn't run: timed out after " + FormatDuration(r.Hook.Timeout)
+		return "couldn't run: timed out after " + FormatDuration(r.Hook.Timeout) + ", the limit in its timeout_seconds"
 	case HookNotStarted:
-		return "couldn't run: its program didn't start"
+		return "couldn't run: " + r.Why
 	case HookKilled:
 		return "couldn't run: ended by signal " + r.Signal
 	case HookCancelled:
@@ -96,8 +99,65 @@ func (r HookRun) Describe() string {
 	return "unknown status"
 }
 
+func (r HookRun) Summary() string {
+	reason := r.firstOutputLine()
+	if r.Status != HookFailed || reason == "" {
+		return r.Describe()
+	}
+	return r.Describe() + " · " + reason
+}
+
+func (r HookRun) firstOutputLine() string {
+	lines := strings.Split(r.Output, "\n")
+	stdoutAt, stderrAt := -1, -1
+	for i, line := range lines {
+		switch {
+		case stdoutAt < 0 && IsStreamHeader(line, "stdout"):
+			stdoutAt = i
+		case stdoutAt >= 0 && IsStreamHeader(line, "stderr"):
+			stderrAt = i
+		}
+	}
+	if stdoutAt < 0 || stderrAt < 0 {
+		return ""
+	}
+	if line := firstNonBlank(lines[stderrAt], lines[stderrAt+1:]); line != "" {
+		return line
+	}
+	return firstNonBlank(lines[stdoutAt], lines[stdoutAt+1:stderrAt])
+}
+
+func firstNonBlank(header string, body []string) string {
+	if strings.HasSuffix(header, ": empty") {
+		return ""
+	}
+	for _, line := range body {
+		if trimmed := strings.TrimSpace(line); trimmed != "" {
+			return trimmed
+		}
+	}
+	return ""
+}
+
 func (r HookRun) Warning() string {
-	return fmt.Sprintf("warning: %s %s, so the model wasn't sent back to work; fix the hook or its config", r.Hook, r.Describe())
+	consequence := "the model wasn't sent back to work"
+	if r.Hook.Event == HookAfterTool {
+		consequence = "nothing checked this call's result"
+	}
+	fix := "fix the hook or its config"
+	if r.Status == HookTimedOut {
+		fix = "make the hook faster, or raise that limit in the config file"
+	}
+	return fmt.Sprintf("warning: %s %s, so %s; %s", r.Hook, r.Describe(), consequence, fix)
+}
+
+var printedDenial = regexp.MustCompile(`"(permissionDecision"\s*:\s*"(deny|ask)|decision"\s*:\s*"(block|deny))"`)
+
+func (r HookRun) IgnoredDecision() string {
+	if r.Hook.Event != HookBeforeTool || r.Status != HookPassed || !printedDenial.MatchString(r.Output) {
+		return ""
+	}
+	return fmt.Sprintf("warning: %s printed a decision as JSON and exited 0, so the call went on: Zest reads only the exit code, and any but 0 blocks the call", r.Hook)
 }
 
 func (r HookRun) Detail() string {
@@ -139,6 +199,13 @@ func HookLimitEnd(h Hook) RunEnd {
 	return RunEnd{
 		Reason:  EndError,
 		Message: fmt.Sprintf("%s still failed after Zest sent the model back %d times, so the run stops here", h, MaxHookSendBacks),
+	}
+}
+
+func UnfinishedChecksEnd(unfinished []HookRun) RunEnd {
+	return RunEnd{
+		Reason:  EndError,
+		Message: HookDetail(unfinished) + ", so the run fails: a check that didn't finish hasn't passed",
 	}
 }
 

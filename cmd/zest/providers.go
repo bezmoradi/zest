@@ -12,22 +12,26 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/loggers/otel"
-	"github.com/bezmoradi/zest/internal/adapters/providers"
 	"github.com/bezmoradi/zest/internal/adapters/providers/anthropic"
 	"github.com/bezmoradi/zest/internal/adapters/providers/openai"
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
+	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
 	keyports "github.com/bezmoradi/zest/internal/core/keys/ports"
 )
 
 const modelListTimeout = 10 * time.Second
 
+type keyHider func(text string) string
+
 type providerWiring struct {
 	label   string
 	decode  configs.ProviderDecoder
-	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (conversationports.Provider, error)
+	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, personPauses bool) (wiredProvider, error)
 	keyEnv  string
 	keyFile string
 	baseURL string
@@ -46,8 +50,8 @@ type modelChoice struct {
 }
 
 var providerWirings = map[string]providerWiring{
-	anthropic.Name: {label: "Anthropic", decode: decodeAnthropic, build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: anthropic.Efforts, models: anthropicModels, effort: anthropic.EffortProblem, images: anthropic.ImageLimits},
-	openai.Name:    {label: "OpenAI", decode: decodeOpenAI, build: newOpenAI, keyEnv: openai.APIKeyEnv, keyFile: "openai-api-key", baseURL: openai.DefaultBaseURL, efforts: openai.Efforts, models: openaiModels, effort: openai.EffortProblem, images: openai.ImageLimits},
+	anthropic.Name: {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, ""), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: anthropic.Efforts, models: anthropicModels, effort: anthropic.EffortProblem, images: anthropic.ImageLimits},
+	openai.Name:    {label: "OpenAI", decode: providerFacts(openai.DecodeSettings, openai.DefaultModel), build: newOpenAI, keyEnv: openai.APIKeyEnv, keyFile: "openai-api-key", baseURL: openai.DefaultBaseURL, efforts: openai.Efforts, models: openaiModels, effort: openai.EffortProblem, images: openai.ImageLimits},
 }
 
 func openaiModels() []modelChoice {
@@ -58,23 +62,31 @@ func openaiModels() []modelChoice {
 	return choices
 }
 
-func decodeOpenAI(table map[string]any, getenv func(string) string) (configs.ProviderFacts, error) {
-	s, err := openai.DecodeSettings(table, getenv)
-	if err != nil {
-		return configs.ProviderFacts{}, err
+type settingsDecoder func(table map[string]any, getenv func(string) string) (wire.Settings, error)
+
+func providerFacts(decode settingsDecoder, defaultModel string) func(map[string]any, func(string) string) (configs.ProviderFacts, error) {
+	return func(table map[string]any, getenv func(string) string) (configs.ProviderFacts, error) {
+		s, err := decode(table, getenv)
+		if envErr, ok := errors.AsType[*wire.BaseURLEnvError](err); ok {
+			return configs.ProviderFacts{}, &configs.EnvironmentError{Problem: envErr.Error()}
+		}
+		if err != nil {
+			return configs.ProviderFacts{}, err
+		}
+		return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort, MaxRetries: s.MaxRetries, Model: defaultModel}, nil
 	}
-	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort, Model: openai.DefaultModel}, nil
 }
 
-func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, _ bool) (conversationports.Provider, error) {
+func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, _ bool) (wiredProvider, error) {
 	adapter, err := openai.New(openai.Config{
 		BaseURL:   cfg.BaseURL,
 		Keys:      keys,
 		Logger:    logger,
 		Tracer:    tracer,
 		Effort:    cfg.Effort,
-		CompactAt: cfg.CompactAtTokens,
-		AutoOff:   !cfg.AutoCompaction(),
+		Tuning:    tuningOf(cfg),
+		Sanitizer: newSanitizer(),
+		HideKeys:  hideKeys,
 	})
 	if err != nil {
 		return nil, err
@@ -90,32 +102,28 @@ func anthropicModels() []modelChoice {
 	return choices
 }
 
-type modelLister interface {
+type wiredProvider interface {
+	conversationports.Provider
 	ListsModel(ctx context.Context, id string) (bool, error)
-}
-
-type keyChecker interface {
 	ChecksKey(ctx context.Context) error
+	Retune(t wire.Tuning) error
 }
 
-func decodeAnthropic(table map[string]any, getenv func(string) string) (configs.ProviderFacts, error) {
-	s, err := anthropic.DecodeSettings(table, getenv)
-	if err != nil {
-		return configs.ProviderFacts{}, err
-	}
-	return configs.ProviderFacts{APIKeyEnv: s.APIKeyEnv, KeySource: s.KeySource, BaseURL: s.BaseURL, BaseURLFrom: s.BaseURLFrom, Effort: s.Effort}, nil
+func tuningOf(cfg configs.Config) wire.Tuning {
+	return wire.Tuning{CompactAt: cfg.CompactAtTokens, AutoCompactOff: !cfg.AutoCompaction(), MaxRetries: cfg.MaxRetries}
 }
 
-func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (conversationports.Provider, error) {
+func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, personPauses bool) (wiredProvider, error) {
 	adapter, err := anthropic.New(anthropic.Config{
-		BaseURL:        cfg.BaseURL,
-		Keys:           keys,
-		Logger:         logger,
-		Tracer:         tracer,
-		Effort:         cfg.Effort,
-		CompactAt:      cfg.CompactAtTokens,
-		AutoCompactOff: !cfg.AutoCompaction(),
-		CacheOneHour:   personPauses,
+		BaseURL:      cfg.BaseURL,
+		Keys:         keys,
+		Logger:       logger,
+		Tracer:       tracer,
+		Effort:       cfg.Effort,
+		Tuning:       tuningOf(cfg),
+		CacheOneHour: personPauses,
+		Sanitizer:    newSanitizer(),
+		HideKeys:     hideKeys,
 	})
 	if err != nil {
 		return nil, err
@@ -169,15 +177,19 @@ func providerDecoders() map[string]configs.ProviderDecoder {
 }
 
 func keyVariables(cfg configs.Config) []string {
+	return append(providerKeyVariables(cfg), otel.HeaderVariables...)
+}
+
+func providerKeyVariables(cfg configs.Config) []string {
 	vars := append([]string{cfg.APIKeyEnv}, cfg.OtherKeyEnvs...)
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
 		vars = append(vars, providerWirings[name].keyEnv)
 	}
-	return append(vars, otel.HeaderVariables...)
+	return vars
 }
 
-func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
-	provider, err := buildProvider(cfg, keys, logger, tracer, false)
+func newProvider(cfg configs.Config, keys keyports.KeyStore, secrets []string, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
+	provider, err := buildProvider(cfg, keys, secrets, logger, tracer, false)
 	if err != nil {
 		return nil, err
 	}
@@ -189,23 +201,18 @@ func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Lo
 	return provider, nil
 }
 
-func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (conversationports.Provider, error) {
+func buildProvider(cfg configs.Config, keys keyports.KeyStore, secrets []string, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (wiredProvider, error) {
 	wiring, ok := providerWirings[cfg.Provider]
 	if !ok {
 		return nil, fmt.Errorf("unknown provider %q; registered providers: %s", cfg.Provider, strings.Join(slices.Sorted(maps.Keys(providerWirings)), ", "))
 	}
-	if err := checkExploreModel(cfg, wiring); err != nil {
+	if err := checkExploreModel(cfg); err != nil {
 		return nil, err
 	}
-	adapter, err := wiring.build(cfg, keys, logger, tracer, personPauses)
-	if err != nil {
-		return nil, err
-	}
-	registry := providers.NewRegistry()
-	if err := registry.Register(adapter); err != nil {
-		return nil, err
-	}
-	return registry.Lookup(cfg.Provider)
+	inAPIText := func(text string) string { return agentdomain.HideKeysInAPIText(text, secrets) }
+	sanitize := newSanitizer().Sanitize
+	hideKeys := func(text string) string { return agentdomain.HideAsShown(text, inAPIText, sanitize) }
+	return wiring.build(cfg, rememberedKeys{KeyStore: keys}, logger, tracer, hideKeys, personPauses)
 }
 
 func endpointNotice(cfg configs.Config, sanitizer contracts.Sanitizer) (string, bool) {
@@ -221,20 +228,19 @@ func modelWarning(ctx context.Context, cfg configs.Config) string {
 		return fmt.Sprintf("model.id %s wasn't checked against the provider's model list: %s", model, why)
 	}
 	store, err := newKeySources(cfg).selectStore(ctx, cfg)
-	if err != nil {
-		return notChecked("no API key: " + err.Error())
+	switch {
+	case errors.Is(err, keydomain.ErrKeyMissing):
+		return notChecked(err.Error())
+	case err != nil:
+		return notChecked("the API key can't be read: " + err.Error())
 	}
-	provider, err := buildProvider(cfg, store, nil, nil, false)
+	provider, err := buildProvider(cfg, store, nil, nil, nil, false)
 	if err != nil {
 		return notChecked(err.Error())
 	}
-	lister, ok := provider.(modelLister)
-	if !ok {
-		return notChecked(fmt.Sprintf("provider %q has no model list", cfg.Provider))
-	}
 	ctx, cancel := context.WithTimeout(ctx, modelListTimeout)
 	defer cancel()
-	listed, err := lister.ListsModel(ctx, cfg.Model)
+	listed, err := provider.ListsModel(ctx, cfg.Model)
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		return notChecked("the model list request timed out")
@@ -253,12 +259,12 @@ func providerLabel(name string) string {
 	return name
 }
 
-func checkExploreModel(cfg configs.Config, wiring providerWiring) error {
+func checkExploreModel(cfg configs.Config) error {
 	if cfg.ExploreModel == "" {
 		return nil
 	}
 	var ids []string
-	for _, c := range wiring.models() {
+	for _, c := range providerWirings[cfg.Provider].models() {
 		if c.id == cfg.ExploreModel {
 			return nil
 		}

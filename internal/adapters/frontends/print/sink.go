@@ -1,8 +1,11 @@
 package print
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -18,42 +21,115 @@ type Config struct {
 }
 
 type Sink struct {
-	cfg   Config
-	final string
+	cfg        Config
+	final      string
+	afterHooks map[string][]string
+	deniedIDs  map[string]bool
+	blocked    map[string]bool
 }
 
 var _ ports.EventSink = (*Sink)(nil)
 
 func New(cfg Config) *Sink {
-	return &Sink{cfg: cfg}
+	return &Sink{cfg: cfg, afterHooks: map[string][]string{}, deniedIDs: map[string]bool{}, blocked: map[string]bool{}}
 }
 
 func (s *Sink) Emit(ev domain.Event) error {
+	if ev.ParentCallID != "" {
+		return s.builderEvent(ev)
+	}
+	return s.event(ev, s.progress)
+}
+
+func (s *Sink) builderEvent(ev domain.Event) error {
+	switch ev.Kind {
+	case domain.EventAssistantText, domain.EventUserMessage, domain.EventRunEnd:
+		return nil
+	}
+	return s.event(ev, func(line string) error {
+		return s.progress("  " + strings.ReplaceAll(line, "\n", "\n  "))
+	})
+}
+
+func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 	switch ev.Kind {
 	case domain.EventUserMessage:
 		if ev.Skill != "" {
-			return s.progress("» loaded skill " + s.exact(ev.Skill))
+			return progress("» loaded skill " + s.exact(ev.Skill))
 		}
 	case domain.EventAssistantText:
 		s.final = ev.Text
-	case domain.EventActionRequested:
-		return s.progress(s.requested(ev.Action))
+	case domain.EventActionRequested, domain.EventActionRefused:
+		return progress(s.requested(ev.Action))
 	case domain.EventDecision:
-		if !ev.Decision.Allowed {
-			return s.progress(s.denied(ev))
+		if !ev.Decision.Allowed && ev.Decision.Source != permission.SourceCancelled {
+			s.deniedIDs[ev.CallID] = true
+			line := s.denied(ev)
+			delete(s.blocked, ev.CallID)
+			return progress(line)
 		}
 	case domain.EventActionResult:
-		return s.progress("  " + s.result(ev.Outcome))
+		if s.deniedIDs[ev.CallID] && ev.Outcome.Status == domain.StatusNotRun && ev.Outcome.NotRun == domain.NotRunDenied {
+			delete(s.deniedIDs, ev.CallID)
+			return s.flushAfterHooks(ev.CallID, progress)
+		}
+		if err := progress("  " + s.result(ev.Outcome)); err != nil {
+			return err
+		}
+		if r := ev.Outcome.Report; r != nil {
+			if err := progress(s.report(r)); err != nil {
+				return err
+			}
+		}
+		return s.flushAfterHooks(ev.CallID, progress)
 	case domain.EventHookRun:
-		return s.progress("⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.exact(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Describe()))
+		line := "⚑ hook " + string(ev.Hook.Hook.Event) + ": " + s.line(ev.Hook.Hook.Line()) + "\n  " + s.cfg.Sanitizer.Sanitize(ev.Hook.Summary())
+		if ev.Hook.Hook.Event == domain.HookAfterTool && ev.Hook.CallID != "" {
+			s.afterHooks[ev.Hook.CallID] = append(s.afterHooks[ev.Hook.CallID], line)
+			return nil
+		}
+		return progress(line)
+	case domain.EventExtensionRun:
+		if !ev.Extension.Drawn() {
+			return nil
+		}
+		if ev.Extension.Status == domain.RunBlocked {
+			s.blocked[ev.CallID] = true
+		}
+		return progress("⚑ " + s.cfg.Sanitizer.Sanitize(ev.Extension.Line()))
+	case domain.EventDoorLine:
+		return progress("⚑ " + s.cfg.Sanitizer.Sanitize(ev.Door.Text))
 	case domain.EventNotice:
-		return s.progress("zest: " + s.cfg.Sanitizer.Sanitize(ev.Text))
+		line := "zest: " + s.cfg.Sanitizer.Sanitize(ev.Text)
+		if _, held := s.afterHooks[ev.CallID]; held && ev.CallID != "" {
+			s.afterHooks[ev.CallID] = append(s.afterHooks[ev.CallID], line)
+			return nil
+		}
+		return progress(line)
+	case domain.EventWaiting:
+		return progress("zest: " + domain.WaitNotice(ev.Wait.Cause, ev.Wait.For))
 	case domain.EventOutputLimitContinue:
-		return s.progress("zest: " + ev.Continue.Notice())
+		return progress("zest: " + ev.Continue.Notice())
 	case domain.EventWeb:
-		return s.progress(s.web(ev))
+		return progress(s.web(ev))
 	case domain.EventRunEnd:
+		for _, id := range slices.Sorted(maps.Keys(s.afterHooks)) {
+			if err := s.flushAfterHooks(id, progress); err != nil {
+				return err
+			}
+		}
 		return s.end(ev.End)
+	}
+	return nil
+}
+
+func (s *Sink) flushAfterHooks(callID string, progress func(string) error) error {
+	lines := s.afterHooks[callID]
+	delete(s.afterHooks, callID)
+	for _, line := range lines {
+		if err := progress(line); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -61,29 +137,39 @@ func (s *Sink) Emit(ev domain.Event) error {
 func (s *Sink) requested(a permission.Action) string {
 	switch a.Kind {
 	case permission.ActionEdit:
-		return "✎ " + s.exact(a.Edit.Path)
+		return "✎ " + s.line(a.Edit.Path)
 	case permission.ActionSkill:
 		return "» skill " + strings.TrimSpace(s.exact(a.Skill.Name)+" "+s.exact(a.Skill.File))
 	case permission.ActionMCP:
 		return "⚙ " + s.exact(a.MCP.Server) + " · " + s.exact(a.MCP.Tool) + " " + strings.ReplaceAll(s.exact(a.MCP.Arguments), "\n", " ")
+	case permission.ActionExtension:
+		return "⚙ extension " + s.exact(a.Extension.Entry) + " · " + s.exact(a.Extension.Tool) + " " + strings.ReplaceAll(s.exact(a.Extension.Input), "\n", " ")
 	case permission.ActionRead:
-		return "» read " + s.exact(a.Read.Shown)
+		return "» read " + s.line(a.Read.Shown)
 	case permission.ActionShell:
-		return "» " + a.Tool + " " + s.exact(a.Shell.ID)
+		return "» " + a.Tool + " " + s.line(a.Shell.ID)
 	case permission.ActionExplore:
 		return strings.TrimSpace("» " + a.HelperLabel() + " " + strings.ReplaceAll(s.exact(a.Question), "\n", " "))
 	case permission.ActionNotes:
 		return "» notes"
+	case permission.ActionBuild:
+		return "⚒ build " + s.firstLine(a.Task)
+	case permission.ActionBuildDiff:
+		return strings.TrimSpace("» build_diff " + s.line(a.DiffPath))
+	case permission.ActionBuildReport:
+		return "» build_report"
 	case permission.ActionToolbox:
 		return "» " + s.exact(a.Toolbox.Describe())
 	case permission.ActionSearch:
-		return "» search " + s.exact(a.Search.Describe(a.Read.Shown))
+		return "» search " + s.line(a.Search.Describe(a.Read.Shown))
+	case permission.ActionCommand:
+		line := "▶ " + strings.ReplaceAll(s.exact(a.Command), "\n", "\n> ")
+		if a.Background {
+			line += "\n  (in the background)"
+		}
+		return line
 	}
-	line := "$ " + strings.ReplaceAll(s.exact(a.Command), "\n", "\n> ")
-	if a.Background {
-		line += "\n  (in the background)"
-	}
-	return line
+	return "» " + s.line(a.Tool)
 }
 
 func (s *Sink) end(end domain.RunEnd) error {
@@ -92,7 +178,7 @@ func (s *Sink) end(end domain.RunEnd) error {
 		if end.Limit != domain.LimitNone {
 			line += " (" + string(end.Limit) + ")"
 		}
-		if end.Message != "" {
+		if end.Message != "" && end.Message != end.Reason.String() {
 			line += ": " + s.cfg.Sanitizer.Sanitize(end.Message)
 		}
 		if err := s.progress(line); err != nil {
@@ -104,12 +190,18 @@ func (s *Sink) end(end domain.RunEnd) error {
 			return err
 		}
 	}
+	if line := end.CheckFiles.Line(); line != "" {
+		if err := s.progress("zest: " + s.cfg.Sanitizer.Sanitize(line)); err != nil {
+			return err
+		}
+	}
 	if s.final == "" {
 		return nil
 	}
 	answer, hidden := s.cfg.Sanitizer.ProseCounted(s.final)
+	s.final = ""
 	if hidden > 0 {
-		if err := s.progress(fmt.Sprintf("zest: the answer had %d hidden %s, removed or shown escaped", hidden, pluralWord(hidden, "character", "characters"))); err != nil {
+		if err := s.progress(fmt.Sprintf("zest: the answer had %d hidden %s, removed or shown escaped", hidden, domain.Plural(hidden, "character", "characters"))); err != nil {
 			return err
 		}
 	}
@@ -117,14 +209,15 @@ func (s *Sink) end(end domain.RunEnd) error {
 		answer += "\n"
 	}
 	if _, err := io.WriteString(s.cfg.Stdout, answer); err != nil {
-		return fmt.Errorf("write the final answer to stdout: %w", err)
+		err = fmt.Errorf("write the final answer to stdout: %w", err)
+		return errors.Join(err, s.progress("zest: run ended: error: writing output: "+s.cfg.Sanitizer.Sanitize(err.Error())))
 	}
 	return nil
 }
 
 func (s *Sink) denied(ev domain.Event) string {
 	line := "  denied (" + s.cfg.Sanitizer.Sanitize(string(ev.Decision.Source)) + ")"
-	if ev.Decision.Detail != "" {
+	if ev.Decision.Detail != "" && ev.Decision.Source != permission.SourceHook && !s.blocked[ev.CallID] {
 		line += ": " + s.cfg.Sanitizer.Sanitize(ev.Decision.Detail)
 	}
 	return line
@@ -139,6 +232,8 @@ func (s *Sink) result(o domain.Outcome) string {
 			line = fmt.Sprintf("exit code %d", o.ExitCode)
 		case o.Signal != "":
 			line = "ended by signal " + s.cfg.Sanitizer.Sanitize(o.Signal)
+		case o.IsError && o.Report != nil && o.Summary != "":
+			return s.cfg.Sanitizer.Sanitize(o.Summary)
 		case o.IsError:
 			line = "the tool reported an error: " + s.firstLine(o.Content)
 		}
@@ -150,17 +245,34 @@ func (s *Sink) result(o domain.Outcome) string {
 		}
 		return line
 	case domain.StatusRejected:
-		return "rejected: " + s.firstLine(o.Content)
+		return "rejected: " + s.firstLine(o.Reason())
 	case domain.StatusFailed:
-		return "failed: " + s.firstLine(o.Content)
+		return "failed: " + s.firstLine(o.Reason())
 	case domain.StatusTimedOut:
-		return "timed out"
+		return o.TimedOut()
 	case domain.StatusCancelled:
 		return "cancelled"
 	case domain.StatusNotRun:
 		return "not run: " + s.cfg.Sanitizer.Sanitize(string(o.NotRun))
 	}
 	return fmt.Sprintf("unknown status %d", o.Status)
+}
+
+func (s *Sink) report(r *domain.HandoffReport) string {
+	lines := []string{"  " + s.cfg.Sanitizer.Sanitize(r.Headline())}
+	statuses := r.Statuses()
+	for i, t := range r.Tasks {
+		st := statuses[i]
+		line := "[" + t.ID + "] missing"
+		if st.ID != "" {
+			line = "[" + t.ID + "] " + string(st.Status)
+			if evidence, _, _ := strings.Cut(strings.TrimSpace(st.Evidence), "\n"); evidence != "" {
+				line += ": " + evidence
+			}
+		}
+		lines = append(lines, "    "+s.cfg.Sanitizer.Sanitize(line))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func (s *Sink) firstLine(text string) string {
@@ -180,16 +292,13 @@ func (s *Sink) exact(text string) string {
 	return s.cfg.Sanitizer.Reveal(text)
 }
 
+func (s *Sink) line(text string) string {
+	return s.cfg.Sanitizer.RevealLine(text)
+}
+
 func (s *Sink) progress(line string) error {
 	if _, err := io.WriteString(s.cfg.Stderr, line+"\n"); err != nil {
 		return fmt.Errorf("write progress to stderr: %w", err)
 	}
 	return nil
-}
-
-func pluralWord(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
 }

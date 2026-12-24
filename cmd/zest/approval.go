@@ -1,21 +1,37 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/classifiers/shellparse"
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/adapters/prompters/terminal"
 	"github.com/bezmoradi/zest/internal/adapters/shells/gitconfig"
+	"github.com/bezmoradi/zest/internal/adapters/tools/read"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 	"github.com/bezmoradi/zest/internal/core/permission/services"
 )
 
 func newApprover(sanitizer contracts.Sanitizer, store *userConfig, cfg configs.Config, home bool) *services.Policy {
 	prompter := terminal.New(terminal.Config{Sanitizer: sanitizer})
-	return services.NewPolicy(policyConfig(store, home, cfg), prompter)
+	return services.NewPolicy(policyConfig(store, home, cfg), openPrompter{prompter})
+}
+
+type openPrompter struct {
+	permissionports.Prompter
+}
+
+func (p openPrompter) Ask(ctx context.Context, req permission.ApprovalRequest) (permission.Answer, error) {
+	promptOpen.Store(true)
+	defer promptOpen.Store(false)
+	return p.Prompter.Ask(ctx, req)
 }
 
 func denyFirst(store *userConfig, inner permissionports.Approver) permissionports.Approver {
@@ -24,18 +40,37 @@ func denyFirst(store *userConfig, inner permissionports.Approver) permissionport
 
 func policyConfig(store *userConfig, home bool, cfg configs.Config) services.PolicyConfig {
 	return services.PolicyConfig{
-		Allowlist:     store,
-		MCPAllowlist:  store,
-		Asklist:       store,
-		Classifier:    shellparse.ForEnv(commandEnv(cfg)),
-		GitConfig:     gitconfig.New(commandEnv(cfg), gitConfigGit),
-		RootHoldsHome: home,
-		OwnFolders:    zestFolders(cfg.Paths),
+		Allowlist:          store,
+		MCPAllowlist:       store,
+		ExtensionAllowlist: store,
+		Asklist:            store,
+		Denylist:           store,
+		Classifier:         shellparse.ForEnv(commandEnv(cfg), ignoredFiles),
+		GitConfig:          gitconfig.New(commandEnv(cfg), gitConfigGit),
+		RootHoldsHome:      home,
+		Places:             places(cfg.Paths),
+		FolderNames:        folderNames,
 	}
 }
 
-func gitConfigGit(root string) (string, error) {
-	path, trap, err := trustedGit(root)
+func folderNames(folder string) ([]string, error) {
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(entries))
+	for i, entry := range entries {
+		names[i] = entry.Name()
+	}
+	return names, nil
+}
+
+func ignoredFiles(home, configHome string, roots []string) shellparse.IgnoredFiles {
+	return read.NewIgnoredFiles(home, configHome, roots)
+}
+
+func gitConfigGit(ctx context.Context, root string) (string, error) {
+	path, trap, err := trustedGit(ctx, root)
 	if trap != "" {
 		return "", errors.New(trap + ", and Zest won't run a git the project can supply")
 	}
@@ -43,4 +78,24 @@ func gitConfigGit(root string) (string, error) {
 		return "", fmt.Errorf("find git: %w", err)
 	}
 	return path, nil
+}
+
+func places(paths configs.Paths) permission.Places {
+	return permission.Places{
+		Home:      paths.UserHome,
+		Own:       zestFolders(paths),
+		Originals: originalsFolders(paths),
+		Config:    permission.ConfigFiles{Session: paths.UserConfig(), Commands: paths.CommandsConfig()},
+	}
+}
+
+func originalsFolders(paths configs.Paths) []string {
+	dir := paths.Originals()
+	dirs := []string{dir}
+	if real, ok := contain.RealPath(filepath.Dir(dir)); ok {
+		if spelled := filepath.Join(real, filepath.Base(dir)); spelled != dir {
+			dirs = append(dirs, spelled)
+		}
+	}
+	return dirs
 }

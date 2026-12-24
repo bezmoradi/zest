@@ -315,6 +315,18 @@ type toolCallUpdate struct {
 	Locations     []location `json:"locations,omitzero"`
 	RawInput      any        `json:"rawInput,omitzero"`
 	RawOutput     any        `json:"rawOutput,omitzero"`
+	Meta          *toolMeta  `json:"_meta,omitzero"`
+}
+
+type toolMeta struct {
+	ParentToolCallID string `json:"parentToolCallId"`
+}
+
+func parentMeta(parent string) *toolMeta {
+	if parent == "" {
+		return nil
+	}
+	return &toolMeta{ParentToolCallID: parent}
 }
 
 type location struct {

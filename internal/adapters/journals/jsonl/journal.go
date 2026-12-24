@@ -13,7 +13,13 @@ import (
 	"github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
-var errBroken = errors.New("an earlier write to the journal failed, so it takes no more records")
+var errEarlierWrite = errors.New("an earlier write to the journal failed, so it takes no more records")
+
+type stoppedError struct{ err error }
+
+func (e *stoppedError) Error() string { return e.err.Error() }
+
+func (e *stoppedError) Unwrap() []error { return []error{domain.ErrJournalStopped, e.err} }
 
 type Journal struct {
 	mu     sync.Mutex
@@ -29,48 +35,58 @@ type Journal struct {
 
 var _ ports.Journal = (*Journal)(nil)
 
-func (j *Journal) Append(e domain.Entry) error {
+func (j *Journal) Append(e domain.Entry) (int64, error) {
 	return j.append(e, false)
 }
 
 func (j *Journal) AppendSync(e domain.Entry) error {
-	return j.append(e, true)
+	_, err := j.append(e, true)
+	return err
 }
 
-func (j *Journal) append(e domain.Entry, sync bool) error {
+func (j *Journal) append(e domain.Entry, sync bool) (int64, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.closed {
-		return errors.New("the journal is closed")
+		return 0, errors.New("the journal is closed")
 	}
 	if j.broken {
-		return errBroken
+		return 0, &stoppedError{err: errEarlierWrite}
 	}
 	if err := j.dropCutLine(); err != nil {
-		j.broken = true
-		return err
+		return 0, j.stop(err)
 	}
+	e.Time = time.Now().UTC()
+	if err := j.write(e, sync); err != nil {
+		return 0, err
+	}
+	return j.seq, nil
+}
+
+func (j *Journal) write(e domain.Entry, sync bool) error {
 	e.Seq = j.seq + 1
 	e.ID = newRecordID()
 	e.ParentID = j.lastID
-	e.Time = time.Now().UTC()
 	line, err := encodeEntry(e)
 	if err != nil {
 		return fmt.Errorf("encode %s record: %w", e.Type, err)
 	}
 	if _, err := j.file.Write(line); err != nil {
-		j.broken = true
-		return fmt.Errorf("write %s record: %w", e.Type, err)
+		return j.stop(fmt.Errorf("write %s record: %w", e.Type, err))
 	}
 	if sync {
 		if err := j.file.Sync(); err != nil {
-			j.broken = true
-			return fmt.Errorf("sync %s record: %w", e.Type, err)
+			return j.stop(fmt.Errorf("sync %s record: %w", e.Type, err))
 		}
 	}
 	j.seq = e.Seq
 	j.lastID = e.ID
 	return nil
+}
+
+func (j *Journal) stop(err error) error {
+	j.broken = true
+	return &stoppedError{err: err}
 }
 
 func (j *Journal) dropCutLine() error {

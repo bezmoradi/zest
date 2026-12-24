@@ -11,17 +11,18 @@ on:
 permissions: {}
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
-    shell: bash --noprofile --norc -euo pipefail {0}
+    shell: bash
 
 jobs:
-  verify:
+  static:
+    name: Static checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -29,37 +30,178 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+      - &go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
         with:
           go-version-file: go.mod
           check-latest: true
-      - name: Build
-        run: go build ./...
-      - name: Format, vet, lint, comments, tags, architecture, pins, go fix, changelog and instructions
-        run: make check
-      - name: Build and vet for every release target
-        run: make cross-build
-      - name: Known vulnerabilities in every module
-        run: make vuln
-      - name: Install typos
-        env:
-          VERSION: 1.53.0
-          SHA256: e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace651058e762681
-        run: |
-          curl -fsSL --proto '=https' --retry 3 -o "$RUNNER_TEMP/typos.tar.gz" "https://github.com/crate-ci/typos/releases/download/v$VERSION/typos-v$VERSION-x86_64-unknown-linux-musl.tar.gz"
-          echo "$SHA256  $RUNNER_TEMP/typos.tar.gz" | sha256sum --check --strict
-          mkdir "$RUNNER_TEMP/typos"
-          tar -xzf "$RUNNER_TEMP/typos.tar.gz" -C "$RUNNER_TEMP/typos" ./typos
-          echo "$RUNNER_TEMP/typos" >> "$GITHUB_PATH"
-      - name: Files, workflows, shell scripts, Markdown, spelling, links and secrets
+          cache: false
+      - &read-cache
+        name: Restore what this job compiled on main
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/.cache/golangci-lint
+            ~/go/pkg/mod
+          key: ci-${{ github.job }}-${{ hashFiles('**/go.mod') }}-${{ github.sha }}
+          restore-keys: ci-${{ github.job }}-${{ hashFiles('**/go.mod') }}-
+      - &keep-cache
+        name: Restore what this job compiled before, and save it at the end
+        if: github.event_name != 'pull_request'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/.cache/golangci-lint
+            ~/go/pkg/mod
+          key: ci-${{ github.job }}-${{ hashFiles('**/go.mod') }}-${{ github.sha }}
+          restore-keys: ci-${{ github.job }}-${{ hashFiles('**/go.mod') }}-
+      - name: No test files or testdata
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh tests
+      - name: Files
+        if: ${{ !cancelled() }}
+        run: sh scripts/check-files.sh
+      - name: Spelling
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh spelling
+      - name: actionlint
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh actionlint
+      - name: zizmor
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: make audit
-      - name: The checks leave the tree as it was
-        run: |
-          changed=$(git status --porcelain --untracked-files=all)
-          if [ -n "$changed" ]; then
-            printf '%s\n' "$changed"
-            echo "::error::The build or a check changed or added files in the checkout."
-            exit 1
-          fi
+        run: sh scripts/lint.sh zizmor
+      - name: Shell
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh shell
+      - name: Markdown
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh markdown
+      - name: Links
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh links
+      - name: Secrets in the whole history
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh secrets
+      - name: No comments
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh comments
+      - name: Required checks
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh required
+      - name: Action pins
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh pins
+      - name: Instructions
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh instructions
+      - name: Changelog
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh changelog
+      - name: Suites
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh suites
+
+  go:
+    name: Go
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - *go
+      - *read-cache
+      - *keep-cache
+      - name: Format, vet, go fix and go mod tidy in every module
+        run: sh scripts/check-go.sh modules
+      - name: Lint every module, for Linux, macOS and WebAssembly
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh go
+
+  architecture:
+    name: Architecture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - *go
+      - *read-cache
+      - *keep-cache
+      - name: The import rules, the core's tags and the WebAssembly gates
+        run: sh scripts/check-arch.sh
+
+  build:
+    name: Build (ubuntu-24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - *go
+      - *read-cache
+      - *keep-cache
+      - name: Build and run zest, which must leave the tree as it was
+        run: sh scripts/check-build.sh
+
+  cross-builds:
+    name: Cross-builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - *go
+      - *read-cache
+      - *keep-cache
+      - name: Build and vet for every release platform
+        run: sh scripts/check-go.sh cross
+
+  release-archives:
+    name: Release archives
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - *go
+      - *read-cache
+      - *keep-cache
+      - name: Build and check a release of this commit in a temporary clone
+        run: sh scripts/rehearse-release.sh
+
+  vulnerabilities:
+    name: Vulnerabilities
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - *go
+      - *read-cache
+      - *keep-cache
+      - name: govulncheck in every module
+        run: sh scripts/check-go.sh vulnerabilities

@@ -19,7 +19,7 @@ func (m *model) retryCommand(args []string) tea.Cmd {
 		return nil
 	}
 	m.commitInfo([]span{{"sending the last request again", m.th.muted}})
-	return m.startWork("working", func(ctx context.Context) tea.Msg {
+	return m.startWork(unlabeledRun, func(ctx context.Context) tea.Msg {
 		return runDoneMsg{end: runner.Retry(ctx)}
 	})
 }
@@ -42,11 +42,13 @@ func (m *model) compactCommand(text string) tea.Cmd {
 
 func (m *model) onCompactDone(end agentdomain.RunEnd) tea.Cmd {
 	cmd := m.onRunDone()
+	m.releaseIfLifted()
 	if end.Reason == agentdomain.EndFinished {
 		m.commitDone([]span{{"conversation compacted; the full history stays saved", m.th.plain}})
 		return cmd
 	}
 	m.commitEnd(end)
+	m.resume = ""
 	return cmd
 }
 

@@ -71,3 +71,56 @@ func isNil(t ports.Tool) bool {
 	}
 	return false
 }
+
+type View struct {
+	base    ports.ToolRegistry
+	hidden  map[string]bool
+	ownName map[string]ports.Tool
+	own     []ports.Tool
+}
+
+var _ ports.ToolRegistry = (*View)(nil)
+
+func NewView(base ports.ToolRegistry, hidden []string, own ...ports.Tool) *View {
+	v := &View{base: base, hidden: map[string]bool{}, ownName: map[string]ports.Tool{}, own: own}
+	for _, name := range hidden {
+		v.hidden[name] = true
+	}
+	for _, t := range own {
+		v.ownName[t.Name()] = t
+	}
+	return v
+}
+
+func (v *View) Register(t ports.Tool) error {
+	return fmt.Errorf("register tool %q: this registry is a view of another and takes no tools", t.Name())
+}
+
+func (v *View) Lookup(name string) (ports.Tool, bool) {
+	if t, ok := v.ownName[name]; ok {
+		return t, true
+	}
+	if v.hidden[name] {
+		return nil, false
+	}
+	return v.base.Lookup(name)
+}
+
+func (v *View) Specs() []conversation.ToolSpec {
+	var specs []conversation.ToolSpec
+	for _, s := range v.base.Specs() {
+		if _, own := v.ownName[s.Name]; own || v.hidden[s.Name] {
+			if own {
+				specs = append(specs, v.ownName[s.Name].Spec())
+			}
+			continue
+		}
+		specs = append(specs, s)
+	}
+	for _, t := range v.own {
+		if _, inBase := v.base.Lookup(t.Name()); !inBase {
+			specs = append(specs, t.Spec())
+		}
+	}
+	return specs
+}

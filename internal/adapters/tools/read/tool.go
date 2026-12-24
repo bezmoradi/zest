@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/bezmoradi/zest/internal/adapters/contain"
-	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -13,6 +11,9 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
+	"github.com/bezmoradi/zest/internal/adapters/hide"
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -21,17 +22,17 @@ import (
 )
 
 const (
-	name          = "read"
-	maxInputBytes = 64 << 10
-	refusedPrefix = "read refused: "
-	failedPrefix  = "read failed: "
-	openFlags     = os.O_RDONLY | syscall.O_NONBLOCK | syscall.O_NOFOLLOW
-	inputSchema   = `{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}`
-	description   = "Reads one file or lists one folder. `path` is relative to the session root, or absolute. " +
+	Name            = "read"
+	maxInputBytes   = 64 << 10
+	refusedPrefix   = "read refused: "
+	failedPrefix    = "read failed: "
+	openFlags       = os.O_RDONLY | syscall.O_NONBLOCK | syscall.O_NOFOLLOW
+	inputSchema     = `{"type":"object","properties":{"path":{"type":"string"},"offset":{"type":"integer","minimum":1},"limit":{"type":"integer","minimum":1}},"required":["path"],"additionalProperties":false}`
+	descriptionHead = "Reads one file or lists one folder. `path` is relative to the session root, or absolute. " +
 		"Use it instead of cat, head, tail, sed -n or ls. " +
-		"A text file comes back as numbered lines: each starts with its number and a tab, which aren't part of the file. " +
-		"At most 2000 lines and 64 KiB come back per call, and a line over 2000 characters is cut and ends in …. " +
-		"`offset` is the first line, counting from 1, and `limit` the number of lines; " +
+		"A text file comes back as numbered lines: each starts with its number and a tab, which aren't part of the file. "
+	descriptionLimits = "At most %s and 64 KiB come back per call, and a line over %s is cut and ends in %s. "
+	descriptionTail   = "`offset` is the first line, counting from 1, and `limit` the number of lines; " +
 		"a footer gives the line count and, when there is more, the offset to read on from. " +
 		"A folder lists at most 500 names, sorted, folders ending in /. " +
 		"PNG, JPEG, GIF and WebP images come back as images; other binary files, named pipes, sockets and devices are refused. " +
@@ -39,13 +40,17 @@ const (
 )
 
 type Config struct {
-	Sanitizer   contracts.Sanitizer
-	SessionRoot string
-	Guarded     []string
-	SavedOutput func() string
-	InsideOnly  string
-	NeverAsks   string
-	Images      conversation.ImageLimits
+	Sanitizer    contracts.Sanitizer
+	SessionRoot  string
+	Guarded      []string
+	SavedOutput  func() string
+	InsideOnly   string
+	NeverAsks    string
+	Images       conversation.ImageLimits
+	MaxLines     int
+	MaxLineChars int
+	Secrets      []string
+	Escapes      hide.Escapes
 }
 
 type Tool struct {
@@ -60,22 +65,27 @@ type input struct {
 	Limit  *int    `json:"limit"`
 }
 
+func (c Config) keys() hide.Keys {
+	return hide.Keys{Secrets: c.Secrets, Mark: domain.HiddenKey, Escapes: c.Escapes}
+}
+
 func New(cfg Config) (*Tool, error) {
-	if cfg.Sanitizer == nil || cfg.SessionRoot == "" || cfg.SavedOutput == nil || cfg.Images.MaxBytes <= 0 {
-		return nil, errors.New("read tool: sanitizer, session root, saved output folder or image limits not configured")
+	if cfg.Sanitizer == nil || cfg.Escapes == nil || cfg.SessionRoot == "" || cfg.SavedOutput == nil || cfg.Images.MaxBytes <= 0 || cfg.MaxLines <= 0 || cfg.MaxLineChars <= 0 {
+		return nil, errors.New("read tool: sanitizer, escapes, session root, saved output folder, image limits or line limits not configured")
 	}
 	return &Tool{cfg: cfg}, nil
 }
 
 func (t *Tool) Name() string {
-	return name
+	return Name
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
 	return conversation.ToolSpec{
 		ReadOnly:    true,
-		Name:        name,
-		Description: description,
+		Role:        conversation.RolePlanning,
+		Name:        Name,
+		Description: descriptionHead + fmt.Sprintf(descriptionLimits, domain.CountOf(t.cfg.MaxLines, "line", "lines"), domain.CountOf(t.cfg.MaxLineChars, "character", "characters"), cutMarker) + descriptionTail,
 		InputSchema: []byte(inputSchema),
 	}
 }
@@ -89,57 +99,58 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		read.Path = filepath.Join(t.cfg.SessionRoot, read.Path)
 	}
 	read.Path = filepath.Clean(read.Path)
+	read.Shown = read.Path
 	realRoot, err := filepath.EvalSymlinks(t.cfg.SessionRoot)
 	if err != nil {
-		return domain.PreparedCall{}, t.refused(fmt.Sprintf("the session root %s can't be resolved: %v", t.cfg.SessionRoot, err))
+		return domain.PreparedCall{}, t.refused(read, fmt.Sprintf("the session root %s can't be resolved: %v", t.cfg.SessionRoot, err))
 	}
 	read.Shown = shownPath(t.cfg.SessionRoot, realRoot, read.Path)
 	real, exists, err := resolve(read.Path)
 	if err != nil {
-		return domain.PreparedCall{}, t.refused(fmt.Sprintf("%s can't be reached: %v", read.Shown, unwrapPath(err)))
+		return domain.PreparedCall{}, t.refused(read, fmt.Sprintf("%s can't be reached: %v", read.Shown, unwrapPath(err)))
 	}
 	saved := t.savedOutput(real)
 	if !saved && t.guarded(read.Path, real) {
-		return domain.PreparedCall{}, t.refused(read.Shown + " is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the read tool never reads it")
+		return domain.PreparedCall{}, t.refused(read, read.Shown+" is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the read tool never reads it")
+	}
+	if ownProcess(read.Path, real) {
+		return domain.PreparedCall{}, t.refused(read, read.Shown+ownProcessRefusal+", so the read tool never reads it")
 	}
 	if !exists {
-		return domain.PreparedCall{}, t.refused(read.Shown + " does not exist" + "; search with name finds a file by name")
+		return domain.PreparedCall{}, t.refused(read, read.Shown+" does not exist"+"; search with name finds a file by name")
 	}
 	read.Real, read.Linked = real, linked(t.cfg.SessionRoot, realRoot, read.Path, real)
 	_, inside := contain.Rel(realRoot, real)
 	if !inside && !saved && t.cfg.InsideOnly != "" {
-		return domain.PreparedCall{}, t.refused(read.Shown + " is outside the project, and " + t.cfg.InsideOnly)
+		return domain.PreparedCall{}, t.refused(read, read.Shown+" is outside the project, and "+t.cfg.InsideOnly)
 	}
 	if inside {
 		info, problem := statInside(realRoot, real)
 		if problem != "" {
-			return domain.PreparedCall{}, t.refused(read.Shown + problem)
+			return domain.PreparedCall{}, t.refused(read, read.Shown+problem)
 		}
 		if hardLinked(info) {
 			if t.cfg.InsideOnly != "" && !saved {
-				return domain.PreparedCall{}, t.refused(read.Shown + hardLinkedOutside + ", and " + t.cfg.InsideOnly)
+				return domain.PreparedCall{}, t.refused(read, read.Shown+hardLinkedOutside+", and "+t.cfg.InsideOnly)
 			}
-			inside = false
+			inside, read.HardLinked = false, true
 		}
 		read.Dir = info.IsDir()
 	}
 	read.Location = permission.ReadLocation(inside, read.Path, read.Real)
 	if !saved && t.cfg.NeverAsks != "" && read.Location == permission.LocationProtected {
-		return domain.PreparedCall{}, t.refused(read.Shown + " has a secret-looking name, and " + t.cfg.NeverAsks + ", so it can't read it")
+		return domain.PreparedCall{}, t.refused(read, read.Shown+" has a secret-looking name, and "+t.cfg.NeverAsks+", so it can't read it")
 	}
 	return domain.PreparedCall{
 		CallID: callID,
-		Tool:   name,
-		Action: permission.Action{Kind: permission.ActionRead, Tool: name, Read: read},
+		Tool:   Name,
+		Action: permission.Action{Kind: permission.ActionRead, Tool: Name, Read: read},
 	}, nil
 }
 
 func decode(raw []byte) (permission.FileRead, error) {
-	if len(raw) > maxInputBytes {
-		return permission.FileRead{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
-	}
 	var in input
-	if err := toolinput.Decode(raw, &in); err != nil {
+	if err := toolinput.Decode(raw, maxInputBytes, &in); err != nil {
 		return permission.FileRead{}, err
 	}
 	switch {
@@ -154,6 +165,9 @@ func decode(raw []byte) (permission.FileRead, error) {
 	case in.Limit != nil && *in.Limit < 1:
 		return permission.FileRead{}, errors.New(`"limit" must be at least 1`)
 	}
+	if err := toolinput.CheckPath(*in.Path); err != nil {
+		return permission.FileRead{}, err
+	}
 	read := permission.FileRead{Path: *in.Path}
 	if in.Offset != nil {
 		read.Offset = *in.Offset
@@ -164,8 +178,8 @@ func decode(raw []byte) (permission.FileRead, error) {
 	return read, nil
 }
 
-func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
-	if call.Action.Kind != permission.ActionRead || call.Action.Tool != name {
+func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
+	if call.Action.Kind != permission.ActionRead || call.Action.Tool != Name {
 		return domain.Outcome{}, fmt.Errorf("read tool: call %s is not a read", call.CallID)
 	}
 	read := call.Action.Read
@@ -173,18 +187,18 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.E
 	if failure != "" {
 		return t.failure(failure), nil
 	}
-	out := t.readOpen(ctx, f, info, read)
+	out := t.readOpen(ctx, f, info, read, hooks.Capture > 0)
 	if err := f.Close(); err != nil && out.Status == domain.StatusCompleted {
 		return t.failure(fmt.Sprintf("%s couldn't be closed: %v", read.Shown, err)), nil
 	}
 	return out, nil
 }
 
-func (t *Tool) readOpen(ctx context.Context, f *os.File, info fs.FileInfo, read permission.FileRead) domain.Outcome {
+func (t *Tool) readOpen(ctx context.Context, f *os.File, info fs.FileInfo, read permission.FileRead, raw bool) domain.Outcome {
 	if info.IsDir() {
-		return t.listing(ctx, f, read)
+		return t.listing(ctx, f, read, raw)
 	}
-	return t.file(ctx, f, info, read)
+	return t.file(ctx, f, info, read, raw)
 }
 
 func (t *Tool) open(read permission.FileRead) (*os.File, fs.FileInfo, string) {
@@ -397,12 +411,16 @@ func unwrapPath(err error) error {
 	return err
 }
 
-func (t *Tool) refused(text string) error {
-	return &domain.RejectedError{Text: t.cfg.Sanitizer.Sanitize(refusedPrefix + text)}
+func (t *Tool) refused(read permission.FileRead, text string) error {
+	return &domain.RejectedError{
+		Text:   t.cfg.Sanitizer.Sanitize(refusedPrefix + text),
+		Reason: t.cfg.Sanitizer.Sanitize(text),
+		Action: permission.Action{Kind: permission.ActionRead, Tool: Name, Read: read},
+	}
 }
 
 func (t *Tool) failure(text string) domain.Outcome {
-	return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(failedPrefix + text), IsError: true}
+	return domain.Outcome{Status: domain.StatusFailed, Content: t.cfg.Sanitizer.Sanitize(failedPrefix + text), Summary: t.cfg.Sanitizer.Sanitize(text), IsError: true}
 }
 
 func cancelled() domain.Outcome {

@@ -43,7 +43,7 @@ func Recover(ctx context.Context, cfg RecoveryConfig, entries []domain.Entry) (d
 		return domain.RecoveryReport{}, errors.New("recovery: journal or process inspector not configured")
 	}
 	all := append([]domain.Entry(nil), entries...)
-	tasks := domain.CallTasks(entries)
+	snapshots := domain.SnapshotsBeforeCalls(entries)
 	now := snapshotNow{snapshots: cfg.Snapshots}
 	for _, p := range resumed.Pending {
 		rec, blocked, err := decide(ctx, cfg, p)
@@ -51,8 +51,8 @@ func Recover(ctx context.Context, cfg RecoveryConfig, entries []domain.Entry) (d
 			return domain.RecoveryReport{}, err
 		}
 		entry := domain.RecoveryEntry(p, rec)
-		if task, ok := tasks[p.Call.ID]; ok && p.ParentCallID == "" && blocked == nil && rec.Result.Status == domain.ResultOutcomeUnknown {
-			if entry, err = now.changedSince(ctx, task.Before, entry); err != nil {
+		if before, ok := snapshots[p.Call.ID]; ok && p.ParentCallID == "" && blocked == nil && rec.Result.Status == domain.ResultOutcomeUnknown {
+			if entry, err = now.changedSince(ctx, before, entry); err != nil {
 				return domain.RecoveryReport{}, err
 			}
 		}
@@ -110,7 +110,7 @@ func decide(ctx context.Context, cfg RecoveryConfig, p domain.PendingCall) (doma
 	if state == execution.ProcessGone {
 		return domain.Recovery{Identity: identity, Result: domain.OutcomeUnknownResult("")}, nil, nil
 	}
-	running := &domain.RunningCall{CallID: p.Call.ID, ParentCallID: p.ParentCallID, Action: p.Action, Launch: p.Launch, Identity: identity}
+	running := &domain.RunningCall{CallID: p.Call.ID, ParentCallID: p.ParentCallID, Agent: p.Agent, Action: p.Action, Launch: p.Launch, Identity: identity}
 	if cfg.Chooser == nil {
 		return domain.Recovery{Pending: true, Identity: identity}, running, nil
 	}

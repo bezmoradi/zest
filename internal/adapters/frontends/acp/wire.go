@@ -48,6 +48,15 @@ func sessionNotFound(id string) *rpcError {
 	return &rpcError{code: codeNotFound, message: "Resource not found: session " + strconv.Quote(id) + " doesn't exist or isn't open on this connection", data: notFound{SessionID: id}}
 }
 
+type editorError struct {
+	code    int
+	message string
+}
+
+func (e *editorError) Error() string {
+	return fmt.Sprintf("error %d: %s", e.code, e.message)
+}
+
 type reply struct {
 	result jsontext.Value
 	err    *wireError
@@ -128,7 +137,7 @@ func (c *conn) call(ctx context.Context, method string, params any) (jsontext.Va
 			return nil, errClosed
 		}
 		if r.err != nil {
-			return nil, fmt.Errorf("the editor answered %s with error %d: %s", method, r.err.Code, r.err.Message)
+			return nil, &editorError{code: r.err.Code, message: r.err.Message}
 		}
 		return r.result, nil
 	case <-ctx.Done():

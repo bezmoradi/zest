@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"strings"
 
@@ -13,6 +14,7 @@ import (
 const (
 	notifyTitle    = "Zest"
 	notifyApproval = "Zest needs your approval"
+	notifyQuestion = "An extension has a question for you"
 	notifyFinished = "Zest finished"
 	bell           = "\a"
 	notifyAuto     = "auto"
@@ -81,11 +83,8 @@ func (m *model) applyNotify(setting string, save bool) error {
 		m.commitChoice(when, span{shown, m.th.plain}, span{sessionLine(when), m.th.muted})
 		return nil
 	}
-	if err := m.cfg.Settings.SaveNotify(setting); err != nil {
-		m.commitWarning(shown + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
-		return nil
-	}
-	m.commitChoice(when, span{shown, m.th.plain}, span{savedLine(when), m.th.muted})
+	settings := m.cfg.Settings
+	m.saveChoice(when, []span{{shown, m.th.plain}}, func(ctx context.Context) error { return settings.SaveNotify(ctx, setting) })
 	return nil
 }
 
@@ -106,16 +105,25 @@ func (m *model) onFocus(focused bool) {
 	m.focus = focusState{known: true, focused: focused}
 }
 
-func (m *model) notifyRunEnd(end agentdomain.RunEnd) tea.Cmd {
+func (m *model) notifyRunEnd(end agentdomain.RunEnd) {
 	if end.Reason == agentdomain.EndCancelled || m.quitting || m.run != nil {
-		return nil
+		return
 	}
-	return m.notify(notifyFinished)
+	m.notify(notifyFinished)
 }
 
-func (m *model) notify(text string) tea.Cmd {
+func (m *model) notify(text string) {
 	if !m.cfg.Notify.on() || (m.focus.known && m.focus.focused) {
+		return
+	}
+	m.pendingAlerts += m.cfg.Notify.code(text)
+}
+
+func (m *model) takeAlerts() tea.Cmd {
+	if m.pendingAlerts == "" {
 		return nil
 	}
-	return tea.Raw(m.cfg.Notify.code(text))
+	codes := m.pendingAlerts
+	m.pendingAlerts = ""
+	return tea.Raw(codes)
 }

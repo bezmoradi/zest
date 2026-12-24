@@ -6,7 +6,10 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"slices"
 
+	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
@@ -27,31 +30,44 @@ type hookInput struct {
 	CallID    string         `json:"tool_use_id,omitzero"`
 	ToolInput jsontext.Value `json:"tool_input,omitzero"`
 	Action    *hookAction    `json:"action,omitzero"`
+	Extension string         `json:"extension,omitzero"`
 }
 
 type hookAction struct {
-	Kind        string  `json:"kind"`
-	Command     string  `json:"command,omitzero"`
-	Path        string  `json:"path,omitzero"`
-	Location    string  `json:"location,omitzero"`
-	Pattern     string  `json:"pattern,omitzero"`
-	Question    string  `json:"question,omitzero"`
-	Helper      string  `json:"helper,omitzero"`
-	Background  bool    `json:"background,omitzero"`
-	Operation   string  `json:"operation,omitzero"`
-	ID          string  `json:"id,omitzero"`
-	WaitSeconds int     `json:"wait_seconds,omitzero"`
-	Create      bool    `json:"create,omitzero"`
-	OldText     *string `json:"old_text,omitzero"`
-	NewText     *string `json:"new_text,omitzero"`
-	Skill       string  `json:"skill,omitzero"`
-	File        string  `json:"file,omitzero"`
-	Offset      int     `json:"offset,omitzero"`
-	Limit       int     `json:"limit,omitzero"`
-	Server      string  `json:"server,omitzero"`
-	Name        string  `json:"name,omitzero"`
-	Args        string  `json:"arguments,omitzero"`
-	Text        *string `json:"text,omitzero"`
+	Kind        string     `json:"kind"`
+	Command     string     `json:"command,omitzero"`
+	Path        string     `json:"path,omitzero"`
+	RealPath    string     `json:"real_path,omitzero"`
+	Location    string     `json:"location,omitzero"`
+	Pattern     string     `json:"pattern,omitzero"`
+	Query       string     `json:"query,omitzero"`
+	Question    string     `json:"question,omitzero"`
+	Helper      string     `json:"helper,omitzero"`
+	Background  bool       `json:"background,omitzero"`
+	Operation   string     `json:"operation,omitzero"`
+	ID          string     `json:"id,omitzero"`
+	WaitSeconds int        `json:"wait_seconds,omitzero"`
+	Create      bool       `json:"create,omitzero"`
+	OldText     *string    `json:"old_text,omitzero"`
+	NewText     *string    `json:"new_text,omitzero"`
+	Skill       string     `json:"skill,omitzero"`
+	File        string     `json:"file,omitzero"`
+	Offset      int        `json:"offset,omitzero"`
+	Limit       int        `json:"limit,omitzero"`
+	Page        int        `json:"page,omitzero"`
+	Server      string     `json:"server,omitzero"`
+	Name        string     `json:"name,omitzero"`
+	Args        string     `json:"arguments,omitzero"`
+	Text        *string    `json:"text,omitzero"`
+	Task        string     `json:"task,omitzero"`
+	Tasks       []hookTask `json:"tasks,omitzero"`
+	Fresh       bool       `json:"fresh,omitzero"`
+}
+
+type hookTask struct {
+	ID       string `json:"id"`
+	Task     string `json:"task"`
+	DoneWhen string `json:"done_when"`
 }
 
 var locationNames = map[permission.Location]string{
@@ -84,7 +100,7 @@ func (h *Hooks) Run(ctx context.Context, hook domain.Hook, in domain.HookInput) 
 		Args:           hook.Command,
 		Stdin:          stdin,
 		Dir:            h.cfg.SessionRoot,
-		Env:            h.cfg.Env,
+		Env:            append(slices.Clone(h.cfg.Env), execution.StartedByHook+"="+string(hook.Event)),
 		Timeout:        hook.Timeout,
 		MaxOutputBytes: h.cfg.MaxOutputBytes,
 	}, nil)
@@ -96,10 +112,12 @@ func (h *Hooks) Run(ctx context.Context, hook domain.Hook, in domain.HookInput) 
 		cleanup = "\n" + h.cfg.Sanitizer.Sanitize("the hook ran, but "+err.Error())
 	case err != nil && ctx.Err() != nil:
 		return domain.HookRun{Status: domain.HookCancelled, Output: "cancelled: the run was cancelled before the hook started"}, nil
+	case errors.Is(err, execution.ErrProgramNotFound):
+		return domain.HookRun{Status: domain.HookNotStarted, Why: execution.StartReason(err, hook.Command[0]), Output: h.cfg.Sanitizer.Sanitize("couldn't start: " + execution.MissingProgram(err, hook.Command[0]))}, nil
 	case err != nil:
-		return domain.HookRun{Status: domain.HookNotStarted, Output: h.cfg.Sanitizer.Sanitize("couldn't start: " + err.Error())}, nil
+		return domain.HookRun{Status: domain.HookNotStarted, Why: h.cfg.Sanitizer.Sanitize(execution.StartReason(err, hook.Command[0])), Output: h.cfg.Sanitizer.Sanitize("couldn't start: " + err.Error())}, nil
 	}
-	out := h.cfg.outcome(res, hook.Timeout, "")
+	out, _ := h.cfg.outcome(res, hook.Timeout, "", false)
 	run := domain.HookRun{
 		Status:      domain.HookFailed,
 		ExitCode:    out.ExitCode,
@@ -122,12 +140,25 @@ func (h *Hooks) Run(ctx context.Context, hook domain.Hook, in domain.HookInput) 
 }
 
 func encodeHookInput(in domain.HookInput) ([]byte, error) {
-	w := hookInput{Event: string(in.Event), SessionID: in.SessionID, Cwd: in.SessionRoot, CallID: in.CallID, Tool: in.Tool}
+	w := hookInput{Event: string(in.Event), SessionID: in.SessionID, Cwd: in.SessionRoot, CallID: in.CallID, Tool: in.Tool, Extension: in.Extension}
 	if in.Event != domain.HookTurnEnd {
 		w.ToolInput = jsontext.Value(in.ToolInput)
+		if in.Extension != "" {
+			command, err := json.Marshal(struct {
+				Command string `json:"command"`
+				Cwd     string `json:"cwd,omitzero"`
+			}{in.Action.Command, in.Action.Dir})
+			if err != nil {
+				return nil, fmt.Errorf("encoding the %s hook's input: %w", in.Event, err)
+			}
+			w.ToolInput = command
+		}
 		action, err := encodeHookAction(in.Action)
 		if err != nil {
 			return nil, err
+		}
+		if action.Path != "" {
+			action.RealPath, _ = contain.RealPathOnDisk(absolutePath(in.SessionRoot, action.Path))
 		}
 		w.Action = action
 	}
@@ -136,6 +167,13 @@ func encodeHookInput(in domain.HookInput) ([]byte, error) {
 		return nil, fmt.Errorf("encoding the %s hook's input: %w", in.Event, err)
 	}
 	return append(data, '\n'), nil
+}
+
+func absolutePath(root, path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(root, path)
 }
 
 func encodeHookAction(a permission.Action) (*hookAction, error) {
@@ -157,13 +195,25 @@ func encodeHookAction(a permission.Action) (*hookAction, error) {
 	case permission.ActionNotes:
 		text := a.Notes
 		return &hookAction{Kind: "notes", Text: &text}, nil
+	case permission.ActionBuild:
+		tasks := make([]hookTask, 0, len(a.Handoff.List()))
+		for _, t := range a.Handoff.List() {
+			tasks = append(tasks, hookTask{ID: t.ID, Task: t.Task, DoneWhen: t.DoneWhen})
+		}
+		return &hookAction{Kind: "build", Task: a.Task, Tasks: tasks, Fresh: a.Fresh}, nil
+	case permission.ActionBuildDiff:
+		return &hookAction{Kind: "build_diff", Path: a.DiffPath}, nil
+	case permission.ActionBuildReport:
+		return &hookAction{Kind: "build_report"}, nil
 	case permission.ActionSearch:
 		return &hookAction{Kind: "search", Path: a.Read.Path, Location: locationNames[a.Read.Location], Pattern: a.Search.Pattern, Name: a.Search.Name}, nil
 	case permission.ActionMCP:
 		return &hookAction{Kind: "mcp", Server: a.MCP.Server, Name: a.MCP.Tool, Args: a.MCP.Arguments}, nil
+	case permission.ActionExtension:
+		return &hookAction{Kind: "extension", Server: a.Extension.Entry, Name: a.Extension.Tool, Args: a.Extension.Input}, nil
 	case permission.ActionToolbox:
 		t := a.Toolbox
-		return &hookAction{Kind: "toolbox", Operation: t.Operation, Pattern: t.Query, Server: t.Group, Name: t.Tool, Offset: t.Page}, nil
+		return &hookAction{Kind: "toolbox", Operation: t.Operation, Query: t.Query, Server: t.Group, Name: t.Tool, Page: t.Page}, nil
 	}
 	return nil, fmt.Errorf("encoding a hook's input: the %s call's action has an unknown kind %d", a.Tool, a.Kind)
 }

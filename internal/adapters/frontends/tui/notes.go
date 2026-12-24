@@ -9,10 +9,10 @@ import (
 
 func (m *model) commitNotesResult(o agentdomain.Outcome, chars int) {
 	if o.Status == agentdomain.StatusCompleted && !o.IsError {
-		m.commitInfo([]span{{glyphResult + " ", m.th.muted}, {fmt.Sprintf("saved the session notes (%s)", plural(chars, "character", "characters")), m.th.muted}})
+		m.commitInfo([]span{{glyphResult + " ", m.th.muted}, {fmt.Sprintf("saved the session notes (%s)", agentdomain.CountOf(chars, "character", "characters")), m.th.muted}})
 		return
 	}
-	reason, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
+	reason := m.sanitize(strings.TrimRight(o.Reason(), "\n"))
 	m.commitWrapped(span{"  " + glyphError + " ", m.th.danger.Bold(true)}, "couldn't save the session notes: "+reason, m.th.danger)
 }
 
@@ -27,7 +27,7 @@ func (m *model) notesCommand(args []string) {
 	}
 	text, err := m.session.Notes()
 	if err != nil {
-		m.commitError("couldn't read the session notes: " + err.Error())
+		m.commitError("couldn't read the session notes: " + m.sanitize(err.Error()))
 		return
 	}
 	if strings.TrimSpace(text) == "" {

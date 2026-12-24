@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,11 +24,12 @@ type problem struct {
 }
 
 type summary struct {
-	ExitCode int       `json:"exit_code"`
-	Lines    int       `json:"lines"`
-	Invalid  []problem `json:"invalid"`
-	Types    []string  `json:"types"`
-	Records  []any     `json:"records"`
+	ExitCode int            `json:"exit_code"`
+	Lines    int            `json:"lines"`
+	Invalid  []problem      `json:"invalid"`
+	Types    []string       `json:"types"`
+	Records  []any          `json:"records"`
+	Longest  map[string]int `json:"longest"`
 }
 
 func main() {
@@ -142,7 +144,7 @@ func exitCode(err error) (int, error) {
 }
 
 func check(schema *jsonschema.Schema, stdout []byte) summary {
-	out := summary{Invalid: []problem{}, Types: []string{}, Records: []any{}}
+	out := summary{Invalid: []problem{}, Types: []string{}, Records: []any{}, Longest: map[string]int{}}
 	if len(stdout) == 0 {
 		return out
 	}
@@ -150,6 +152,7 @@ func check(schema *jsonschema.Schema, stdout []byte) summary {
 	complete := strings.HasSuffix(text, "\n")
 	lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
 	out.Lines = len(lines)
+	var spent int64
 	for i, line := range lines {
 		n := i + 1
 		if !complete && n == len(lines) {
@@ -162,9 +165,39 @@ func check(schema *jsonschema.Schema, stdout []byte) summary {
 		if record != nil {
 			out.Records = append(out.Records, record)
 			out.Types = append(out.Types, typ)
+			out.Longest[typ] = max(out.Longest[typ], len(line))
+			if usage, ok := record.(map[string]any); ok && typ == "usage" {
+				if spent, err = addCost(usage, spent); err != nil {
+					out.Invalid = append(out.Invalid, problem{Line: n, Error: err.Error()})
+				}
+			}
 		}
 	}
 	return out
+}
+
+func addCost(usage map[string]any, spent int64) (int64, error) {
+	cost, err := microUSD(usage, "cost_usd")
+	if err != nil {
+		return spent, err
+	}
+	run, err := microUSD(usage, "run_cost_usd")
+	if err != nil {
+		return spent, err
+	}
+	spent += cost
+	if run != spent {
+		return spent, fmt.Errorf("run_cost_usd is %d millionths of a dollar, but the usage records so far add up to %d", run, spent)
+	}
+	return spent, nil
+}
+
+func microUSD(usage map[string]any, field string) (int64, error) {
+	usd, ok := usage[field].(float64)
+	if !ok {
+		return 0, fmt.Errorf("%s isn't a number", field)
+	}
+	return int64(math.Round(usd * 1e6)), nil
 }
 
 func checkLine(schema *jsonschema.Schema, line []byte) (any, string, error) {

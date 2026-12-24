@@ -5,6 +5,7 @@ import (
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
@@ -19,6 +20,9 @@ type helperRun struct {
 	neverAsks    string
 	savedOutput  bool
 	toolRecords  bool
+	instructions ports.ProjectInstructions
+	loaded       domain.Instructions
+	filters      bool
 }
 
 func (rn *run) helper(h helperRun) *Runner {
@@ -30,7 +34,13 @@ func (rn *run) helper(h helperRun) *Runner {
 		Hooks:    rn.deps.Hooks,
 		Tracer:   rn.deps.Tracer,
 
-		Instructions: rn.deps.Instructions,
+		Instructions: h.instructions,
+
+		Filters:   rn.deps.Filters,
+		Checks:    rn.deps.Checks,
+		Sanitizer: rn.deps.Sanitizer,
+
+		DoorCommands: rn.deps.DoorCommands,
 	}
 	cfg := Config{
 		Model:                 cmp.Or(h.model, rn.cfg.Model),
@@ -39,18 +49,39 @@ func (rn *run) helper(h helperRun) *Runner {
 		Limits:                h.limits,
 		SessionID:             rn.cfg.SessionID,
 		SessionRoot:           rn.cfg.SessionRoot,
+		Instructions:          h.loaded,
 		Hooks:                 domain.BeforeToolHooks(rn.cfg.Hooks),
 		ResendInterruptedOnce: rn.cfg.ResendInterruptedOnce,
 		ParentCallID:          h.parentCallID,
 		NeverAsks:             h.neverAsks,
 		HiddenKeys:            rn.cfg.HiddenKeys,
+		WaysOn:                rn.cfg.WaysOn.ForHelper(h.model != ""),
+		Extensions:            rn.cfg.Extensions,
+		NoFilters:             !h.filters,
+		ChangesClosed:         true,
 	}
-	cfg.LeftReadOnly = rn.readOnlyRun
+	if rn.readOnlyRun {
+		cfg.LeftReadOnly, cfg.ToldBefore = true, conversation.Told{ReadOnly: true}
+		cfg.Tools = domain.AllowedTools(h.tools.Specs(), domain.ToolMode{ReadOnly: true}, specOf(h.tools))
+		cfg.System += "\n\n" + domain.ReadOnlyFromStart(domain.ToolNames(cfg.Tools, nil))
+	}
 	if h.toolRecords && rn.deps.Journal != nil {
-		deps.Journal = toolJournal{inner: rn.deps.Journal, parentCall: h.parentCallID}
+		deps.Journal = &toolJournal{inner: rn.deps.Journal, parentCall: h.parentCallID}
+	}
+	if h.filters {
+		deps.Outputs = rn.deps.Outputs
 	}
 	if h.savedOutput {
 		deps.Outputs, cfg.SavedOutput = rn.deps.Outputs, rn.cfg.SavedOutput
 	}
 	return NewRunner(deps, cfg)
+}
+
+func (r *Runner) nestUnder(callID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.cfg.ParentCallID = callID
+	if j, ok := r.deps.Journal.(*toolJournal); ok {
+		j.parentCall = callID
+	}
 }

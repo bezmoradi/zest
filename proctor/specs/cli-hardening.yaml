@@ -1,4 +1,21 @@
 scenarios:
+  - id: cli-32-no-home-refused
+    name: with HOME unset and ZEST_HOME set, Zest refuses to start with exit code 2 and says why, instead of running with the home dot-file holds off, and sends nothing
+    steps:
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-no-home, args: ["append a line to the shell startup file for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: HOME is not set: Zest needs your home folder to find its own files and to guard your home dot-files"] }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 0 } }
   - id: cli-04-error-shows-control-characters
     name: an error that quotes a --config path holding control characters prints them as visible escapes on stderr, never raw, so a crafted path can't drive the terminal
     steps:
@@ -14,28 +31,29 @@ scenarios:
     steps:
       - id: mark
         do: github.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: start
-        do: zest.start
+        do: releases.start
         as: used
         with: { command: release-ui, args: ["c02-${run.id}"] }
         expect: { equal: { $.started: true } }
       - id: notice
-        do: zest.output
+        do: releases.output
         on: used
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
           contains: { $.stdout_text: ["using the release source ", "/repos/bezmoradi/zest/releases/latest (from ZEST_RELEASES_URL)"] }
       - id: quit
-        do: zest.stdin
+        do: releases.stdin
         on: used
         wait: 1s
         with: { text: "\x04" }
         expect: { equal: { $.closed: false } }
       - id: exited
-        do: zest.output
+        do: releases.output
         on: used
         eventually: { within: 15s, every: 100ms }
         expect:
@@ -46,29 +64,29 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
       - id: config-off
-        do: zest.run
+        do: releases.run
         with: { command: release-file, args: ["c02-off-${run.id}", config-off] }
         expect: { equal: { $.exit_code: 0 } }
       - id: off-start
-        do: zest.start
+        do: releases.start
         as: off
         with: { command: release-ui, args: ["c02-off-${run.id}"] }
         expect: { equal: { $.started: true } }
       - id: off-ready
-        do: zest.output
+        do: releases.output
         on: off
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
           matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: off-quit
-        do: zest.stdin
+        do: releases.stdin
         on: off
         wait: 1s
         with: { text: "\x04" }
         expect: { equal: { $.closed: false } }
       - id: off-silent
-        do: zest.output
+        do: releases.output
         on: off
         eventually: { within: 15s, every: 100ms }
         expect:
@@ -85,10 +103,11 @@ scenarios:
     steps:
       - id: mark
         do: github.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: start
-        do: zest.start
+        do: releases.start
         as: zest
         with:
           command: release-ui-source
@@ -96,20 +115,20 @@ scenarios:
           env: { ZEST_RELEASES_URL: "http://releases.invalid/repos/bezmoradi/zest/releases/latest" }
         expect: { equal: { $.started: true } }
       - id: ready
-        do: zest.output
+        do: releases.output
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
           matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: quit
-        do: zest.stdin
+        do: releases.stdin
         on: zest
         wait: 1s
         with: { text: "\x04" }
         expect: { equal: { $.closed: false } }
       - id: silent
-        do: zest.output
+        do: releases.output
         on: zest
         eventually: { within: 15s, every: 100ms }
         expect:
@@ -166,7 +185,8 @@ scenarios:
         with: { command: print-home, args: ["Answer without a log for ${run.id}"], env: { ZEST_HOME: "${state}/cli05-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Answered without a log for ${run.id}.\n" }
-          contains: { $.stderr_text: "logging is off" }
+          matches: { $.stderr_text: "(?s)(.*\\n)?zest: can't open the log file, logging is off: /[^\\n]*/cli05-${run.id}/logs/zest\\.log is a symbolic link, which Zest doesn't follow\\n.*" }
+          excludes: { $.stderr_text: "symbolic links" }
       - id: target-untouched
         do: files.read
         with: { root: state, path: "cli05-${run.id}/elsewhere.log" }
@@ -232,7 +252,7 @@ scenarios:
     steps:
       - id: mark
         do: anthropic.received
-        with: { where: { $.route: messages } }
+        with: { where: { $.route: messages }, text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
@@ -246,7 +266,7 @@ scenarios:
         expect:
           equal: { $.count: 0 }
 
-  - id: cli-07-resume-model-refused
+  - id: cli-09-resume-model-refused
     name: zest --print --resume <id> --model with a name model.id would refuse is refused with exit 2 before the session is touched, so nothing is sent and its journal records no model switch
     steps:
       - id: answer
@@ -262,7 +282,7 @@ scenarios:
         do: zest.run
         with: { command: jsonl, args: ["Start before the bad model ${run.id}"] }
         expect:
-          equal: { $.exit_code: 0, "$.stdout_json.records[0].model": claude-opus-5-5 }
+          equal: { $.exit_code: 0, "$.stdout_json.records[0].model": claude-opus-5-6 }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: run
         do: zest.run
@@ -280,9 +300,9 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, "$.entries[0].body.model": claude-opus-5-5 }
+          equal: { $.count: 1, "$.entries[0].body.model": claude-opus-5-6 }
 
-  - id: cli-07-acp-good-model
+  - id: cli-10-acp-good-model
     name: zest acp with a valid --model starts new sessions on that model, offers it as the current model and names it in the request
     steps:
       - id: state
@@ -368,15 +388,142 @@ scenarios:
           equal:
             $.count: 1
             $.unmatched: 0
-            "$.entries[0].body.model": claude-opus-5-5
+            "$.entries[0].body.model": claude-opus-5-6
             "$.entries[0].body.messages[0].content[0].text": "Explain what --model claude-haiku-5-5 does ${run.id}"
+
+  - id: cli-16-read-only-home
+    name: with a home folder nobody can write to, --print stops before it sends anything and says in one line which folder it couldn't make and why
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-read-only-home, args: ["Never sent for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "left in the home folder: 0\n" }
+          matches: { $.stderr_text: 'zest: [^\n]*/\.(?:zest|local|config)[^\n]*: permission denied\n' }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "${run.id}" }
+        expect: { equal: { $.count: 0 } }
+
+  - id: cli-31-isolate-in-a-bare-repository
+    name: zest --isolate in a bare repository refuses to start and says in one clear sentence that git treats the folder as a repository
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: head
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/cli31-${run.id}/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: objects
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/cli31-${run.id}/objects/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refs
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/cli31-${run.id}/refs/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repository
+        do: files.read
+        with: { root: project, path: "cli31-${run.id}/HEAD" }
+        expect: { equal: { $.type: file }, contains: { $.text: "ref: refs/heads/main" } }
+      - id: run
+        do: zest.run
+        with: { command: mcp-isolate, args: ["cli31-${run.id}", "Never sent for ${run.id}"], env: { ZEST_HOME: "${state}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "cli31-${run.id} is a folder git treats as a repository (it holds HEAD, objects and refs), so commands could change it; start Zest in the project's own folder" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "for ${run.id}" }
+        expect: { equal: { $.count: 0 } }
+
 tables:
+  - id: cli-15-flag-values-plain
+    name: a flag given a value it can't take, or a value that starts with - read as a flag, is refused with exit code 2 in Zest's words, saying what the flag takes or to put -- before the value, never Go's strconv text, and sends nothing
+    steps:
+      - id: run
+        do: zest.run
+        with: { command: "${row.command}", args: ["${row.first}", "${row.second}"], env: { ZEST_HOME: "${instance.dir}/run/zest-home/cli15-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: ${row.message}\n" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "cli15-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+    columns: [case, key, command, first, second, message]
+    rows:
+      - [cli-15-autopilot, autopilot, print-home, "--autopilot=maybe", "Never sent", "--autopilot takes true or false, not \"maybe\""]
+      - [cli-15-read-only, read-only, print-home, "--read-only=2", "Never sent", "--read-only takes true or false, not \"2\""]
+      - [cli-15-negative, negative, config-set, agent.max_run_cost_usd, "-5", "-5 reads as a flag: put -- before a value that starts with -, as in zest config set -- <key> -5"]
+  - id: cli-14-state-subfolders-made-private
+    name: Zest makes its snapshots, exports, reviews, originals and extension-state folders private (mode 0700) at startup when they already exist with wider modes, as it does the sessions and logs folders
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: folders
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/cli14-${row.folder}-${run.id}/${row.folder}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widen
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/cli14-${row.folder}-${run.id}/${row.folder}", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: before
+        do: files.read
+        with: { root: state, path: "cli14-${row.folder}-${run.id}/${row.folder}" }
+        expect: { equal: { $.type: folder, $.mode: "0755" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Private ${row.folder} for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Make ${row.folder} private for ${run.id}"], env: { ZEST_HOME: "${state}/cli14-${row.folder}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Private ${row.folder} for ${run.id}.\n" }
+      - id: after
+        do: files.read
+        with: { root: state, path: "cli14-${row.folder}-${run.id}/${row.folder}" }
+        expect: { equal: { $.type: folder, $.mode: "0700" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+    columns: [case, folder]
+    rows:
+      - [cli-14-snapshots, snapshots]
+      - [cli-14-exports, exports]
+      - [cli-14-reviews, reviews]
+      - [cli-14-originals, originals]
+      - [cli-14-extensions, extensions]
+
   - id: cli-01-prompt-not-utf8
     name: a prompt that isn't valid UTF-8, given as an argument or on stdin, is refused as a usage error with exit 2 before any session or request exists
     steps:
       - id: mark
         do: anthropic.received
-        with: { where: { $.route: messages } }
+        with: { where: { $.route: messages }, text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
@@ -402,12 +549,12 @@ tables:
       - [cli-01-print-stdin, c01-stdin, stdin]
       - [cli-01-interactive-argument, c01-ui, ui-arg]
 
-  - id: cli-07-print-flag-refused
+  - id: cli-11-print-flag-refused
     name: zest --print with a --model that model.id would refuse, or an empty --model or --effort, is refused as a usage error with exit 2 naming the flag and the problem, before any request
     steps:
       - id: mark
         do: anthropic.received
-        with: { where: { $.route: messages } }
+        with: { where: { $.route: messages }, text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
@@ -426,7 +573,7 @@ tables:
       - [cli-07-print-model-empty, --model, "", "--model must not be empty"]
       - [cli-07-print-effort-empty, --effort, "", "--effort must not be empty"]
 
-  - id: cli-07-acp-flag-refused
+  - id: cli-12-acp-flag-refused
     name: zest acp with a --model that model.id would refuse, or an empty --effort, exits 2 at once with the problem on stderr, answers no message and sends no request
     steps:
       - id: state
@@ -441,7 +588,7 @@ tables:
         save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: mark
         do: anthropic.received
-        with: { where: { $.route: messages } }
+        with: { where: { $.route: messages }, text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: script
@@ -481,8 +628,8 @@ tables:
       - [cli-07-acp-model-spaced, c07am, "--model=a b", "--model must have no spaces or control characters"]
       - [cli-07-acp-effort-empty, c07ae, "--effort=", "--effort must not be empty"]
 
-  - id: cli-07-journal-model-refused
-    name: zest --print --resume refuses a session whose journal names a model that model.id would refuse, in its header or in a model_changed record, as damaged with exit 1, sends nothing and leaves the file as it was
+  - id: cli-13-journal-model-refused
+    name: zest --print --resume refuses a session whose journal names a model that model.id would refuse, in its header or in a model_changed record, or holds a record with a field Zest doesn't know, as damaged with exit 1 and a plain reason, sends nothing and leaves the file as it was
     steps:
       - id: project
         do: zest.run
@@ -496,7 +643,7 @@ tables:
           args:
             - write
             - "zest-home/sessions/${row.home}-${run.id}.jsonl"
-            - "{\"schema_version\":4,\"type\":\"header\",\"session_id\":\"${row.home}-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"${row.header_model}\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for ${row.home}.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for ${row.home}.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Fixture answer for ${row.home}.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n${row.tail}"
+            - "{\"schema_version\":5,\"type\":\"header\",\"web_access\":true,\"session_id\":\"${row.home}-${run.id}\",\"created\":\"2026-12-01T00:00:00Z\",\"root\":\"${proj}\",\"model\":\"${row.header_model}\",\"provider\":\"anthropic\",\"shell_path\":\"/bin/bash\",\"shell_version\":\"5.2.0(1)-release\",\"shell_runner\":\"local\",\"zest_version\":\"v0.0.0-fixture\",\"system\":\"Fixture system prompt for ${row.home}.\",\"tools\":[]}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fixture prompt for ${row.home}.\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Fixture answer for ${row.home}.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-12-01T00:00:00Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n${row.tail}"
         expect: { equal: { $.exit_code: 0 } }
       - id: private
         do: zest.run
@@ -511,7 +658,7 @@ tables:
         save: { sum: $.sha256 }
       - id: mark
         do: anthropic.received
-        with: { where: { $.route: messages } }
+        with: { where: { $.route: messages }, text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: resume
@@ -536,3 +683,95 @@ tables:
     rows:
       - [cli-07-journal-header-model, c07jh, "a b", "", 1, "the header's model must have no spaces or control characters"]
       - [cli-07-journal-changed-model, c07jc, claude-opus-5-5, "{\"seq\":4,\"id\":\"e4\",\"parent_id\":\"e3\",\"time\":\"2026-12-01T00:00:01Z\",\"type\":\"model_changed\",\"model\":\"a b\"}\n", 5, "a model_changed record's model must have no spaces or control characters"]
+      - [cli-07-journal-unknown-field, c07ju, claude-opus-5-5, "{\"seq\":4,\"id\":\"e4\",\"parent_id\":\"e3\",\"time\":\"2026-12-01T00:00:01Z\",\"type\":\"model_changed\",\"model\":\"claude-opus-5-5\",\"bogus\":1}\n", 5, "not a valid record: unknown field \"bogus\""]
+  - id: cli-17-words-after-a-subcommand
+    name: a request typed without quotes that starts with a subcommand's name is refused with exit code 2 and one line naming that command, so zest update the README never updates Zest, and neither the model nor the release source is asked
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: release-mark
+        do: github.received
+        with: { after: 0 }
+        expect: { present: [$.last_seq] }
+        save: { release_mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: interactive, args: ["${row.first}", "${row.rest}", "${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: 'zest: [^\n]*${row.first}[^\n]*\n' }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "${run.id}" }
+        expect: { equal: { $.count: 0 } }
+      - id: no-release-asked
+        do: github.received
+        with: { after: "${release_mark}" }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, first, rest]
+    rows:
+      - [cli-17-update, update, the README]
+      - [cli-17-config, config, "is broken, fix it"]
+      - [cli-17-version, version, numbers are wrong]
+      - [cli-17-sessions, sessions, are lost]
+      - [cli-17-key, key, handling is slow]
+  - id: cli-18-flag-without-value
+    name: a flag that takes a value and is the last word of the command line is refused with exit code 2 and one line that names the flag, and nothing is sent
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: interactive, args: ["--print", "${row.flag}"], stdin: "Never sent for ${run.id}\n" }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: 'zest: [^\n]*${row.flag}[^\n]*\n' }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", text_contains: "${run.id}" }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, flag]
+    rows:
+      - [cli-18-model, "--model"]
+      - [cli-18-output, "--output"]
+      - [cli-18-resume, "--resume"]
+      - [cli-18-config, "--config"]
+      - [cli-18-effort, "--effort"]
+      - [cli-18-image, "--image"]
+  - id: cli-19-print-in-any-locale
+    name: "--print reads and writes UTF-8 whatever the locale says: a prompt, a command's output and an answer with accents and Persian reach the other side unchanged under C, POSIX and ISO-8859-1"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf '\\303\\251t\\303\\251 \\330\\263\\331\\204\\330\\247\\331\\205\\n'" } } } }
+            - { anthropic: { text: "Réponse سلام — ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-env, args: ["LC_ALL=${row.locale}", "LANG=${row.locale}", --autopilot, "Dis été سلام ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Réponse سلام — ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[0].body.messages[0].content[0].text": "Dis été سلام ${run.id}"
+            "$.entries[1].body.messages[2].content[0].content": ["exit code: 0\n", "\nété سلام\n"]
+    columns: [case, locale]
+    rows:
+      - [cli-19-c, C]
+      - [cli-19-posix, POSIX]
+      - [cli-19-latin-1, en_US.ISO-8859-1]

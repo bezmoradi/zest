@@ -9,7 +9,7 @@ import (
 const (
 	glyphUser      = "›"
 	glyphAssistant = "◆"
-	glyphCommand   = "$"
+	glyphCommand   = "▶"
 	glyphResult    = "↳"
 	glyphError     = "✗"
 	glyphDone      = "✓"
@@ -106,29 +106,30 @@ var calmLight = palette{
 }
 
 type theme struct {
-	plain     lipgloss.Style
-	strong    lipgloss.Style
-	accent    lipgloss.Style
-	model     lipgloss.Style
-	user      lipgloss.Style
-	assistant lipgloss.Style
-	command   lipgloss.Style
-	typed     lipgloss.Style
-	muted     lipgloss.Style
-	faint     lipgloss.Style
-	success   lipgloss.Style
-	warning   lipgloss.Style
-	danger    lipgloss.Style
-	rule      lipgloss.Style
-	heading   lipgloss.Style
-	emphasis  lipgloss.Style
-	code      lipgloss.Style
-	noColor   bool
-	keyword   lipgloss.Style
-	name      lipgloss.Style
-	str       lipgloss.Style
-	number    lipgloss.Style
-	comment   lipgloss.Style
+	plain         lipgloss.Style
+	strong        lipgloss.Style
+	accent        lipgloss.Style
+	model         lipgloss.Style
+	user          lipgloss.Style
+	assistant     lipgloss.Style
+	command       lipgloss.Style
+	accentRegular lipgloss.Style
+	muted         lipgloss.Style
+	faint         lipgloss.Style
+	success       lipgloss.Style
+	warning       lipgloss.Style
+	danger        lipgloss.Style
+	rule          lipgloss.Style
+	heading       lipgloss.Style
+	emphasis      lipgloss.Style
+	code          lipgloss.Style
+	noColor       bool
+	plainCode     bool
+	keyword       lipgloss.Style
+	name          lipgloss.Style
+	str           lipgloss.Style
+	number        lipgloss.Style
+	comment       lipgloss.Style
 }
 
 func newTheme(t Theme, dark bool, convert func(color.Color) color.Color) theme {
@@ -147,28 +148,28 @@ func newTheme(t Theme, dark bool, convert func(color.Color) color.Color) theme {
 		return s
 	}
 	return theme{
-		plain:     lipgloss.NewStyle(),
-		strong:    lipgloss.NewStyle().Bold(true),
-		accent:    paint(p.accent).Bold(true),
-		model:     paint(p.accent),
-		user:      paint(p.user).Bold(true),
-		assistant: paint(p.assistant).Bold(true),
-		command:   paint(p.command),
-		typed:     paint(p.accent),
-		muted:     paint(p.muted),
-		faint:     paint(p.muted).Faint(true),
-		success:   paint(p.success),
-		warning:   paint(p.warning),
-		danger:    paint(p.danger),
-		rule:      paint(p.rule),
-		heading:   paint(p.accent).Bold(true),
-		emphasis:  lipgloss.NewStyle().Italic(true),
-		code:      paint(p.command),
-		noColor:   convert(p.command) == nil,
-		keyword:   paint(p.accent),
-		name:      paint(p.user),
-		str:       paint(p.success),
-		number:    paint(p.warning),
-		comment:   paint(p.muted).Italic(true),
+		plain:         lipgloss.NewStyle(),
+		strong:        lipgloss.NewStyle().Bold(true),
+		accent:        paint(p.accent).Bold(true),
+		model:         paint(p.accent),
+		user:          paint(p.user).Bold(true),
+		assistant:     paint(p.assistant).Bold(true),
+		command:       paint(p.command),
+		accentRegular: paint(p.accent),
+		muted:         paint(p.muted),
+		faint:         paint(p.muted).Faint(true),
+		success:       paint(p.success),
+		warning:       paint(p.warning),
+		danger:        paint(p.danger),
+		rule:          paint(p.rule),
+		heading:       paint(p.accent).Bold(true),
+		emphasis:      lipgloss.NewStyle().Italic(true),
+		code:          paint(p.command),
+		noColor:       convert(p.command) == nil,
+		keyword:       paint(p.accent),
+		name:          paint(p.user),
+		str:           paint(p.success),
+		number:        paint(p.warning),
+		comment:       paint(p.muted).Italic(true),
 	}
 }

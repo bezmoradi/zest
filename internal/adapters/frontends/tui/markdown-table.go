@@ -1,8 +1,8 @@
 package tui
 
 import (
+	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -37,10 +37,11 @@ func (b *tableBlock) render(th theme, width int) []string {
 	}
 	widths := naturalWidths(header, rows, th)
 	room := width - cellWidth(tableGap)*(len(widths)-1)
-	if room < minTableColumn*len(widths) {
+	floors := wordWidths(header, rows, th)
+	if sum(floors) > room || room < minTableColumn*len(widths) {
 		return stackedTable(header, rows, th, width)
 	}
-	shrinkColumns(widths, room)
+	shrinkColumns(widths, floors, room)
 	out := tableRow(header, widths, aligns, th.strong, th)
 	rule := make([]string, len(widths))
 	for i, w := range widths {
@@ -101,7 +102,7 @@ func naturalWidths(header []string, rows [][]string, th theme) []int {
 	widths := make([]int, len(header))
 	for _, row := range append([][]string{header}, rows...) {
 		for i, cell := range row {
-			for _, line := range wrapSpans(inlineSpans(cell, th.plain, th), tableUnwrapWidth) {
+			for _, line := range wrapRuns(inlineRuns(cell, th.plain, th), tableUnwrapWidth) {
 				widths[i] = max(widths[i], cellWidth(line))
 			}
 		}
@@ -112,18 +113,43 @@ func naturalWidths(header []string, rows [][]string, th theme) []int {
 	return widths
 }
 
-func shrinkColumns(widths []int, room int) {
+func wordWidths(header []string, rows [][]string, th theme) []int {
+	widths := make([]int, len(header))
+	for _, row := range append([][]string{header}, rows...) {
+		for i, cell := range row {
+			var text strings.Builder
+			for _, s := range inlineRuns(cell, th.plain, th) {
+				text.WriteString(s.text)
+			}
+			for word := range strings.FieldsSeq(text.String()) {
+				for part := range strings.SplitAfterSeq(word, string(filepath.Separator)) {
+					for _, unit := range breakUnits(part) {
+						widths[i] = max(widths[i], cellWidth(unit))
+					}
+				}
+			}
+		}
+	}
+	return widths
+}
+
+func sum(widths []int) int {
 	total := 0
 	for _, w := range widths {
 		total += w
 	}
-	for total > room {
-		widest := slices.Index(widths, slices.Max(widths))
-		if widths[widest] <= minTableColumn {
-			return
+	return total
+}
+
+func shrinkColumns(widths, floors []int, room int) {
+	for total := sum(widths); total > room; total-- {
+		widest := -1
+		for i, w := range widths {
+			if w > floors[i] && (widest < 0 || w > widths[widest]) {
+				widest = i
+			}
 		}
 		widths[widest]--
-		total--
 	}
 }
 
@@ -131,7 +157,7 @@ func tableRow(cells []string, widths []int, aligns []tableAlign, style lipgloss.
 	wrapped := make([][]string, len(cells))
 	height := 1
 	for i, cell := range cells {
-		wrapped[i] = wrapSpans(inlineSpans(cell, style, th), widths[i])
+		wrapped[i] = wrapRuns(inlineRuns(cell, style, th), widths[i])
 		height = max(height, len(wrapped[i]))
 	}
 	gap := th.rule.Render(tableGap)
@@ -173,8 +199,8 @@ func stackedTable(header []string, rows [][]string, th theme, width int) []strin
 			out = append(out, "")
 		}
 		for i, cell := range row {
-			label := []span{{text: header[i] + ":", style: th.strong}, {text: " ", style: th.plain}}
-			out = append(out, wrapSpans(append(label, inlineSpans(cell, th.plain, th)...), width)...)
+			label := []run{{span: span{header[i] + ":", th.strong}}, {span: span{" ", th.plain}}}
+			out = append(out, wrapRuns(append(label, inlineRuns(cell, th.plain, th)...), width)...)
 		}
 	}
 	return out

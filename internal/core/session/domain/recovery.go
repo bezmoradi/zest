@@ -75,7 +75,7 @@ func RecoveryEntry(p PendingCall, rec Recovery) Entry {
 	if rec.Launch == (Launch{}) {
 		rec.Launch = p.Launch
 	}
-	return Entry{Type: RecordRecovery, CallID: p.Call.ID, ParentCallID: p.ParentCallID, Recovery: rec}
+	return Entry{Type: RecordRecovery, CallID: p.Call.ID, ParentCallID: p.ParentCallID, Agent: p.Agent, Recovery: rec}
 }
 
 func SamePending(last *Recovery, next Recovery) bool {
@@ -91,15 +91,46 @@ func SameAction(a, b Action) bool {
 		return a.Command == b.Command
 	case ActionEdit:
 		return a.Path == b.Path && a.OldText == b.OldText && a.NewText == b.NewText
-	case ActionMCP:
+	case ActionMCP, ActionExtension:
 		return a.Server == b.Server && a.Name == b.Name && a.Args == b.Args
 	}
 	return false
 }
 
+func MayHaveRun(a Action, status ResultStatus) bool {
+	switch status {
+	case ResultOutcomeUnknown:
+		return true
+	case ResultTimedOut, ResultCancelled:
+		return a.Kind == ActionMCP
+	}
+	return false
+}
+
+func unsureActions(entries []Entry) []Action {
+	var unsure []Action
+	requested := map[string]Action{}
+	for _, e := range entries {
+		status := ResultStatus("")
+		switch {
+		case e.Type == RecordToolRequested:
+			requested[e.CallID] = e.Action
+		case e.Type == RecordToolCompleted:
+			status = e.Result.Status
+		case e.Type == RecordRecovery && !e.Recovery.Pending:
+			status = e.Recovery.Result.Status
+		}
+		if a, ok := requested[e.CallID]; ok && MayHaveRun(a, status) {
+			unsure = append(unsure, a)
+		}
+	}
+	return unsure
+}
+
 type RunningCall struct {
 	CallID       string
 	ParentCallID string
+	Agent        string
 	Action       Action
 	Launch       Launch
 	Identity     string

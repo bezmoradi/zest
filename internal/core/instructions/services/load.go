@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 
 	"github.com/bezmoradi/zest/internal/core/instructions/domain"
 	"github.com/bezmoradi/zest/internal/core/instructions/ports"
@@ -23,12 +24,12 @@ func (l Loaded) FolderBlock() string {
 	return domain.FolderBlock(l.Files)
 }
 
-func LoadFolders(ctx context.Context, src ports.InstructionSource, rules ports.FileRules, sessionRoot string, folders []string, used int) Loaded {
+func LoadFolders(ctx context.Context, src ports.InstructionSource, rules ports.FileRules, withLocal bool, sessionRoot string, folders []string, used int) Loaded {
 	var out Loaded
 	left := max(domain.MaxBytes-used, 0)
 	for _, rel := range folders {
 		folder := domain.Folder{Base: sessionRoot, Rel: rel}
-		for _, names := range folder.Names() {
+		for _, names := range folder.Names(withLocal) {
 			if f, ok := out.readFirst(ctx, src, rules, folder, names, &left); ok {
 				f.Folder = rel
 				out.Files = append(out.Files, f)
@@ -39,7 +40,7 @@ func LoadFolders(ctx context.Context, src ports.InstructionSource, rules ports.F
 	return out
 }
 
-func Load(ctx context.Context, src ports.InstructionSource, rules ports.FileRules, home, sessionRoot string) Loaded {
+func Load(ctx context.Context, src ports.InstructionSource, rules ports.FileRules, withLocal bool, home, sessionRoot string) Loaded {
 	var out Loaded
 	project, err := src.ProjectRoot(ctx, sessionRoot)
 	if err != nil {
@@ -56,7 +57,7 @@ func Load(ctx context.Context, src ports.InstructionSource, rules ports.FileRule
 	}
 	left := domain.MaxBytes
 	for _, folder := range chain {
-		for _, names := range folder.Names() {
+		for _, names := range folder.Names(withLocal) {
 			f, ok := out.readFirst(ctx, src, rules, folder, names, &left)
 			if ok {
 				out.Files = append(out.Files, f)
@@ -79,7 +80,7 @@ func (out *Loaded) readFirst(ctx context.Context, src ports.InstructionSource, r
 		case errors.Is(err, domain.ErrNotFound):
 			continue
 		case err != nil:
-			out.Notices = append(out.Notices, fmt.Sprintf("skipped %s: %v", path, err))
+			out.Notices = append(out.Notices, fmt.Sprintf("skipped %s: %s", path, plainReason(err)))
 			return domain.File{}, false
 		case c.Truncated:
 			out.Notices = append(out.Notices, fmt.Sprintf("skipped %s: instruction files are capped at %d KiB in total, and it would go past the cap", path, domain.MaxBytes/1024))
@@ -91,4 +92,11 @@ func (out *Loaded) readFirst(ctx context.Context, src ports.InstructionSource, r
 		return f, !f.Empty()
 	}
 	return domain.File{}, false
+}
+
+func plainReason(err error) string {
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		return pathErr.Err.Error()
+	}
+	return err.Error()
 }

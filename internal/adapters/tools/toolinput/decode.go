@@ -1,30 +1,52 @@
 package toolinput
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"reflect"
 	"strings"
 )
 
-func Decode(raw []byte, v any) error {
+func Decode(raw []byte, maxBytes int, v any) error {
+	if len(raw) > maxBytes {
+		return fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxBytes)
+	}
 	err := json.Unmarshal(raw, v, json.RejectUnknownMembers(true))
 	if err == nil {
 		return nil
 	}
 	semantic, ok := errors.AsType[*json.SemanticError](err)
 	if !ok {
-		return fmt.Errorf("the input can't be read: %w", err)
+		return notJSON(err)
 	}
 	field := strings.TrimPrefix(string(semantic.JSONPointer), "/")
 	switch {
 	case errors.Is(err, json.ErrUnknownName):
-		return fmt.Errorf("unknown field %q; the fields are %s", field, strings.Join(inputFields(v), ", "))
+		names := inputFields(v)
+		if len(names) == 1 {
+			return fmt.Errorf("unknown field %q; the only field is %s", field, names[0])
+		}
+		return fmt.Errorf("unknown field %q; the fields are %s", field, strings.Join(names, ", "))
 	case field == "":
 		return errors.New("the input must be a JSON object")
 	}
 	return fmt.Errorf("%q must be %s", field, inputKind(semantic.GoType))
+}
+
+func notJSON(err error) error {
+	syntax, ok := errors.AsType[*jsontext.SyntacticError](err)
+	switch {
+	case errors.Is(err, io.ErrUnexpectedEOF):
+		return errors.New("the input isn't valid JSON: it ends too early")
+	case !ok:
+		return errors.New("the input can't be read as JSON")
+	case errors.Is(syntax.Err, jsontext.ErrDuplicateName):
+		return fmt.Errorf("the input has the field %q twice", strings.TrimPrefix(string(syntax.JSONPointer), "/"))
+	}
+	return fmt.Errorf("the input isn't valid JSON at byte %d", syntax.ByteOffset+1)
 }
 
 func inputFields(v any) []string {

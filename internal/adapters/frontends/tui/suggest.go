@@ -7,7 +7,7 @@ const (
 
 func (m *model) suggestion() string {
 	switch {
-	case m.run != nil:
+	case m.run != nil, !m.cfg.Display.Suggestions:
 		return ""
 	case m.resume != "":
 		return m.resume

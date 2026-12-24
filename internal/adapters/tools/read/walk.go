@@ -18,6 +18,9 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/bezmoradi/zest/internal/adapters/hide"
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -40,9 +43,12 @@ type searchRun struct {
 	base          string
 	start         string
 	inside        bool
+	keys          hide.Keys
 	listing       bool
 	listed        []string
 	shown         []string
+	matches       []domain.SearchMatch
+	shownFiles    []string
 	bytes         int
 	results       int
 	files         int
@@ -91,6 +97,9 @@ func (f *folder) release() {
 
 type shownLine struct {
 	text string
+	path string
+	line int
+	part string
 	cut  bool
 }
 
@@ -188,7 +197,7 @@ func (r *searchRun) addIgnore(frame *ignoreFrame, root *os.Root, dir, name strin
 	if failed {
 		r.failed++
 	}
-	return frame.with(dir, data)
+	return frame.with(dir, data, false)
 }
 
 func (r *searchRun) walkFolder(ctx context.Context, parent *folder, name, rel string, ignores *ignoreFrame) error {
@@ -263,21 +272,22 @@ func (r *searchRun) visitFile(ctx context.Context, dir *folder, name, p string, 
 		}
 	}
 	if r.listing {
-		if permission.SecretName(p) {
+		if permission.SecretToRead(p) {
 			return nil
 		}
-		if len(r.listed) == maxProjectFiles {
+		if len(r.listed) == MaxProjectFiles {
 			return errWalkStopped
 		}
 		r.listed = append(r.listed, p)
 		return nil
 	}
 	if r.re == nil {
-		r.add(shownLine{text: r.show(p)})
+		shown := r.show(p)
+		r.add(shownLine{text: shown, path: shown})
 		r.files++
 		return nil
 	}
-	if (permission.SecretName(p) || permission.SecretName(filepath.Join(r.base, filepath.FromSlash(p)))) && p != r.start {
+	if (permission.SecretToRead(p) || permission.SecretToRead(filepath.Join(r.base, filepath.FromSlash(p)))) && p != r.start {
 		r.secret++
 		return nil
 	}
@@ -379,6 +389,8 @@ func (r *searchRun) grep(stop <-chan struct{}, hit *fileHit) {
 		hit.skip = skip
 		return
 	}
+	data = bytes.TrimPrefix(data, []byte(execution.ByteOrderMark))
+	data = r.keys.Bytes(data)
 	if !r.prefilter.mayMatch(data) {
 		return
 	}
@@ -424,7 +436,7 @@ func (r *searchRun) grepLine(hit *fileHit, shown string, line int, text []byte) 
 	}
 	part, cut := excerpt(text, loc[0], loc[1])
 	result := fmt.Sprintf("%s:%d: %s", shown, line, part)
-	hit.lines = append(hit.lines, shownLine{text: result, cut: cut})
+	hit.lines = append(hit.lines, shownLine{text: result, path: shown, line: line, part: part, cut: cut})
 	hit.bytes += len(result) + 1
 }
 
@@ -463,6 +475,29 @@ func wholeFilePattern(pattern string) (*regexp.Regexp, error) {
 		return nil, nil
 	}
 	return re, nil
+}
+
+func holdsNewline(pattern string) bool {
+	tree, err := syntax.Parse(pattern, syntax.Perl)
+	return err == nil && needsNewline(tree)
+}
+
+func needsNewline(tree *syntax.Regexp) bool {
+	switch tree.Op {
+	case syntax.OpLiteral:
+		return slices.Contains(tree.Rune, '\n')
+	case syntax.OpCharClass:
+		return len(tree.Rune) == 2 && tree.Rune[0] == '\n' && tree.Rune[1] == '\n'
+	case syntax.OpConcat:
+		return slices.ContainsFunc(tree.Sub, needsNewline)
+	case syntax.OpAlternate:
+		return !slices.ContainsFunc(tree.Sub, func(sub *syntax.Regexp) bool { return !needsNewline(sub) })
+	case syntax.OpCapture, syntax.OpPlus:
+		return needsNewline(tree.Sub[0])
+	case syntax.OpRepeat:
+		return tree.Min > 0 && needsNewline(tree.Sub[0])
+	}
+	return false
 }
 
 func withinLine(tree *syntax.Regexp) {

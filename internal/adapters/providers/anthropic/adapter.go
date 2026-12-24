@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 	"github.com/bezmoradi/zest/internal/core/conversation/ports"
@@ -16,38 +17,38 @@ import (
 )
 
 const (
-	idleTimeout    = 90 * time.Second
 	requestTimeout = 60 * time.Minute
 	apiVersion     = "2026-10-21"
 	betaFeatures   = "thinking-binding-controls-2026-08-01"
-	maxRetries     = 2
-	minBackoff     = 500 * time.Millisecond
-	maxBackoff     = 8 * time.Second
 	maxRetryAfter  = 60 * time.Second
 )
 
 type Config struct {
-	BaseURL        string
-	Keys           keyports.KeyStore
-	Effort         string
-	Logger         contracts.Logger
-	CompactAt      int
-	AutoCompactOff bool
-	CacheOneHour   bool
-	Tracer         contracts.Tracer
+	BaseURL      string
+	Keys         keyports.KeyStore
+	Effort       string
+	Logger       contracts.Logger
+	Tuning       wire.Tuning
+	CacheOneHour bool
+	Tracer       contracts.Tracer
+	Sanitizer    contracts.Sanitizer
+	HideKeys     func(text string) string
 }
 
 type Adapter struct {
+	server        domain.Server
 	endpoint      string
 	cache         cacheControl
 	keys          keyports.KeyStore
 	client        *http.Client
 	effort        atomic.Pointer[string]
 	logger        contracts.Logger
-	compactAt     int
-	autoOff       bool
+	tuning        atomic.Pointer[wire.Tuning]
 	compactionOff atomic.Bool
 	tracer        contracts.Tracer
+	sanitizer     contracts.Sanitizer
+	hideKeys      func(text string) string
+	custom        bool
 }
 
 var _ ports.Provider = (*Adapter)(nil)
@@ -56,17 +57,25 @@ func New(cfg Config) (*Adapter, error) {
 	if cfg.Keys == nil {
 		return nil, errors.New("anthropic provider: no key store")
 	}
-	endpoint, err := messagesEndpoint(cfg.BaseURL)
+	if cfg.Sanitizer == nil {
+		return nil, errors.New("anthropic provider: no sanitizer")
+	}
+	if cfg.HideKeys == nil {
+		return nil, errors.New("anthropic provider: no way to hide keys")
+	}
+	endpoint, server, err := messagesEndpoint(cfg.BaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic provider: the base URL is not usable: %w", err)
+	}
+	defaultEndpoint, _, err := messagesEndpoint(DefaultBaseURL)
+	if err != nil {
+		return nil, fmt.Errorf("anthropic provider: the default base URL is not usable: %w", err)
 	}
 	if strings.TrimSpace(cfg.Effort) != cfg.Effort {
 		return nil, fmt.Errorf("anthropic provider: effort %q has surrounding spaces", cfg.Effort)
 	}
-	if cfg.CompactAt < MinCompactAtTokens {
-		return nil, fmt.Errorf("anthropic provider: the compaction trigger must be at least %d tokens, got %d", MinCompactAtTokens, cfg.CompactAt)
-	}
 	a := &Adapter{
+		server:   server,
 		endpoint: endpoint,
 		cache:    cacheFiveMinutes,
 		keys:     cfg.Keys,
@@ -74,9 +83,10 @@ func New(cfg Config) (*Adapter, error) {
 			return http.ErrUseLastResponse
 		}},
 		logger:    cfg.Logger,
-		compactAt: cfg.CompactAt,
-		autoOff:   cfg.AutoCompactOff,
 		tracer:    cfg.Tracer,
+		sanitizer: cfg.Sanitizer,
+		hideKeys:  cfg.HideKeys,
+		custom:    endpoint != defaultEndpoint,
 	}
 	if a.logger == nil {
 		a.logger = nopLogger{}
@@ -85,7 +95,18 @@ func New(cfg Config) (*Adapter, error) {
 		a.cache = cacheOneHour
 	}
 	a.effort.Store(&cfg.Effort)
+	if err := a.Retune(cfg.Tuning); err != nil {
+		return nil, err
+	}
 	return a, nil
+}
+
+func (a *Adapter) Retune(t wire.Tuning) error {
+	if err := t.Validate(MinCompactAtTokens); err != nil {
+		return fmt.Errorf("anthropic provider: %w", err)
+	}
+	a.tuning.Store(&t)
+	return nil
 }
 
 func (a *Adapter) Effort() string {
@@ -100,12 +121,16 @@ func (a *Adapter) SetEffort(level string) error {
 	return nil
 }
 
-func messagesEndpoint(base string) (string, error) {
+func messagesEndpoint(base string) (string, domain.Server, error) {
 	u, err := domain.Endpoint(base)
 	if err != nil {
-		return "", err
+		return "", domain.Server{}, err
 	}
-	return strings.TrimRight(u.String(), "/") + "/v1/messages", nil
+	return strings.TrimRight(u.String(), "/") + "/v1/messages", domain.ServerOf(u), nil
+}
+
+func (a *Adapter) Server() domain.Server {
+	return a.server
 }
 
 func (a *Adapter) Name() string {

@@ -8,12 +8,11 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
-	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 )
 
 type providerChange struct {
 	cfg      configs.Config
-	provider conversationports.Provider
+	provider wiredProvider
 	view     *tui.ProviderSwitch
 	notices  []string
 }
@@ -49,16 +48,19 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 	cfg := current
 	cfg.Provider, cfg.APIKeyEnv, cfg.OtherKeyEnvs, cfg.KeySource = fresh.Provider, fresh.APIKeyEnv, fresh.OtherKeyEnvs, fresh.KeySource
 	cfg.BaseURL, cfg.BaseURLFrom, cfg.Effort, cfg.Model = fresh.BaseURL, fresh.BaseURLFrom, fresh.Effort, fresh.Model
+	cfg.MaxRetries, cfg.ProviderKeySources = fresh.MaxRetries, fresh.ProviderKeySources
+	cfg.ExploreModel = fresh.ExploreModel
+	cfg.User.Providers = fresh.User.Providers
 	var notes bytes.Buffer
 	keys, err := newKeyStore(ctx, cfg, &notes)
 	if err != nil {
 		return nil, err
 	}
-	provider, err := buildProvider(cfg, keys, s.logger, tracerOf(s.trace), true)
+	provider, err := buildProvider(cfg, keys, hiddenKeys(ctx, cfg), s.logger, tracerOf(s.trace), true)
 	if err != nil {
 		return nil, err
 	}
-	attach, err := newAttachments(cfg)
+	attach, err := newAttachments(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -86,16 +88,23 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 func (s *uiSessions) adoptProvider(change *providerChange) {
 	s.mu.Lock()
 	s.cfg, s.provider = change.cfg, change.provider
+	s.providerTables[s.cfg.Provider] = s.cfg.User.Providers[s.cfg.Provider]
 	s.nextProvider = ""
 	s.mu.Unlock()
 }
 
-func (s *uiSessions) currentProvider() conversationports.Provider {
+func (s *uiSessions) currentProvider() wiredProvider {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.provider
 }
 
 func (s *uiSessions) settings(provider string) uiSettings {
-	return uiSettings{src: configSources(s.configFile), path: s.configPath, provider: provider, chosen: s.markProvider}
+	return uiSettings{src: configSources(s.configFile), path: s.configPath, provider: provider, sessions: s}
+}
+
+func (s *uiSessions) useSaved(change func(cfg *configs.Config)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	change(&s.cfg)
 }

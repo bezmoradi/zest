@@ -65,6 +65,10 @@ func resultPrint(out Outcome) fingerprint {
 	} else {
 		h.Write([]byte{0})
 	}
-	h.Write([]byte(out.Content))
+	content := out.Content
+	if out.WithoutID != "" {
+		content = out.WithoutID
+	}
+	h.Write([]byte(content))
 	return fingerprint(h.Sum(nil))
 }

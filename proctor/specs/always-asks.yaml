@@ -27,7 +27,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command?", "git push nowhere-aa01-${run.id}", "\n┃ asks: git push always asks\n", "\n┃ y or Return/Enter run · n deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["Run this command?", "git push nowhere-aa01-${run.id}", "\n┃ asks: git push always asks\n", "\n┃ y or Enter run · n or Esc deny · Ctrl+C stop\n"] }
           excludes: { $.stdout_text: "not on your allowlist" }
       - id: session-key
         do: zest.run
@@ -40,7 +40,7 @@ scenarios:
         consistently: { for: 1s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Run this command?", "y or Return/Enter run · n deny · Ctrl+C stop"] }
+          contains: { $.stdout_text: ["Run this command?", "y or Enter run · n or Esc deny · Ctrl+C stop"] }
           excludes: { $.stdout_text: "for the rest of this session" }
       - id: one-request
         do: anthropic.received
@@ -99,7 +99,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["touch aa02-${run.id}-one", "\n┃ y or Return/Enter run · a always · s session · n deny · b all 2 · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["touch aa02-${run.id}-one", "\n┃ y or Enter run · a always · s session · n or Esc deny · b all 2 · Ctrl+C stop\n"] }
       - id: open-batch
         do: zest.run
         wait: 1s
@@ -123,7 +123,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["git push nowhere-aa02-${run.id}", "\n┃ y or Return/Enter run · n deny · Ctrl+C stop\n"] }
+          contains: { $.stdout_text: ["git push nowhere-aa02-${run.id}", "\n┃ y or Enter run · n or Esc deny · Ctrl+C stop\n"] }
       - id: deny-push
         do: zest.run
         wait: 1s
@@ -185,8 +185,8 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["sudo touch aa03-${run.id}-marker", "  why:     asks: sudo always asks\r\n", "Allow? [y]es once / [n]o:"] }
-          excludes: { $.stdout_text: "[s]ession" }
+          contains: { $.stdout_text: ["sudo touch aa03-${run.id}-marker", "  why:     asks: sudo always asks\r\n", "Allow? [y]es once / [n]o or Enter:"] }
+          excludes: { $.stdout_text: "[s]" }
       - id: session
         do: zest.stdin
         on: tty
@@ -198,7 +198,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*Please answer y or n\.\r?\nAllow\? \[y\]es once / \[n\]o: .*' }
+          matches: { $.stdout_text: '(?s).*Please answer y or n\.\r?\nAllow\? \[y\]es once / \[n\]o or Enter: .*' }
           excludes: { $.stdout_text: "for the rest of this session" }
       - id: deny
         do: zest.stdin
@@ -264,7 +264,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch aa04-${run.id}-marker", "  why:     asks: { prefix = [\"touch\", \"aa04-${run.id}-marker\"] } is on your ask list (permissions.ask)\r\n", "Allow? [y]es once / [n]o:"] }
+          contains: { $.stdout_text: ["touch aa04-${run.id}-marker", "  why:     asks: { prefix = [\"touch\", \"aa04-${run.id}-marker\"] } is on your ask list (permissions.ask)\r\n", "Allow? [y]es once / [n]o or Enter:"] }
           excludes: { $.stdout_text: "[a]lways" }
       - id: always
         do: zest.stdin
@@ -277,7 +277,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*Please answer y or n\.\r?\nAllow\? \[y\]es once / \[n\]o: .*' }
+          matches: { $.stdout_text: '(?s).*Please answer y or n\.\r?\nAllow\? \[y\]es once / \[n\]o or Enter: .*' }
       - id: once
         do: zest.stdin
         on: tty
@@ -437,7 +437,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["git log -n 1 aa07-${run.id}", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o:"] }
+          contains: { $.stdout_text: ["git log -n 1 aa07-${run.id}", "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter:"] }
       - id: key-0
         do: zest.stdin
         on: tty
@@ -450,7 +450,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
       - id: key-1
         do: zest.stdin
@@ -464,7 +464,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}\r\n  allows:  any command that starts with git log -n 1 aa07-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
       - id: key-2
         do: zest.stdin
@@ -478,7 +478,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}\r\n  allows:  any command that starts with git log -n 1\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
       - id: key-3
         do: zest.stdin
@@ -492,7 +492,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}\r\n  allows:  any command that starts with git log -n\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
       - id: key-4
         do: zest.stdin
@@ -506,7 +506,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}\r\n  allows:  any command that starts with git log\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
       - id: key-5
         do: zest.stdin
@@ -520,7 +520,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}.*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}.*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
       - id: key-6
         do: zest.stdin
@@ -534,7 +534,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}.*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}.*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}\r\n  allows:  any command that starts with git log -n 1 aa07-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
       - id: key-7
         do: zest.stdin
@@ -548,7 +548,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}.*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}.*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}\r\n  allows:  any command that starts with git log -n 1\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
       - id: key-8
         do: zest.stdin
@@ -562,7 +562,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}.*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}.*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}\r\n  allows:  any command that starts with git log -n\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
       - id: key-9
         do: zest.stdin
@@ -576,7 +576,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}.*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}.*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}\r\n  allows:  any command that starts with git log\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
       - id: save
         do: zest.stdin
@@ -640,7 +640,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch aa08-${run.id}-other", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o:"] }
+          contains: { $.stdout_text: ["touch aa08-${run.id}-other", "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter:"] }
       - id: key-0
         do: zest.stdin
         on: tty
@@ -653,7 +653,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["touch", "aa08-${run.id}-other"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["touch", "aa08-${run.id}-other"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: 'adds:    { prefix = ["touch"] }' }
       - id: key-1
         do: zest.stdin
@@ -667,7 +667,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["touch", "aa08-${run.id}-other"\].*adds:    \{ prefix = \["touch", "aa08-${run.id}-other"\] \}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["touch", "aa08-${run.id}-other"\].*adds:    \{ prefix = \["touch", "aa08-${run.id}-other"\] \}\r\n  allows:  any command that starts with touch aa08-${run.id}-other\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: 'adds:    { prefix = ["touch"] }' }
       - id: key-2
         do: zest.stdin
@@ -681,7 +681,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["touch", "aa08-${run.id}-other"\].*adds:    \{ prefix = \["touch", "aa08-${run.id}-other"\] \}.*adds:    \["touch", "aa08-${run.id}-other"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["touch", "aa08-${run.id}-other"\].*adds:    \{ prefix = \["touch", "aa08-${run.id}-other"\] \}.*adds:    \["touch", "aa08-${run.id}-other"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: 'adds:    { prefix = ["touch"] }' }
       - id: go-back
         do: zest.stdin
@@ -694,7 +694,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*go back: n\r\nAllow\? \[y\]es once / \[a\]lways allow / \[s\]ession / \[n\]o: $' }
+          matches: { $.stdout_text: '(?s).*go back: n\r\nAllow\? \[y\]es once / \[a\]lways allow / \[s\] run it and don''t ask again for this exact command this session / \[n\]o or Enter: $' }
       - id: deny
         do: zest.stdin
         on: tty
@@ -749,7 +749,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["env FOO=1 ls -la aa09-${run.id}", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o:"] }
+          contains: { $.stdout_text: ["env FOO=1 ls -la aa09-${run.id}", "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter:"] }
       - id: key-0
         do: zest.stdin
         on: tty
@@ -762,7 +762,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
       - id: key-1
         do: zest.stdin
@@ -776,7 +776,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}\r\n  allows:  any command that starts with env FOO=1 ls -la aa09-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
       - id: key-2
         do: zest.stdin
@@ -790,7 +790,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}\r\n  allows:  any command that starts with env FOO=1 ls -la\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
       - id: key-3
         do: zest.stdin
@@ -804,7 +804,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}\r\n  allows:  any command that starts with env FOO=1 ls\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
       - id: key-4
         do: zest.stdin
@@ -818,7 +818,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}.*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}.*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
       - id: key-5
         do: zest.stdin
@@ -832,7 +832,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}.*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}.*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}\r\n  allows:  any command that starts with env FOO=1 ls -la aa09-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
       - id: key-6
         do: zest.stdin
@@ -846,7 +846,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}.*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}.*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}\r\n  allows:  any command that starts with env FOO=1 ls -la\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
       - id: key-7
         do: zest.stdin
@@ -860,7 +860,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}.*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}.*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}\r\n  allows:  any command that starts with env FOO=1 ls\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
       - id: save
         do: zest.stdin
@@ -916,7 +916,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["bash -c pwd", "Allow? [y]es once / [a]lways allow / [s]ession / [n]o:"] }
+          contains: { $.stdout_text: ["bash -c pwd", "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter:"] }
       - id: key-0
         do: zest.stdin
         on: tty
@@ -929,7 +929,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["bash", "-c", "pwd"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["bash", "-c", "pwd"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: ['adds:    { prefix = ["bash", "-c", "pwd"] }', 'adds:    { prefix = ["bash", "-c"] }', 'adds:    { prefix = ["bash"] }'] }
       - id: key-1
         do: zest.stdin
@@ -943,7 +943,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["bash", "-c", "pwd"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: p\r\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o, go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    \["bash", "-c", "pwd"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: p\r\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
           excludes: { $.stdout_text: ['adds:    { prefix = ["bash", "-c", "pwd"] }', 'adds:    { prefix = ["bash", "-c"] }', 'adds:    { prefix = ["bash"] }'] }
       - id: save
         do: zest.stdin
@@ -970,3 +970,211 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "exit code: 0" }
+
+  - id: aa-11-every-built-in-entry-at-the-prompt
+    name: "in the UI at 80 columns, su, doas and zest extension each ask with their own always asks reason and offer only y run and n deny"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "su -c id" } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "doas touch aa11-${run.id}" } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "zest extension list" } } }] } }
+            - { anthropic: { text: "Heard for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "24", "aa11-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Try them"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks-0
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ ▶ su -c id\n┃ asks: su always asks\n", "┃ y or Enter run · n or Esc deny · Ctrl+C stop\n"] }
+      - id: deny-0
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ ▶ doas touch aa11-${run.id}\n┃ asks: doas always asks\n", "┃ y or Enter run · n or Esc deny · Ctrl+C stop\n"] }
+      - id: deny-1
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ ▶ zest extension list\n┃ asks: zest extension always asks\n", "┃ y or Enter run · n or Esc deny · Ctrl+C stop\n"] }
+      - id: deny-2
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Heard for ${run.id}"] }
+      - id: nothing-ran
+        do: files.read
+        with: { root: project, path: "aa11-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: all-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+  - id: aa-12-allowlist-before-ask-list
+    name: "a command on both your allow and your ask list runs without asking, with autopilot off and on, while another command the same ask entry covers asks"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/aa12-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"touch\", \"aa12-${run.id}-a\"]]\nask = [{ prefix = [\"touch\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch aa12-${run.id}-a" } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch aa12-${run.id}-b" } } }] } }
+            - { anthropic: { text: "Heard for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "24", "aa12-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Touch both"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ ▶ touch aa12-${run.id}-b\n", "autopilot asks: { prefix = [\"touch\"] } is on your ask list"] }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "aa12-${run.id}-a" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+      - id: waits
+        do: files.read
+        with: { root: project, path: "aa12-${run.id}-b" }
+        expect: { equal: { $.exists: false } }
+      - id: off
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Heard for ${run.id}"] }
+      - id: again-answer
+        do: anthropic.respond
+        as: again
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch aa12-${run.id}-a" } } }] } }
+            - { anthropic: { text: "Again for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+      - id: autopilot-off
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "BTab"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: is-off
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["autopilot off"] }
+      - id: again-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Touch it again"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-ran
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Again for ${run.id}"] }
+          excludes: { $.stdout_text: ["Run this command?"] }
+      - id: all-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 5, $.unmatched: 0 } }

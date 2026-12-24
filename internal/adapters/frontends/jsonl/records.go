@@ -3,8 +3,27 @@ package jsonl
 const schemaVersion = 1
 
 type header struct {
-	SchemaVersion int    `json:"schema_version"`
-	Type          string `json:"type"`
+	SchemaVersion  int    `json:"schema_version"`
+	Type           string `json:"type"`
+	ParentActionID string `json:"parent_action_id,omitzero"`
+}
+
+type buildAction struct {
+	Kind  string      `json:"kind"`
+	Task  string      `json:"task"`
+	Tasks []buildTask `json:"tasks"`
+	Fresh bool        `json:"fresh"`
+}
+
+type buildTask struct {
+	ID       string `json:"id"`
+	Task     string `json:"task"`
+	DoneWhen string `json:"done_when"`
+}
+
+type buildDiffAction struct {
+	Kind string `json:"kind"`
+	Path string `json:"path,omitzero"`
 }
 
 type sessionRecord struct {
@@ -85,6 +104,34 @@ type toolboxAction struct {
 	Page      int    `json:"page,omitzero"`
 }
 
+type reportAction struct {
+	Kind           string         `json:"kind"`
+	Tasks          []reportedTask `json:"tasks"`
+	Decisions      []string       `json:"decisions"`
+	Found          []string       `json:"found"`
+	OutsideChanges []string       `json:"outside_changes"`
+}
+
+type reportedTask struct {
+	ID       string `json:"id"`
+	Status   string `json:"status"`
+	Evidence string `json:"evidence"`
+}
+
+type buildReport struct {
+	Outcome        string         `json:"outcome"`
+	Received       bool           `json:"received"`
+	SentBack       bool           `json:"sent_back"`
+	Tasks          []reportedTask `json:"tasks"`
+	Missing        []string       `json:"missing"`
+	Unknown        []string       `json:"unknown"`
+	Repeated       []string       `json:"repeated"`
+	NoEvidence     []string       `json:"no_evidence"`
+	Decisions      []string       `json:"decisions"`
+	Found          []string       `json:"found"`
+	OutsideChanges []string       `json:"outside_changes"`
+}
+
 type notesAction struct {
 	Kind string `json:"kind"`
 	Text string `json:"text"`
@@ -93,7 +140,7 @@ type notesAction struct {
 type exploreAction struct {
 	Kind      string `json:"kind"`
 	Operation string `json:"operation,omitzero"`
-	Helper    string `json:"helper"`
+	Helper    string `json:"helper,omitzero"`
 	Question  string `json:"question,omitzero"`
 }
 
@@ -115,21 +162,21 @@ type decisionRecord struct {
 
 type actionResultRecord struct {
 	header
-	ActionID     string `json:"action_id"`
-	Status       string `json:"status"`
-	NotRunReason string `json:"not_run_reason,omitempty"`
-	ExitCode     *int   `json:"exit_code,omitempty"`
-	Truncated    bool   `json:"truncated"`
-	Output       string `json:"output"`
+	ActionID     string       `json:"action_id"`
+	Status       string       `json:"status"`
+	NotRunReason string       `json:"not_run_reason,omitempty"`
+	ExitCode     *int         `json:"exit_code,omitempty"`
+	Truncated    bool         `json:"truncated"`
+	Output       string       `json:"output"`
+	Report       *buildReport `json:"report,omitempty"`
 }
 
 type recoveryRecord struct {
 	header
-	ActionID       string `json:"action_id"`
-	ParentActionID string `json:"parent_action_id,omitempty"`
-	Status         string `json:"status"`
-	NotRunReason   string `json:"not_run_reason,omitempty"`
-	ProcessGroup   *int   `json:"process_group,omitempty"`
+	ActionID     string `json:"action_id"`
+	Status       string `json:"status"`
+	NotRunReason string `json:"not_run_reason,omitempty"`
+	ProcessGroup *int   `json:"process_group,omitempty"`
 }
 
 type usageRecord struct {
@@ -144,6 +191,7 @@ type usageRecord struct {
 	Estimated          bool    `json:"estimated"`
 	PriceAssumed       bool    `json:"price_assumed"`
 	Compactions        int64   `json:"compactions,omitzero"`
+	Purpose            string  `json:"purpose,omitempty"`
 }
 
 type webRecord struct {
@@ -157,10 +205,11 @@ type webRecord struct {
 
 type runEndRecord struct {
 	header
-	Reason   string `json:"reason"`
-	Limit    string `json:"limit,omitempty"`
-	ExitCode int    `json:"exit_code"`
-	Message  string `json:"message,omitempty"`
+	Reason            string   `json:"reason"`
+	Limit             string   `json:"limit,omitempty"`
+	ExitCode          int      `json:"exit_code"`
+	Message           string   `json:"message,omitempty"`
+	CheckFilesChanged []string `json:"check_files_changed,omitempty"`
 }
 
 type outputLimitContinueRecord struct {

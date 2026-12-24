@@ -168,6 +168,10 @@ scenarios:
         do: zest.run
         with: { command: read-fixture, args: [search, "sr-${run.id}-caps"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: big-folder
+        do: zest.run
+        with: { command: read-fixture, args: [big-folder, "sr-${run.id}-caps"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: fixture-check
         do: files.read
         with: { root: project, path: "sr-${run.id}-caps/proj/big/f510" }
@@ -219,6 +223,11 @@ scenarios:
             "$.entries[6].body.messages[12].content[0].content": "search refused: missing does not exist"
             "$.entries[7].body.messages[14].content[0].content": 'invalid input for search, so nothing ran: "name" can''t hold {a,b}: search once for each name'
             "$.entries[8].body.messages[16].content[0].content": 'invalid input for search, so nothing ran: "name" is not a valid file name pattern (syntax error in pattern): it takes *, ? and [...], and a [ needs its ]'
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/sr-${run.id}-caps", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: sr-03-outside
     name: a search outside the project asks first, so with no approval channel it is not run; --autopilot approves it, and its results show absolute paths
@@ -501,6 +510,11 @@ scenarios:
           equal:
             $.count: 2
             "$.entries[1].body.messages[2].content[0].content": "zz/needle.txt:1: needle\n\n[1 match in 1 file]"
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/sr-${run.id}-wide", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: sr-08-case-and-either
     name: an ignore-case search finds a word spelled with the long s or the Kelvin sign, which Go's ignore-case matching takes as s and k; an either-or pattern finds each alternative, with ignore-case only where the pattern asks for it; a pattern with plain text after \w+ finds it; a pattern with the replacement character U+FFFD finds a byte that isn't valid UTF-8, as Go's matching reads it
@@ -662,6 +676,51 @@ scenarios:
           equal:
             $.count: 2
             "$.entries[1].body.messages[2].content[0].content": "span.go:30001: func g() int { return 1 }\n\n[1 match in 1 file]"
+
+  - id: sr-17-newline-pattern-refused
+    name: a pattern that can only match across a line break, a newline in the pattern or its \n escape, is refused with the reason, since search matches one line at a time, instead of a search that reports no matches; a pattern whose newline is optional still runs
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr17-${run.id}/proj/block.txt", "start block\nend block\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "sr17-${run.id}/proj/block.txt" }
+        expect: { equal: { $.text: "start block\nend block\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: search, input: { pattern: "start block\nend block" } } }
+                  - { tool_use: { name: search, input: { pattern: "start block\\nend" } } }
+                  - { tool_use: { name: search, input: { pattern: "end block\\n?" } } }
+            - { anthropic: { text: "Searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr17-${run.id}", "Search the block for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          count:
+            $.stdout_json.records:
+              - { where: { type: action_result, status: rejected }, is: 2 }
+              - { where: { type: action_result, status: completed }, is: 1 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[0].content": "invalid input for search, so nothing ran: \"pattern\" holds a newline, which never matches: search matches one line at a time, so search for one of the lines"
+            "$.entries[1].body.messages[2].content[1].content": "invalid input for search, so nothing ran: \"pattern\" holds a newline, which never matches: search matches one line at a time, so search for one of the lines"
+            "$.entries[1].body.messages[2].content[2].content": "block.txt:2: end block\n\n[1 match in 1 file]"
 
   - id: sr-11-ctrl-c-inside-a-file
     name: Ctrl+C stops a search at once even while it is still matching inside one large file, and the run ends with exit code 130
@@ -876,3 +935,53 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.messages[2].content[0].content": "h-${run.id}/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/x.txt:1: needle-${run.id}\n\n[1 match in 1 file. Not searched: 1 file or folder listed in .gitignore]"
+
+  - id: sr-18-gitignore-with-a-byte-order-mark
+    name: "search leaves out what the first rule of a .gitignore lists when the file starts with a byte order mark, which editors on Windows write and git skips"
+    steps:
+      - id: ignore
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr18-${run.id}/proj/.gitignore", "\ufeffout/\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignore-written
+        do: files.read
+        with: { root: project, path: "sr18-${run.id}/proj/.gitignore" }
+        expect: { equal: { $.exists: true } }
+      - id: ignored
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr18-${run.id}/proj/out/a.txt", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignored-written
+        do: files.read
+        with: { root: project, path: "sr18-${run.id}/proj/out/a.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: shown
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr18-${run.id}/proj/b.txt", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown-written
+        do: files.read
+        with: { root: project, path: "sr18-${run.id}/proj/b.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: needle } } } }
+            - { anthropic: { text: "Searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr18-${run.id}", "Search past the mark for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "b.txt:1: needle\n\n[1 match in 1 file. Not searched: 1 file or folder listed in .gitignore]"

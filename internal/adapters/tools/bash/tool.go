@@ -5,10 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -19,8 +20,10 @@ import (
 )
 
 const (
-	name                  = "bash"
+	Name                  = "bash"
 	maxInputBytes         = 1 << 20
+	timeoutSetting        = "shell.timeout_seconds"
+	setupIsLost           = "this doesn't carry over to the next command: each starts a new shell in the session root\n"
 	defaultTimeout        = 120 * time.Second
 	defaultMaxOutputBytes = 64 << 10
 	inputSchema           = `{"type":"object","properties":{"command":{"type":"string"},"background":{"type":"boolean"}},"required":["command"],"additionalProperties":false}`
@@ -31,11 +34,15 @@ const (
 		"Leave its output alone: redirected to a file, it can't be read with shell_output, and reading the file needs approval each time."
 	backgroundRefused = "background commands aren't available in this session: run the command without background"
 	timeoutAdvice     = "; run a long command with background true and read it with shell_output"
+	leftoversStopped  = "stopped: a process this command started was still running when the command ended, so Zest stopped it and it isn't running now"
+	leftoversAdvice   = "; start one that has to keep running with background true"
 	readAdvice        = " To look at a file or list a folder, use the read tool instead of cat, head, tail, sed -n or ls, one call per file or line range."
 	editAdvice        = " To change or create a file, use the edit tool instead of sed -i, echo > or cat <<EOF."
 	searchAdvice      = " To find files or text in files, use the search tool instead of grep, rg or find."
 	noAskAdvice       = " Inside the project, read and search run without asking, while a bash command asks unless the allowlist covers it."
 )
+
+var shellSetup = []string{"cd", "pushd", "popd", "source", ".", "export"}
 
 type Config struct {
 	Runner         executionports.ShellRunner
@@ -71,7 +78,7 @@ func New(cfg Config) *Tool {
 }
 
 func (t *Tool) Name() string {
-	return name
+	return Name
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
@@ -80,7 +87,7 @@ func (t *Tool) Spec() conversation.ToolSpec {
 		schema = foregroundSchema
 	}
 	return conversation.ToolSpec{
-		Name:        name,
+		Name:        Name,
 		Description: t.description(),
 		InputSchema: []byte(schema),
 		Native:      conversation.NativeShell,
@@ -97,7 +104,8 @@ func (t *Tool) description() string {
 		"Stdin is empty, so commands can't be interactive. "+
 		"The result gives the exit code, stdout and stderr; a nonzero exit code is a normal result. "+
 		"Each of stdout and stderr over %s keeps only its head and tail. "+
-		"A command still running after %s is stopped.",
+		"A command still running after %s is stopped. "+
+		"A process the command leaves running, such as with & or nohup, is stopped when the command ends.",
 		shell, byteSize(t.cfg.MaxOutputBytes/4*2), domain.FormatDuration(t.cfg.Timeout))
 	text += readAdvice
 	if t.cfg.EditTool {
@@ -121,11 +129,8 @@ func byteSize(n int) string {
 }
 
 func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
-	if len(raw) > maxInputBytes {
-		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
-	}
 	var in input
-	if err := toolinput.Decode(raw, &in); err != nil {
+	if err := toolinput.Decode(raw, maxInputBytes, &in); err != nil {
 		return domain.PreparedCall{}, err
 	}
 	if in.Command == nil {
@@ -139,18 +144,15 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		return domain.PreparedCall{}, errors.New(`"command" contains a NUL character`)
 	}
 	background := in.Background != nil && *in.Background
+	action := permission.Action{Kind: permission.ActionCommand, Tool: Name, Command: command, Background: background}
 	if background && t.cfg.Background == nil {
-		return domain.PreparedCall{}, &domain.RejectedError{Text: backgroundRefused}
+		return domain.PreparedCall{}, &domain.RejectedError{Text: backgroundRefused, Action: action}
 	}
-	return domain.PreparedCall{
-		CallID: callID,
-		Tool:   name,
-		Action: permission.Action{Kind: permission.ActionCommand, Tool: name, Command: command, Background: background},
-	}, nil
+	return domain.PreparedCall{CallID: callID, Tool: Name, Action: action}, nil
 }
 
 func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
-	if call.Action.Kind != permission.ActionCommand || call.Action.Tool != name {
+	if call.Action.Kind != permission.ActionCommand || call.Action.Tool != Name {
 		return domain.Outcome{}, fmt.Errorf("bash tool: call %s is not a bash command", call.CallID)
 	}
 	if call.Action.Background {
@@ -172,9 +174,10 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 		hardened, err := execution.HardenGit(env)
 		if err != nil {
 			return domain.Outcome{
-				Status:  domain.StatusFailed,
-				Content: c.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
-				IsError: true,
+				Status:       domain.StatusFailed,
+				Content:      c.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
+				NeverStarted: true,
+				IsError:      true,
 			}, nil
 		}
 		env = hardened
@@ -188,7 +191,7 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 		started = hookErr == nil
 		return hookErr
 	}
-	opts.Dir, opts.Env, opts.Timeout, opts.MaxOutputBytes, opts.SaveOutput = c.SessionRoot, env, c.Timeout, c.MaxOutputBytes, hooks.SaveOutput
+	opts.Dir, opts.Env, opts.Timeout, opts.MaxOutputBytes, opts.CaptureBytes, opts.SaveOutput = c.SessionRoot, env, c.Timeout, c.MaxOutputBytes, hooks.Capture, hooks.SaveOutput
 	res, err := c.Runner.Run(ctx, opts, launched)
 	if hookErr != nil {
 		return domain.Outcome{}, fmt.Errorf("%s: launch hook: %w", what, hookErr)
@@ -197,44 +200,93 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 		if !started {
 			return domain.Outcome{}, fmt.Errorf("%s: %w", what, err)
 		}
-		out := c.outcome(res, c.Timeout, timeoutHint)
+		out, _ := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint, onlySetsUpShell(opts.Command))
 		out.IsError = true
 		out.Content += "\n" + c.Sanitizer.Sanitize(err.Error())
 		return out, fmt.Errorf("%s: %w", what, err)
 	}
 	if errors.Is(err, execution.ErrCleanupFailed) && started {
-		out := c.outcome(res, c.Timeout, timeoutHint)
+		out, lead := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint, onlySetsUpShell(opts.Command))
 		out.IsError = true
 		out.Content += "\n" + c.Sanitizer.Sanitize("the command ran, but "+err.Error())
+		if hooks.Capture > 0 {
+			out.Raw = c.raw(opts, res, lead)
+		}
 		return out, nil
 	}
 	if err != nil && ctx.Err() != nil {
 		return domain.Outcome{
-			Status:  domain.StatusCancelled,
-			Content: "cancelled: the run was cancelled before the command started",
-			IsError: true,
+			Status:       domain.StatusCancelled,
+			Content:      "cancelled: the run was cancelled before the command started",
+			NeverStarted: true,
+			IsError:      true,
 		}, nil
 	}
 	if err != nil {
+		why := err.Error()
+		if errors.Is(err, execution.ErrProgramNotFound) {
+			why = execution.MissingProgram(err, opts.Args[0])
+		}
 		return domain.Outcome{
-			Status:  domain.StatusFailed,
-			Content: c.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
-			IsError: true,
+			Status:       domain.StatusFailed,
+			Content:      c.Sanitizer.Sanitize("the command could not be started: " + why),
+			NeverStarted: true,
+			IsError:      true,
 		}, nil
 	}
-	return c.outcome(res, c.Timeout, timeoutHint), nil
+	out, lead := c.outcome(cutBack(res, c.MaxOutputBytes), c.Timeout, timeoutHint, onlySetsUpShell(opts.Command))
+	if hooks.Capture > 0 {
+		out.Raw = c.raw(opts, res, lead)
+	}
+	return out, nil
 }
 
-func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutHint string) domain.Outcome {
+func onlySetsUpShell(command string) bool {
+	words := strings.Fields(command)
+	return len(words) > 0 && slices.Contains(shellSetup, words[0]) && !strings.ContainsAny(command, ";&|\n")
+}
+
+func cutBack(res execution.RunResult, limit int) execution.RunResult {
+	res.Stdout, res.Stderr = res.Stdout.CutTo(limit), res.Stderr.CutTo(limit)
+	return res
+}
+
+func (c Config) raw(opts execution.RunOptions, res execution.RunResult, lead string) *domain.RawResult {
+	line := opts.Command
+	if len(opts.Args) > 0 {
+		line = execution.CommandLine(opts.Args)
+	}
+	return &domain.RawResult{
+		Source:         domain.SourceCommand,
+		Lead:           lead,
+		MaxOutputBytes: c.MaxOutputBytes,
+		Command: &domain.RawCommand{
+			Line: line, TimedOut: res.TimedOut, ExitCode: res.ExitCode, HasExitCode: res.Signal == "", Signal: res.Signal,
+			Stdout: rawStream(res.Stdout), Stderr: rawStream(res.Stderr),
+		},
+	}
+}
+
+func rawStream(c execution.Captured) domain.RawStream {
+	return domain.RawStream{Head: string(c.Head), Tail: string(c.Tail), Total: c.Total}
+}
+
+func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutHint string, setsUpShell bool) (domain.Outcome, string) {
 	out := domain.Outcome{
 		Status:    domain.StatusCompleted,
 		Truncated: res.Stdout.Truncated() || res.Stderr.Truncated(),
+	}
+	if out.Truncated {
+		out.OutputLines = int(res.Stdout.Lines + res.Stderr.Lines)
 	}
 	var b strings.Builder
 	if res.Signal == "" {
 		out.ExitCode = res.ExitCode
 		out.HasExitCode = true
 		fmt.Fprintf(&b, "exit code: %d\n", res.ExitCode)
+		if setsUpShell && res.ExitCode == 0 {
+			b.WriteString(setupIsLost)
+		}
 	} else {
 		out.Signal = res.Signal
 		fmt.Fprintf(&b, "exit code: none, ended by signal %s\n", res.Signal)
@@ -246,12 +298,20 @@ func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutH
 		b.WriteString("cancelled: the run was cancelled and the command was stopped\n")
 	case res.TimedOut:
 		out.Status = domain.StatusTimedOut
+		out.TimedOutAfter, out.TimeoutSetting = timeout, timeoutSetting
 		out.IsError = true
 		fmt.Fprintf(&b, "timed out: the command was stopped after %s%s\n", domain.FormatDuration(timeout), timeoutHint)
+	case res.StoppedLeftovers:
+		b.WriteString(leftoversStopped)
+		if c.Background != nil {
+			b.WriteString(leftoversAdvice)
+		}
+		b.WriteString("\n")
 	}
+	lead := b.String()
 	out.Hidden = c.writeStream(&b, "stdout", res.Stdout) + c.writeStream(&b, "stderr", res.Stderr)
 	out.Content = strings.TrimSuffix(b.String(), "\n")
-	return out
+	return out, lead
 }
 
 func (c Config) writeStream(b *strings.Builder, label string, captured execution.Captured) int {
@@ -265,7 +325,7 @@ func (c Config) writeStream(b *strings.Builder, label string, captured execution
 	}
 	fmt.Fprintf(b, "%s (truncated: kept the first %d and the last %d of %d bytes):\n", label, len(captured.Head), len(captured.Tail), captured.Total)
 	hidden := c.writeSanitized(b, lastFrames(captured.Head))
-	fmt.Fprintf(b, "[... %d bytes omitted ...]\n", captured.Total-int64(len(captured.Head)+len(captured.Tail)))
+	fmt.Fprintf(b, "[... %s omitted ...]\n", domain.CountOf(int(captured.Total)-len(captured.Head)-len(captured.Tail), "byte", "bytes"))
 	return hidden + c.writeSanitized(b, lastFrames(captured.Tail))
 }
 

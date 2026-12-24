@@ -8,7 +8,7 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const SchemaVersion = 4
+const SchemaVersion = 5
 
 const maxSessionIDLength = 128
 
@@ -25,6 +25,7 @@ type Header struct {
 	ZestVersion   string
 	System        string
 	Tools         []conversation.ToolSpec
+	Web           conversation.WebSwitch
 	ForkedFrom    string
 	ForkedAtSeq   int64
 }
@@ -50,6 +51,45 @@ func (l Loaded) InterruptedHook() (HookRecord, bool) {
 		return HookRecord{}, false
 	}
 	return *running, true
+}
+
+func (l Loaded) LastRunInterrupted() bool {
+	interrupted := false
+	for _, e := range l.Entries {
+		if e.Agent != "" || e.ParentCallID != "" {
+			continue
+		}
+		switch e.Type {
+		case RecordUserMessage, RecordAssistantMessage, RecordRunCancelled:
+			interrupted = true
+		case RecordRunCompleted, RecordRunFailed, RecordForked:
+			interrupted = false
+		}
+	}
+	return interrupted
+}
+
+func (l Loaded) Recovered(e Entry) Entry {
+	for _, r := range slices.Backward(l.Entries) {
+		if r.Type == RecordToolRequested && r.CallID == e.CallID && r.ParentCallID == e.ParentCallID {
+			e.Action = r.Action
+			return e
+		}
+	}
+	return e
+}
+
+func (l Loaded) LastActivity() time.Time {
+	for _, e := range slices.Backward(l.Entries) {
+		if e.RunID != "" {
+			return e.Time
+		}
+	}
+	return l.Header.Created
+}
+
+func (l Loaded) JustForked() bool {
+	return len(l.Entries) > 0 && l.Entries[len(l.Entries)-1].Type == RecordForked
 }
 
 func (l Loaded) Model() string {
@@ -79,15 +119,38 @@ func (l Loaded) ReadOnly() bool {
 	return false
 }
 
+func (l Loaded) Builder() bool {
+	for _, e := range slices.Backward(l.Entries) {
+		if e.Type == RecordBuilderChanged {
+			return e.Builder
+		}
+	}
+	return false
+}
+
 type Summary struct {
 	ID           string
 	Root         string
 	Model        string
 	Created      time.Time
 	LastActivity time.Time
+	LastUndo     time.Time
 	FirstPrompt  string
 	ForkedFrom   string
 	Unreadable   string
+	Older        bool
+}
+
+func (s Summary) Note() string {
+	switch {
+	case s.Unreadable != "":
+		return s.Unreadable
+	case s.Older:
+		return "from an older Zest: it can't be continued"
+	case s.ForkedFrom != "":
+		return "fork of " + s.ForkedFrom
+	}
+	return ""
 }
 
 func ValidSessionID(id string) bool {
@@ -128,6 +191,13 @@ func FirstLine(text string, maxRunes int) string {
 		return string(runes[:maxRunes]) + "..."
 	}
 	return line
+}
+
+const ListTime = "2006-01-02 15:04 UTC"
+
+type Retained struct {
+	Deleted []string
+	Orphans []string
 }
 
 func Expired(lastActivity time.Time, retentionDays int, now time.Time) bool {

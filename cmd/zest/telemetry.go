@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"sync"
@@ -28,18 +29,32 @@ type telemetryNotices struct {
 
 func startTelemetry(ctx context.Context, cfg configs.Config, stderr io.Writer, sanitizer contracts.Sanitizer, logger contracts.Logger) (*telemetry, error) {
 	notices := &telemetryNotices{stderr: stderr, sanitizer: sanitizer, logger: logger}
-	exporter, err := otel.New(ctx, otel.Settings{
+	settings := otel.Settings{
 		Endpoint:       cfg.Telemetry.Endpoint,
 		Headers:        cfg.Telemetry.Headers,
 		IncludeContent: cfg.Telemetry.IncludeContent,
-		ServiceVersion: VERSION,
+		ServiceVersion: zestVersion,
 		Getenv:         os.Getenv,
 		OnFailure:      notices.failed,
-	})
+		Proxy:          configs.Proxy,
+	}
+	exporter, err := otel.New(ctx, settings)
 	if err != nil || exporter == nil {
 		return nil, err
 	}
+	if source := exporter.FromEnvironment(); source != "" {
+		if err := printNotice(stderr, sanitizer.Sanitize(source+"; OTEL_SDK_DISABLED=true turns that off")); err != nil {
+			return nil, err
+		}
+	}
 	return &telemetry{exporter: exporter, notices: notices}, nil
+}
+
+func telemetryExit(err error) int {
+	if _, setting := errors.AsType[otel.SettingError](err); setting {
+		return agentdomain.ExitUsage
+	}
+	return agentdomain.ExitError
 }
 
 func (n *telemetryNotices) failed(err error, first bool) {

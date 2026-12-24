@@ -20,6 +20,7 @@ const (
 	statusFailed     = "failed"
 	statusCancelled  = "cancelled"
 	microUSD         = 1e6
+	brokenMark       = "\n\n(interrupted)"
 )
 
 var _ agentports.EventSink = (*sess)(nil)
@@ -30,6 +31,9 @@ type toolCall struct {
 }
 
 func (s *sess) Emit(ev agentdomain.Event) error {
+	if ev.ParentCallID != "" && (ev.Kind == agentdomain.EventAssistantText || ev.Kind == agentdomain.EventUserMessage) {
+		return nil
+	}
 	switch ev.Kind {
 	case agentdomain.EventUserMessage:
 		s.inserted()
@@ -37,21 +41,31 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 			s.notice("info", "started the skill "+ev.Skill)
 		}
 	case agentdomain.EventTextDelta:
-		s.delta(ev.Text, ev.Discard)
+		s.delta(ev)
 	case agentdomain.EventAssistantText:
 		s.assistantText(ev.Text)
-	case agentdomain.EventActionRequested:
-		s.toolRequested(ev.CallID, ev.Action)
+	case agentdomain.EventActionRequested, agentdomain.EventActionRefused:
+		s.toolRequested(ev.CallID, ev.ParentCallID, ev.Action)
 	case agentdomain.EventDecision:
-		s.toolDecided(ev.CallID, ev.Decision)
+		s.toolDecided(ev.CallID, ev.ParentCallID, ev.Decision)
 	case agentdomain.EventActionResult:
-		s.toolResult(ev.CallID, ev.Outcome)
+		s.toolResult(ev.CallID, ev.ParentCallID, ev.Outcome)
 	case agentdomain.EventUsage:
 		s.usage(ev.Usage)
 	case agentdomain.EventNotice:
 		s.notice("info", ev.Text)
+	case agentdomain.EventWaiting:
+		s.notice("info", agentdomain.WaitNotice(ev.Wait.Cause, ev.Wait.For))
 	case agentdomain.EventHookRun:
 		s.hookRun(ev.Hook)
+	case agentdomain.EventExtensionRun:
+		s.extensionRun(ev.Extension)
+	case agentdomain.EventDoorLine:
+		level := "info"
+		if ev.Door.Refused {
+			level = "warning"
+		}
+		s.notice(level, "⚑ "+ev.Door.Text)
 	case agentdomain.EventReview:
 		s.reviewProgress(ev.Review)
 	case agentdomain.EventWeb:
@@ -65,9 +79,13 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 	return nil
 }
 
-func (s *sess) delta(text string, discard bool) {
+func (s *sess) delta(ev agentdomain.Event) {
+	if ev.Broken {
+		s.keepBroken()
+		return
+	}
 	s.mu.Lock()
-	if discard {
+	if ev.Discard {
 		id, streamed := s.message, s.streamed
 		s.message, s.stream, s.streamed = "", nil, false
 		s.mu.Unlock()
@@ -80,7 +98,7 @@ func (s *sess) delta(text string, discard bool) {
 		s.message = "agent-" + strconv.Itoa(s.responses+1)
 		s.stream = s.a.cfg.Sanitizer.NewStream()
 	}
-	clean := s.stream.Write([]byte(text))
+	clean := s.stream.Write([]byte(ev.Text))
 	id := s.message
 	if clean != "" {
 		s.streamed = true
@@ -88,6 +106,16 @@ func (s *sess) delta(text string, discard bool) {
 	s.mu.Unlock()
 	if clean != "" {
 		s.send(chunkUpdate{SessionUpdate: "agent_message_chunk", MessageID: id, Content: textBlock{Type: "text", Text: clean}})
+	}
+}
+
+func (s *sess) keepBroken() {
+	s.mu.Lock()
+	id, stream, streamed := s.message, s.stream, s.streamed
+	s.message, s.stream, s.streamed = "", nil, false
+	s.mu.Unlock()
+	if streamed {
+		s.send(chunkUpdate{SessionUpdate: "agent_message_chunk", MessageID: id, Content: textBlock{Type: "text", Text: stream.Flush() + brokenMark}})
 	}
 }
 
@@ -119,10 +147,10 @@ func (s *sess) endMessage() {
 	}
 }
 
-func (s *sess) toolRequested(callID string, action permission.Action) {
+func (s *sess) toolRequested(callID, parent string, action permission.Action) {
 	s.endMessage()
 	update := s.describe(callID, action)
-	update.Status = statusPending
+	update.Status, update.Meta = statusPending, parentMeta(parent)
 	s.mu.Lock()
 	s.tools[callID] = &toolCall{snapshot: update}
 	s.mu.Unlock()
@@ -145,7 +173,7 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		u.Kind, u.Title = "execute", action.Tool+" "+reveal(action.Shell.ID)
 		u.RawInput = map[string]string{"id": reveal(action.Shell.ID)}
 	case permission.ActionEdit:
-		e := action.Edit
+		e := s.withoutKeys(action.Edit)
 		u.Kind, u.Title = "edit", "Edit "+reveal(e.Path)
 		if e.Create {
 			u.Title = "Write " + reveal(e.Path)
@@ -173,7 +201,11 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		if action.HelperOp != permission.HelperClose {
 			u.Title += ": " + firstLine(reveal(action.Question))
 		}
-		u.RawInput = map[string]string{"helper": action.Helper, "question": reveal(action.Question)}
+		input := map[string]string{"question": reveal(action.Question)}
+		if action.Helper != "" {
+			input["helper"] = action.Helper
+		}
+		u.RawInput = input
 	case permission.ActionSearch:
 		r := action.Read
 		u.Kind, u.Title = "search", "Search "+reveal(action.Search.Describe(r.Shown))
@@ -183,6 +215,21 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		m := action.MCP
 		u.Kind, u.Title = "other", "Call "+reveal(m.Tool)+" on MCP server "+reveal(m.Server)
 		u.RawInput = mcpArguments(m.Arguments)
+	case permission.ActionExtension:
+		x := action.Extension
+		u.Kind, u.Title = "other", "Call "+reveal(x.Tool)+" of the extension "+reveal(x.Entry)
+		u.RawInput = mcpArguments(x.Input)
+	case permission.ActionBuild:
+		u.Kind, u.Title = "other", "Build: "+firstLine(reveal(action.Task))
+		u.RawInput = buildInput(action, reveal)
+	case permission.ActionBuildReport:
+		u.Kind, u.Title = "other", "Report on the build"
+		u.RawInput = map[string]any{}
+	case permission.ActionBuildDiff:
+		u.Kind, u.Title = "read", strings.TrimSpace("Show the builder's changes "+reveal(action.DiffPath))
+		u.RawInput = map[string]string{"path": reveal(action.DiffPath)}
+	default:
+		u.Kind, u.Title = "other", firstLine(reveal(action.Tool))
 	}
 	return u
 }
@@ -206,6 +253,13 @@ func mcpArguments(raw string) any {
 		return v
 	}
 	return raw
+}
+
+func (s *sess) withoutKeys(e permission.EditChange) permission.EditChange {
+	for _, text := range []*string{&e.OldText, &e.NewText, &e.Diff} {
+		*text = agentdomain.HideKeysInProse(*text, s.a.cfg.HiddenKeys)
+	}
+	return e
 }
 
 func editDiff(e permission.EditChange) diffContent {
@@ -249,7 +303,7 @@ func plainPath(path string) bool {
 	return path != ""
 }
 
-func (s *sess) toolDecided(callID string, d permission.Decision) {
+func (s *sess) toolDecided(callID, parent string, d permission.Decision) {
 	if !d.Allowed {
 		return
 	}
@@ -259,7 +313,7 @@ func (s *sess) toolDecided(callID string, d permission.Decision) {
 		tc.snapshot.Status = statusInProgress
 	}
 	s.mu.Unlock()
-	s.send(toolCallUpdate{SessionUpdate: "tool_call_update", ToolCallID: callID, Status: statusInProgress})
+	s.send(toolCallUpdate{SessionUpdate: "tool_call_update", ToolCallID: callID, Status: statusInProgress, Meta: parentMeta(parent)})
 }
 
 func outcomeStatus(o agentdomain.Outcome) string {
@@ -272,8 +326,8 @@ func outcomeStatus(o agentdomain.Outcome) string {
 	return statusFailed
 }
 
-func (s *sess) toolResult(callID string, o agentdomain.Outcome) {
-	update := toolCallUpdate{SessionUpdate: "tool_call_update", ToolCallID: callID, Status: outcomeStatus(o)}
+func (s *sess) toolResult(callID, parent string, o agentdomain.Outcome) {
+	update := toolCallUpdate{SessionUpdate: "tool_call_update", ToolCallID: callID, Status: outcomeStatus(o), Meta: parentMeta(parent)}
 	text := toolContent{Type: "content", Content: textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Sanitize(o.Content)}}
 	s.mu.Lock()
 	tc, ok := s.tools[callID]
@@ -348,6 +402,17 @@ func (s *sess) hookRun(h agentdomain.HookRun) {
 	s.notice("warning", text)
 }
 
+func (s *sess) extensionRun(run agentdomain.ExtensionRun) {
+	if !run.Drawn() {
+		return
+	}
+	level := "info"
+	if run.Status != agentdomain.RunReplaced {
+		level = "warning"
+	}
+	s.notice(level, "⚑ "+run.Line())
+}
+
 type readInput struct {
 	Path   string `json:"path"`
 	Offset *int   `json:"offset,omitzero"`
@@ -365,4 +430,12 @@ func positive(n int) *int {
 		return nil
 	}
 	return &n
+}
+
+func buildInput(action permission.Action, reveal func(string) string) map[string]any {
+	tasks := make([]map[string]string, 0, len(action.Handoff.List()))
+	for _, t := range action.Handoff.List() {
+		tasks = append(tasks, map[string]string{"id": reveal(t.ID), "task": reveal(t.Task), "done_when": reveal(t.DoneWhen)})
+	}
+	return map[string]any{"task": reveal(action.Task), "tasks": tasks, "fresh": action.Fresh}
 }

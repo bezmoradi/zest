@@ -1,15 +1,17 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -41,7 +43,10 @@ func (m *model) onEffect(effect permission.Effect) tea.Cmd {
 	if effect.Err != nil {
 		reason = m.sanitize(effect.Err.Error())
 	}
-	text := effect.Describe(m.reveal(effect.Path), reason)
+	text := effect.Describe(m.revealLine(effect.Path), reason)
+	if effect.TakenBackWith() != "" {
+		text += "; /permissions removes it"
+	}
 	switch effect.Kind {
 	case permission.EffectAllowlistFailed:
 		m.commitWarning(text)
@@ -99,54 +104,94 @@ func (m *model) allowlistDefaultsCommand(args []string) tea.Cmd {
 		m.commitError("there is no user config to add the entries to")
 		return nil
 	}
+	missing := m.cfg.Allowlist.Current().MissingDefaults()
+	if len(missing) == 0 {
+		m.commitInfo([]span{{"nothing to add: the allowlist already has " + plainEntries(permission.DefaultEntries()), m.th.muted}})
+		return nil
+	}
 	m.localPrompt++
 	id := localPromptBase + m.localPrompt
-	m.approval = &pendingApproval{kind: promptDefaults, id: id, shown: time.Now()}
-	m.markApprovalSeen()
-	m.input.Blur()
-	return nil
+	return m.openPrompt(&pendingApproval{kind: promptDefaults, id: id, defaults: missing})
+}
+
+func plainEntry(e permission.Entry) string {
+	text := strings.Join(e.Words, " ")
+	if e.Prefix {
+		return text + " (any arguments)"
+	}
+	return text
+}
+
+func plainEntries(entries []permission.Entry) string {
+	texts := make([]string, 0, len(entries))
+	for _, e := range entries {
+		texts = append(texts, plainEntry(e))
+	}
+	return conversation.JoinAnd(texts)
 }
 
 func (m *model) answerDefaults(add bool) {
+	entries := m.approval.defaults
 	m.closeApproval()
 	if !add {
 		m.commitInfo([]span{{"nothing added", m.th.muted}})
 		return
 	}
-	path := m.reveal(m.cfg.Allowlist.Path())
-	added, err := m.cfg.Allowlist.Add(permission.DefaultEntries())
-	switch {
-	case err != nil:
-		m.commitWarning("couldn't add to the allowlist: " + m.sanitize(err.Error()))
-	case added == 0:
-		m.commitInfo([]span{{"nothing added: the allowlist in " + path + " already has them", m.th.muted}})
-	default:
-		m.commitDone([]span{{fmt.Sprintf("added %s to the allowlist in %s", plural(added, "entry", "entries"), path), m.th.plain}})
-	}
+	path := m.revealLine(m.cfg.Allowlist.Path())
+	allowlist, added := m.cfg.Allowlist, 0
+	m.save(func(context.Context) (err error) {
+		added, err = allowlist.Add(entries)
+		return err
+	}, func(err error) {
+		switch {
+		case err != nil:
+			m.commitWarning("couldn't add to the allowlist: " + m.sanitize(err.Error()))
+		case added == 0:
+			m.commitInfo([]span{{"nothing added: the allowlist in " + path + " already has them", m.th.muted}})
+		default:
+			m.commitDone([]span{{fmt.Sprintf("added %s to the allowlist in %s", agentdomain.CountOf(added, "entry", "entries"), path), m.th.plain}})
+		}
+	})
 }
 
 func (m *model) commitEdit(change permission.EditChange) {
-	path := m.reveal(change.Path)
-	m.commitWrapped(span{glyphEdit + " ", m.th.command.Bold(true)}, path, m.th.command)
+	m.commitWrapped(span{glyphEdit + " ", m.th.command.Bold(true)}, m.editPath(change.Path), m.th.command)
+}
+
+func (m *model) editPath(path string) string {
+	shown := m.revealLine(path)
+	if root := m.session.Info.Root; root != "" {
+		if rest, ok := strings.CutPrefix(path, filepath.Clean(root)+string(filepath.Separator)); ok {
+			return m.revealLine(rest)
+		}
+	}
+	return shortPath(shown, m.home)
 }
 
 func (m *model) commitEditResult(o agentdomain.Outcome, change permission.EditChange) {
 	if o.Status == agentdomain.StatusFailed || o.Status == agentdomain.StatusRejected {
-		line, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
+		what := "failed: "
+		if o.Status == agentdomain.StatusRejected {
+			what = "rejected: "
+		}
+		line, _, _ := strings.Cut(m.sanitize(o.Reason()), "\n")
 		if path := m.sanitize(change.Path); path != "" {
 			line = strings.Replace(line, path, "the file", 1)
 		}
-		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, "failed: "+line, m.th.danger)
+		m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, what+line, m.th.danger)
 		return
 	}
 	if o.Status != agentdomain.StatusCompleted || o.IsError {
 		m.commitResult(o)
 		return
 	}
+	if m.cfg.Verbosity == VerbosityMinimal {
+		return
+	}
 	verb := "edited "
 	if change.Create {
 		verb = "created "
 	}
-	text := verb + m.reveal(change.Path)
+	text := verb + m.editPath(change.Path)
 	m.commitWrapped(span{"  " + glyphResult + " ", m.th.muted}, text, m.th.success)
 }

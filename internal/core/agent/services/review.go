@@ -20,9 +20,12 @@ import (
 var errNoReview = errors.New("/review isn't available here")
 
 type reviewRun struct {
-	rn      *run
-	ctx     context.Context
-	stopAll context.CancelFunc
+	rn           *run
+	change       domain.ReviewChange
+	focus        string
+	ctx          context.Context
+	stopAll      context.CancelFunc
+	instructions domain.Instructions
 
 	mu       sync.Mutex
 	progress domain.ReviewProgress
@@ -38,15 +41,16 @@ type reviewRun struct {
 }
 
 func (r *Runner) Review(ctx context.Context, req domain.ReviewRequest) domain.ReviewEnd {
-	if r.deps.Changes == nil || r.deps.ReviewTools == nil || r.deps.Reviews == nil || r.deps.MergeTool == nil || len(r.deps.ReviewPrompts) == 0 {
+	if r.deps.Changes == nil || r.deps.ReviewTools == nil || r.deps.Reviews == nil || r.deps.MergeTool == nil || r.deps.ReviewInstructions == nil || len(r.deps.ReviewPrompts) == 0 {
 		return domain.ReviewEnd{Refused: errNoReview.Error()}
 	}
 	rn, err := r.newRun(ctx)
 	if err != nil {
 		return domain.ReviewEnd{Refused: err.Error()}
 	}
-	defer r.setActiveRun("")
+	defer r.endActiveRun()
 	r.mu.Lock()
+	req.Focus = domain.HideKeysInProse(req.Focus, r.cfg.HiddenKeys)
 	req.Prompts = append(append(slices.Clone(r.cfg.EarlierPrompts), req.Prompts...), r.typed...)
 	r.mu.Unlock()
 	end := rn.review(req)
@@ -70,12 +74,10 @@ func (r *Runner) setReview(rv *reviewRun) {
 	r.review = rv
 }
 
-func (r *Runner) takeReview() string {
+func (r *Runner) reviewNote() string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	text := r.pendingReview
-	r.pendingReview = ""
-	return text
+	return r.pendingReview
 }
 
 func (r *Runner) addTyped(text string) {
@@ -110,10 +112,11 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 			return domain.ReviewEnd{Refused: refusal.Text}
 		}
 		if rn.ctx.Err() != nil {
-			return domain.ReviewEnd{RunEnd: cancelledEnd()}
+			return domain.ReviewEnd{RunEnd: domain.CancelledEnd()}
 		}
 		return domain.ReviewEnd{Reason: domain.EndError, Message: "/review couldn't read the change: " + err.Error()}
 	}
+	change.Diff = domain.HideKeysInProse(change.Diff, rn.cfg.HiddenKeys)
 	reviewers, skipped := domain.SelectReviewers(rn.deps.ReviewPrompts, change)
 	diffFile := ""
 	if len(change.Diff) > domain.ReviewInlineMax {
@@ -121,16 +124,26 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 			return domain.ReviewEnd{Reason: domain.EndError, Message: "/review couldn't save the change's diff: " + err.Error()}
 		}
 	}
+	instructions := rn.deps.ReviewInstructions.Load(rn.ctx, rn.cfg.SessionRoot)
+	for _, notice := range instructions.Notices {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+			return domain.ReviewEnd{RunEnd: outputError(err)}
+		}
+	}
 	brief := domain.ReviewBrief{Change: change, Prompts: req.Prompts, Focus: req.Focus, DiffFile: diffFile, Now: started}.Text()
 	ctx, cancel := context.WithCancel(rn.ctx)
 	defer cancel()
 	rv := &reviewRun{
-		rn: rn, ctx: ctx, stopAll: cancel,
+		rn: rn, change: change, focus: req.Focus, ctx: ctx, stopAll: cancel, instructions: instructions,
 		progress: domain.ReviewProgress{What: change.What(), Base: baseName(change), Started: started},
 		cancels:  map[int]context.CancelFunc{}, stopped: map[int]bool{}, texts: map[int]string{},
 	}
 	rn.setReview(rv)
 	defer rn.setReview(nil)
+
+	if err := rn.reviewNotices(change, reviewers, req.Focus); err != nil {
+		return domain.ReviewEnd{RunEnd: outputError(err)}
+	}
 
 	var wg sync.WaitGroup
 	ids := make([]int, len(reviewers))
@@ -158,7 +171,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 		return rv.failed(ids)
 	}
 	if rv.noneFinished(ids) {
-		return rv.halt(domain.ReviewStopped, cancelledEnd())
+		return rv.halt(domain.ReviewStopped, domain.CancelledEnd())
 	}
 	report := domain.ReviewReport{Change: change, Focus: req.Focus, Skipped: skipped, Judged: map[int]domain.Adjudication{}}
 	if len(reports) > 0 {
@@ -169,6 +182,12 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 		report.Merged, report.MergeFailed = merged, failure
 		if failure != "" {
 			report.Unmerged = reports
+		}
+	}
+	report.Nowhere, err = rn.deps.Changes.Nowhere(change, rn.cfg.SessionRoot, report.Merged.Findings)
+	if err != nil {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: "/review couldn't check that the findings' locations exist: " + err.Error()}); err != nil {
+			return domain.ReviewEnd{RunEnd: outputError(err)}
 		}
 	}
 	rv.adjudicate(change, report.Merged.Findings, report.Judged)
@@ -189,12 +208,31 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 	return rv.finish(report)
 }
 
+func (rn *run) reviewNotices(change domain.ReviewChange, reviewers []domain.ReviewerPrompt, focus string) error {
+	notices := []string{domain.ReviewStart(change, reviewers)}
+	if left := change.LeftOut(rn.deps.Sanitizer.RevealLine); left != "" {
+		notices = append(notices, "left out of the diff the reviewers get: "+left+".")
+	}
+	if domain.NamesOtherChange(focus) {
+		notices = append(notices, domain.ReviewFocusNotice(change, focus))
+	}
+	if rn.Autopilot() {
+		notices = append(notices, domain.ReviewAsksNotice)
+	}
+	for _, notice := range notices {
+		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: notice}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func baseName(c domain.ReviewChange) string {
 	if c.Uncommitted {
 		return "HEAD at " + c.Head
 	}
 	if c.Base == "" {
-		return "no base"
+		return ""
 	}
 	return c.Base + " at " + c.BaseCommit
 }
@@ -246,6 +284,12 @@ func (rv *reviewRun) update(id int, change func(*domain.ReviewRow)) {
 	snap := rv.snapshotLocked()
 	rv.mu.Unlock()
 	rv.emit(snap)
+}
+
+func (rv *reviewRun) waiting(id int, w conversation.Wait) {
+	if domain.ShowsWait(w) {
+		rv.update(id, func(row *domain.ReviewRow) { row.Waiting = domain.NewRetryWait(w) })
+	}
 }
 
 func (rv *reviewRun) snapshotLocked() reviewSnapshot {
@@ -302,12 +346,14 @@ func (rv *reviewRun) usage(id int, u conversation.Usage) {
 	if err := rn.recordUsage(u); err != nil && rv.err == nil {
 		rv.err = err
 	}
+	rn.usageMu.Lock()
 	rn.budget.AddCost(u.CostMicroUSD)
-	rv.progress.Rows[id-1].CostMicroUSD += max(u.CostMicroUSD, 0)
-	total := rn.budget.CostMicroUSD()
+	total, over := rn.budget.CostMicroUSD(), rn.budget.OverCost()
 	notice := u.PriceAssumed && !rn.priceNoticeShown
 	rn.priceNoticeShown = rn.priceNoticeShown || notice
-	hit := rn.budget.OverCost() && rv.limit == domain.LimitNone
+	rn.usageMu.Unlock()
+	rv.progress.Rows[id-1].CostMicroUSD += max(u.CostMicroUSD, 0)
+	hit := over && rv.limit == domain.LimitNone
 	if hit {
 		rv.limit = domain.LimitCost
 	}
@@ -347,19 +393,23 @@ func (rv *reviewRun) agent(id int, asker, system, brief string) agentResult {
 	if rv.stopped[id] {
 		cancel()
 	}
+	rn.usageMu.Lock()
 	limits := rn.budget.HelperLimits()
+	rn.usageMu.Unlock()
 	rv.mu.Unlock()
 	limits.MaxRunCostMicroUSD = 0
 	sink := &rowSink{rv: rv, id: id}
 	inner := rn.helper(helperRun{
 		tools:        rn.deps.ReviewTools,
-		approver:     askerApprover{inner: rn.deps.Approver, asker: asker},
+		approver:     labelledApprover{inner: rn.deps.Approver, label: func(req *permission.ApprovalRequest) { req.Asker = asker }},
 		sink:         sink,
 		system:       system,
 		limits:       limits,
 		parentCallID: fmt.Sprintf("review-%d", id),
 		savedOutput:  true,
 		toolRecords:  true,
+		instructions: rn.deps.ReviewInstructions,
+		loaded:       rv.instructions,
 	})
 	end := inner.Run(ctx, domain.Prompt{Text: brief})
 	return agentResult{text: sink.answer, end: end, limits: limits}
@@ -414,7 +464,7 @@ func (rv *reviewRun) interrupted() (domain.ReviewEnd, bool) {
 	case limit != domain.LimitNone:
 		return rv.halt(domain.ReviewAtLimit, domain.RunEnd{Reason: domain.EndLimit, Limit: limit, Message: rv.rn.budget.Describe(limit)}), true
 	case rv.rn.ctx.Err() != nil:
-		return rv.halt(domain.ReviewStopped, cancelledEnd()), true
+		return rv.halt(domain.ReviewStopped, domain.CancelledEnd()), true
 	}
 	return domain.ReviewEnd{}, false
 }
@@ -438,15 +488,15 @@ func (rv *reviewRun) rows() []domain.ReviewRow {
 }
 
 func (rv *reviewRun) halt(outcome domain.ReviewOutcome, end domain.RunEnd) domain.ReviewEnd {
-	rn := rv.rn
 	done := rv.finishedTexts()
 	path := ""
 	if len(done) > 0 {
+		sanitizer := rv.rn.deps.Sanitizer
 		heading := "# Review stopped by you\n"
 		if outcome == domain.ReviewAtLimit {
 			heading = "# Review stopped at the run's spending limit\n"
 		}
-		p, err := rv.save(heading + domain.ReviewRowsList(rv.rows()) + domain.ReviewAppendix(done))
+		p, err := rv.save(heading + rv.change.LeftOutLine(sanitizer.RevealLine) + sanitizer.Prose(domain.ReviewRowsList(rv.rows())+domain.ReviewAppendix(done)))
 		if err != nil {
 			return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the finished reports: " + err.Error()}
 		}
@@ -461,7 +511,7 @@ func (rv *reviewRun) halt(outcome domain.ReviewOutcome, end domain.RunEnd) domai
 	rv.progress.Outcome, rv.progress.Summary, rv.progress.Path = outcome, summary, path
 	snap := rv.snapshotLocked()
 	rv.mu.Unlock()
-	if err := rn.recordReview("", outcome, path); err != nil {
+	if err := rv.record("", outcome, path); err != nil {
 		return domain.ReviewEnd{RunEnd: journalEnd(err)}
 	}
 	rv.emit(snap)
@@ -493,7 +543,7 @@ func (rv *reviewRun) failed(ids []int) domain.ReviewEnd {
 	rv.progress.Outcome, rv.progress.Summary = domain.ReviewFailed, "review failed: "+end.Message
 	snap := rv.snapshotLocked()
 	rv.mu.Unlock()
-	if err := rv.rn.recordReview("", domain.ReviewFailed, ""); err != nil {
+	if err := rv.record("", domain.ReviewFailed, ""); err != nil {
 		return domain.ReviewEnd{RunEnd: journalEnd(err)}
 	}
 	rv.emit(snap)
@@ -516,7 +566,8 @@ func (rv *reviewRun) finish(report domain.ReviewReport) domain.ReviewEnd {
 		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review: " + err.Error()}
 	}
 	report.Path = path
-	text := report.Text()
+	sanitizer := rn.deps.Sanitizer
+	text := sanitizer.Prose(report.Text(sanitizer.RevealLine))
 	var all []domain.NamedReport
 	rv.mu.Lock()
 	for _, row := range rv.progress.Rows {
@@ -525,7 +576,7 @@ func (rv *reviewRun) finish(report domain.ReviewReport) domain.ReviewEnd {
 		}
 	}
 	rv.mu.Unlock()
-	full := text + domain.ReviewAppendix(all)
+	full := text + sanitizer.Prose(domain.ReviewAppendix(all))
 	_, werr := w.Write([]byte(full))
 	if err := errors.Join(werr, w.Close()); err != nil {
 		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review: " + err.Error()}
@@ -534,13 +585,14 @@ func (rv *reviewRun) finish(report domain.ReviewReport) domain.ReviewEnd {
 	if err != nil {
 		return domain.ReviewEnd{Reason: domain.EndError, Message: "saving the review's copy for the model: " + err.Error()}
 	}
-	if err := rn.recordReview(text, domain.ReviewFinished, path); err != nil {
+	if err := rv.record(text, domain.ReviewFinished, path); err != nil {
 		return domain.ReviewEnd{RunEnd: journalEnd(err)}
 	}
 	rn.attachReview(domain.ReviewAttachment(text, copyPath))
 	rv.mu.Lock()
 	cost := rn.budget.CostMicroUSD()
 	rv.progress.Outcome, rv.progress.Report, rv.progress.Path = domain.ReviewFinished, text, path
+	rv.progress.Partial = report.AnyFailed()
 	rv.progress.Summary = report.Summary(time.Since(rv.progress.Started), cost)
 	snap := rv.snapshotLocked()
 	rv.mu.Unlock()
@@ -551,8 +603,8 @@ func (rv *reviewRun) finish(report domain.ReviewReport) domain.ReviewEnd {
 	return domain.ReviewEnd{Reason: domain.EndFinished}
 }
 
-func (rn *run) recordReview(text string, outcome domain.ReviewOutcome, path string) error {
-	return rn.record(session.Entry{Type: session.RecordReview, Text: text, Review: session.Review{Outcome: string(outcome), Path: path}})
+func (rv *reviewRun) record(text string, outcome domain.ReviewOutcome, path string) error {
+	return rv.rn.record(session.Entry{Type: session.RecordReview, Text: text, Review: session.Review{Outcome: string(outcome), Path: path, Focus: rv.focus}})
 }
 
 const mergeAttempts = 2
@@ -566,7 +618,8 @@ func (rv *reviewRun) merge(reports []domain.NamedReport) (domain.MergedFindings,
 		Tools:           []conversation.ToolSpec{rn.deps.MergeTool.Spec()},
 		Messages:        []conversation.Message{conversation.UserMessage(domain.MergeBrief(reports), nil)},
 		MaxOutputTokens: rn.maxOutputTokens,
-		Trace:           conversation.TraceScope{RunID: rn.id, ParentCallID: "review-merge"},
+		Trace:           conversation.TraceScope{SessionID: rn.cfg.SessionID, RunID: rn.id, ParentCallID: "review-merge"},
+		OnWait:          func(w conversation.Wait) { rv.waiting(id, w) },
 	}
 	var resp conversation.Response
 	var err error
@@ -610,7 +663,7 @@ func (rv *reviewRun) merge(reports []domain.NamedReport) (domain.MergedFindings,
 		}
 	})
 	if failure != "" && rv.ctx.Err() == nil {
-		text := "The merge failed: " + failure + "."
+		text := "The merge failed: " + domain.OneLine(failure) + "."
 		if reply := strings.TrimSpace(resp.Message.Text()); err == nil && reply != "" {
 			text += "\n\nIts reply:\n\n" + reply
 		}
@@ -660,7 +713,7 @@ func (rv *reviewRun) adjudicate(change domain.ReviewChange, findings []domain.Me
 		if !f.Serious() || rv.ctx.Err() != nil {
 			continue
 		}
-		serious[i] = rv.addRow(domain.AdjudicatorRow, "adjudicator: "+f.Title)
+		serious[i] = rv.addRow(domain.AdjudicatorRow, "adjudicator: "+domain.OneLine(f.Title))
 	}
 	for i, f := range findings {
 		id, ok := serious[i]
@@ -703,6 +756,10 @@ func (s *rowSink) Emit(ev domain.Event) error {
 		s.typing = false
 		doing := reviewDoing(ev.Action)
 		s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing = doing })
+	case domain.EventDecision:
+		if ev.Decision.Allowed && ev.Action.Kind == permission.ActionCommand {
+			s.rv.rn.reviewRan.Store(true)
+		}
 	case domain.EventActionResult:
 		s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing = "thinking" })
 	case domain.EventTextDelta:
@@ -712,6 +769,8 @@ func (s *rowSink) Emit(ev domain.Event) error {
 		}
 	case domain.EventAssistantText:
 		s.answer = ev.Text
+	case domain.EventWaiting:
+		s.rv.waiting(s.id, ev.Wait)
 	}
 	return nil
 }
@@ -728,18 +787,18 @@ func reviewDoing(a permission.Action) string {
 	return "using " + a.Tool
 }
 
-type askerApprover struct {
+type labelledApprover struct {
 	inner permissionports.Approver
-	asker string
+	label func(*permission.ApprovalRequest)
 }
 
-func (a askerApprover) Decide(ctx context.Context, req permission.ApprovalRequest) (permission.Decision, error) {
-	req.Asker = a.asker
+func (a labelledApprover) Decide(ctx context.Context, req permission.ApprovalRequest) (permission.Decision, error) {
+	a.label(&req)
 	if later := req.Later; later != nil {
 		req.Later = func() []permission.ApprovalRequest {
 			out := later()
 			for i := range out {
-				out[i].Asker = a.asker
+				a.label(&out[i])
 			}
 			return out
 		}

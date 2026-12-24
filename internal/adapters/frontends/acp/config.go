@@ -59,11 +59,7 @@ func (s *sess) modelOption(current string) configOption {
 }
 
 func (s *sess) effortChoices(current string) []string {
-	var out []string
-	if current == "" {
-		out = append(out, effortNone)
-	}
-	out = append(out, s.a.cfg.EffortLevels...)
+	out := append([]string{effortNone}, s.a.cfg.EffortLevels...)
 	if current != "" && !slices.Contains(out, current) {
 		out = append(out, current)
 	}
@@ -102,7 +98,7 @@ func modeOption(current string) configOption {
 }
 
 func readOnlyOption(on bool) configOption {
-	current, about := "off", "Zest offers the model every tool, under the usual approval rules."
+	current, about := "off", "Zest offers the model every tool: it can run commands and edit files, as your approval rules and autopilot allow."
 	if on {
 		current, about = "on", "Zest offers the model only the tools that can't change anything: no command, edit, command tool, MCP tool or hook runs."
 	}
@@ -198,9 +194,6 @@ func (s *sess) switchEffort(choice string) error {
 
 func (s *sess) applyEffort(choice string) error {
 	level := effortValue(choice)
-	if level == "" {
-		return nil
-	}
 	if err := s.host.Effort.SetEffort(level); err != nil {
 		return err
 	}

@@ -12,13 +12,15 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
+	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
 
-func newJournalStore(cfg configs.Config, sanitizer contracts.Sanitizer, stderr io.Writer) (*jsonl.Store, error) {
-	store, err := jsonl.NewStore(cfg.Paths.Sessions(), cfg.Paths.Reviews(), newSnapshots(cfg))
+func newJournalStore(cfg configs.Config, sanitizer contracts.Sanitizer, stderr io.Writer, left func(sessionID string, err error)) (*jsonl.Store, error) {
+	store, err := jsonl.NewStore(cfg.Paths.Sessions(), cfg.Paths.Reviews(), cfg.Paths.Originals(), newSnapshots(cfg, left))
 	if err != nil {
 		return nil, fmt.Errorf("opening the sessions folder: %w", err)
 	}
@@ -34,37 +36,58 @@ func resumeNotes(opened sessionports.Opened, sanitizer contracts.Sanitizer) []st
 	var notes []string
 	id := sanitizer.Reveal(opened.Loaded.Header.SessionID)
 	if opened.Loaded.DroppedBytes > 0 {
-		notes = append(notes, fmt.Sprintf("session %s: drops an incomplete last line (%d bytes) before its next record; a crash or a failed write, such as on a full disk, cut it off",
-			id, opened.Loaded.DroppedBytes))
+		notes = append(notes, fmt.Sprintf("session %s: drops an incomplete last line (%s) before its next record; a crash or a failed write, such as on a full disk, cut it off",
+			id, agentdomain.CountOf(opened.Loaded.DroppedBytes, "byte", "bytes")))
 	}
 	if hook, ok := opened.Loaded.InterruptedHook(); ok {
 		notes = append(notes, fmt.Sprintf("session %s: the %s hook %s was running when Zest stopped; it may still be running, and what it did is unknown",
 			id, hook.Event, sanitizer.Sanitize(strings.Join(hook.Command, " "))))
 	}
+	if opened.Loaded.LastRunInterrupted() {
+		notes = append(notes, fmt.Sprintf("session %s: its last run was interrupted before it finished", id))
+	}
 	return notes
 }
 
-func callLabel(callID, parentCallID string, sanitizer contracts.Sanitizer) string {
-	if parentCallID != "" {
-		return "/review reviewer call " + sanitizer.Reveal(callID)
+const shownActionRunes = 60
+
+func callLabel(e session.Entry, sanitizer contracts.Sanitizer) string {
+	what := "a call of the tool " + e.Action.Tool
+	switch {
+	case e.Action.Kind == session.ActionCommand:
+		what = "the command " + `"` + session.FirstLine(e.Action.Command, shownActionRunes) + `"`
+	case e.Action.Kind == session.ActionEdit:
+		what = "the edit of " + e.Action.Path
+	case e.Action.Tool == "":
+		what = "a call that was still being prepared"
 	}
-	return "call " + sanitizer.Reveal(callID)
+	return whose(e.ParentCallID, e.Agent) + sanitizer.Reveal(what)
 }
 
-func recoveredNotes(h session.Header, report session.RecoveryReport, sanitizer contracts.Sanitizer) []string {
-	id := sanitizer.Reveal(h.SessionID)
+func whose(parentCallID, agent string) string {
+	switch {
+	case agent == session.AgentBuilder:
+		return "the builder: "
+	case parentCallID != "":
+		return "a /review reviewer: "
+	}
+	return ""
+}
+
+func recoveredNotes(opened sessionports.Opened, report session.RecoveryReport, sanitizer contracts.Sanitizer) []string {
+	id := sanitizer.Reveal(opened.Loaded.Header.SessionID)
 	var notes []string
 	for _, e := range report.Recovered {
 		if e.Recovery.Pending {
 			continue
 		}
-		notes = append(notes, fmt.Sprintf("session %s: %s: %s%s", id, callLabel(e.CallID, e.ParentCallID, sanitizer), recoveredStatus(e.Recovery.Result), recoveredChanges(e, sanitizer)))
+		notes = append(notes, fmt.Sprintf("session %s: %s: %s%s", id, callLabel(opened.Loaded.Recovered(e), sanitizer), recoveredStatus(e.Recovery.Result), recoveredChanges(e, sanitizer)))
 	}
 	return notes
 }
 
-func printRecovery(h session.Header, report session.RecoveryReport, sanitizer contracts.Sanitizer, stderr io.Writer) (bool, error) {
-	for _, note := range recoveredNotes(h, report, sanitizer) {
+func printRecovery(opened sessionports.Opened, report session.RecoveryReport, sanitizer contracts.Sanitizer, stderr io.Writer) (bool, error) {
+	for _, note := range recoveredNotes(opened, report, sanitizer) {
 		if err := printNotice(stderr, note); err != nil {
 			return false, err
 		}
@@ -73,9 +96,9 @@ func printRecovery(h session.Header, report session.RecoveryReport, sanitizer co
 	if b == nil {
 		return true, nil
 	}
-	id := sanitizer.Reveal(h.SessionID)
+	id := sanitizer.Reveal(opened.Loaded.Header.SessionID)
 	var msg strings.Builder
-	fmt.Fprintf(&msg, "zest: session %s: the command of %s may still be running in process group %d:\n", id, callLabel(b.CallID, b.ParentCallID, sanitizer), b.Launch.PGID)
+	fmt.Fprintf(&msg, "zest: session %s: %sthis command may still be running in process group %d:\n", id, whose(b.ParentCallID, b.Agent), b.Launch.PGID)
 	for line := range strings.SplitSeq(sanitizer.Reveal(b.Action.Command), "\n") {
 		fmt.Fprintf(&msg, "    %s\n", line)
 	}
@@ -114,7 +137,7 @@ func emitRecovered(sink agentports.EventSink, report session.RecoveryReport) err
 
 func emitBlocked(sink agentports.EventSink, opened sessionports.Opened, report session.RecoveryReport) error {
 	h := opened.Loaded.Header
-	info := agentdomain.SessionInfo{ID: h.SessionID, Model: opened.Loaded.Model(), Provider: h.Provider, Root: h.Root, ZestVersion: VERSION}
+	info := agentdomain.SessionInfo{ID: h.SessionID, Model: opened.Loaded.Model(), Provider: h.Provider, Root: h.Root, ZestVersion: zestVersion}
 	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventSessionStarted, Session: info}); err != nil {
 		return fmt.Errorf("writing output: %w", err)
 	}
@@ -161,7 +184,7 @@ func recoveredStatus(r session.Result) string {
 }
 
 func snapshotSettings(cfg configs.Config, autopilot, readOnly bool) []session.Setting {
-	return []session.Setting{
+	settings := []session.Setting{
 		{Name: "model", Value: cfg.Model},
 		{Name: "provider", Value: cfg.Provider},
 		{Name: "base_url", Value: cfg.BaseURL},
@@ -175,15 +198,23 @@ func snapshotSettings(cfg configs.Config, autopilot, readOnly bool) []session.Se
 		{Name: "retention_days", Value: snapshotRetention(cfg.RetentionDays)},
 		{Name: "compaction", Value: cfg.Compaction},
 		{Name: "compact_at_tokens", Value: strconv.Itoa(cfg.CompactAtTokens)},
-		{Name: "effort", Value: cfg.Effort},
-		{Name: session.ReadOnlySetting, Value: strconv.FormatBool(readOnly)},
-		{Name: "autopilot", Value: strconv.FormatBool(autopilot)},
 	}
+	if cfg.Effort != "" {
+		settings = append(settings, session.Setting{Name: "effort", Value: cfg.Effort})
+	}
+	return append(settings,
+		session.Setting{Name: session.ReadOnlySetting, Value: strconv.FormatBool(readOnly)},
+		session.Setting{Name: "autopilot", Value: strconv.FormatBool(autopilot)},
+	)
 }
 
 func applyRetention(ctx context.Context, sessions sessionports.Sessions, cfg configs.Config, keep string, logger contracts.Logger, stderr io.Writer) error {
-	deleted, err := sessions.Retain(keep)
-	for _, id := range deleted {
+	retained, err := sessions.Retain(keep)
+	for _, id := range retained.Orphans {
+		logger.Info(ctx, "files of a session with no journal deleted", "session", id)
+		err = errors.Join(err, removeTrace(cfg.Paths, id))
+	}
+	for _, id := range retained.Deleted {
 		logger.Info(ctx, "session deleted by retention", "session", id, "retention_days", cfg.RetentionDays)
 		err = errors.Join(err, removeTrace(cfg.Paths, id))
 	}
@@ -207,6 +238,15 @@ func closeJournalInto(journal sessionports.Journal, code *int, err *error) {
 	}
 }
 
+func closeRunnerInto(runner *agentservices.Runner, code *int, err *error) {
+	if cerr := runner.Close(); cerr != nil {
+		*err = errors.Join(*err, fmt.Errorf("closing the session: %w", cerr))
+	}
+	if *err != nil && *code == agentdomain.ExitSuccess {
+		*code = agentdomain.ExitError
+	}
+}
+
 func closeJournal(ctx context.Context, journal sessionports.Journal, logger contracts.Logger) {
 	if err := journal.Close(); err != nil {
 		logger.Error(ctx, "closing the session journal failed", "error", err.Error())
@@ -224,7 +264,7 @@ func snapshotCost(microUSD int64) string {
 	if microUSD == 0 {
 		return "off"
 	}
-	return agentdomain.FormatMicroUSD(microUSD)
+	return conversation.FormatDollars(microUSD)
 }
 
 func snapshotRetention(days int) string {

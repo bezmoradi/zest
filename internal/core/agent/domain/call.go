@@ -26,11 +26,28 @@ type ExecHooks struct {
 	Writing    func(EditHashes) error
 	SaveOutput func([]byte)
 	Explore    func(ctx context.Context, callID string, action permission.Action) ExploreResult
+	Build      func(ctx context.Context, callID string, action permission.Action) BuildResult
+	BuildDiff  func(ctx context.Context, path string) (string, error)
+	Report     func(report permission.BuildReport) (text string, sentBack bool)
 	Ended      func()
+	Steered    <-chan struct{}
+	Capture    int
+	Scope      DoorScope
+	Doors      DoorHooks
+}
+
+type DoorHooks struct {
+	Exec   func(ctx context.Context, scope DoorScope, x DoorExec) (DoorExecResult, error)
+	File   func(ctx context.Context, scope DoorScope, f DoorFile) (DoorFileAnswer, error)
+	Model  func(ctx context.Context, scope DoorScope, m DoorModel) (DoorModelResult, error)
+	Ask    func(ctx context.Context, scope DoorScope, q DoorQuestion) (DoorAnswer, error)
+	Record func(ctx context.Context, scope DoorScope, use DoorUse) error
 }
 
 type RejectedError struct {
-	Text string
+	Text   string
+	Reason string
+	Action permission.Action
 }
 
 func (e *RejectedError) Error() string {

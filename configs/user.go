@@ -2,6 +2,7 @@ package configs
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -37,42 +38,65 @@ const (
 	MinOutputBytes     = 1024
 	MaxOutputBytes     = 1 << 20
 	MaxRetentionDays   = 100_000
+	MinWatchSeconds    = 10
+	MaxReadLines       = 100_000
+	MaxReadLineChars   = 65_536
+	MaxPasteChipLines  = 10_000
+	MaxPasteChipChars  = 1_000_000
+	MaxPromptHistory   = 100_000
+	MaxResumedMessages = 1000
 	maxExecutableBytes = 4096
 	maxImageBytes      = 512
 )
 
 type User struct {
-	Allow              []permission.Entry
-	Deny               []permission.Entry
-	Ask                []permission.Entry
-	CompactAtTokens    int
-	Theme              string
-	Notify             string
-	Verbosity          string
-	SettingsScope      string
-	Found              bool
-	Model              string
-	ExploreModel       string
-	MaxOutputTokens    int
-	Provider           string
-	Providers          map[string]map[string]any
-	MaxTurns           int
-	MaxToolCalls       int
-	MaxRunCostMicroUSD *int64
-	Shell              string
-	ShellRunner        string
-	ShellTimeout       time.Duration
-	MaxOutputBytes     int
-	Compaction         string
-	RetentionDays      int
-	IsolateImage       string
-	UpdatesCheck       *bool
-	Web                *bool
-	Tools              []Tool
-	Hooks              []Hook
-	MCPServers         []MCPServer
-	AllowMCPTools      []permission.MCPAllowEntry
-	Telemetry          Telemetry
+	Allow               []permission.Entry
+	Deny                []permission.Entry
+	Ask                 []permission.Entry
+	CompactAtTokens     int
+	Theme               string
+	Notify              string
+	Verbosity           string
+	ContextUsage        string
+	Suggestions         *bool
+	HighlightCode       *bool
+	PasteChipLines      int
+	PasteChipChars      int
+	PromptHistory       *int
+	ResumedMessages     *int
+	ReadMaxLines        int
+	ReadMaxLineChars    int
+	WatchNotice         time.Duration
+	WatchRepeat         time.Duration
+	SettingsScope       string
+	Found               bool
+	Model               string
+	ExploreModel        string
+	MaxOutputTokens     int
+	Provider            string
+	Providers           map[string]map[string]any
+	MaxTurns            int
+	MaxToolCalls        int
+	MaxRunCostMicroUSD  *int64
+	Builder             *bool
+	Autopilot           *bool
+	ReadOnly            *bool
+	Shell               string
+	ShellRunner         string
+	ShellTimeout        time.Duration
+	MaxOutputBytes      int
+	Compaction          string
+	RetentionDays       int
+	IsolateImage        string
+	UpdatesCheck        *bool
+	Web                 *bool
+	Tools               []Tool
+	Hooks               []Hook
+	Extensions          []Extension
+	MCPServers          []MCPServer
+	AllowMCPTools       []permission.MCPAllowEntry
+	AllowExtensionTools []permission.ExtensionAllowEntry
+	Telemetry           Telemetry
 }
 
 func (u User) Allowlist() permission.Allowlist {
@@ -103,6 +127,14 @@ func (e *UserConfigError) Error() string {
 	return fmt.Sprintf("config %s: %s", e.Path, e.Problem)
 }
 
+type EnvironmentError struct {
+	Problem string
+}
+
+func (e *EnvironmentError) Error() string {
+	return e.Problem
+}
+
 func userError(path, format string, args ...any) error {
 	return &UserConfigError{Path: path, Problem: fmt.Sprintf(format, args...)}
 }
@@ -113,11 +145,14 @@ func LoadUser(path string) (User, error) {
 
 func loadUserFile(path string, required bool) (User, error) {
 	data, err := readUserFile(path)
-	if errors.Is(err, fs.ErrNotExist) && !required {
-		return User{}, nil
-	}
 	if errors.Is(err, fs.ErrNotExist) {
-		return User{}, userError(path, "there is no such file (given with --config)")
+		if broken := brokenLink(path); broken != nil {
+			return User{}, userError(path, "%v", broken)
+		}
+		if required {
+			return User{}, userError(path, "there is no such file (given with --config)")
+		}
+		return User{}, nil
 	}
 	if err != nil {
 		return User{}, userError(path, "%v", err)
@@ -128,6 +163,40 @@ func loadUserFile(path string, required bool) (User, error) {
 	}
 	user.Found = true
 	return user, nil
+}
+
+func brokenLink(path string) error {
+	link := path
+	info, err := os.Lstat(link)
+	for errors.Is(err, fs.ErrNotExist) && link != filepath.Dir(link) {
+		link = filepath.Dir(link)
+		info, err = os.Lstat(link)
+	}
+	target := link
+	for err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		var next string
+		if next, err = os.Readlink(target); err != nil {
+			break
+		}
+		if !filepath.IsAbs(next) {
+			next = filepath.Dir(target) + string(filepath.Separator) + next
+		}
+		folder, name := filepath.Split(next)
+		target = filepath.Clean(next)
+		if folder, err = filepath.EvalSymlinks(folder); err != nil {
+			break
+		}
+		target = filepath.Join(folder, name)
+		info, err = os.Lstat(target)
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	subject := "it"
+	if link != path {
+		subject = "its folder " + link
+	}
+	return fmt.Errorf("%s is a link to %s, which doesn't exist; bring that back, or delete the link to use the defaults", subject, target)
 }
 
 func readUserFile(path string) (_ []byte, err error) {
@@ -169,9 +238,13 @@ var byteOrderMark = []byte("\ufeff")
 
 func decodeDoc(path string, data []byte) (map[string]any, error) {
 	var doc map[string]any
-	if err := toml.Unmarshal(bytes.TrimPrefix(data, byteOrderMark), &doc); err != nil {
+	data = bytes.TrimPrefix(data, byteOrderMark)
+	if err := toml.Unmarshal(data, &doc); err != nil {
 		if de, ok := errors.AsType[*toml.DecodeError](err); ok {
 			row, col := de.Position()
+			if key := tooLargeKey(data, de); key != "" {
+				return nil, userError(path, "line %d, column %d: %s holds a number too large for any setting", row, col, key)
+			}
 			return nil, userError(path, "line %d, column %d: %s", row, col, de.Error())
 		}
 		return nil, userError(path, "%v", err)
@@ -186,7 +259,7 @@ type userDecoder struct {
 
 func validateUser(path string, doc map[string]any) (User, error) {
 	d := &userDecoder{path: path}
-	if err := d.keys("", doc, "schema_version", "model", "explore", "provider", "agent", "shell", "context", "sessions", "isolate", "permissions", "updates", "web", "ui", "tools", "hooks", "mcp", "telemetry"); err != nil {
+	if err := d.keys("", doc, "schema_version", "model", "explore", "provider", "agent", "shell", "context", "sessions", "isolate", "read", "permissions", "updates", "web", "ui", "tools", "hooks", "mcp", "telemetry", "extensions"); err != nil {
 		return User{}, err
 	}
 	version, ok := doc["schema_version"]
@@ -196,7 +269,7 @@ func validateUser(path string, doc map[string]any) (User, error) {
 	if v, isInt := version.(int64); !isInt || v != UserSchemaVersion {
 		return User{}, userError(path, "schema_version must be the whole number %d, got %s", UserSchemaVersion, show(version))
 	}
-	for _, step := range []func(map[string]any) error{d.model, d.explore, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.permissions, d.updates, d.web, d.ui, d.tools, d.hooks, d.mcp, d.telemetry} {
+	for _, step := range []func(map[string]any) error{d.model, d.explore, d.provider, d.agent, d.shell, d.context, d.sessions, d.isolate, d.read, d.permissions, d.updates, d.web, d.ui, d.tools, d.hooks, d.mcp, d.telemetry, d.extensions} {
 		if err := step(doc); err != nil {
 			return User{}, err
 		}
@@ -222,7 +295,7 @@ func (d *userDecoder) keys(prefix string, table map[string]any, allowed ...strin
 				return d.err("unknown key %q%s; keys are case-sensitive: did you mean %q?", k, where, a)
 			}
 		}
-		return d.err("unknown key %q%s; it takes %s", k, where, plainList(allowed))
+		return d.err("unknown key %q%s; it takes %s", k, where, PlainList(allowed))
 	}
 	return nil
 }
@@ -266,6 +339,31 @@ func (d *userDecoder) limit(table map[string]any, key string, max int64, unit st
 	return int(n), nil
 }
 
+func (d *userDecoder) count(table map[string]any, key string, max int64, unit, zero string) (*int, error) {
+	raw, ok := table[key]
+	if !ok {
+		return nil, nil
+	}
+	n, isInt := raw.(int64)
+	if !isInt || n < 0 || n > max {
+		return nil, d.err("%s must be a whole number of %s from 0 (%s) to %d, got %s", key, unit, zero, max, show(raw))
+	}
+	count := int(n)
+	return &count, nil
+}
+
+func (d *userDecoder) flag(table map[string]any, key string) (*bool, error) {
+	raw, ok := table[key]
+	if !ok {
+		return nil, nil
+	}
+	b, isBool := raw.(bool)
+	if !isBool {
+		return nil, d.err("%s must be true or false, got %s", key, show(raw))
+	}
+	return &b, nil
+}
+
 func (d *userDecoder) text(table map[string]any, key string) (string, bool, error) {
 	raw, ok := table[key]
 	if !ok {
@@ -278,10 +376,22 @@ func (d *userDecoder) text(table map[string]any, key string) (string, bool, erro
 	return s, true, nil
 }
 
+func notText(raw any, choices []string) string {
+	return "must be a string, got " + show(raw) + ": write " + orList(choices)
+}
+
+func ValidShellName(exe string) bool {
+	return exe != "" && len(exe) <= maxExecutableBytes && !strings.ContainsFunc(exe, unicode.IsControl)
+}
+
 func (d *userDecoder) choice(table map[string]any, key string, choices ...string) (string, error) {
-	s, ok, err := d.text(table, key)
-	if err != nil || !ok {
-		return "", err
+	raw, ok := table[key]
+	if !ok {
+		return "", nil
+	}
+	s, isString := raw.(string)
+	if !isString {
+		return "", d.err("%s %s", key, notText(raw, choices))
 	}
 	if !slices.Contains(choices, s) {
 		return "", d.err("%s must be %s, got %q", key, orList(choices), s)
@@ -365,9 +475,18 @@ func (d *userDecoder) provider(doc map[string]any) error {
 }
 
 func (d *userDecoder) agent(doc map[string]any) error {
-	t, err := d.table(doc, "agent", "max_turns", "max_tool_calls", "max_run_cost_usd")
+	t, err := d.table(doc, "agent", "max_turns", "max_tool_calls", "max_run_cost_usd", "builder", "autopilot", "read_only")
 	if err != nil || t == nil {
 		return err
+	}
+	if d.user.Builder, err = d.flag(t, "builder"); err != nil {
+		return prefixed(err, "agent.")
+	}
+	if d.user.Autopilot, err = d.flag(t, "autopilot"); err != nil {
+		return prefixed(err, "agent.")
+	}
+	if d.user.ReadOnly, err = d.flag(t, "read_only"); err != nil {
+		return prefixed(err, "agent.")
 	}
 	if d.user.MaxTurns, err = d.limit(t, "max_turns", MaxTurns, "model replies"); err != nil {
 		return prefixed(err, "agent.")
@@ -409,7 +528,7 @@ func runCostMicroUSD(usd float64, shown string) (int64, string) {
 }
 
 func (d *userDecoder) shell(doc map[string]any) error {
-	t, err := d.table(doc, "shell", "executable", "runner", "timeout_seconds", "max_output_bytes")
+	t, err := d.table(doc, "shell", "executable", "runner", "timeout_seconds", "max_output_bytes", "watch_notice_seconds", "watch_repeat_seconds")
 	if err != nil || t == nil {
 		return err
 	}
@@ -418,12 +537,12 @@ func (d *userDecoder) shell(doc map[string]any) error {
 		return prefixed(err, "shell.")
 	}
 	if ok {
-		if exe == "" || len(exe) > maxExecutableBytes || strings.ContainsFunc(exe, unicode.IsControl) {
+		if !ValidShellName(exe) {
 			return d.err("shell.executable must be a program name or path of 1 to %d bytes with no control characters, got %q", maxExecutableBytes, exe)
 		}
 		d.user.Shell = exe
 	}
-	if d.user.ShellRunner, err = d.choice(t, "runner", RunnerLocal, RunnerContainer); err != nil {
+	if d.user.ShellRunner, err = d.choice(t, "runner", keyChoices["shell.runner"]...); err != nil {
 		return prefixed(err, "shell.")
 	}
 	seconds, err := d.whole(t, "timeout_seconds", 1, MaxTimeoutSeconds, "seconds")
@@ -434,6 +553,30 @@ func (d *userDecoder) shell(doc map[string]any) error {
 	if d.user.MaxOutputBytes, err = d.whole(t, "max_output_bytes", MinOutputBytes, MaxOutputBytes, "bytes"); err != nil {
 		return prefixed(err, "shell.")
 	}
+	notice, err := d.whole(t, "watch_notice_seconds", MinWatchSeconds, MaxTimeoutSeconds, "seconds")
+	if err != nil {
+		return prefixed(err, "shell.")
+	}
+	d.user.WatchNotice = time.Duration(notice) * time.Second
+	repeat, err := d.whole(t, "watch_repeat_seconds", MinWatchSeconds, MaxTimeoutSeconds, "seconds")
+	if err != nil {
+		return prefixed(err, "shell.")
+	}
+	d.user.WatchRepeat = time.Duration(repeat) * time.Second
+	return nil
+}
+
+func (d *userDecoder) read(doc map[string]any) error {
+	t, err := d.table(doc, "read", "max_lines", "max_line_chars")
+	if err != nil || t == nil {
+		return err
+	}
+	if d.user.ReadMaxLines, err = d.whole(t, "max_lines", 1, MaxReadLines, "lines"); err != nil {
+		return prefixed(err, "read.")
+	}
+	if d.user.ReadMaxLineChars, err = d.whole(t, "max_line_chars", 1, MaxReadLineChars, "characters"); err != nil {
+		return prefixed(err, "read.")
+	}
 	return nil
 }
 
@@ -442,7 +585,7 @@ func (d *userDecoder) context(doc map[string]any) error {
 	if err != nil || t == nil {
 		return err
 	}
-	if d.user.Compaction, err = d.choice(t, "compaction", CompactionAuto, CompactionOff); err != nil {
+	if d.user.Compaction, err = d.choice(t, "compaction", keyChoices["context.compaction"]...); err != nil {
 		return prefixed(err, "context.")
 	}
 	if d.user.CompactAtTokens, err = d.whole(t, "compact_at_tokens", MinCompactAtTokens, maxCompactAtTokens, "tokens"); err != nil {
@@ -488,11 +631,14 @@ func (d *userDecoder) isolate(doc map[string]any) error {
 }
 
 func (d *userDecoder) permissions(doc map[string]any) error {
-	t, err := d.table(doc, "permissions", "allow", "deny", "ask", "allow_mcp_tools")
+	t, err := d.table(doc, "permissions", "allow", "deny", "ask", "allow_mcp_tools", "allow_extension_tools")
 	if err != nil || t == nil {
 		return err
 	}
 	if d.user.AllowMCPTools, err = d.mcpTools(t); err != nil {
+		return err
+	}
+	if d.user.AllowExtensionTools, err = d.extensionTools(t); err != nil {
 		return err
 	}
 	if d.user.Allow, err = d.permissionEntries(t, "allow"); err != nil {
@@ -560,17 +706,20 @@ func (d *userDecoder) web(doc map[string]any) error {
 }
 
 func (d *userDecoder) ui(doc map[string]any) error {
-	t, err := d.table(doc, "ui", "theme", "notify", "settings_scope", "verbosity")
+	t, err := d.table(doc, "ui", "theme", "notify", "settings_scope", "verbosity", "context_usage", "suggestions", "highlight_code", "paste_chip_lines", "paste_chip_chars", "prompt_history", "resumed_messages")
 	if err != nil || t == nil {
 		return err
 	}
-	if d.user.Notify, err = d.choice(t, "notify", NotifyAuto, NotifyBell, NotifyOff); err != nil {
+	if err := d.uiDisplay(t); err != nil {
 		return prefixed(err, "ui.")
 	}
-	if d.user.SettingsScope, err = d.choice(t, "settings_scope", ScopeAsk, ScopeSession, ScopeDefault); err != nil {
+	if d.user.Notify, err = d.choice(t, "notify", keyChoices["ui.notify"]...); err != nil {
 		return prefixed(err, "ui.")
 	}
-	if d.user.Verbosity, err = d.choice(t, "verbosity", VerbosityMinimal, VerbosityNormal, VerbosityVerbose); err != nil {
+	if d.user.SettingsScope, err = d.choice(t, "settings_scope", keyChoices["ui.settings_scope"]...); err != nil {
+		return prefixed(err, "ui.")
+	}
+	if d.user.Verbosity, err = d.choice(t, "verbosity", keyChoices["ui.verbosity"]...); err != nil {
 		return prefixed(err, "ui.")
 	}
 	value, ok := t["theme"]
@@ -579,11 +728,37 @@ func (d *userDecoder) ui(doc map[string]any) error {
 	}
 	name, isString := value.(string)
 	if !isString || !ValidThemeName(name) {
-		return d.err("ui.theme must be a theme name of 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit, got %s", show(value))
+		return d.err("ui.theme must be a theme name of %s, got %s", ThemeNameShape, show(value))
 	}
 	d.user.Theme = name
 	return nil
 }
+
+func (d *userDecoder) uiDisplay(t map[string]any) error {
+	var err error
+	if d.user.ContextUsage, err = d.choice(t, "context_usage", keyChoices["ui.context_usage"]...); err != nil {
+		return err
+	}
+	if d.user.Suggestions, err = d.flag(t, "suggestions"); err != nil {
+		return err
+	}
+	if d.user.HighlightCode, err = d.flag(t, "highlight_code"); err != nil {
+		return err
+	}
+	if d.user.PasteChipLines, err = d.whole(t, "paste_chip_lines", 1, MaxPasteChipLines, "lines"); err != nil {
+		return err
+	}
+	if d.user.PasteChipChars, err = d.whole(t, "paste_chip_chars", 1, MaxPasteChipChars, "characters"); err != nil {
+		return err
+	}
+	if d.user.PromptHistory, err = d.count(t, "prompt_history", MaxPromptHistory, "prompts", "no prompt history"); err != nil {
+		return err
+	}
+	d.user.ResumedMessages, err = d.count(t, "resumed_messages", MaxResumedMessages, "messages", "none shown")
+	return err
+}
+
+const ThemeNameShape = "1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit"
 
 func ValidThemeName(name string) bool {
 	if name == "" || len(name) > 64 || name[0] == '-' {
@@ -637,25 +812,20 @@ func show(v any) string {
 	return fmt.Sprintf("%v", v)
 }
 
-func plainList(items []string) string {
-	switch len(items) {
-	case 0:
-		return "nothing"
-	case 1:
-		return items[0]
-	}
-	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
+func PlainList(items []string) string {
+	return cmp.Or(conversation.JoinAnd(items), "nothing")
 }
 
 func orList(items []string) string {
+	return conversation.JoinOr(goQuoted(items))
+}
+
+func goQuoted(items []string) []string {
 	quoted := make([]string, len(items))
 	for i, s := range items {
-		quoted[i] = fmt.Sprintf("%q", s)
+		quoted[i] = strconv.Quote(s)
 	}
-	if len(quoted) < 2 {
-		return strings.Join(quoted, "")
-	}
-	return strings.Join(quoted[:len(quoted)-1], ", ") + " or " + quoted[len(quoted)-1]
+	return quoted
 }
 
 func sortedKeys[V any](table map[string]V) []string {

@@ -36,7 +36,7 @@ func MergeSystem() string {
 
 func MergeBrief(reports []NamedReport) string {
 	var s strings.Builder
-	fmt.Fprintf(&s, "The reports of %s follow.\n", countOf(len(reports), "reviewer", "reviewers"))
+	fmt.Fprintf(&s, "The reports of %s follow.\n", CountOf(len(reports), "reviewer", "reviewers"))
 	for _, r := range reports {
 		fmt.Fprintf(&s, "\n<report reviewer=%q>\n%s\n</report>\n", r.Name, strings.TrimRight(r.Text, "\n"))
 	}
@@ -81,7 +81,7 @@ func AdjudicatorBrief(change ReviewChange, f MergedFinding, now time.Time) strin
 		fmt.Fprintf(&s, "HEAD pointed at %s when the review started; the change is %s.\n", change.Head, change.Holds())
 	}
 	s.WriteString("\nThe claim:\n<claim>\n" + strings.TrimSpace(f.Claim) + "\n</claim>\n")
-	fmt.Fprintf(&s, "\nWhere: %s\n", oneLine(f.Location))
+	fmt.Fprintf(&s, "\nWhere: %s\n", OneLine(f.Location))
 	if strings.TrimSpace(f.Fix) != "" {
 		s.WriteString("\nThe proposed correction:\n<correction>\n" + strings.TrimSpace(f.Fix) + "\n</correction>\n")
 		s.WriteString("Does this correction remove the failure and keep what must still work?\n")

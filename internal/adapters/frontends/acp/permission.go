@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -15,7 +16,6 @@ const (
 	optionAllowAlways = "allow-always"
 	optionSession     = "allow-session"
 	optionReject      = "reject-once"
-	mcpAllowKey       = "permissions.allow_mcp_tools"
 	escapedWarning    = "Warning: this change holds characters shown above as escapes, such as hidden, control or look-alike characters; the diff your editor shows may show them as they are."
 )
 
@@ -29,12 +29,16 @@ func (s *sess) Ask(ctx context.Context, req permission.ApprovalRequest) (permiss
 		snapshot = tc.snapshot
 	}
 	s.mu.Unlock()
-	title := askTitle(req.Action)
-	if req.Asker != "" {
-		title = "The " + req.Asker + " asks: " + title
+	title := req.Action.AskTitle()
+	if asker := req.Who(); asker != "" {
+		title = "The " + asker + " asks: " + title
 		if !ok {
 			snapshot = s.describe(req.CallID, req.Action)
 		}
+	}
+	if req.Extension != "" {
+		title = "The extension " + s.a.cfg.Sanitizer.Sanitize(req.Extension) + " asks: " + title
+		snapshot = s.describe(req.CallID, req.Action)
 	}
 	params := permissionParams{
 		SessionID:   s.id,
@@ -50,6 +54,10 @@ func (s *sess) Ask(ctx context.Context, req permission.ApprovalRequest) (permiss
 		return permission.Answer{}, permission.ErrPromptCancelled
 	}
 	s.setState(stateRunning)
+	if editorErr, answered := errors.AsType[*editorError](err); answered {
+		s.notice("warning", fmt.Sprintf("the editor answered the permission request for %s with %v instead of a choice, so it counts as rejected", req.CallID, editorErr))
+		return permission.Answer{Choice: permission.ChoiceDeny}, nil
+	}
 	if err != nil {
 		s.notice("warning", fmt.Sprintf("the permission request for %s got no answer, so it counts as rejected: %v", req.CallID, err))
 		return permission.Answer{Choice: permission.ChoiceDeny}, nil
@@ -69,7 +77,7 @@ func answer(raw []byte, req permission.ApprovalRequest) permission.Answer {
 		switch {
 		case req.Action.Kind == permission.ActionCommand && req.Offer.AlwaysAllow:
 			return permission.Answer{Choice: permission.ChoiceAlwaysAllow, Entry: permission.ExactEntry(req.Shell.Words...)}
-		case req.Action.Kind == permission.ActionMCP && req.Offer.AlwaysAllow:
+		case req.Action.AllowsWholeTool() && req.Offer.AlwaysAllow:
 			return permission.Answer{Choice: permission.ChoiceAlwaysAllow}
 		}
 	case optionSession:
@@ -98,36 +106,17 @@ func (s *sess) options(req permission.ApprovalRequest) []permissionOption {
 	case req.Action.Kind == permission.ActionMCP && req.Offer.AlwaysAllow:
 		opts = append(opts, permissionOption{
 			OptionID: optionAllowAlways,
-			Name:     fmt.Sprintf("Always allow the MCP tool %s (adds it to %s in %s)", reveal(req.Action.Tool), mcpAllowKey, reveal(req.Offer.AllowlistPath)),
+			Name:     fmt.Sprintf("Always allow the MCP tool %s (adds it to %s in %s)", reveal(req.Action.Tool), permission.MCPAllowKey, reveal(req.Offer.AllowlistPath)),
+			Kind:     "allow_always",
+		})
+	case req.Action.Kind == permission.ActionExtension && req.Offer.AlwaysAllow:
+		opts = append(opts, permissionOption{
+			OptionID: optionAllowAlways,
+			Name:     fmt.Sprintf("Always allow the extension tool %s while its module is unchanged (adds it to %s in %s)", reveal(req.Action.Tool), permission.ExtensionAllowKey, reveal(req.Offer.AllowlistPath)),
 			Kind:     "allow_always",
 		})
 	}
 	return append(opts, permissionOption{OptionID: optionReject, Name: "Reject", Kind: "reject_once"})
-}
-
-func askTitle(a permission.Action) string {
-	switch a.Kind {
-	case permission.ActionCommand:
-		if a.Background {
-			return "Run this command in the background?"
-		}
-		return "Run this command?"
-	case permission.ActionEdit:
-		if a.Edit.Create {
-			return "Write this file?"
-		}
-		return "Apply this edit?"
-	case permission.ActionMCP:
-		return "Call this MCP tool?"
-	case permission.ActionRead:
-		return "Read this file?"
-	case permission.ActionSearch:
-		if a.Read.Location != permission.LocationOutside {
-			return "Search inside the project?"
-		}
-		return "Search outside the project?"
-	}
-	return "Allow this tool call?"
 }
 
 func (s *sess) askDescription(req permission.ApprovalRequest) string {
@@ -152,7 +141,7 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 			b.WriteString("\nThis is a protected path, so it always asks.")
 		}
 		if a.Edit.Target != "" {
-			b.WriteString("\nIt is a symbolic link to " + fenced(reveal(a.Edit.Target)))
+			b.WriteString("\nIt is a symbolic link to:\n" + fenced(reveal(a.Edit.Target)))
 		}
 		b.WriteString(s.editChange(a.Edit))
 	case permission.ActionRead:
@@ -160,23 +149,29 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 		b.WriteString(fenced(reveal(r.Shown)))
 		fmt.Fprintf(&b, "\n%s, %s.", r.Range(), r.Where())
 		if r.Linked {
-			b.WriteString("\nIt is a link to " + fenced(reveal(r.Real)))
+			b.WriteString("\nIt is a link to:\n" + fenced(reveal(r.Real)))
 		}
 	case permission.ActionSearch:
 		r := a.Read
 		b.WriteString(fenced(reveal(r.Shown)))
 		fmt.Fprintf(&b, "\n%s, %s.", reveal(a.Search.Describe("")), r.Where())
 		if r.Linked {
-			b.WriteString("\nIt is a link to " + fenced(reveal(r.Real)))
+			b.WriteString("\nIt is a link to:\n" + fenced(reveal(r.Real)))
 		}
 	case permission.ActionMCP:
 		fmt.Fprintf(&b, "Server %s, tool %s, arguments:\n%s", inlineCode(reveal(a.MCP.Server)), inlineCode(reveal(a.MCP.Tool)), fenced(reveal(a.MCP.Arguments)))
 	}
+	for _, line := range req.Warnings {
+		b.WriteString("\n⚑ " + s.a.cfg.Sanitizer.Sanitize(line))
+	}
 	if req.OutcomeUnknownRepeat {
-		b.WriteString("\nThis repeats an action whose outcome is unknown after a crash.")
+		b.WriteString("\nThis repeats an action whose outcome is unknown.")
 	}
 	if req.Notice != "" {
 		b.WriteString("\n" + s.a.cfg.Sanitizer.Sanitize(req.Notice))
+	}
+	if req.Extension != "" {
+		b.WriteString("\nasked by the extension " + s.a.cfg.Sanitizer.Sanitize(req.Extension))
 	}
 	if req.Reason != "" {
 		b.WriteString("\n" + s.a.cfg.Sanitizer.Sanitize(req.Reason))
@@ -186,10 +181,13 @@ func (s *sess) askDescription(req permission.ApprovalRequest) string {
 
 func (s *sess) editChange(e permission.EditChange) string {
 	reveal := s.a.cfg.Sanitizer.Reveal
+	if e.Change != "" {
+		return "\nThe change: " + inlineCode(reveal(e.Change))
+	}
 	parts := []string{e.Diff}
 	var b strings.Builder
 	if e.Diff != "" && e.Location != permission.LocationOutside {
-		b.WriteString("\nThe change:\n" + fenced(reveal(e.Diff)))
+		b.WriteString("\nThe change:\n" + fenced(strings.Join(permission.ShortenLongLines(strings.Split(reveal(e.Diff), "\n")), "\n")))
 	} else {
 		parts = []string{e.OldText, e.NewText}
 		b.WriteString("\nOld text:\n" + fenced(reveal(e.OldText)) + "\nNew text:\n" + fenced(reveal(e.NewText)))
@@ -228,6 +226,9 @@ func (s *sess) Report(_ context.Context, effect permission.Effect) error {
 	text := effect.Describe(path, reason)
 	if text == "" {
 		return nil
+	}
+	if back := effect.TakenBackWith(); back != "" {
+		text += "; " + back
 	}
 	severity := "info"
 	if effect.Kind == permission.EffectAllowlistFailed {

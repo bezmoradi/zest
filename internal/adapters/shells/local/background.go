@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -15,6 +17,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/bezmoradi/zest/internal/adapters/procgroup"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	"github.com/bezmoradi/zest/internal/core/execution/ports"
 )
@@ -24,6 +27,7 @@ const (
 	stoppedByTool = "stopped by shell_stop"
 	stoppedAtEnd  = "stopped when the session ended"
 	notStarted    = "not started"
+	mostNamed     = 5
 )
 
 type Background struct {
@@ -43,6 +47,7 @@ type bgShell struct {
 	pgid    int
 	started time.Time
 	termAt  atomic.Int64
+	empty   atomic.Bool
 	ended   func()
 	done    chan struct{}
 
@@ -54,6 +59,7 @@ type bgShell struct {
 	lastOut time.Time
 	readAt  int64
 	end     string
+	exit    domain.ShellExit
 	stopped string
 }
 
@@ -83,7 +89,7 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 	if err := checkDir(opts.Dir); err != nil {
 		return domain.BackgroundShell{}, err
 	}
-	program, _, err := programArgs(info.Path, opts)
+	plan, err := planLaunch(info.Path, opts)
 	if err != nil {
 		return domain.BackgroundShell{}, err
 	}
@@ -91,23 +97,28 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 	if err != nil {
 		return domain.BackgroundShell{}, fmt.Errorf("create launch gate pipe: %w", err)
 	}
+	out, err := r.openOutputPipe(ctx)
+	if err != nil {
+		return domain.BackgroundShell{}, errors.Join(err, closeGate(gateRead), closeGate(gateWrite))
+	}
 	s := &bgShell{command: opts.Command, ended: opts.Ended, done: make(chan struct{})}
-	cmd := exec.Command(info.Path, append([]string{"-c", gateScript, gateName}, program...)...)
+	cmd := exec.Command(info.Path, plan.args...)
 	cmd.Dir = opts.Dir
 	cmd.Env = append([]string{}, opts.Env...)
-	cmd.Stdout = s
-	cmd.Stderr = s
+	cmd.Stdout = out.writer
+	cmd.Stderr = out.writer
 	cmd.ExtraFiles = []*os.File{gateRead}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.WaitDelay = defaultGrace
 	err = r.start(cmd, true)
 	readErr := gateRead.Close()
 	if readErr != nil {
 		readErr = fmt.Errorf("close the launch gate's read end: %w", readErr)
 	}
 	if err != nil {
-		return domain.BackgroundShell{}, errors.Join(fmt.Errorf("start shell %s: %w", info.Path, err), readErr, closeGate(gateWrite))
+		return domain.BackgroundShell{}, errors.Join(fmt.Errorf("start shell %s: %w", info.Path, err), readErr, closeGate(gateWrite), out.discard())
 	}
+	go out.drain(s.keep)
+	held := errors.Join(readErr, out.closeWriter())
 	s.pgid, s.started = cmd.Process.Pid, time.Now()
 	b.mu.Lock()
 	b.next++
@@ -115,9 +126,13 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 	b.shells[s.id] = s
 	b.order = append(b.order, s.id)
 	b.mu.Unlock()
-	gateErr := release(s.pgid, launched, gateWrite, readErr)
-	go b.wait(cmd, s)
-	if gateErr != nil {
+	named := func(l domain.Launch) error {
+		l.ShellID = s.id
+		return launched(l)
+	}
+	stoppedFirst, gateErr := release(s.pgid, named, gateWrite, plan.feed, held)
+	go b.wait(cmd, s, out)
+	if gateErr = errors.Join(stoppedFirst, gateErr); gateErr != nil {
 		_, stopErr := b.stop(s, notStarted)
 		b.forget(s.id)
 		return domain.BackgroundShell{}, errors.Join(gateErr, stopErr)
@@ -125,20 +140,37 @@ func (b *Background) Start(ctx context.Context, opts domain.RunOptions, launched
 	return s.info(), nil
 }
 
-func (b *Background) wait(cmd *exec.Cmd, s *bgShell) {
+func (b *Background) wait(cmd *exec.Cmd, s *bgShell, out *outputPipe) {
 	defer b.onPanic()
 	waitErr := cmd.Wait()
-	stopErr := b.runner.stopGroup(s.pgid, &s.termAt)
-	finishErr := b.runner.finished(s.pgid)
+	left, stopErr := b.runner.leftBehind(s.pgid)
+	s.empty.Store(!left)
+	outErr := waitOutputs(time.Now().Add(defaultGrace), out)
+	if left && s.termAt.Load() == 0 {
+		left, stopErr = outlives(s.pgid)
+	}
+	var leftovers map[int]string
+	if left {
+		var nameErr error
+		leftovers, nameErr = groupMembers(s.pgid)
+		stopErr = errors.Join(nameErr, b.runner.stopGroup(s.pgid, &s.termAt))
+	}
+	s.empty.Store(!left || stopErr == nil)
+	adopted, finishErr := b.runner.finished(s.pgid)
 	end := "ended"
+	var exit domain.ShellExit
 	if state := cmd.ProcessState; state != nil {
-		signal := ""
 		if status, ok := state.Sys().(syscall.WaitStatus); ok && status.Signaled() {
-			signal = unix.SignalName(status.Signal())
+			exit.Signal = unix.SignalName(status.Signal())
 		}
-		end = domain.ExitDescription(state.ExitCode(), signal)
+		exit.Code, exit.HasCode = state.ExitCode(), exit.Signal == ""
+		end = domain.ExitDescription(exit.Code, exit.Signal)
 	} else if waitErr != nil {
 		end = "ended: " + waitErr.Error()
+	}
+	end += describeStopped(slices.AppendSeq(slices.Collect(maps.Values(leftovers)), maps.Values(adopted)))
+	if outErr != nil {
+		end += "; reading its output failed: " + outErr.Error()
 	}
 	if err := errors.Join(stopErr, finishErr); err != nil {
 		end += "; cleaning up after it failed: " + err.Error()
@@ -147,7 +179,7 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell) {
 	if s.stopped != "" {
 		end = s.stopped
 	}
-	s.end = end
+	s.end, s.exit = end, exit
 	s.dropReadOutput()
 	s.mu.Unlock()
 	if s.ended != nil {
@@ -156,7 +188,21 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell) {
 	close(s.done)
 }
 
-func (s *bgShell) Write(p []byte) (int, error) {
+func describeStopped(names []string) string {
+	slices.Sort(names)
+	switch count := len(names); {
+	case count == 0:
+		return ""
+	case count == 1:
+		return "; Zest stopped a process it left running: " + names[0]
+	case count > mostNamed:
+		return fmt.Sprintf("; Zest stopped %d processes it left running: %s and %d more", count, strings.Join(names[:mostNamed], ", "), count-mostNamed)
+	default:
+		return fmt.Sprintf("; Zest stopped %d processes it left running: %s", count, strings.Join(names, ", "))
+	}
+}
+
+func (s *bgShell) keep(p []byte) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.total += int64(len(p))
@@ -171,17 +217,16 @@ func (s *bgShell) Write(p []byte) (int, error) {
 		rest = rest[n:]
 	}
 	if len(rest) == 0 {
-		return len(p), nil
+		return
 	}
 	if len(rest) >= len(s.ring) {
 		copy(s.ring, rest[len(rest)-len(s.ring):])
 		s.start = 0
-		return len(p), nil
+		return
 	}
 	n := copy(s.ring[s.start:], rest)
 	copy(s.ring, rest[n:])
 	s.start = (s.start + len(rest)) % len(s.ring)
-	return len(p), nil
 }
 
 func growRing(ring []byte, n int) []byte {
@@ -202,7 +247,7 @@ func (s *bgShell) dropReadOutput() {
 func (s *bgShell) info() domain.BackgroundShell {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return domain.BackgroundShell{ID: s.id, Command: s.command, PGID: s.pgid, Started: s.started, Running: s.end == "", End: s.end, LastOutput: s.lastOut}
+	return domain.BackgroundShell{ID: s.id, Command: s.command, PGID: s.pgid, Started: s.started, Running: s.end == "", End: s.end, Exit: s.exit, LastOutput: s.lastOut}
 }
 
 func (s *bgShell) read() domain.ShellOutput {
@@ -275,7 +320,10 @@ func (b *Background) stop(s *bgShell, why string) (domain.ShellOutput, error) {
 	if !running {
 		return s.read(), nil
 	}
-	err := b.runner.stopGroup(s.pgid, &s.termAt)
+	var err error
+	if !s.empty.Load() {
+		err = b.runner.stopGroup(s.pgid, &s.termAt)
+	}
 	<-s.done
 	if err != nil {
 		return s.read(), fmt.Errorf("stopping %s (process group %d): %w", s.id, s.pgid, err)
@@ -317,7 +365,9 @@ func (b *Background) StopAll() error {
 	var mu sync.Mutex
 	for _, s := range shells {
 		wg.Go(func() {
-			if _, err := b.stop(s, stoppedAtEnd); err != nil {
+			_, err := b.stop(s, stoppedAtEnd)
+			<-s.done
+			if err != nil {
 				mu.Lock()
 				errs = append(errs, err)
 				mu.Unlock()
@@ -337,17 +387,15 @@ func (b *Background) StopAll() error {
 func (b *Background) KillAll() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	var errs []error
+	names := map[int]string{}
 	for _, s := range b.shells {
 		s.mu.Lock()
 		ended := s.end != ""
 		s.mu.Unlock()
-		if ended {
+		if ended || s.empty.Load() {
 			continue
 		}
-		if err := signalGroup(s.pgid, syscall.SIGKILL); err != nil {
-			errs = append(errs, fmt.Errorf("stopping background shell %s (process group %d): %w", s.id, s.pgid, err))
-		}
+		names[s.pgid] = fmt.Sprintf("background shell %s (process group %d)", s.id, s.pgid)
 	}
-	return errors.Join(errs...)
+	return procgroup.KillEach(names)
 }

@@ -1,28 +1,36 @@
 package local
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/bezmoradi/zest/internal/adapters/procgroup"
 )
 
-const clockTicks = 100
+const (
+	clockTicks   = 100
+	killWait     = 500 * time.Millisecond
+	markVariable = "ZEST_COMMAND="
+)
 
 const startTimeExact = false
+
+var marksGiven int
 
 func setupProcess() error {
 	return unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
 }
 
 func processStartTime(pid int) (time.Time, error) {
-	fields, err := statFields(pid)
+	fields, err := procgroup.Stat(pid)
 	if err != nil {
 		return time.Time{}, err
 	}
@@ -59,111 +67,131 @@ func bootTime() (time.Time, error) {
 	return time.Time{}, errors.New("boot time not found in /proc/stat")
 }
 
-func statFields(pid int) ([]string, error) {
-	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
-	if err != nil {
-		return nil, err
-	}
-	_, rest, ok := bytes.CutLast(data, []byte(")"))
-	if !ok {
-		return nil, fmt.Errorf("malformed /proc/%d/stat", pid)
-	}
-	return strings.Fields(string(rest)), nil
-}
-
-func groupAlive(pgid int) (bool, error) {
-	reapErr := reapAdopted(pgid)
-	err := syscall.Kill(-pgid, 0)
-	switch {
-	case err == nil, errors.Is(err, syscall.EPERM):
-		return true, reapErr
-	case errors.Is(err, syscall.ESRCH):
-		return false, reapErr
-	}
-	return false, errors.Join(fmt.Errorf("checking process group %d: %w", pgid, err), reapErr)
-}
-
-func reapAdopted(pgid int) error {
-	entries, err := os.ReadDir("/proc")
-	if err != nil {
-		return fmt.Errorf("listing processes in /proc: %w", err)
-	}
-	self := strconv.Itoa(os.Getpid())
-	group := strconv.Itoa(pgid)
-	for _, entry := range entries {
-		pid, err := strconv.Atoi(entry.Name())
-		if err != nil || pid == pgid {
-			continue
-		}
-		fields, skip, err := liveStat(pid)
-		if err != nil {
-			return err
-		}
-		if skip {
-			continue
-		}
-		if fields[0] == "Z" && fields[1] == self && fields[2] == group {
-			var status unix.WaitStatus
-			if _, err := unix.Wait4(pid, &status, unix.WNOHANG, nil); err != nil && !errors.Is(err, unix.ECHILD) {
-				return fmt.Errorf("reaping process %d: %w", pid, err)
-			}
-		}
-	}
-	return nil
-}
-
-func liveStat(pid int) ([]string, bool, error) {
-	fields, err := statFields(pid)
-	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH) || errors.Is(err, os.ErrPermission) {
-		return nil, true, nil
-	}
-	if err != nil {
-		return nil, false, fmt.Errorf("reading the state of process %d: %w", pid, err)
-	}
-	if len(fields) < 4 {
-		return nil, false, fmt.Errorf("short /proc/%d/stat", pid)
-	}
-	return fields, false, nil
-}
-
 type adoptee struct {
-	pid  int
-	pgrp int
+	pid    int
+	pgrp   int
+	sid    int
+	zombie bool
+	own    bool
 }
 
-func killAdopted(reap, sessionEnds bool) error {
+func nextMark() string {
+	marksGiven++
+	return ownMarks() + strconv.Itoa(marksGiven)
+}
+
+func ownMarks() string {
+	return markVariable + strconv.Itoa(os.Getpid()) + "."
+}
+
+func markOf(pid int) (string, error) {
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/environ")
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ESRCH) || errors.Is(err, os.ErrPermission) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading which command started process %d: %w", pid, err)
+	}
+	for variable := range strings.SplitSeq(string(data), "\x00") {
+		if strings.HasPrefix(variable, ownMarks()) {
+			return variable, nil
+		}
+	}
+	return "", nil
+}
+
+func killAdopted(ended *endedCommand) (map[int]string, error) {
+	reap := ended != nil
 	if reap {
 		if err := reapOrphanZombies(); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	own := unix.Getpgrp()
 	deadline := time.Now().Add(killWait)
 	var errs []error
+	stopped := map[int]string{}
 	for {
-		found, err := adopted(sessionEnds)
+		found, err := adopted(ended)
 		if err != nil {
-			return errors.Join(append(errs, err)...)
+			return stopped, errors.Join(append(errs, err)...)
 		}
 		if len(found) == 0 {
-			return errors.Join(errs...)
+			return stopped, errors.Join(errs...)
 		}
 		for _, p := range found {
+			if p.own && !p.zombie {
+				errs = append(errs, p.nameInto(stopped, own))
+			}
 			if p.pgrp > 1 && p.pgrp != own {
 				errs = append(errs, kill(-p.pgrp))
 			}
 			errs = append(errs, kill(p.pid))
 		}
 		if !reap {
-			return errors.Join(errs...)
+			return stopped, errors.Join(errs...)
 		}
 		for _, p := range found {
 			errs = append(errs, reapProcess(p.pid, deadline))
 		}
 		if time.Now().After(deadline) {
-			return errors.Join(errs...)
+			return stopped, errors.Join(errs...)
 		}
 	}
+}
+
+func (p *adoptee) nameInto(stopped map[int]string, own int) error {
+	if p.pgrp > 1 && p.pgrp != own {
+		members, err := groupMembers(p.pgrp)
+		maps.Copy(stopped, members)
+		return err
+	}
+	name, err := nameOf(p.pid)
+	if name != "" {
+		stopped[p.pid] = name
+	}
+	return err
+}
+
+func groupMembers(pgid int) (map[int]string, error) {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil, fmt.Errorf("listing processes in /proc: %w", err)
+	}
+	group := strconv.Itoa(pgid)
+	members := map[int]string{}
+	for _, entry := range entries {
+		pid, err := strconv.Atoi(entry.Name())
+		if err != nil {
+			continue
+		}
+		fields, skip, err := procgroup.LiveStat(pid)
+		if err != nil {
+			return members, err
+		}
+		if skip || fields[0] == "Z" || fields[2] != group {
+			continue
+		}
+		name, err := nameOf(pid)
+		if err != nil {
+			return members, err
+		}
+		if name != "" {
+			members[pid] = name
+		}
+	}
+	return members, nil
+}
+
+func nameOf(pid int) (string, error) {
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm")
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ESRCH) || errors.Is(err, os.ErrPermission) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("reading the name of process %d: %w", pid, err)
+	}
+	return strings.TrimSuffix(string(data), "\n"), nil
 }
 
 func kill(pid int) error {
@@ -173,7 +201,7 @@ func kill(pid int) error {
 	return nil
 }
 
-func adopted(sessionEnds bool) ([]adoptee, error) {
+func adopted(ended *endedCommand) ([]adoptee, error) {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {
 		return nil, fmt.Errorf("listing processes in /proc: %w", err)
@@ -194,7 +222,7 @@ func adopted(sessionEnds bool) ([]adoptee, error) {
 		if _, ok := shells[pid]; ok {
 			continue
 		}
-		fields, skip, err := liveStat(pid)
+		fields, skip, err := procgroup.LiveStat(pid)
 		if err != nil {
 			return nil, err
 		}
@@ -209,22 +237,44 @@ func adopted(sessionEnds bool) ([]adoptee, error) {
 		if err != nil {
 			return nil, fmt.Errorf("reading the session of process %d: %w", pid, err)
 		}
-		if !leftover(pgrp, sid, sessionEnds) {
-			continue
+		p := adoptee{pid: pid, pgrp: pgrp, sid: sid, zombie: fields[0] == "Z"}
+		left, err := p.leftover(ended)
+		if err != nil {
+			return nil, err
 		}
-		found = append(found, adoptee{pid: pid, pgrp: pgrp})
+		if left {
+			found = append(found, p)
+		}
 	}
 	return found, nil
 }
 
-func leftover(pgrp, sid int, sessionEnds bool) bool {
-	_, liveGroup := shells[pgrp]
-	_, liveSession := shells[sid]
+func (p *adoptee) leftover(ended *endedCommand) (bool, error) {
+	_, liveGroup := shells[p.pgrp]
+	_, liveSession := shells[p.sid]
 	if liveGroup || liveSession {
-		return false
+		return false, nil
 	}
-	_, fromShell := started[sid]
-	return fromShell || sessionEnds || len(background) == 0
+	if ended == nil {
+		return true, nil
+	}
+	if _, fromShell := started[p.sid]; fromShell {
+		p.own = p.sid == ended.pid
+		return true, nil
+	}
+	if len(background) > 0 {
+		return false, nil
+	}
+	mark, err := markOf(p.pid)
+	if err != nil {
+		return false, err
+	}
+	if mark == "" {
+		p.own = true
+		return len(shells) == 0, nil
+	}
+	p.own = mark == ended.mark
+	return p.own || !slices.Contains(slices.Collect(maps.Values(shells)), mark), nil
 }
 
 func reapOrphanZombies() error {
@@ -244,16 +294,15 @@ func reapOrphanZombies() error {
 		if err != nil {
 			continue
 		}
-		fields, skip, err := liveStat(pid)
+		fields, skip, err := procgroup.LiveStat(pid)
 		if err != nil {
 			return err
 		}
 		if skip || fields[0] != "Z" || fields[1] != self || fields[3] != session || fields[2] == ownGroup || fields[2] == entry.Name() {
 			continue
 		}
-		var status unix.WaitStatus
-		if _, err := unix.Wait4(pid, &status, unix.WNOHANG, nil); err != nil && !errors.Is(err, unix.ECHILD) {
-			return fmt.Errorf("reaping process %d: %w", pid, err)
+		if err := procgroup.Collect(pid); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -274,4 +323,19 @@ func reapProcess(pid int, deadline time.Time) error {
 		}
 		time.Sleep(pollInterval)
 	}
+}
+
+func newPipe() ([2]int, error) {
+	var fds [2]int
+	err := unix.Pipe2(fds[:], unix.O_CLOEXEC)
+	return fds, err
+}
+
+const batchOutput = true
+
+func growPipe(fd, size int) (bool, error) {
+	if _, err := unix.FcntlInt(uintptr(fd), unix.F_SETPIPE_SZ, size); err != nil {
+		return false, err
+	}
+	return true, nil
 }

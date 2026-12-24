@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"sync"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/sanitizers/ansi"
 	"github.com/bezmoradi/zest/internal/adapters/tools/read"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -47,16 +49,16 @@ type readScope struct {
 	neverAsks  string
 }
 
-func newReadTool(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (agentports.Tool, error) {
-	readCfg, err := readConfig(cfg, root, sanitizer, saved, scope)
+func newReadTool(ctx context.Context, cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (agentports.Tool, error) {
+	readCfg, err := readConfig(ctx, cfg, root, sanitizer, saved, scope)
 	if err != nil {
 		return nil, err
 	}
 	return read.New(readCfg)
 }
 
-func newSearchTool(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (agentports.Tool, error) {
-	readCfg, err := readConfig(cfg, root, sanitizer, saved, scope)
+func newSearchTool(ctx context.Context, cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (agentports.Tool, error) {
+	readCfg, err := readConfig(ctx, cfg, root, sanitizer, saved, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -70,18 +72,22 @@ func isolatedOnly(sh shell, reason string) string {
 	return ""
 }
 
-func readConfig(cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (read.Config, error) {
+func readConfig(ctx context.Context, cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder, scope readScope) (read.Config, error) {
 	wiring, ok := providerWirings[cfg.Provider]
 	if !ok {
 		return read.Config{}, fmt.Errorf("unknown provider %q", cfg.Provider)
 	}
 	return read.Config{
-		Sanitizer:   sanitizer,
-		SessionRoot: root,
-		Guarded:     zestFolders(cfg.Paths),
-		SavedOutput: saved.get,
-		InsideOnly:  scope.insideOnly,
-		NeverAsks:   scope.neverAsks,
-		Images:      wiring.images(),
+		Sanitizer:    sanitizer,
+		SessionRoot:  root,
+		Guarded:      zestFolders(cfg.Paths),
+		SavedOutput:  saved.get,
+		InsideOnly:   scope.insideOnly,
+		NeverAsks:    scope.neverAsks,
+		Images:       wiring.images(),
+		MaxLines:     cfg.ReadMaxLines,
+		MaxLineChars: cfg.ReadMaxLineChars,
+		Secrets:      hiddenKeys(ctx, cfg),
+		Escapes:      ansi.NextInEscape,
 	}, nil
 }

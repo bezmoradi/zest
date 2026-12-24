@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 var (
@@ -28,24 +29,32 @@ const (
 	ErrorTimeout
 	ErrorMalformedStream
 	ErrorCancelled
+	ErrorThinkingRefused
+	ErrorToolChangeRefused
+	ErrorModelUnavailable
+	ErrorConflict
 )
 
 var errorKindNames = map[ErrorKind]string{
-	ErrorAuthentication:  "authentication",
-	ErrorPermission:      "permission",
-	ErrorBilling:         "billing",
-	ErrorInvalidRequest:  "invalid request",
-	ErrorNotFound:        "not found",
-	ErrorTooLarge:        "request too large",
-	ErrorContextOverflow: "prompt too long",
-	ErrorRateLimit:       "rate limit",
-	ErrorSpendLimit:      "spend limit",
-	ErrorOverloaded:      "overloaded",
-	ErrorServer:          "server error",
-	ErrorTransport:       "connection error",
-	ErrorTimeout:         "request time limit",
-	ErrorMalformedStream: "malformed response",
-	ErrorCancelled:       "cancelled",
+	ErrorAuthentication:    "authentication",
+	ErrorPermission:        "permission",
+	ErrorBilling:           "billing",
+	ErrorInvalidRequest:    "invalid request",
+	ErrorNotFound:          "not found",
+	ErrorTooLarge:          "request too large",
+	ErrorContextOverflow:   "prompt too long",
+	ErrorRateLimit:         "rate limit",
+	ErrorSpendLimit:        "spend limit",
+	ErrorOverloaded:        "overloaded",
+	ErrorServer:            "server error",
+	ErrorTransport:         "connection error",
+	ErrorTimeout:           "request time limit",
+	ErrorMalformedStream:   "malformed response",
+	ErrorCancelled:         "cancelled",
+	ErrorThinkingRefused:   "earlier thinking refused",
+	ErrorToolChangeRefused: "change of tools refused",
+	ErrorModelUnavailable:  "model not available",
+	ErrorConflict:          "conflict",
 }
 
 func (k ErrorKind) String() string {
@@ -55,13 +64,27 @@ func (k ErrorKind) String() string {
 	return fmt.Sprintf("error kind %d", int(k))
 }
 
+type ToolSwitch int
+
+const (
+	ToolsUnswitched ToolSwitch = iota
+	ToolsSwitched
+	ToolsSwitchCompacted
+)
+
 type ProviderError struct {
-	Kind          ErrorKind
-	Status        int
-	RequestID     string
-	Message       string
-	StreamStarted bool
-	Usage         Usage
+	Kind           ErrorKind
+	Status         int
+	RequestID      string
+	Message        string
+	StreamStarted  bool
+	Usage          Usage
+	CustomEndpoint bool
+	ToolSwitch     ToolSwitch
+}
+
+func (e *ProviderError) About(subject string, status int) bool {
+	return e.Status == status && strings.Contains(strings.ToLower(e.Message), subject)
 }
 
 func (e *ProviderError) Error() string {
@@ -88,7 +111,7 @@ func (e *ProviderError) ResendableAfterStreamStart() bool {
 
 func (e *ProviderError) Unavailable() bool {
 	switch e.Kind {
-	case ErrorOverloaded, ErrorServer, ErrorRateLimit, ErrorTransport:
+	case ErrorOverloaded, ErrorServer, ErrorRateLimit, ErrorTransport, ErrorConflict:
 		return true
 	}
 	return false

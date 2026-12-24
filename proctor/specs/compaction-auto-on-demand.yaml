@@ -687,7 +687,8 @@ scenarios:
             $.unmatched: 0
             "$.entries[5].body.compaction.type": summarize
             "$.entries[6].body.messages[0].content": [{ type: compaction, content: "Summary b ca04 for ${run.id}.", signature: "sig-ca04-b-${run.id}" }]
-          length: { "$.entries[4].body.messages": 7, "$.entries[5].body.messages": 9, "$.entries[6].body.messages": 2 }
+          length: { "$.entries[4].body.messages": 6, "$.entries[5].body.messages": 8, "$.entries[6].body.messages": 2 }
+          excludes: { "$.entries[4].body.messages[-1].content[0].text": "The conversation will be compacted soon" }
           absent: ["$.entries[4].body.compaction", "$.entries[6].body.compaction"]
       - id: journal
         do: files.read
@@ -926,3 +927,84 @@ scenarios:
         with: { root: state, path: "ca04-${run.id}/sessions" }
         expect:
           equal: { $.exists: true }
+  - id: ca-07-failed-compact-journaled
+    name: a /compact whose request fails with an HTTP error is journaled as a failed compaction record, with compaction_failed and the error, as journal.md says it is successful or not, and the conversation goes on unchanged
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer ca07 for ${run.id}" } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "refused ca07 for ${run.id}" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/ca07-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: first-prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "First question ca07 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ca07 for ${run.id}.*/ for commands.*' }
+      - id: compact
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/compact\r" }
+        expect: { equal: { $.closed: false } }
+      - id: failed-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["the compaction request failed", "refused ca07 for ${run.id}", "the conversation is unchanged"] }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+        save: { sid: { from: $.stdout_text, capture: 'Continue: zest --resume ([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' } }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "ca07-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          matches: { $.text: '(?s).*\n\{[^\n]*"type":"compaction",[^\n]*"stop":\{"kind":"compaction_failed","detail":"[^"\n]*refused ca07 for ${run.id}[^\n]*\}[^\n]*"disposition":"discarded","reason":"compaction_failed"\}\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.compaction.type": summarize

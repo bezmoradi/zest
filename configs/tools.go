@@ -4,12 +4,13 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 var (
-	toolName      = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
-	webTools      = []string{"web_search", "web_fetch"}
-	reservedTools = []string{"bash", "edit", "read", "search", "explore", "shell_output", "shell_stop", "skill"}
+	toolName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
+	webTools = []string{"web_search", "web_fetch"}
 )
 
 type ToolArg struct {
@@ -47,6 +48,15 @@ func (d *userDecoder) tools(doc map[string]any) error {
 	return nil
 }
 
+func checkToolNames(path string, user User, own []string) error {
+	for i, t := range user.Tools {
+		if slices.Contains(own, t.Name) {
+			return userError(path, "%s: name %q is one of Zest's own tools (%s); pick another name", entryName(toolsKey, i), t.Name, PlainList(own))
+		}
+	}
+	return nil
+}
+
 func (d *userDecoder) tool(where string, table map[string]any) (Tool, error) {
 	if err := d.entryKeys(where, table, "name", "description", "command", "inputs"); err != nil {
 		return Tool{}, err
@@ -56,10 +66,10 @@ func (d *userDecoder) tool(where string, table map[string]any) (Tool, error) {
 		return Tool{}, err
 	}
 	switch {
-	case slices.Contains(reservedTools, name):
-		return Tool{}, d.err("%s: name %q is one of Zest's own tools (%s); pick another name", where, name, plainList(reservedTools))
 	case slices.Contains(webTools, name) && (d.user.Web == nil || *d.user.Web):
 		return Tool{}, d.err("%s: name %q is the provider's web tool of that name, which the model gets while web.enabled is true; pick another name, or set web.enabled = false", where, name)
+	case strings.HasPrefix(name, permission.ExtensionToolPrefix):
+		return Tool{}, d.err("%s: name %q starts with %s, which Zest keeps for extension tools, named %s<extension>__<tool>; pick another name", where, name, permission.ExtensionToolPrefix, permission.ExtensionToolPrefix)
 	case strings.Contains(name, "__"):
 		return Tool{}, d.err("%s: name %q holds a double underscore (__), which Zest keeps for MCP tools, named <server>__<tool>", where, name)
 	case !toolName.MatchString(name):

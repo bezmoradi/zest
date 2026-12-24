@@ -9,7 +9,10 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const startTimeExact = true
+const (
+	startTimeExact = true
+	endedState     = 5
+)
 
 func setupProcess() error {
 	return nil
@@ -27,17 +30,42 @@ func processStartTime(pid int) (time.Time, error) {
 	return time.Unix(start.Sec, int64(start.Usec)*int64(time.Microsecond)), nil
 }
 
-func groupAlive(pgid int) (bool, error) {
-	err := syscall.Kill(-pgid, 0)
-	switch {
-	case err == nil, errors.Is(err, syscall.EPERM):
-		return true, nil
-	case errors.Is(err, syscall.ESRCH):
-		return false, nil
-	}
-	return false, fmt.Errorf("checking process group %d: %w", pgid, err)
+func nextMark() string {
+	return ""
 }
 
-func killAdopted(bool, bool) error {
-	return nil
+func killAdopted(*endedCommand) (map[int]string, error) {
+	return nil, nil
+}
+
+func groupMembers(pgid int) (map[int]string, error) {
+	processes, err := unix.SysctlKinfoProcSlice("kern.proc.pgrp", pgid)
+	if err != nil {
+		return nil, fmt.Errorf("listing the processes of group %d: %w", pgid, err)
+	}
+	members := map[int]string{}
+	for _, p := range processes {
+		if p.Proc.P_stat != endedState {
+			members[int(p.Proc.P_pid)] = unix.ByteSliceToString(p.Proc.P_comm[:])
+		}
+	}
+	return members, nil
+}
+
+func newPipe() ([2]int, error) {
+	var fds [2]int
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+	if err := unix.Pipe(fds[:]); err != nil {
+		return fds, err
+	}
+	unix.CloseOnExec(fds[0])
+	unix.CloseOnExec(fds[1])
+	return fds, nil
+}
+
+const batchOutput = false
+
+func growPipe(int, int) (bool, error) {
+	return false, nil
 }

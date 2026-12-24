@@ -488,7 +488,8 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": "Saved the session notes ("
             "$.entries[2].body.messages[4].content[0].content": "Saved the session notes ("
             "$.entries[3].body.messages[6].content[0].content": "Saved the session notes ("
-            "$.entries[0].body.tools[?@.name=='notes'].description": ["`- A1: `", "never corrected for typos or speech-to-text", "(replaced by A", "## Replaced agreements", "ask the user instead of recording it as agreed"]
+            "$.entries[0].body.tools[?@.name=='notes'].description": ["`- A1: `", "never corrected for typos or speech-to-text", "(replaced by A", "## Replaced agreements"]
+          matches: { "$.entries[0].body.tools[?@.name=='notes'].description": '(?s).*\. When your reading of the user''s words is a guess, ask the user instead of recording it as agreed\. .*' }
   - id: nt-10-agreed-entries-limit
     name: agreed entries count toward a 16000-character limit of their own, apart from the 16000 characters of the rest of the notes, and agreed entries over it are refused with that limit named
     steps:
@@ -719,3 +720,119 @@ scenarios:
             "$.entries[3].body.messages[-1].content[0].is_error": true
           contains:
             "$.entries[3].body.messages[-1].content[0].content": ["the saved notes' agreed entries couldn't be read", "the notes have agreed entry A1 twice"]
+  - id: nt-15-no-reminder-before-a-reply
+    name: a first prompt big enough to bring the request past 85% of the compaction trigger gets no notes reminder of its own, since the model has done nothing yet to note; the journal holds the prompt and the answer only
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/nt15-${run.id}/config.toml", "schema_version = 1\n\n[context]\ncompact_at_tokens = 50000\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "nt15-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "compact_at_tokens = 50000" } }
+      - id: big-input
+        do: zest.run
+        with: { command: fixture, args: [fill, "project/nt15-${run.id}.txt", "180000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: big-input-made
+        do: files.read
+        with: { root: project, path: "nt15-${run.id}.txt" }
+        expect: { equal: { $.type: file, $.size: 180000 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Read the big input nt15 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home-stdin-file, args: ["nt15-${run.id}.txt", "Summarize this for nt15 ${run.id}"], env: { ZEST_HOME: "${state}/nt15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Read the big input nt15 for ${run.id}.\n" }
+      - id: sessions
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/nt15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)ID\s+LAST ACTIVITY.*\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} .*' }
+        save:
+          sid: { from: $.stdout_text, capture: '(?m)^([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "nt15-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "Read the big input nt15 for ${run.id}." }
+          excludes: { $.text: "The conversation will be compacted soon, and older messages" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: nt-16-reminder-dropped-when-the-request-fails
+    name: a notes reminder sent with a request that fails isn't left in the journal, so a resumed session or /retry doesn't carry a reminder the model never answered
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/nt16-${run.id}/config.toml", "schema_version = 1\n\n[context]\ncompact_at_tokens = 60000\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "nt16-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "compact_at_tokens = 60000" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { usage: { input_tokens: 52000, output_tokens: 10 }, tool_use: { name: notes, input: { text: "Notes nt16 ${run.id}" } } } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "refused nt16 for ${run.id}" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Grow near the trigger for nt16 ${run.id}"], env: { ZEST_HOME: "${state}/nt16-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains: { $.stderr_text: "refused nt16 for ${run.id}" }
+      - id: sessions
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/nt16-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)ID\s+LAST ACTIVITY.*\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} .*' }
+        save:
+          sid: { from: $.stdout_text, capture: '(?m)^([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "nt16-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ['"type":"run_failed"', "refused nt16 for ${run.id}"] }
+          excludes: { $.text: "The conversation will be compacted soon, and older messages" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].type": tool_result
+          contains: { "$.entries[1].body.messages[3].content[0].text": "will be compacted soon" }

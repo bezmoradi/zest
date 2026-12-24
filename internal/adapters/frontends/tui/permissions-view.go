@@ -6,10 +6,13 @@ import (
 
 const (
 	permissionsCommandName = "/permissions"
-	permissionsAbout       = "This only shows the rules: edit the lists in the config file, with zest config set, /allowlist-defaults or a at an approval prompt, then /reload."
-	mcpToolOK              = "ok"
-	mcpToolChanged         = "changed, will ask again"
+	permissionsByHand      = " with zest permissions add and remove; a change made to the config file by hand applies after /reload."
+	permissionsAbout       = "Add or remove a rule in the panel below or" + permissionsByHand
+	permissionsDuringRun   = "Add or remove a rule here once the run ends, or" + permissionsByHand
+	allowedToolOK          = "ok"
+	allowedToolChanged     = "changed, will ask again"
 	mcpToolNotOffered      = "no running server offers it now"
+	extensionNotOffered    = "no extension in this session offers it"
 	isolateOnText          = "in a container (--isolate)"
 	isolateOffText         = "on this computer, with your account's permissions"
 	permissionsNoEntry     = "none"
@@ -23,19 +26,20 @@ type PermissionEntry struct {
 	Source string
 }
 
-type MCPToolState struct {
+type AllowedToolState struct {
 	Tool    string
 	Offered bool
 	Changed bool
 }
 
 type PermissionsView struct {
-	Isolate  bool
-	Session  []permission.Entry
-	Allow    []PermissionEntry
-	Deny     []PermissionEntry
-	Ask      []PermissionEntry
-	MCPTools []MCPToolState
+	Isolate        bool
+	Session        []permission.Entry
+	Allow          []PermissionEntry
+	Deny           []PermissionEntry
+	Ask            []PermissionEntry
+	MCPTools       []AllowedToolState
+	ExtensionTools []AllowedToolState
 }
 
 func (m *model) permissionsCommand(args []string) {
@@ -58,28 +62,34 @@ func (m *model) permissionsCommand(args []string) {
 		{cols: []span{{"Commands run", th.muted}}, value: []span{{where, th.plain}}},
 	}
 	groups := [][]reportRow{state,
-		m.sessionRows(view.Session),
 		m.entryRows("allow", view.Allow),
 		m.entryRows("deny", view.Deny),
 		m.entryRows("ask", view.Ask),
-		m.mcpRows(view.MCPTools),
+		m.allowedToolRows("mcp", mcpToolNotOffered, view.MCPTools),
+		m.allowedToolRows("extension", extensionNotOffered, view.ExtensionTools),
+		m.sessionRows(view.Session),
 	}
 	var always []reportRow
 	for _, text := range permission.AutopilotAlwaysAsks() {
 		always = append(always, reportRow{cols: []span{{"autopilot", th.muted}}, value: []span{{text, th.plain}}})
 	}
-	m.commitReport(report{heading: "Permissions", groups: append(groups, always), closing: permissionsAbout})
+	closing := permissionsAbout
+	if m.run != nil {
+		closing = permissionsDuringRun
+	}
+	m.commitReport(report{heading: "Permissions", groups: append(groups, always), closing: closing})
+	m.openRules(false)
 }
 
 func (m *model) entryRows(list string, entries []PermissionEntry) []reportRow {
 	th := m.th
 	if len(entries) == 0 {
-		return []reportRow{{cols: []span{{list, th.accent}}, value: []span{{permissionsNoEntry, th.muted}}}}
+		return []reportRow{{cols: []span{{list, th.accentRegular}}, value: []span{{permissionsNoEntry, th.muted}}}}
 	}
 	rows := make([]reportRow, 0, len(entries))
 	for _, e := range entries {
 		rows = append(rows, reportRow{
-			cols:  []span{{list, th.accent}},
+			cols:  []span{{list, th.accentRegular}},
 			value: []span{{m.reveal(e.Entry.String()), th.command}, {separator + "from " + m.source(e.Source), th.muted}},
 		})
 	}
@@ -89,12 +99,12 @@ func (m *model) entryRows(list string, entries []PermissionEntry) []reportRow {
 func (m *model) sessionRows(entries []permission.Entry) []reportRow {
 	th := m.th
 	if len(entries) == 0 {
-		return []reportRow{{cols: []span{{"session", th.accent}}, value: []span{{permissionsNoEntry, th.muted}}}}
+		return []reportRow{{cols: []span{{"session", th.accentRegular}}, value: []span{{permissionsNoEntry, th.muted}}}}
 	}
 	rows := make([]reportRow, 0, len(entries))
 	for _, e := range entries {
 		rows = append(rows, reportRow{
-			cols:  []span{{"session", th.accent}},
+			cols:  []span{{"session", th.accentRegular}},
 			value: []span{{m.reveal(e.String()), th.command}, {separator + sessionGrantNote, th.muted}},
 		})
 	}
@@ -108,22 +118,22 @@ func (m *model) source(source string) string {
 	return shortPath(m.reveal(source), m.home)
 }
 
-func (m *model) mcpRows(tools []MCPToolState) []reportRow {
+func (m *model) allowedToolRows(list, notOffered string, tools []AllowedToolState) []reportRow {
 	th := m.th
 	if len(tools) == 0 {
-		return []reportRow{{cols: []span{{"mcp", th.accent}}, value: []span{{permissionsNoEntry, th.muted}}}}
+		return []reportRow{{cols: []span{{list, th.accentRegular}}, value: []span{{permissionsNoEntry, th.muted}}}}
 	}
 	rows := make([]reportRow, 0, len(tools))
 	for _, t := range tools {
-		status, style := mcpToolOK, th.success
+		status, style := allowedToolOK, th.success
 		switch {
 		case !t.Offered:
-			status, style = mcpToolNotOffered, th.muted
+			status, style = notOffered, th.muted
 		case t.Changed:
-			status, style = mcpToolChanged, th.warning
+			status, style = allowedToolChanged, th.warning
 		}
 		rows = append(rows, reportRow{
-			cols:  []span{{"mcp", th.accent}},
+			cols:  []span{{list, th.accentRegular}},
 			value: []span{{m.reveal(t.Tool), th.command}, {separator, th.muted}, {status, style}},
 		})
 	}

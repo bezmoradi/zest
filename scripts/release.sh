@@ -29,6 +29,10 @@ if [ -n "$(git status --porcelain)" ]; then
 	exit 1
 fi
 commit=$(git rev-parse HEAD)
+stamp=$(git describe --tags --exact-match --match "v$version" HEAD 2>/dev/null) || {
+	echo "release: HEAD isn't tagged v$version; tag it first, as step 3 of Releasing in docs/development.md does" >&2
+	exit 1
+}
 
 if [ -e "$out" ]; then
 	echo "release: $out already exists; remove it or choose another directory" >&2
@@ -98,7 +102,7 @@ for t in $targets; do
 	name="zest-$version-$os-$arch"
 	pkg="$stage/$name"
 	mkdir -p "$pkg"
-	GOOS=$os GOARCH=$arch go build -trimpath -buildvcs=false -ldflags "-s -w -buildid=" -o "$pkg/zest" ./cmd/zest
+	GOOS=$os GOARCH=$arch go build -trimpath -buildvcs=false -ldflags "-s -w -buildid= -X main.stamp=$stamp" -o "$pkg/zest" ./cmd/zest
 	cp LICENSE "$pkg/LICENSE"
 	cp "$notices" "$pkg/NOTICES.txt"
 	(cd "$pkg" && sum zest LICENSE NOTICES.txt >"$stage/SHA256SUMS" && mv "$stage/SHA256SUMS" SHA256SUMS)

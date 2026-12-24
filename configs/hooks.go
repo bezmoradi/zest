@@ -16,12 +16,13 @@ const (
 var hookEvents = []string{HookTurnEnd, HookBeforeTool, HookAfterTool}
 
 type Hook struct {
-	Event     string
-	Command   []string
-	ShellLine string
-	Timeout   time.Duration
-	Tools     []string
-	Parallel  bool
+	Event          string
+	Command        []string
+	ShellLine      string
+	Timeout        time.Duration
+	timeoutWritten bool
+	Tools          []string
+	Parallel       bool
 }
 
 func (d *userDecoder) hooks(doc map[string]any) error {
@@ -52,8 +53,11 @@ func (d *userDecoder) hook(where string, table map[string]any) (Hook, error) {
 	}
 	hook := Hook{Event: event, Timeout: DefaultHookTimeout}
 	if line, isString := table["command"].(string); isString {
-		if strings.TrimSpace(line) == "" || strings.ContainsRune(line, 0) {
-			return Hook{}, d.err("%s: command as one string must be a shell line, such as \"make check\", with no NUL character", where)
+		if strings.TrimSpace(line) == "" {
+			return Hook{}, d.err("%s: command as one string must be a shell line, such as \"make check\", not an empty or blank one", where)
+		}
+		if strings.ContainsRune(line, 0) {
+			return Hook{}, d.err("%s: command as one string contains a NUL character", where)
 		}
 		hook.ShellLine, hook.Command = line, []string{"sh", "-c", line}
 	} else if hook.Command, err = d.argv(where, table); err != nil {
@@ -65,6 +69,7 @@ func (d *userDecoder) hook(where string, table map[string]any) (Hook, error) {
 	}
 	if seconds != 0 {
 		hook.Timeout = time.Duration(seconds) * time.Second
+		hook.timeoutWritten = true
 	}
 	if hook.Tools, err = d.hookTools(where, event, table); err != nil {
 		return Hook{}, err

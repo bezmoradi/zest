@@ -60,12 +60,13 @@ func (m *model) onSkillFailed(msg skillFailedMsg) tea.Cmd {
 	if errors.Is(msg.err, context.Canceled) {
 		end.Reason = agentdomain.EndCancelled
 	}
-	next := m.afterRun(false)
-	return tea.Batch(cmd, next, m.notifyRunEnd(end))
+	next := m.goOn(false, end.Reason != agentdomain.EndCancelled)
+	m.notifyRunEnd(end)
+	return tea.Batch(cmd, next)
 }
 
 func (m *model) commitSkillStarted(name string) {
-	m.commitInfo([]span{{glyphResult + " ", m.th.muted}, {"loaded skill ", m.th.muted}, {m.reveal(name), m.th.plain}})
+	m.commitInfo([]span{{glyphResult + " ", m.th.muted}, {"loaded skill ", m.th.muted}, {m.reveal(name), m.th.plain}, {m.session.Skills.Whose(name), m.th.muted}})
 }
 
 func (m *model) slashItems() []slashCommand {
@@ -87,20 +88,9 @@ func (m *model) slashItems() []slashCommand {
 func (m *model) skillProblems() []string {
 	var problems []string
 	for _, e := range m.session.Skills.Entries {
-		if e.Command {
-			continue
+		if !e.Command && BuiltIn(e.Name) {
+			problems = append(problems, agentdomain.SkillClash(m.reveal(e.Name), e.CommandOnly))
 		}
-		name := m.reveal(e.Name)
-		var why string
-		switch {
-		case BuiltIn(e.Name) && e.CommandOnly:
-			why = "/" + name + " is Zest's own command, so this skill can't be started with it, and as a command only, nothing can start it"
-		case BuiltIn(e.Name):
-			why = "/" + name + " is Zest's own command, so this skill can't be started with it; the model can still load it"
-		default:
-			why = "this skill can't be started as a command: its name isn't lowercase letters, digits and single hyphens"
-		}
-		problems = append(problems, name+": "+why)
 	}
 	return problems
 }

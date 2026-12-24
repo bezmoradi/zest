@@ -1,6 +1,6 @@
 scenarios:
   - id: ex-01-answers
-    name: the explore tool answers one question in a fresh conversation of its own that offers only read and search, with no instructions block, using the session's model; the main conversation gets only the answer; the JSON Lines output and the journal hold the explore call and its answer but not the helper's reads; the helper's usage counts toward the run's cost
+    name: the explore tool answers one question in a fresh conversation of its own that offers only read and search, with no instructions block, using the session's model; the main conversation gets only the answer; the JSON Lines output holds the explore call and its answer but not the helper's reads, and the journal holds those reads only under the explore call; the helper's usage counts toward the run's cost
     steps:
       - id: fixture
         do: zest.run
@@ -48,12 +48,12 @@ scenarios:
           equal:
             $.count: 5
             $.unmatched: 0
-            "$.entries[0].body.tools[4].name": explore
-            "$.entries[0].body.tools[4].input_schema.properties.helper.type": string
-            "$.entries[0].body.tools[4].input_schema.properties.close.type": string
-            "$.entries[0].body.tools[4].input_schema.properties.question.type": string
-            "$.entries[0].body.tools[4].input_schema.additionalProperties": false
-            "$.entries[1].body.model": claude-opus-5-5
+            "$.entries[0].body.tools[5].name": explore
+            "$.entries[0].body.tools[5].input_schema.properties.helper.type": string
+            "$.entries[0].body.tools[5].input_schema.properties.close.type": string
+            "$.entries[0].body.tools[5].input_schema.properties.question.type": string
+            "$.entries[0].body.tools[5].input_schema.additionalProperties": false
+            "$.entries[1].body.model": claude-opus-5-6
             "$.entries[1].body.tools[0].name": read
             "$.entries[1].body.tools[1].name": search
             "$.entries[1].body.messages[0].content[0].text": "Where is beta written for ${run.id}?"
@@ -62,7 +62,7 @@ scenarios:
             "$.entries[4].body.messages[2].content[0].content": "beta is on line 2 of src/main.txt for ${run.id}.\n\n[explore-1 stays open: send it a follow-up with helper \"explore-1\" and a question, and close it with close \"explore-1\" once you have what you need]"
           length: { "$.entries[1].body.tools": 2, "$.entries[1].body.messages": 1, "$.entries[1].body.messages[0].content": 1 }
           contains:
-            "$.entries[0].body.tools[4].description": [read-only, read, search, "can't edit", "only its answer"]
+            "$.entries[0].body.tools[5].description": [read-only, read, search, "can't edit", "only its answer"]
             "$.entries[1].body.system[0].text": [read-only helper, read and search, "can't change files or run commands"]
           absent: ["$.entries[4].body.messages[2].content[0].is_error"]
       - id: journal
@@ -72,7 +72,17 @@ scenarios:
           equal: { $.exists: true }
           matches:
             $.text: '(?s).*"type":"tool_requested"[^\n]*"tool":"explore","action":\{"kind":"explore","question":"Where is beta written for ${run.id}\?","helper":"explore-1"\}.*"type":"approval_resolved"[^\n]*"allowed":true,"source":"read-only".*beta is on line 2 of src/main\.txt for ${run.id}\..*'
-          excludes: { $.text: ['"tool":"search"', '"tool":"read"'] }
+        save:
+          ecid: { from: $.text, capture: '"type":"tool_requested","run_id":"[^"]+","call_id":"([^"]+)","tool":"explore"' }
+          hcid: { from: $.text, capture: '"type":"tool_requested","run_id":"[^"]+","call_id":"([^"]+)","parent_call_id":"[^"]+","tool":"search"' }
+          rcid: { from: $.text, capture: '"type":"tool_requested","run_id":"[^"]+","call_id":"([^"]+)","parent_call_id":"[^"]+","tool":"read"' }
+      - id: journal-nested
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          matches: { $.text: '(?s).*"type":"tool_requested","run_id":"[^"]+","call_id":"${ecid}",[^\n]*\n(\{[^\n]*\n)*\{[^\n]*"type":"tool_requested","run_id":"[^"]+","call_id":"${hcid}","parent_call_id":"${ecid}","tool":"search",[^\n]*\n(\{[^\n]*\n)*\{[^\n]*"type":"tool_completed","run_id":"[^"]+","call_id":"${hcid}","parent_call_id":"${ecid}",[^\n]*\n(\{[^\n]*\n)*\{[^\n]*"type":"tool_completed","run_id":"[^"]+","call_id":"${ecid}",.*' }
+          contains: { $.text: '"call_id":"${rcid}","parent_call_id":"${ecid}","tool":"read"' }
+          excludes: { $.text: ['"call_id":"${hcid}","tool":"search"', '"call_id":"${rcid}","tool":"read"'] }
 
   - id: ex-02-read-only
     name: inside explore, a tool other than read and search is unknown, a read outside the project is refused, and a read that would ask, such as .env, is refused, even when the session runs with --autopilot; the helper still answers
@@ -129,11 +139,11 @@ scenarios:
             "$.entries[5].body.messages[8].content[0].content": "search refused: .env has a secret-looking name, and the explore helper never asks, so it can't search it"
           contains:
             "$.entries[2].body.messages[2].content[0].content": unknown tool "bash"
-            "$.entries[3].body.messages[4].content[0].content": "is outside the project, and the explore helper reads only inside it"
             "$.entries[4].body.messages[6].content[0].content": "read refused: .env has a secret-looking name, and the explore helper never asks, so it can't read it"
           excludes:
             "$.entries[5].body": [beta-secret, outside notes, non-interactive]
             "$.entries[6].body.messages[2].content[0].content": [beta-secret, outside notes]
+          matches: { "$.entries[3].body.messages[4].content[0].content": 'read refused: [^\n]*/out/notes\.txt is outside the project, and the explore helper reads only inside it' }
 
   - id: ex-03-spending-limit
     name: the helper's tokens count toward the run's spending limit, so a helper reply that crosses it stops the helper with a summary that the main conversation gets, and the run then ends at the limit
@@ -321,3 +331,40 @@ scenarios:
           excludes:
             "$.entries[2].body": [ex06 home notes, non-interactive]
             "$.entries[3].body": ex06 home notes
+
+  - id: ex-07-never-ran-has-no-helper
+    name: "an explore call that a limit kept from running is written to JSON Lines without a helper, since none was started, and the line still matches the schema"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/ex07-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_tool_calls = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ex07-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "true" } } }, { tool_use: { name: explore, input: { question: "Where is main for ${run.id}?" } } }] } }
+            - { anthropic: { text: "Stopped for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["--autopilot", "Look for ${run.id}"], env: { ZEST_HOME: "${state}/ex07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 4, $.stdout_json.invalid: [], "$.stdout_json.records[-1].type": run_end, "$.stdout_json.records[-1].reason": limit }
+          contains: { $.stdout_text: "\"action\":{\"kind\":\"explore\",\"question\":\"Where is main for ${run.id}?\"}" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }

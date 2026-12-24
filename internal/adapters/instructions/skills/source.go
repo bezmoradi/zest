@@ -15,14 +15,21 @@ import (
 	"github.com/bezmoradi/zest/internal/core/instructions/ports"
 )
 
-type Source struct{}
+type Keys interface {
+	Longest() int
+	Before(data []byte, limit int) int
+}
+
+type Source struct {
+	keys Keys
+}
 
 var _ ports.SkillSource = Source{}
 
 var errChanged = errors.New("it changed while it was read")
 
-func New() Source {
-	return Source{}
+func New(keys Keys) Source {
+	return Source{keys: keys}
 }
 
 func skipped(name string) bool {
@@ -85,8 +92,17 @@ func (s *scan) walk(shown, real string, depth int) error {
 		}
 		s.visited[folder] = true
 		s.folders++
-		if _, err := os.Lstat(filepath.Join(folder, domain.SkillFileName)); err == nil {
+		name, err := skillFile(folder)
+		if err != nil {
+			s.out.Skipped = append(s.out.Skipped, domain.SkippedFolder{Path: found, Err: err})
+			continue
+		}
+		if name == domain.SkillFileName {
 			s.out.Folders = append(s.out.Folders, domain.SkillFolder{Found: found, Real: folder})
+			continue
+		}
+		if name != "" {
+			s.out.Skipped = append(s.out.Skipped, domain.SkippedFolder{Path: found, Err: fmt.Errorf("its file is named %s, and Zest reads only a file named exactly %s; rename it", name, domain.SkillFileName)})
 			continue
 		}
 		if depth < domain.MaxScanDepth {
@@ -96,6 +112,23 @@ func (s *scan) walk(shown, real string, depth int) error {
 		}
 	}
 	return nil
+}
+
+func skillFile(folder string) (string, error) {
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return "", domain.PlainReadError(err)
+	}
+	other := ""
+	for _, e := range entries {
+		switch {
+		case e.Name() == domain.SkillFileName:
+			return e.Name(), nil
+		case strings.EqualFold(e.Name(), domain.SkillFileName):
+			other = e.Name()
+		}
+	}
+	return other, nil
 }
 
 func (s *scan) folder(found, full string, e fs.DirEntry) (string, bool) {
@@ -127,7 +160,7 @@ func (s *scan) folder(found, full string, e fs.DirEntry) (string, bool) {
 	return target, true
 }
 
-func (Source) Read(_ context.Context, folder, file string, limit int) (_ domain.Content, err error) {
+func (s Source) Read(_ context.Context, folder, file string, limit int) (_ domain.Content, err error) {
 	full := filepath.Join(folder, filepath.FromSlash(file))
 	target, err := filepath.EvalSymlinks(full)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -149,7 +182,7 @@ func (Source) Read(_ context.Context, folder, file string, limit int) (_ domain.
 	defer closeChecked(root, folder, &err)
 	f, err := root.OpenFile(filepath.FromSlash(file), os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0)
 	if err != nil {
-		return domain.Content{}, err
+		return domain.Content{}, domain.PlainReadError(err)
 	}
 	defer closeChecked(f, file, &err)
 	st, err := f.Stat()
@@ -162,12 +195,12 @@ func (Source) Read(_ context.Context, folder, file string, limit int) (_ domain.
 	if now, err := os.Stat(target); err != nil || !os.SameFile(now, st) {
 		return domain.Content{}, errChanged
 	}
-	data, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	data, err := io.ReadAll(io.LimitReader(f, int64(limit+s.keys.Longest())))
 	if err != nil {
 		return domain.Content{}, err
 	}
 	if len(data) > limit {
-		return domain.Content{Data: data[:limit], Truncated: true, Real: target}, nil
+		return domain.Content{Data: data[:s.keys.Before(data, limit)], Truncated: true, Real: target}, nil
 	}
 	return domain.Content{Data: data, Real: target}, nil
 }

@@ -9,15 +9,18 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"golang.org/x/sys/unix"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	instructionsdomain "github.com/bezmoradi/zest/internal/core/instructions/domain"
 	"github.com/bezmoradi/zest/internal/core/session/domain"
 	"github.com/bezmoradi/zest/internal/core/session/ports"
-	"golang.org/x/sys/unix"
 )
 
 const (
@@ -31,6 +34,7 @@ type Store struct {
 	dir       string
 	real      string
 	reviews   string
+	originals string
 	snapshots ports.SnapshotStore
 }
 
@@ -40,12 +44,12 @@ var (
 	_ ports.ReviewStore  = (*Store)(nil)
 )
 
-func NewStore(dir, reviews string, snapshots ports.SnapshotStore) (*Store, error) {
+func NewStore(dir, reviews, originals string, snapshots ports.SnapshotStore) (*Store, error) {
 	if snapshots == nil {
 		return nil, errors.New("the journal store needs a snapshot store to delete a session's snapshots")
 	}
-	if !filepath.IsAbs(dir) || !filepath.IsAbs(reviews) {
-		return nil, fmt.Errorf("the sessions folder %q or the reviews folder %q is not an absolute path", dir, reviews)
+	if !filepath.IsAbs(dir) || !filepath.IsAbs(reviews) || !filepath.IsAbs(originals) {
+		return nil, fmt.Errorf("the sessions folder %q, the reviews folder %q or the originals folder %q is not an absolute path", dir, reviews, originals)
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create the sessions folder: %w", err)
@@ -69,7 +73,7 @@ func NewStore(dir, reviews string, snapshots ports.SnapshotStore) (*Store, error
 	if err := unix.Access(real, unix.W_OK|unix.X_OK); err != nil {
 		return nil, fmt.Errorf("the sessions folder %s can't be written to: %w", real, err)
 	}
-	return &Store{dir: dir, real: real, reviews: reviews, snapshots: snapshots}, nil
+	return &Store{dir: dir, real: real, reviews: reviews, originals: originals, snapshots: snapshots}, nil
 }
 
 func (s *Store) Dir() string {
@@ -101,40 +105,58 @@ func (s *Store) Exists(id string) (bool, error) {
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("checking the journal of session %s: %w", id, err)
+		return false, err
 	}
 	return info.Mode().IsRegular(), nil
 }
 
-func (s *Store) Create(h domain.Header) (ports.Journal, error) {
-	path, lockPath, err := s.paths(h.SessionID)
+func (s *Store) Reserve(id string) (ports.Reservation, error) {
+	path, lockPath, err := s.paths(id)
 	if err != nil {
 		return nil, err
+	}
+	lock, err := lockSession(lockPath, id)
+	if err != nil {
+		return nil, err
+	}
+	return &Reservation{store: s, id: id, path: path, lockPath: lockPath, lock: lock}, nil
+}
+
+type Reservation struct {
+	store    *Store
+	id       string
+	path     string
+	lockPath string
+	lock     *os.File
+	created  bool
+	released bool
+}
+
+var _ ports.Reservation = (*Reservation)(nil)
+
+func (r *Reservation) Create(h domain.Header, copied []domain.Entry) (ports.Journal, error) {
+	if r.created || r.released {
+		return nil, fmt.Errorf("session %s is already created or released", r.id)
+	}
+	if h.SessionID != r.id {
+		return nil, fmt.Errorf("the header names session %s, but session %s is reserved", h.SessionID, r.id)
 	}
 	line, err := encodeHeader(h)
 	if err != nil {
 		return nil, fmt.Errorf("encode the session header: %w", err)
 	}
-	lock, err := lockSession(lockPath, h.SessionID)
+	f, err := os.OpenFile(r.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|os.O_APPEND|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
 	if err != nil {
-		return nil, err
-	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL|os.O_APPEND|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0o600)
-	if err != nil {
-		err = fmt.Errorf("create the journal of session %s: %w", h.SessionID, err)
-		if !errors.Is(err, fs.ErrExist) {
-			err = errors.Join(err, removeLock(lockPath, h.SessionID))
-		}
-		return nil, errors.Join(err, unlock(lock, h.SessionID))
+		return nil, fmt.Errorf("create the journal of session %s: %w", r.id, err)
 	}
 	fail := func(err error) (ports.Journal, error) {
 		if cerr := f.Close(); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("close the journal of session %s: %w", h.SessionID, cerr))
+			err = errors.Join(err, fmt.Errorf("close the journal of session %s: %w", r.id, cerr))
 		}
-		if rerr := os.Remove(path); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
-			err = errors.Join(err, fmt.Errorf("remove the journal of session %s: %w", h.SessionID, rerr))
+		if rerr := os.Remove(r.path); rerr != nil && !errors.Is(rerr, fs.ErrNotExist) {
+			err = errors.Join(err, fmt.Errorf("remove the journal of session %s: %w", r.id, rerr))
 		}
-		return nil, errors.Join(err, removeLock(lockPath, h.SessionID), unlock(lock, h.SessionID))
+		return nil, err
 	}
 	if err := f.Chmod(0o600); err != nil {
 		return fail(fmt.Errorf("make the journal private: %w", err))
@@ -145,10 +167,31 @@ func (s *Store) Create(h domain.Header) (ports.Journal, error) {
 	if err := f.Sync(); err != nil {
 		return fail(fmt.Errorf("sync the session header: %w", err))
 	}
-	if err := syncDir(s.dir); err != nil {
+	j := &Journal{file: f, lock: r.lock, id: r.id}
+	for _, e := range copied {
+		if err := j.write(e, false); err != nil {
+			return fail(fmt.Errorf("copy the forked records: %w", err))
+		}
+	}
+	if len(copied) > 0 {
+		if err := f.Sync(); err != nil {
+			return fail(fmt.Errorf("sync the forked records: %w", err))
+		}
+	}
+	if err := syncDir(r.store.dir); err != nil {
 		return fail(fmt.Errorf("sync the sessions folder: %w", err))
 	}
-	return &Journal{file: f, lock: lock, id: h.SessionID}, nil
+	r.created = true
+	return j, nil
+}
+
+func (r *Reservation) Release() error {
+	if r.created || r.released {
+		return nil
+	}
+	r.released = true
+	err := r.store.removeFiles(r.id)
+	return errors.Join(err, removeLock(r.lockPath, r.id), unlock(r.lock, r.id))
 }
 
 func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
@@ -168,7 +211,7 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			err = fmt.Errorf("%w %s", domain.ErrNotFound, id)
 		} else {
-			err = fmt.Errorf("open session %s: %w", id, err)
+			err = fmt.Errorf("session %s %s; %s", id, whyUnreadable(err), openAdvice(err, path))
 		}
 		return domain.Loaded{}, nil, errors.Join(err, unlock(lock, id))
 	}
@@ -193,7 +236,7 @@ func (s *Store) Open(id string) (domain.Loaded, ports.Journal, error) {
 		return fail(fmt.Errorf("session %s: %w: its header names session %s", id, domain.ErrDamaged, loaded.Header.SessionID))
 	}
 	if v := loaded.Header.SchemaVersion; v < domain.SchemaVersion {
-		return fail(fmt.Errorf("session %s was written by an older version of Zest (journal schema version %d; this Zest writes version %d), so it can't be continued; the file is unchanged", id, v, domain.SchemaVersion))
+		return fail(fmt.Errorf("session %s was written by an older version of Zest (journal schema version %d; this Zest writes version %d), so it can't be continued; the file is unchanged. Run zest to start a new session", id, v, domain.SchemaVersion))
 	}
 	if err := f.Chmod(0o600); err != nil {
 		return fail(fmt.Errorf("session %s: make its journal private: %w", id, err))
@@ -226,7 +269,7 @@ func (s *Store) Peek(id string) (_ domain.Loaded, err error) {
 	if err != nil {
 		return domain.Loaded{}, fmt.Errorf("session %s: %w", id, err)
 	}
-	loaded, _, err := parse(f)
+	loaded, err := parseIndexed(f)
 	if err != nil {
 		err = fmt.Errorf("session %s: %w", id, err)
 	}
@@ -268,11 +311,7 @@ func parseLine(loaded *domain.Loaded, lineNo int, line []byte) error {
 		loaded.Header = h
 		return nil
 	}
-	var prevSeq int64
-	prevID := ""
-	if n := len(loaded.Entries); n > 0 {
-		prevSeq, prevID = loaded.Entries[n-1].Seq, loaded.Entries[n-1].ID
-	}
+	prevSeq, prevID := lastEntry(loaded.Entries)
 	e, err := checkedEntry(lineNo, line, prevSeq, prevID, entryDecoder(loaded.Header))
 	if err != nil {
 		return err
@@ -352,11 +391,12 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 	sum = domain.Summary{ID: id}
 	f, info, err := openForReading(filepath.Join(s.dir, id+journalSuffix))
 	if err != nil {
-		sum.Unreadable = err.Error()
+		sum.Unreadable = whyUnreadable(err)
 		return sum
 	}
 	defer closeSummarized(f, &sum)
-	sum.LastActivity = info.ModTime().UTC()
+	changed := info.ModTime().UTC()
+	sum.LastActivity = changed
 	r := bufio.NewReader(f)
 	var loaded domain.Loaded
 	headerLine, complete, err := readLine(r)
@@ -369,45 +409,87 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 		return sum
 	}
 	if err := parseLine(&loaded, 1, headerLine); err != nil {
-		sum.Unreadable = err.Error()
+		sum.Root, sum.Unreadable = newerRoot(headerLine, err), err.Error()
 		return sum
 	}
 	h := loaded.Header
+	sum.Older = h.SchemaVersion < domain.SchemaVersion
 	sum.Root, sum.Model, sum.Created, sum.ForkedFrom = h.Root, h.Model, h.Created, h.ForkedFrom
 	headerEnd := int64(len(headerLine)) + 1
 	for lineNo := 2; sum.FirstPrompt == ""; lineNo++ {
-		line, complete, err := readLine(r)
+		l, err := readCappedLine(r, maxIndexedLine)
 		if err != nil {
 			sum.Unreadable = err.Error()
 			return sum
 		}
-		if !complete {
+		if !l.complete {
 			break
 		}
+		if l.truncated {
+			prevSeq, prevID := lastEntry(loaded.Entries)
+			e, err := longEnvelope(lineNo, l, prevSeq, prevID)
+			if err != nil {
+				sum.Unreadable = err.Error()
+				return sum
+			}
+			switch e.Type {
+			case domain.RecordUserMessage:
+				sum.FirstPrompt = longPromptLabel(l.size)
+			case domain.RecordReview:
+				sum.FirstPrompt = reviewCommand
+			}
+			break
+		}
+		line := l.head
 		if err := parseLine(&loaded, lineNo, line); err != nil {
 			sum.Unreadable = err.Error()
 			return sum
 		}
-		if e := loaded.Entries[len(loaded.Entries)-1]; e.Type == domain.RecordUserMessage {
-			sum.FirstPrompt = domain.FirstLine(shownPrompt(e), firstPromptRune)
+		sum.FirstPrompt = firstAction(loaded.Entries[len(loaded.Entries)-1])
+	}
+	sum.LastActivity = h.Created
+	decode := entryDecoder(h)
+	end := info.Size()
+	for {
+		line, start, err := lastCompleteLine(f, end, headerEnd)
+		if err != nil {
+			sum.LastActivity, sum.Unreadable = changed, err.Error()
+			return sum
 		}
+		if line == nil {
+			return sum
+		}
+		e, err := decode(line)
+		if err != nil {
+			sum.LastActivity, sum.Unreadable = changed, fmt.Errorf("%w: the line at byte %d: %w", domain.ErrDamaged, start, err).Error()
+			return sum
+		}
+		if e.Type == domain.RecordUndo && sum.LastUndo.IsZero() {
+			sum.LastUndo = e.Time
+		}
+		if e.RunID != "" {
+			sum.LastActivity = e.Time
+			return sum
+		}
+		end = start
 	}
-	last, err := lastCompleteLine(f, info.Size(), headerEnd)
-	if err != nil {
-		sum.Unreadable = err.Error()
-		return sum
+}
+
+func openAdvice(err error, path string) string {
+	switch {
+	case errors.Is(err, fs.ErrPermission):
+		return "fix the permissions of " + path + " to open it"
+	case errors.Is(err, unix.ELOOP):
+		return path + " is a link: put the session's own file back in its place to open it"
 	}
-	if last == nil {
-		sum.LastActivity = h.Created
-		return sum
+	return "its file is " + path
+}
+
+func whyUnreadable(err error) string {
+	if path, ok := errors.AsType[*fs.PathError](err); ok {
+		return "can't be read: " + path.Err.Error()
 	}
-	e, err := entryDecoder(h)(last)
-	if err != nil {
-		sum.Unreadable = fmt.Errorf("%w: the last complete line: %w", domain.ErrDamaged, err).Error()
-		return sum
-	}
-	sum.LastActivity = e.Time
-	return sum
+	return err.Error()
 }
 
 func openForReading(path string) (*os.File, os.FileInfo, error) {
@@ -449,7 +531,7 @@ func incompleteHeader(rest []byte) error {
 	return fmt.Errorf("%w: the header line is incomplete", domain.ErrDamaged)
 }
 
-func lastCompleteLine(f *os.File, size, from int64) ([]byte, error) {
+func lastCompleteLine(f *os.File, size, from int64) ([]byte, int64, error) {
 	const chunk = 64 << 10
 	var tail []byte
 	off := size
@@ -460,7 +542,7 @@ func lastCompleteLine(f *os.File, size, from int64) ([]byte, error) {
 		}
 		if end >= 0 {
 			if start := bytes.LastIndexByte(tail[:end], '\n'); start >= 0 {
-				return tail[start+1 : end], nil
+				return tail[start+1 : end], off + int64(start) + 1, nil
 			}
 		}
 		if off <= from {
@@ -470,7 +552,7 @@ func lastCompleteLine(f *os.File, size, from int64) ([]byte, error) {
 		off -= n
 		buf := make([]byte, n, n+int64(len(tail)))
 		if _, err := f.ReadAt(buf, off); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		tail = append(buf, tail...)
 		if end >= 0 {
@@ -478,9 +560,9 @@ func lastCompleteLine(f *os.File, size, from int64) ([]byte, error) {
 		}
 	}
 	if end < 0 {
-		return nil, nil
+		return nil, 0, nil
 	}
-	return tail[:end], nil
+	return tail[:end], off, nil
 }
 
 func inspect(path, id string) (sum domain.Summary) {
@@ -500,12 +582,28 @@ func inspect(path, id string) (sum domain.Summary) {
 	sum.Root, sum.Model, sum.Created, sum.ForkedFrom = loaded.Header.Root, loaded.Header.Model, loaded.Header.Created, loaded.Header.ForkedFrom
 	sum.LastActivity = loaded.Header.Created
 	for _, e := range loaded.Entries {
-		sum.LastActivity = e.Time
-		if e.Type == domain.RecordUserMessage && sum.FirstPrompt == "" {
-			sum.FirstPrompt = domain.FirstLine(shownPrompt(e), firstPromptRune)
+		if e.RunID != "" {
+			sum.LastActivity = e.Time
+		}
+		if sum.FirstPrompt == "" {
+			sum.FirstPrompt = firstAction(e)
 		}
 	}
 	return sum
+}
+
+const reviewCommand = "/review"
+
+func firstAction(e domain.Entry) string {
+	switch {
+	case e.Type == domain.RecordUserMessage:
+		return domain.FirstLine(e.Prompt(instructionsdomain.StripBlocks), firstPromptRune)
+	case e.Type == domain.RecordReview && e.Review.Focus != "":
+		return domain.FirstLine(reviewCommand+" "+e.Review.Focus, firstPromptRune)
+	case e.Type == domain.RecordReview:
+		return reviewCommand
+	}
+	return ""
 }
 
 func (s *Store) Remove(id string) error {
@@ -535,19 +633,7 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (_ bool, err er
 	if due != nil && !due(inspect(path, id)) {
 		return false, nil
 	}
-	if err := os.RemoveAll(filepath.Join(s.dir, id+outputSuffix)); err != nil {
-		return false, fmt.Errorf("delete the saved outputs of session %s: %w", id, err)
-	}
-	if err := os.RemoveAll(filepath.Join(s.reviews, id)); err != nil {
-		return false, fmt.Errorf("delete the saved reviews of session %s: %w", id, err)
-	}
-	if err := s.snapshots.Remove(id); err != nil {
-		return false, err
-	}
-	if err := os.Remove(filepath.Join(s.dir, id+notesSuffix)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return false, fmt.Errorf("delete the notes of session %s: %w", id, err)
-	}
-	if err := s.removeNotesLeftovers(id); err != nil {
+	if err := s.removeFiles(id); err != nil {
 		return false, err
 	}
 	if err := os.Remove(path); err != nil {
@@ -555,6 +641,132 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (_ bool, err er
 			return false, fmt.Errorf("%w %s", domain.ErrNotFound, id)
 		}
 		return false, fmt.Errorf("delete session %s: %w", id, err)
+	}
+	if err := removeLock(lockPath, id); err != nil {
+		return true, errors.Join(err, syncDir(s.dir))
+	}
+	return true, syncDir(s.dir)
+}
+
+type sessionFolder struct {
+	path, name string
+}
+
+func (s *Store) folders(id string) []sessionFolder {
+	return []sessionFolder{
+		{filepath.Join(s.dir, id+outputSuffix), "saved outputs"},
+		{filepath.Join(s.originals, id), "filtered calls' originals"},
+		{filepath.Join(s.reviews, id), "saved reviews"},
+	}
+}
+
+func (s *Store) Files(id string) ([]string, error) {
+	journal, lock, err := s.paths(id)
+	if err != nil {
+		return nil, err
+	}
+	paths := []string{journal, lock}
+	for _, f := range s.folders(id) {
+		paths = append(paths, f.path)
+	}
+	for _, f := range sideFiles {
+		path, err := s.sidePath(f, id)
+		if err != nil {
+			return nil, err
+		}
+		paths = append(paths, path)
+	}
+	leftovers, err := s.sideLeftovers(id)
+	if err != nil {
+		return nil, err
+	}
+	return append(paths, leftovers...), nil
+}
+
+func (s *Store) removeFiles(id string) error {
+	for _, f := range s.folders(id) {
+		if err := os.RemoveAll(f.path); err != nil {
+			return fmt.Errorf("delete the %s of session %s: %w", f.name, id, err)
+		}
+	}
+	if err := s.snapshots.Remove(id); err != nil {
+		return err
+	}
+	for _, f := range sideFiles {
+		if err := s.removeSideFile(f, id); err != nil {
+			return err
+		}
+	}
+	return s.removeSideLeftovers(id)
+}
+
+func (s *Store) Orphans() ([]string, error) {
+	snapshots, err := s.snapshots.IDs()
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(s.dir)
+	if err != nil {
+		return nil, fmt.Errorf("list the sessions folder: %w", err)
+	}
+	seen := map[string]bool{}
+	var ids []string
+	add := func(id string) error {
+		if seen[id] || !domain.ValidSessionID(id) {
+			return nil
+		}
+		seen[id] = true
+		_, err := os.Lstat(filepath.Join(s.dir, id+journalSuffix))
+		if errors.Is(err, fs.ErrNotExist) {
+			ids = append(ids, id)
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("checking the journal of session %s: %w", id, err)
+		}
+		return nil
+	}
+	for _, id := range snapshots {
+		if err := add(id); err != nil {
+			return nil, err
+		}
+	}
+	for _, e := range entries {
+		if id, ok := strings.CutSuffix(e.Name(), lockSuffix); ok {
+			if err := add(id); err != nil {
+				return nil, err
+			}
+		}
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
+func (s *Store) RemoveOrphan(id string) (_ bool, err error) {
+	path, lockPath, err := s.paths(id)
+	if err != nil {
+		return false, err
+	}
+	snapshots, err := s.snapshots.IDs()
+	if err != nil {
+		return false, err
+	}
+	_, lockErr := os.Lstat(lockPath)
+	if !slices.Contains(snapshots, id) && errors.Is(lockErr, fs.ErrNotExist) {
+		return false, nil
+	}
+	lock, err := lockSession(lockPath, id)
+	if err != nil {
+		return false, err
+	}
+	defer func() {
+		err = errors.Join(err, unlock(lock, id))
+	}()
+	if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+		return false, err
+	}
+	if err := s.removeFiles(id); err != nil {
+		return false, err
 	}
 	if err := removeLock(lockPath, id); err != nil {
 		return true, errors.Join(err, syncDir(s.dir))
@@ -576,7 +788,7 @@ func (s *Store) Transcript(id string) (domain.Loaded, error) {
 	if !domain.ValidSessionID(id) {
 		return domain.Loaded{}, fmt.Errorf("%q is %w", id, domain.ErrInvalidID)
 	}
-	loaded, err := s.readStripped(filepath.Join(s.dir, id+journalSuffix))
+	loaded, err := readJournal(filepath.Join(s.dir, id+journalSuffix))
 	if err != nil {
 		return domain.Loaded{}, fmt.Errorf("reading session %s: %w", id, err)
 	}
@@ -584,8 +796,10 @@ func (s *Store) Transcript(id string) (domain.Loaded, error) {
 }
 
 type historyPrompt struct {
-	at   time.Time
-	text string
+	at    time.Time
+	seq   int64
+	text  string
+	paths []string
 }
 
 type historyJournal struct {
@@ -595,7 +809,10 @@ type historyJournal struct {
 	prompts      []historyPrompt
 }
 
-func (s *Store) Prompts(root string) ([]string, []error, error) {
+func (s *Store) Prompts(root string, limit int) ([]domain.PastPrompt, []error, error) {
+	if limit <= 0 {
+		return nil, nil, nil
+	}
 	ids, err := s.journalIDs()
 	if err != nil {
 		return nil, nil, err
@@ -608,7 +825,7 @@ func (s *Store) Prompts(root string) ([]string, []error, error) {
 	for i, id := range ids {
 		j, err := read[i], errs[i]
 		switch {
-		case j.root != root:
+		case j.root != "" && j.root != root:
 		case err != nil:
 			skipped = append(skipped, fmt.Errorf("session %s: %w", id, err))
 		default:
@@ -618,19 +835,28 @@ func (s *Store) Prompts(root string) ([]string, []error, error) {
 	sort.Slice(journals, func(i, k int) bool {
 		return newerActivity(journals[i].lastActivity, journals[i].id, journals[k].lastActivity, journals[k].id)
 	})
-	var all []historyPrompt
-	for _, j := range journals {
-		all = append(all, j.prompts...)
+	type placed struct {
+		historyPrompt
+		session string
 	}
-	sort.SliceStable(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
-	var out []string
-	for _, p := range all {
-		if len(out) == 0 || out[len(out)-1] != p.text {
-			out = append(out, p.text)
+	var all []placed
+	for _, j := range journals {
+		for _, p := range j.prompts {
+			all = append(all, placed{historyPrompt: p, session: j.id})
 		}
 	}
-	if len(out) > domain.PromptHistoryLimit {
-		out = out[len(out)-domain.PromptHistoryLimit:]
+	sort.SliceStable(all, func(i, j int) bool { return all[i].at.Before(all[j].at) })
+	var out []domain.PastPrompt
+	for _, p := range all {
+		if len(out) == 0 || out[len(out)-1].Text != p.text {
+			out = append(out, domain.PastPrompt{Text: p.text})
+		}
+		last := &out[len(out)-1]
+		last.Paths = p.paths
+		last.Places = append(last.Places, domain.PromptPlace{Session: p.session, Seq: p.seq})
+	}
+	if len(out) > limit {
+		out = out[len(out)-limit:]
 	}
 	return out, skipped, nil
 }
@@ -669,13 +895,22 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 		envelope, full = decodeOlderEntry, decodeOlderEntry
 	}
 	for lineNo := 2; ; lineNo++ {
-		line, complete, err := readLine(r)
+		l, err := readCappedLine(r, maxIndexedLine)
 		if err != nil {
 			return j, err
 		}
-		if !complete {
+		if !l.complete {
 			return j, nil
 		}
+		if l.truncated {
+			e, err := longEnvelope(lineNo, l, prevSeq, prevID)
+			if err != nil {
+				return j, err
+			}
+			prevSeq, prevID, j.lastActivity = e.Seq, e.ID, e.Time
+			continue
+		}
+		line := l.head
 		e, err := checkedEntry(lineNo, line, prevSeq, prevID, envelope)
 		if err != nil {
 			return j, err
@@ -687,23 +922,33 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 		if e, err = checkedEntry(lineNo, line, e.Seq-1, e.ParentID, full); err != nil {
 			return j, err
 		}
-		if text := shownPrompt(e); strings.TrimSpace(text) != "" {
-			j.prompts = append(j.prompts, historyPrompt{at: e.Time, text: text})
+		if e.ParentCallID != "" {
+			continue
+		}
+		if text := e.Prompt(instructionsdomain.StripBlocks); strings.TrimSpace(text) != "" {
+			j.prompts = append(j.prompts, historyPrompt{at: e.Time, seq: e.Seq, text: text, paths: conversation.ImagePaths(e.Images)})
 		}
 	}
 }
 
-func (s *Store) readStripped(path string) (domain.Loaded, error) {
-	loaded, err := readJournal(path)
+func (s *Store) InUse(id string) (bool, error) {
+	_, lockPath, err := s.paths(id)
 	if err != nil {
-		return domain.Loaded{}, err
+		return false, err
 	}
-	for i, e := range loaded.Entries {
-		if e.Type == domain.RecordUserMessage {
-			loaded.Entries[i].Text = domain.StripContextBlocks(instructionsdomain.StripBlocks(e.Text))
-		}
+	if _, err := os.Lstat(lockPath); errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, fmt.Errorf("checking the lock file of session %s: %w", id, err)
 	}
-	return loaded, nil
+	lock, err := lockSession(lockPath, id)
+	if errors.Is(err, domain.ErrLocked) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return false, unlock(lock, id)
 }
 
 func (s *Store) Read(id string) (domain.Loaded, error) {
@@ -725,11 +970,6 @@ func readJournal(path string) (_ domain.Loaded, err error) {
 	}()
 	loaded, _, err := parse(f)
 	return loaded, err
-}
-
-func shownPrompt(e domain.Entry) string {
-	e.Text = domain.StripContextBlocks(instructionsdomain.StripBlocks(e.Text))
-	return e.Prompt()
 }
 
 const parallelReads = 8

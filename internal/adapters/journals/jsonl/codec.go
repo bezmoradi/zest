@@ -60,11 +60,16 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordHookStarted:     true,
 	domain.RecordReview:          true,
 	domain.RecordReadOnlyChanged: true,
+	domain.RecordBuilderChanged:  true,
 	domain.RecordUndo:            true,
 	domain.RecordBackgroundEnded: true,
 	domain.RecordForked:          true,
 	domain.RecordSnapshotBefore:  true,
 	domain.RecordSnapshotAfter:   true,
+	domain.RecordExtensionRun:    true,
+	domain.RecordExtensionIO:     true,
+	domain.RecordBuilderStarted:  true,
+	domain.RecordThinkingDropped: true,
 }
 
 var reviewOutcomes = map[string]bool{"finished": true, "stopped": true, "failed": true, "limit": true}
@@ -148,6 +153,53 @@ func escapeNonASCII(data []byte) []byte {
 	return []byte(b.String())
 }
 
+func recordProblem(err error) error {
+	if syntax, ok := errors.AsType[*jsontext.SyntacticError](err); ok {
+		if errors.Is(syntax.Err, jsontext.ErrDuplicateName) {
+			return fmt.Errorf("the field %q appears twice", recordField(syntax.JSONPointer))
+		}
+		return fmt.Errorf("it isn't valid JSON at byte %d: %w", syntax.ByteOffset, syntax.Err)
+	}
+	semantic, ok := errors.AsType[*json.SemanticError](err)
+	if !ok {
+		return err
+	}
+	field := recordField(semantic.JSONPointer)
+	switch {
+	case errors.Is(semantic.Err, json.ErrUnknownName):
+		return fmt.Errorf("unknown field %q", field)
+	case field == "":
+		return errors.New("it isn't a JSON object")
+	}
+	return fmt.Errorf("the field %q can't hold %s", field, kindName(semantic.JSONKind))
+}
+
+func kindName(k jsontext.Kind) string {
+	switch k {
+	case '"':
+		return "a string"
+	case '0':
+		return "this number"
+	case '{':
+		return "an object"
+	case '[':
+		return "an array"
+	case 't', 'f':
+		return "true or false"
+	case 'n':
+		return "null"
+	}
+	return "this value"
+}
+
+func recordField(p jsontext.Pointer) string {
+	var parts []string
+	for token := range p.Tokens() {
+		parts = append(parts, token)
+	}
+	return strings.Join(parts, ".")
+}
+
 func decodeStrict(line []byte, v any) error {
 	return json.Unmarshal(line, v, json.RejectUnknownMembers(true))
 }
@@ -173,17 +225,71 @@ func encodeHeader(h domain.Header) ([]byte, error) {
 		ShellRunner:   runner,
 		ZestVersion:   h.ZestVersion,
 		System:        h.System,
+		WebAccess:     encodeWebAccess(h.Web),
 		Tools:         []wireTool{},
 		ForkedFrom:    h.ForkedFrom,
 		ForkedAtSeq:   h.ForkedAtSeq,
 	}
-	for _, t := range h.Tools {
+	tools, err := encodeTools(h.Tools)
+	if err != nil {
+		return nil, err
+	}
+	w.Tools = append(w.Tools, tools...)
+	return encodeLine(w)
+}
+
+func encodeWebAccess(s conversation.WebSwitch) *bool {
+	if s == conversation.WebUnchanged {
+		return nil
+	}
+	on := s == conversation.WebTurnedOn
+	return &on
+}
+
+func decodeWebAccess(on *bool) conversation.WebSwitch {
+	if on == nil {
+		return conversation.WebUnchanged
+	}
+	return conversation.SwitchWeb(*on)
+}
+
+func encodeTools(specs []conversation.ToolSpec) ([]wireTool, error) {
+	tools := make([]wireTool, 0, len(specs))
+	for _, t := range specs {
 		if !utf8.Valid(t.InputSchema) {
 			return nil, fmt.Errorf("tool %q: the input schema is not valid UTF-8", t.Name)
 		}
-		w.Tools = append(w.Tools, wireTool{Name: t.Name, Description: t.Description, InputSchema: string(t.InputSchema), Native: nativeHints[t.Native]})
+		tools = append(tools, wireTool{Name: t.Name, Description: t.Description, InputSchema: string(t.InputSchema), Native: nativeHints[t.Native], Runs: t.Runs, Build: t.Build})
 	}
-	return encodeLine(w)
+	return tools, nil
+}
+
+func decodeTools(wire []wireTool) ([]conversation.ToolSpec, error) {
+	var specs []conversation.ToolSpec
+	for _, t := range wire {
+		native, ok := nativeByName[t.Native]
+		if t.Native != "" && !ok {
+			return nil, fmt.Errorf("tool %q has an unknown native hint %q", t.Name, t.Native)
+		}
+		if t.Name == "" || !jsontext.Value(t.InputSchema).IsValid() {
+			return nil, fmt.Errorf("tool %q has no name or an input schema that isn't JSON", t.Name)
+		}
+		specs = append(specs, conversation.ToolSpec{Name: t.Name, Description: t.Description, InputSchema: []byte(t.InputSchema), Native: native, Runs: t.Runs, Build: t.Build})
+	}
+	return specs, nil
+}
+
+func newerRoot(line []byte, err error) string {
+	if !errors.Is(err, domain.ErrNewerSchema) {
+		return ""
+	}
+	var h struct {
+		Root string `json:"root"`
+	}
+	if json.Unmarshal(line, &h) != nil {
+		return ""
+	}
+	return h.Root
 }
 
 func decodeHeader(line []byte) (domain.Header, error) {
@@ -195,7 +301,7 @@ func decodeHeader(line []byte) (domain.Header, error) {
 		return domain.Header{}, fmt.Errorf("the first line is a %q record, not the header", env.Type)
 	}
 	if env.SchemaVersion > domain.SchemaVersion {
-		return domain.Header{}, fmt.Errorf("%w (journal schema version %d; this Zest reads version %d)", domain.ErrNewerSchema, env.SchemaVersion, domain.SchemaVersion)
+		return domain.Header{}, fmt.Errorf("%w (journal schema version %d; this Zest reads version %d); run zest update to open it", domain.ErrNewerSchema, env.SchemaVersion, domain.SchemaVersion)
 	}
 	if env.SchemaVersion < 1 {
 		return domain.Header{}, fmt.Errorf("the header has schema version %d", env.SchemaVersion)
@@ -210,6 +316,9 @@ func decodeHeader(line []byte) (domain.Header, error) {
 	}
 	if w.SessionID == "" || w.Root == "" || w.Model == "" || w.Provider == "" {
 		return domain.Header{}, errors.New("the header lacks its session ID, root, model or provider")
+	}
+	if w.WebAccess == nil && w.SchemaVersion == domain.SchemaVersion {
+		return domain.Header{}, errors.New("the header lacks web_access")
 	}
 	if problem := conversation.ModelProblem(w.Model); problem != "" {
 		return domain.Header{}, fmt.Errorf("the header's model %s", problem)
@@ -233,34 +342,30 @@ func decodeHeader(line []byte) (domain.Header, error) {
 		ShellRunner:   runner,
 		ZestVersion:   w.ZestVersion,
 		System:        w.System,
+		Web:           decodeWebAccess(w.WebAccess),
 		ForkedFrom:    w.ForkedFrom,
 		ForkedAtSeq:   w.ForkedAtSeq,
 	}
 	if (w.ForkedFrom == "") != (w.ForkedAtSeq == 0) || (w.ForkedFrom != "" && !domain.ValidSessionID(w.ForkedFrom)) || w.ForkedAtSeq < 0 {
 		return domain.Header{}, errors.New("the header has forked_from without forked_at_seq, or the other way round")
 	}
-	for _, t := range w.Tools {
-		native, ok := nativeByName[t.Native]
-		if t.Native != "" && !ok {
-			return domain.Header{}, fmt.Errorf("tool %q has an unknown native hint %q", t.Name, t.Native)
-		}
-		if t.Name == "" || !jsontext.Value(t.InputSchema).IsValid() {
-			return domain.Header{}, fmt.Errorf("tool %q has no name or an input schema that isn't JSON", t.Name)
-		}
-		h.Tools = append(h.Tools, conversation.ToolSpec{Name: t.Name, Description: t.Description, InputSchema: []byte(t.InputSchema), Native: native})
+	if h.Tools, err = decodeTools(w.Tools); err != nil {
+		return domain.Header{}, err
 	}
 	return h, nil
 }
 
 func encodeEntry(e domain.Entry) ([]byte, error) {
 	w := wireEntry{Seq: e.Seq, ID: e.ID, ParentID: e.ParentID, Time: formatTime(e.Time), Type: string(e.Type), RunID: e.RunID}
-	if e.Type.CallRecord() {
+	if e.Type.NestedCallRecord() || e.Agent != "" {
 		w.ParentCall = e.ParentCallID
 	}
+	w.Agent = e.Agent
 	switch e.Type {
 	case domain.RecordUserMessage:
 		text := e.Text
-		w.Text, w.Typed = &text, e.Typed
+		w.Text, w.Typed, w.Note, w.Date, w.Mode = &text, e.Typed, e.Note, e.Date, string(e.Mode)
+		w.FromZest, w.WebAccess, w.ShellEnded = e.FromZest, encodeWebAccess(e.Web), e.ShellEnded
 		images, err := encodeImages(e.Images, "the user message")
 		if err != nil {
 			return nil, err
@@ -270,6 +375,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		if err := encodeAssistant(&w, e.Assistant); err != nil {
 			return nil, err
 		}
+		w.LeftOut = e.Assistant.LeftOut
 	case domain.RecordToolRequested:
 		w.CallID, w.Tool = e.CallID, e.Tool
 		w.Action = encodeAction(e.Action)
@@ -282,7 +388,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		w.CallID, w.Snapshot = e.CallID, e.Snapshot
 	case domain.RecordSnapshotBefore:
 		text := e.Text
-		w.Text, w.Snapshot = &text, e.Snapshot
+		w.Text, w.Snapshot, w.Repository = &text, e.Snapshot, e.Repository
 	case domain.RecordSnapshotAfter:
 		w.Snapshot = e.Snapshot
 		if e.Text != "" {
@@ -296,8 +402,8 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		}
 	case domain.RecordUndo:
 		text := e.Text
-		w.Text, w.Undone = &text, e.Undo.ID
-		w.Restored, w.Removed, w.BroughtBack, w.Left, w.Failed, w.Unchecked = e.Undo.Restored, e.Undo.Removed, e.Undo.BroughtBack, e.Undo.Left, e.Undo.Failed, e.Undo.Unchecked
+		w.Text, w.Began, w.Undone = &text, formatTime(e.Undo.Began), e.Undo.ID
+		w.Restored, w.Removed, w.BroughtBack, w.Left, w.Failed, w.Unchecked, w.NotCovered = e.Undo.Restored, e.Undo.Removed, e.Undo.BroughtBack, e.Undo.Left, e.Undo.Failed, e.Undo.Unchecked, e.Undo.NotCovered
 	case domain.RecordToolLaunched:
 		w.CallID, w.PGID, w.StartTime = e.CallID, e.Launch.PGID, formatTime(e.Launch.StartTime)
 	case domain.RecordEditWriting:
@@ -308,6 +414,16 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 	case domain.RecordReadOnlyChanged:
 		on := e.ReadOnly
 		w.ReadOnly = &on
+	case domain.RecordBuilderChanged:
+		on := e.Builder
+		w.Builder = &on
+	case domain.RecordBuilderStarted:
+		tools, err := encodeTools(e.Tools)
+		if err != nil {
+			return nil, err
+		}
+		w.System, w.Tools = e.System, tools
+	case domain.RecordThinkingDropped:
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		result, err := encodeResult(e.Result)
 		if err != nil {
@@ -329,6 +445,10 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		encodePolicy(&w, e.Policy)
 	case domain.RecordHookRun:
 		encodeHook(&w, e)
+	case domain.RecordExtensionRun:
+		encodeExtension(&w, e)
+	case domain.RecordExtensionIO:
+		encodeDoor(&w, e)
 	case domain.RecordHookStarted:
 		encodeHookStart(&w, e)
 	case domain.RecordOutputLimitContinue, domain.RecordLimitSummary:
@@ -341,7 +461,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 			return nil, fmt.Errorf("a review record with an unknown outcome %q", e.Review.Outcome)
 		}
 		text := e.Text
-		w.Text, w.Outcome, w.Path = &text, e.Review.Outcome, e.Review.Path
+		w.Text, w.Outcome, w.Path, w.Focus = &text, e.Review.Outcome, e.Review.Path, e.Review.Focus
 	default:
 		return nil, fmt.Errorf("unknown record type %q", e.Type)
 	}
@@ -351,10 +471,10 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 func encodeImages(images []conversation.Image, owner string) ([]wireImage, error) {
 	var out []wireImage
 	for i, img := range images {
-		if !conversation.KnownMediaType(img.MediaType) || len(img.Data) == 0 || !utf8.ValidString(img.Name) {
-			return nil, fmt.Errorf("image %d of %s has no data, an unknown media type %q or a name that isn't UTF-8", i+1, owner, img.MediaType)
+		if !conversation.KnownMediaType(img.MediaType) || len(img.Data) == 0 || !utf8.ValidString(img.Name) || !utf8.ValidString(img.Path) {
+			return nil, fmt.Errorf("image %d of %s has no data, an unknown media type %q or a name or path that isn't UTF-8", i+1, owner, img.MediaType)
 		}
-		out = append(out, wireImage{Name: img.Name, MediaType: img.MediaType, Data: img.Data})
+		out = append(out, wireImage{Name: img.Name, MediaType: img.MediaType, Number: img.Number, Path: img.Path, SourceSum: img.SourceSum, Data: img.Data})
 	}
 	return out, nil
 }
@@ -362,10 +482,10 @@ func encodeImages(images []conversation.Image, owner string) ([]wireImage, error
 func decodeImages(images []wireImage, owner string) ([]conversation.Image, error) {
 	var out []conversation.Image
 	for i, w := range images {
-		if !conversation.KnownMediaType(w.MediaType) || len(w.Data) == 0 {
-			return nil, fmt.Errorf("image %d of %s has no data or an unknown media_type %q", i+1, owner, w.MediaType)
+		if !conversation.KnownMediaType(w.MediaType) || len(w.Data) == 0 || w.Number < 0 {
+			return nil, fmt.Errorf("image %d of %s has no data, a negative number or an unknown media_type %q", i+1, owner, w.MediaType)
 		}
-		out = append(out, conversation.Image{Name: w.Name, MediaType: w.MediaType, Data: w.Data})
+		out = append(out, conversation.Image{Name: w.Name, MediaType: w.MediaType, Data: w.Data, Number: w.Number, Path: w.Path, SourceSum: w.SourceSum})
 	}
 	return out, nil
 }
@@ -378,7 +498,7 @@ func encodeAction(a domain.Action) *wireAction {
 	if a.Kind == domain.ActionSkill {
 		w.Skill, w.File = a.Skill, a.File
 	}
-	if a.Kind == domain.ActionMCP {
+	if a.Kind == domain.ActionMCP || a.Kind == domain.ActionExtension {
 		w.Server, w.Name, w.Args = a.Server, a.Name, a.Args
 	}
 	if a.Kind == domain.ActionRead {
@@ -389,6 +509,16 @@ func encodeAction(a domain.Action) *wireAction {
 	}
 	if a.Kind == domain.ActionExplore {
 		w.Question, w.Helper, w.Operation = a.Question, a.Helper, a.Operation
+	}
+	if a.Kind == domain.ActionBuild {
+		tasks := make([]wireTask, 0, len(a.Tasks))
+		for _, t := range a.Tasks {
+			tasks = append(tasks, wireTask{ID: t.ID, Task: t.Task, DoneWhen: t.DoneWhen})
+		}
+		w.Question, w.Tasks, w.Fresh = a.Question, &tasks, a.Fresh
+	}
+	if a.Kind == domain.ActionBuildDiff {
+		w.Path = a.Path
 	}
 	if a.Kind == domain.ActionToolbox {
 		w.Operation, w.Pattern, w.Server, w.Name, w.Offset = a.Operation, a.Pattern, a.Server, a.Name, a.Offset
@@ -424,9 +554,9 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 			return domain.Action{}, errors.New("a skill action without its skill")
 		}
 		a.Skill, a.File = w.Skill, w.File
-	case domain.ActionMCP:
+	case domain.ActionMCP, domain.ActionExtension:
 		if w.Server == "" || w.Name == "" || w.Args == "" {
-			return domain.Action{}, errors.New("an mcp action without its server, name or arguments")
+			return domain.Action{}, fmt.Errorf("an %s action without its server, name or arguments", w.Kind)
 		}
 		a.Server, a.Name, a.Args = w.Server, w.Name, w.Args
 	case domain.ActionRead:
@@ -441,6 +571,10 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 		a.Operation, a.Pattern, a.Server, a.Name, a.Offset = w.Operation, w.Pattern, w.Server, w.Name, w.Offset
 	case domain.ActionExplore:
 		return decodeExplore(w, a)
+	case domain.ActionBuild:
+		return decodeBuild(w, a)
+	case domain.ActionBuildDiff:
+		a.Path = w.Path
 	case domain.ActionSearch:
 		if w.Path == "" || w.Location == "" || w.Pattern == "" && w.Name == "" {
 			return domain.Action{}, errors.New("a search action without its path, location, or a pattern or name")
@@ -455,6 +589,22 @@ func decodeAction(w *wireAction, tool string) (domain.Action, error) {
 	return a, nil
 }
 
+func decodeBuild(w *wireAction, a domain.Action) (domain.Action, error) {
+	if w.Question == "" || w.Tasks == nil || len(*w.Tasks) == 0 {
+		return domain.Action{}, errors.New("a build action without its task or tasks")
+	}
+	seen := make(map[string]bool, len(*w.Tasks))
+	for i, t := range *w.Tasks {
+		if t.ID == "" || t.Task == "" || t.DoneWhen == "" || seen[t.ID] {
+			return domain.Action{}, fmt.Errorf("a build action whose task %d has no id, task or done_when, or repeats an id", i+1)
+		}
+		seen[t.ID] = true
+		a.Tasks = append(a.Tasks, domain.HandoffTask{ID: t.ID, Task: t.Task, DoneWhen: t.DoneWhen})
+	}
+	a.Question, a.Fresh = w.Question, w.Fresh
+	return a, nil
+}
+
 func strayActionFields(w *wireAction) error {
 	rest := *w
 	rest.Kind = ""
@@ -465,7 +615,7 @@ func strayActionFields(w *wireAction) error {
 		rest.Operation, rest.ShellID, rest.WaitSeconds = "", "", 0
 	case domain.ActionSkill:
 		rest.Skill, rest.File = "", ""
-	case domain.ActionMCP:
+	case domain.ActionMCP, domain.ActionExtension:
 		rest.Server, rest.Name, rest.Args = "", "", ""
 	case domain.ActionRead:
 		rest.Path, rest.Location, rest.Offset, rest.Limit = "", "", 0, 0
@@ -477,7 +627,11 @@ func strayActionFields(w *wireAction) error {
 		rest.Operation, rest.Pattern, rest.Server, rest.Name, rest.Offset = "", "", "", "", 0
 	case domain.ActionEdit:
 		rest.Path, rest.Location, rest.Create, rest.OldText, rest.NewText = "", "", false, nil, nil
-	case domain.ActionNotes:
+	case domain.ActionBuild:
+		rest.Question, rest.Tasks, rest.Fresh = "", nil, false
+	case domain.ActionBuildDiff:
+		rest.Path = ""
+	case domain.ActionNotes, domain.ActionBuildReport:
 	default:
 		return fmt.Errorf("an action of unknown kind %q", w.Kind)
 	}
@@ -579,7 +733,40 @@ func encodeResult(r domain.Result) (*wireResult, error) {
 		code := r.ExitCode
 		w.ExitCode = &code
 	}
+	if rep := r.Report; rep != nil {
+		w.Report = &wireReport{Outcome: rep.Outcome, Received: rep.Received, SentBack: rep.SentBack, Tasks: []wireReportedTask{},
+			Missing: nonNil(rep.Missing), Unknown: nonNil(rep.Unknown), Repeated: nonNil(rep.Repeated), NoEvidence: nonNil(rep.NoEvidence),
+			Decisions: nonNil(rep.Decisions), Found: nonNil(rep.Found), OutsideChanges: nonNil(rep.OutsideChanges)}
+		for _, t := range rep.Tasks {
+			w.Report.Tasks = append(w.Report.Tasks, wireReportedTask{ID: t.ID, Status: t.Status, Evidence: t.Evidence})
+		}
+	}
 	return w, nil
+}
+
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+func decodeReport(w *wireReport) (*domain.BuildReport, error) {
+	if w == nil {
+		return nil, nil
+	}
+	if w.Outcome != "complete" && w.Outcome != "incomplete" {
+		return nil, fmt.Errorf("a build report with the unknown outcome %q", w.Outcome)
+	}
+	r := &domain.BuildReport{Outcome: w.Outcome, Received: w.Received, SentBack: w.SentBack, Missing: w.Missing, Unknown: w.Unknown, Repeated: w.Repeated,
+		NoEvidence: w.NoEvidence, Decisions: w.Decisions, Found: w.Found, OutsideChanges: w.OutsideChanges}
+	for _, t := range w.Tasks {
+		if t.ID == "" || (t.Status != "done" && t.Status != "not_done" && t.Status != "blocked") {
+			return nil, fmt.Errorf("a build report entry with the id %q and the status %q", t.ID, t.Status)
+		}
+		r.Tasks = append(r.Tasks, domain.ReportedTask{ID: t.ID, Status: t.Status, Evidence: t.Evidence})
+	}
+	return r, nil
 }
 
 func encodeRecovery(w *wireEntry, e domain.Entry) error {
@@ -613,7 +800,7 @@ type wireRecordHead struct {
 func decodeEnvelope(line []byte) (domain.Entry, error) {
 	var w wireRecordHead
 	if err := json.Unmarshal(line, &w); err != nil {
-		return domain.Entry{}, fmt.Errorf("not a valid record: %w", err)
+		return domain.Entry{}, fmt.Errorf("not a valid record: %w", recordProblem(err))
 	}
 	t, err := parseTime("time", w.Time)
 	if err != nil {
@@ -635,7 +822,7 @@ func decodeOlderEntry(line []byte) (domain.Entry, error) {
 	}
 	var w wireRecordHead
 	if err := json.Unmarshal(line, &w); err != nil {
-		return domain.Entry{}, fmt.Errorf("not a valid record: %w", err)
+		return domain.Entry{}, fmt.Errorf("not a valid record: %w", recordProblem(err))
 	}
 	t, err := parseTime("time", w.Time)
 	if err != nil {
@@ -653,7 +840,7 @@ func decodeOlderEntry(line []byte) (domain.Entry, error) {
 func decodeEntry(line []byte) (domain.Entry, error) {
 	var w wireEntry
 	if err := decodeStrict(line, &w); err != nil {
-		return domain.Entry{}, fmt.Errorf("not a valid record: %w", err)
+		return domain.Entry{}, fmt.Errorf("not a valid record: %w", recordProblem(err))
 	}
 	t, err := parseTime("time", w.Time)
 	if err != nil {
@@ -669,16 +856,35 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 	if e.Type.CallRecord() && w.CallID == "" {
 		return domain.Entry{}, fmt.Errorf("a %s record without a call_id", e.Type)
 	}
-	if w.ParentCall != "" && !e.Type.CallRecord() {
-		return domain.Entry{}, fmt.Errorf("a %s record with a parent_call_id", e.Type)
+	switch w.Agent {
+	case "":
+		if w.ParentCall != "" && !e.Type.NestedCallRecord() {
+			return domain.Entry{}, fmt.Errorf("a %s record with a parent_call_id", e.Type)
+		}
+	case domain.AgentBuilder:
+		if w.ParentCall == "" {
+			return domain.Entry{}, fmt.Errorf("a builder's %s record without the parent_call_id of its build call", e.Type)
+		}
+	default:
+		return domain.Entry{}, fmt.Errorf("a %s record of unknown agent %q", e.Type, w.Agent)
 	}
-	e.CallID, e.ParentCallID = w.CallID, w.ParentCall
+	e.CallID, e.ParentCallID, e.Agent = w.CallID, w.ParentCall, w.Agent
 	switch e.Type {
 	case domain.RecordUserMessage:
 		if w.Text == nil {
 			return domain.Entry{}, errors.New("a user_message record without text")
 		}
-		e.Text, e.Typed = *w.Text, w.Typed
+		mode := conversation.Mode(w.Mode)
+		if !mode.Valid() {
+			return domain.Entry{}, fmt.Errorf("a user_message record with an unknown mode %q", w.Mode)
+		}
+		if w.Date != "" {
+			if _, err := time.Parse(time.DateOnly, w.Date); err != nil {
+				return domain.Entry{}, fmt.Errorf("a user_message record with an invalid date %q", w.Date)
+			}
+		}
+		e.Text, e.Typed, e.Note, e.Date, e.Mode = *w.Text, w.Typed, w.Note, w.Date, mode
+		e.FromZest, e.Web, e.ShellEnded = w.FromZest, decodeWebAccess(w.WebAccess), w.ShellEnded
 		images, err := decodeImages(w.Images, "a user_message record")
 		if err != nil {
 			return domain.Entry{}, err
@@ -689,6 +895,10 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if err != nil {
 			return domain.Entry{}, err
 		}
+		if w.LeftOut < 0 || (w.LeftOut > 0 && (e.Type != domain.RecordCompaction || !a.Kept)) {
+			return domain.Entry{}, fmt.Errorf("a %s record with left_out %d", e.Type, w.LeftOut)
+		}
+		a.LeftOut = w.LeftOut
 		e.Assistant = a
 	case domain.RecordToolRequested:
 		if w.Action == nil || w.Action.Kind == "" || w.Tool == "" {
@@ -721,13 +931,17 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if w.Text != nil {
 			e.Text = *w.Text
 		}
-		e.Snapshot = w.Snapshot
+		e.Snapshot, e.Repository = w.Snapshot, w.Repository
 	case domain.RecordUndo:
 		if w.Text == nil || w.Undone == "" || w.CallID != "" {
 			return domain.Entry{}, errors.New("an undo record without its text or undone_id, or that names a tool call")
 		}
+		began, err := parseTime("began", w.Began)
+		if err != nil {
+			return domain.Entry{}, err
+		}
 		e.Text = *w.Text
-		e.Undo = domain.UndoRecord{ID: w.Undone, Restored: w.Restored, Removed: w.Removed, BroughtBack: w.BroughtBack, Left: w.Left, Failed: w.Failed, Unchecked: w.Unchecked}
+		e.Undo = domain.UndoRecord{ID: w.Undone, Began: began, Restored: w.Restored, Removed: w.Removed, BroughtBack: w.BroughtBack, Left: w.Left, Failed: w.Failed, Unchecked: w.Unchecked, NotCovered: w.NotCovered}
 	case domain.RecordApprovalResolved:
 		if w.Allowed == nil || w.Source == "" {
 			return domain.Entry{}, errors.New("an approval_resolved record without allowed or source")
@@ -754,6 +968,21 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, errors.New("a read_only_changed record without read_only")
 		}
 		e.ReadOnly = *w.ReadOnly
+	case domain.RecordBuilderChanged:
+		if w.Builder == nil {
+			return domain.Entry{}, errors.New("a builder_changed record without builder")
+		}
+		e.Builder = *w.Builder
+	case domain.RecordBuilderStarted:
+		if w.System == "" || len(w.Tools) == 0 {
+			return domain.Entry{}, errors.New("a builder_started record without its system prompt or tools")
+		}
+		tools, err := decodeTools(w.Tools)
+		if err != nil {
+			return domain.Entry{}, err
+		}
+		e.System, e.Tools = w.System, tools
+	case domain.RecordThinkingDropped:
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		r, err := decodeResult(w.Result)
 		if err != nil {
@@ -789,6 +1018,14 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if err := decodeHook(w, &e); err != nil {
 			return domain.Entry{}, err
 		}
+	case domain.RecordExtensionRun:
+		if err := decodeExtension(w, &e); err != nil {
+			return domain.Entry{}, err
+		}
+	case domain.RecordExtensionIO:
+		if err := decodeDoor(w, &e); err != nil {
+			return domain.Entry{}, err
+		}
 	case domain.RecordHookStarted:
 		if err := decodeHookStart(w, &e); err != nil {
 			return domain.Entry{}, err
@@ -807,7 +1044,7 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		if w.Text == nil || !reviewOutcomes[w.Outcome] || w.CallID != "" {
 			return domain.Entry{}, errors.New("a review record without its text or a known outcome, or that names a tool call")
 		}
-		e.Text, e.Review = *w.Text, domain.Review{Outcome: w.Outcome, Path: w.Path}
+		e.Text, e.Review = *w.Text, domain.Review{Outcome: w.Outcome, Path: w.Path, Focus: w.Focus}
 	}
 	return e, nil
 }
@@ -823,6 +1060,7 @@ func encodePolicy(w *wireEntry, p domain.Policy) {
 		w.Added = &wireAllow{Words: p.Added.Words, Prefix: p.Added.Prefix}
 	}
 	w.MCPTools, w.AddedMCP = p.MCPTools, p.AddedMCPTool
+	w.ExtTools, w.AddedExt = p.ExtensionTools, p.AddedExtensionTool
 }
 
 func decodePolicy(w wireEntry) (domain.Policy, error) {
@@ -832,13 +1070,22 @@ func decodePolicy(w wireEntry) (domain.Policy, error) {
 	if w.Allow == nil || w.Autopilot == nil {
 		return domain.Policy{}, errors.New("a policy_changed record without allow or autopilot")
 	}
-	if (w.Added != nil || w.AddedMCP != "") != (w.Trigger == "always_allow") || (w.Added != nil && w.AddedMCP != "") {
-		return domain.Policy{}, errors.New("a policy_changed record has one of added and added_mcp_tool only when its trigger is always_allow, and always then")
+	added := 0
+	for _, set := range []bool{w.Added != nil, w.AddedMCP != "", w.AddedExt != ""} {
+		if set {
+			added++
+		}
+	}
+	if (added > 0) != (w.Trigger == "always_allow") || added > 1 {
+		return domain.Policy{}, errors.New("a policy_changed record has one of added, added_mcp_tool and added_extension_tool only when its trigger is always_allow, and always then")
 	}
 	if w.AddedMCP != "" && !slices.Contains(w.MCPTools, w.AddedMCP) {
 		return domain.Policy{}, errors.New("a policy_changed record whose added_mcp_tool isn't in its allow_mcp_tools")
 	}
-	p := domain.Policy{Trigger: w.Trigger, Autopilot: *w.Autopilot, Allowlist: []domain.AllowEntry{}, MCPTools: w.MCPTools, AddedMCPTool: w.AddedMCP}
+	if w.AddedExt != "" && !slices.Contains(w.ExtTools, w.AddedExt) {
+		return domain.Policy{}, errors.New("a policy_changed record whose added_extension_tool isn't in its allow_extension_tools")
+	}
+	p := domain.Policy{Trigger: w.Trigger, Autopilot: *w.Autopilot, Allowlist: []domain.AllowEntry{}, MCPTools: w.MCPTools, AddedMCPTool: w.AddedMCP, ExtensionTools: w.ExtTools, AddedExtensionTool: w.AddedExt}
 	for _, a := range *w.Allow {
 		if len(a.Words) == 0 {
 			return domain.Policy{}, errors.New("a policy_changed record with an allowlist entry without words")
@@ -964,6 +1211,9 @@ func decodeResult(w *wireResult) (domain.Result, error) {
 			return domain.Result{}, err
 		}
 		r.Instructions = sent
+	}
+	if r.Report, err = decodeReport(w.Report); err != nil {
+		return domain.Result{}, err
 	}
 	return r, nil
 }

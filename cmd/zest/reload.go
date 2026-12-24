@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -17,6 +19,7 @@ import (
 
 const (
 	maxListedTheme = 200
+	themeNameRule  = "its file name isn't a theme name, which is " + configs.ThemeNameShape + ", followed by .json"
 	fromNextNew    = "from the next /new"
 )
 
@@ -39,7 +42,7 @@ func (t themeFiles) Load(name string) (tui.Theme, error) {
 		return t, nil
 	}
 	if !configs.ValidThemeName(name) {
-		return tui.Theme{}, fmt.Errorf("%q isn't a theme name: a name is 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit", name)
+		return tui.Theme{}, fmt.Errorf("%q isn't a theme name: a name is %s", name, configs.ThemeNameShape)
 	}
 	return tui.ReadTheme(t.dir, name)
 }
@@ -54,17 +57,22 @@ func (t themeFiles) List() ([]tui.ThemeInfo, error) {
 		return list, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", t.dir, err)
+		return nil, fmt.Errorf("reading %s: %s", t.dir, pathFailure(err))
 	}
 	for _, e := range entries {
 		name, ok := strings.CutSuffix(e.Name(), tui.ThemeFileSuffix)
-		if _, builtIn := tui.BuiltInTheme(name); !ok || builtIn || !configs.ValidThemeName(name) {
+		if _, builtIn := tui.BuiltInTheme(name); !ok || builtIn || strings.HasPrefix(name, ".") {
 			continue
 		}
 		if len(list) > maxListedTheme {
 			break
 		}
 		info := tui.ThemeInfo{Name: name}
+		if !configs.ValidThemeName(name) {
+			info.Problem = themeNameRule
+			list = append(list, info)
+			continue
+		}
 		theme, err := tui.ReadTheme(t.dir, name)
 		if fe, isFile := errors.AsType[*tui.FileError](err); isFile {
 			info.Problem = fe.Problem
@@ -81,6 +89,14 @@ func loadTheme(themes themeFiles, name string) (tui.Theme, error) {
 	theme, err := themes.Load(name)
 	if err != nil {
 		return tui.Theme{}, fmt.Errorf("ui.theme: %w", err)
+	}
+	return theme, nil
+}
+
+func themeAtStart(cfg configs.Config) (tui.Theme, error) {
+	theme, err := loadTheme(newThemeFiles(cfg.Paths), cfg.Theme)
+	if err != nil {
+		return tui.Theme{}, fmt.Errorf("%w; zest config set %s default goes back to the default theme", err, themeKey)
 	}
 	return theme, nil
 }
@@ -110,12 +126,10 @@ var reloadKeys = map[string]reloadKey{
 	"MaxOutputBytes":     {"shell.max_output_bytes", fromNextSession},
 	"Provider":           {"provider.name", afterRestart},
 	"APIKeyEnv":          {providerKeyPrefix + "api_key_env", afterRestart},
-	"OtherKeyEnvs":       {"provider.*.api_key_env", afterRestart},
 	"BaseURL":            {providerKeyPrefix + "base_url", afterRestart},
 	"CompactAtTokens":    {"context.compact_at_tokens", afterRestart},
 	"RetentionDays":      {"sessions.retention_days", afterRestart},
 	"KeySource":          {providerKeyPrefix + "key_source", afterRestart},
-	"ProviderKeySources": {"provider.*.key_source", afterRestart},
 	"BaseURLFrom":        {providerKeyPrefix + "base_url", afterRestart},
 	"Effort":             {providerKeyPrefix + "effort", afterRestart},
 	"ShellRunner":        {"shell.runner", afterRestart},
@@ -123,10 +137,33 @@ var reloadKeys = map[string]reloadKey{
 	"IsolateImage":       {"isolate.image", afterRestart},
 	"UpdatesCheck":       {"updates.check", afterRestart},
 	"Web":                {"web.enabled", afterRestart},
+	"Builder":            {"agent.builder", afterRestart},
+	"Autopilot":          {"agent.autopilot", afterRestart},
+	"ReadOnly":           {"agent.read_only", afterRestart},
 	"MCPServers":         {"mcp.servers", afterRestart},
+	"MaxRetries":         {providerKeyPrefix + "max_retries", afterRestart},
+	"PromptHistory":      {"ui.prompt_history", afterRestart},
+	"ExploreModel":       {"explore.model", afterRestart},
+	"ReadMaxLines":       {"read.max_lines", fromNextSession},
+	"ReadMaxLineChars":   {"read.max_line_chars", fromNextSession},
+	"WatchNotice":        {"shell.watch_notice_seconds", fromNextSession},
+	"WatchRepeat":        {"shell.watch_repeat_seconds", fromNextSession},
 }
 
-var reloadedApart = map[string]bool{"Model": true, "Theme": true, "Notify": true, "SettingsScope": true, "Verbosity": true, "User": true, "Paths": true}
+var namedApart = map[string]bool{"OtherKeyEnvs": true, "ProviderKeySources": true, "Telemetry": true}
+
+var reloadedApart = map[string]bool{"Model": true, "Theme": true, "Notify": true, "SettingsScope": true, "Verbosity": true, "User": true, "Paths": true, "ContextUsage": true, "Suggestions": true, "HighlightCode": true, "PasteChipLines": true, "PasteChipChars": true, "ResumedMessages": true}
+
+func displayOf(cfg configs.Config) tui.Display {
+	return tui.Display{
+		ContextUsage:    cfg.ContextUsage,
+		Suggestions:     cfg.Suggestions,
+		HighlightCode:   cfg.HighlightCode,
+		PasteChipLines:  cfg.PasteChipLines,
+		PasteChipChars:  cfg.PasteChipChars,
+		ResumedMessages: cfg.ResumedMessages,
+	}
+}
 
 type reloader struct {
 	sessions   *uiSessions
@@ -148,32 +185,68 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 		return tui.Reloaded{}, err
 	}
 	if r.clean {
-		fresh = withoutExtensions(fresh)
+		fresh = cleanConfig(fresh)
+	}
+	if err := checkExploreModel(fresh); err != nil {
+		return tui.Reloaded{}, &tui.FileError{What: "config", Path: fresh.Paths.UserConfig(), Problem: err.Error()}
 	}
 	theme, err := r.themes.Load(fresh.Theme)
 	if err != nil {
 		return tui.Reloaded{}, err
 	}
-	listsChanged, err := r.reloadAllowlist(fresh.User.Allowlist(), fresh.User.AllowMCPTools)
+	s := r.sessions
+	s.mu.Lock()
+	old, tables, active, root := s.cfg, maps.Clone(s.providerTables), s.extensions.active, s.root
+	s.mu.Unlock()
+	if r.flagEffort != "" && old.Effort == r.flagEffort {
+		fresh.Effort = r.flagEffort
+	}
+	if fresh.Shell != old.Shell {
+		if err := locateShell(fresh.Shell, root); err != nil {
+			return tui.Reloaded{}, &tui.FileError{What: "config", Path: fresh.Paths.UserConfig(), Problem: err.Error()}
+		}
+	}
+	next, out, err := reloadedConfig(old, fresh)
 	if err != nil {
 		return tui.Reloaded{}, err
 	}
-	if r.flagEffort != "" {
-		fresh.Effort = r.flagEffort
-	}
-	s := r.sessions
-	s.mu.Lock()
-	extensions := extensionsChanged(s.cfg.User, fresh.User)
-	next, out := reloadedConfig(s.cfg, fresh)
 	out.Provider = fresh.Provider
-	if fresh.Provider != s.cfg.Provider {
+	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
+		if name == old.Provider && name == fresh.Provider {
+			continue
+		}
+		keys, err := changedProviderKeys(name, tables[name], fresh.User.Providers[name])
+		if err != nil {
+			return tui.Reloaded{}, err
+		}
+		if name == fresh.Provider {
+			out.NextSession = append(out.NextSession, keys...)
+		} else {
+			out.OnSwitch = append(out.OnSwitch, keys...)
+		}
+	}
+	extensions := extensionsChanged(old.User, fresh.User)
+	restartExtensions := !reflect.DeepEqual(old.User.Extensions, fresh.User.Extensions) || slices.ContainsFunc(active, func(e agentdomain.ActiveExtension) bool { return e.Unavailable != "" }) || moduleChanged(fresh.User.Extensions)
+	if restartExtensions {
+		extensions = append(extensions, "extensions")
+	}
+	listsChanged, err := r.reloadAllowlist(fresh.User)
+	if err != nil {
+		return tui.Reloaded{}, err
+	}
+	s.mu.Lock()
+	s.reloadExtensions = s.reloadExtensions || restartExtensions
+	if fresh.Provider != old.Provider {
 		s.nextProvider = fresh.Provider
-		out.Restart = slices.DeleteFunc(out.Restart, func(key string) bool { return key == providerKey })
-		out.NextSession = append(out.NextSession, providerKey)
+		if slices.Contains(out.Restart, exploreModelKey) {
+			out.NextSession = append([]string{exploreModelKey}, out.NextSession...)
+		}
+		out.Restart = slices.DeleteFunc(out.Restart, func(key string) bool { return key == providerKey || key == exploreModelKey })
+		out.NextSession = append([]string{providerKey}, out.NextSession...)
 	} else {
 		s.nextProvider = ""
 	}
-	if r.flagModel == "" && fresh.Model != r.fileModel && fresh.Provider == s.cfg.Provider {
+	if r.flagModel == "" && fresh.Model != r.fileModel && fresh.Provider == old.Provider {
 		next.Model = fresh.Model
 		out.Model = fresh.Model
 		out.NextSession = append([]string{modelKey}, out.NextSession...)
@@ -196,6 +269,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	out.Notify = fresh.Notify
 	out.Scope = fresh.SettingsScope
 	out.Verbosity = fresh.Verbosity
+	out.Display = displayOf(fresh)
 	out.MaxOutputTokens = next.MaxOutputTokens
 	out.Limits = agentdomain.Limits{
 		MaxTurns:           next.MaxTurns,
@@ -205,7 +279,83 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	return out, nil
 }
 
-func (r *reloader) saveModel(id string) error {
+var savedKeys = map[string]tui.KeyTiming{
+	"Autopilot":       tui.KeyNow,
+	"ReadOnly":        tui.KeyNow,
+	"PromptHistory":   tui.KeyNow,
+	"Builder":         tui.KeyNextPrompt,
+	"Web":             tui.KeyNextPrompt,
+	"Model":           tui.KeyNextRequest,
+	"Effort":          tui.KeyNextRequest,
+	"ExploreModel":    tui.KeyNextRequest,
+	"Compaction":      tui.KeyNextRequest,
+	"CompactAtTokens": tui.KeyNextRequest,
+	"MaxRetries":      tui.KeyNextRequest,
+}
+
+func (r *reloader) useKey(key string) (tui.InUse, error) {
+	fresh, err := loadConfig(r.configFile)
+	if err != nil {
+		return tui.InUse{}, err
+	}
+	used := tui.InUse{Autopilot: fresh.Autopilot, ReadOnly: fresh.ReadOnly, Builder: fresh.Builder, Web: fresh.Web, Model: fresh.Model, Effort: fresh.Effort, ExploreModel: fresh.ExploreModel, PromptHistory: fresh.PromptHistory}
+	s := r.sessions
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if fresh.Provider != s.cfg.Provider && (key == modelKey || key == exploreModelKey) {
+		return used, nil
+	}
+	if fresh.Provider != s.cfg.Provider {
+		if fresh, err = fresh.WithProvider(configSources(r.configFile), s.cfg.Provider); err != nil {
+			return tui.InUse{}, err
+		}
+		used.Effort = fresh.Effort
+	}
+	now, saved := reflect.ValueOf(&s.cfg).Elem(), reflect.ValueOf(fresh)
+	for name, when := range savedKeys {
+		if keyOfField(name, s.cfg.Provider) != key {
+			continue
+		}
+		used.When = when
+		if name == "Model" {
+			r.fileModel = fresh.Model
+			continue
+		}
+		now.FieldByName(name).Set(saved.FieldByName(name))
+	}
+	switch key {
+	case configs.AutopilotKey:
+		s.auto = fresh.Autopilot
+	case configs.ReadOnlyKey:
+		s.readOnly = fresh.ReadOnly
+	}
+	return used, s.provider.Retune(tuningOf(s.cfg))
+}
+
+func keyOfField(name, provider string) string {
+	if name == "Model" {
+		return modelKey
+	}
+	return strings.Replace(reloadKeys[name].key, providerKeyPrefix, "provider."+provider+".", 1)
+}
+
+func (r *reloader) extensionsEdited() error {
+	if r.clean {
+		return nil
+	}
+	fresh, err := loadConfig(r.configFile)
+	if err != nil {
+		return err
+	}
+	s := r.sessions
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cfg.User.Extensions = fresh.User.Extensions
+	s.reloadExtensions = true
+	return nil
+}
+
+func (r *reloader) saveModel(ctx context.Context, id string) error {
 	fresh, err := loadConfig(r.configFile)
 	if err != nil {
 		return err
@@ -216,26 +366,31 @@ func (r *reloader) saveModel(id string) error {
 	if fresh.Provider != running {
 		return fmt.Errorf("provider.name is now %s, %s, so a model of %s isn't saved as model.id", providerWirings[fresh.Provider].label, fromNextNew, providerWirings[running].label)
 	}
-	if _, err := configs.SetValue(configSources(r.configFile), modelKey, id); err != nil {
+	if _, err := configs.SetValue(ctx, configSources(r.configFile), modelKey, id); err != nil {
 		return err
 	}
+	r.sessions.mu.Lock()
+	defer r.sessions.mu.Unlock()
 	r.fileModel = id
 	return nil
 }
 
-func (r *reloader) reloadAllowlist(list permission.Allowlist, tools []permission.MCPAllowEntry) ([]string, error) {
-	old, oldTools := r.allowlist.Current(), r.allowlist.MCPTools()
+func (r *reloader) reloadAllowlist(fresh configs.User) ([]string, error) {
 	var changed []string
-	if !reflect.DeepEqual(old, list) {
+	if !reflect.DeepEqual(r.allowlist.Current(), fresh.Allowlist()) {
 		changed = append(changed, "permissions.allow")
 	}
-	if !slices.Equal(oldTools, tools) {
-		changed = append(changed, "permissions.allow_mcp_tools")
+	if !slices.Equal(r.allowlist.MCPTools(), fresh.AllowMCPTools) {
+		changed = append(changed, permission.MCPAllowKey)
+	}
+	if !slices.Equal(r.allowlist.ExtensionTools(), fresh.AllowExtensionTools) {
+		changed = append(changed, permission.ExtensionAllowKey)
 	}
 	if len(changed) == 0 {
 		return nil, nil
 	}
-	r.allowlist.replace(list, tools)
+	before := r.allowlist.lists()
+	r.allowlist.restore(listsOf(fresh))
 	s := r.sessions
 	s.mu.Lock()
 	policy := s.policy
@@ -244,16 +399,15 @@ func (r *reloader) reloadAllowlist(list permission.Allowlist, tools []permission
 		return changed, nil
 	}
 	if err := policy.Record(s.ctx, permission.TriggerReload); err != nil {
-		r.allowlist.replace(old, oldTools)
+		r.allowlist.restore(before)
 		return nil, fmt.Errorf("the allowlist wasn't reloaded: %w", err)
 	}
 	return changed, nil
 }
 
-func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
+func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded, error) {
 	next := fresh
 	var out tui.Reloaded
-	other := false
 	oldValue, freshValue, nextValue := reflect.ValueOf(old), reflect.ValueOf(fresh), reflect.ValueOf(&next).Elem()
 	for i := range oldValue.NumField() {
 		name := oldValue.Type().Field(i).Name
@@ -262,16 +416,18 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
 		}
 		changed := !reflect.DeepEqual(oldValue.Field(i).Interface(), freshValue.Field(i).Interface())
 		k, known := reloadKeys[name]
+		if !known && !namedApart[name] {
+			return old, tui.Reloaded{}, fmt.Errorf("/reload has no rule for the setting %s; this is a bug in Zest", name)
+		}
+		ownKey := strings.HasPrefix(k.key, providerKeyPrefix)
 		k.key = strings.Replace(k.key, providerKeyPrefix, "provider."+old.Provider+".", 1)
-		if !known || k.when == afterRestart {
+		if namedApart[name] || k.when == afterRestart {
 			nextValue.Field(i).Set(oldValue.Field(i))
 		}
-		if !changed {
+		if !changed || namedApart[name] || ownKey && old.Provider != fresh.Provider {
 			continue
 		}
 		switch {
-		case !known:
-			other = true
 		case k.when == fromNextRequest:
 			out.NextRequest = append(out.NextRequest, k.key)
 		case k.when == fromNextSession:
@@ -280,12 +436,42 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded) {
 			out.Restart = append(out.Restart, k.key)
 		}
 	}
-	if other {
-		out.Restart = append(out.Restart, "other settings")
-	}
+	out.Restart = append(out.Restart, fresh.Telemetry.ChangedKeys(old.Telemetry)...)
 	next.Model = old.Model
 	next.Paths = old.Paths
-	return next, out
+	return next, out, nil
+}
+
+func changedProviderKeys(name string, before, now map[string]any) ([]string, error) {
+	fromFile := func(string) string { return "" }
+	was, err := providerWirings[name].decode(before, fromFile)
+	if err != nil {
+		return nil, err
+	}
+	is, err := providerWirings[name].decode(now, fromFile)
+	if err != nil {
+		return nil, err
+	}
+	var keys []string
+	for _, k := range []struct {
+		key     string
+		changed bool
+	}{
+		{"api_key_env", was.APIKeyEnv != is.APIKeyEnv},
+		{"key_source", was.KeySource != is.KeySource},
+		{"base_url", was.BaseURL != is.BaseURL},
+		{"effort", was.Effort != is.Effort},
+		{"max_retries", was.MaxRetries != is.MaxRetries},
+	} {
+		if k.changed {
+			keys = append(keys, "provider."+name+"."+k.key)
+		}
+	}
+	return keys, nil
+}
+
+func moduleChanged(entries []configs.Extension) bool {
+	return slices.ContainsFunc(entries, func(e configs.Extension) bool { return e.Enabled && fileState(e) != "" })
 }
 
 func extensionsChanged(old, fresh configs.User) []string {
@@ -299,9 +485,24 @@ func extensionsChanged(old, fresh configs.User) []string {
 	return changed
 }
 
-func (u *userConfig) replace(list permission.Allowlist, tools []permission.MCPAllowEntry) {
+type allowLists struct {
+	list     permission.Allowlist
+	mcpTools []permission.MCPAllowEntry
+	extTools []permission.ExtensionAllowEntry
+}
+
+func listsOf(user configs.User) allowLists {
+	return allowLists{list: user.Allowlist(), mcpTools: slices.Clone(user.AllowMCPTools), extTools: slices.Clone(user.AllowExtensionTools)}
+}
+
+func (u *userConfig) lists() allowLists {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.list = list
-	u.mcpTools = slices.Clone(tools)
+	return u.allowLists
+}
+
+func (u *userConfig) restore(l allowLists) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.allowLists = l
 }

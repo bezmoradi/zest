@@ -1,9 +1,11 @@
 package domain
 
 import (
+	"iter"
 	"net/url"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -11,14 +13,18 @@ const (
 	fileScheme  = "file://"
 	leadMarks   = "([<{`\"'"
 	trailMarks  = ".,;:!?)]>}`\"'"
+	quotes      = "\"'"
+	noBreaks    = "\u00a0\u202f\u2007"
 )
 
 func PromptImagePaths(prompt string) []string {
 	var paths []string
 	seen := map[string]bool{}
-	for _, word := range words(prompt) {
+	for word, quoted := range words(prompt) {
 		path, mention := strings.CutPrefix(word, mentionMark)
-		path = strings.TrimRight(strings.TrimLeft(path, leadMarks), trailMarks)
+		if !quoted {
+			path = trimMarks(path)
+		}
 		if path == "" || (!mention && !pathLike(path)) {
 			continue
 		}
@@ -31,19 +37,57 @@ func PromptImagePaths(prompt string) []string {
 	return paths
 }
 
-func DroppedPaths(text string) ([]string, bool) {
-	list := words(text)
-	if len(list) == 0 {
-		return nil, false
+func trimMarks(path string) string {
+	return strings.TrimRight(strings.TrimLeft(path, leadMarks+noBreaks), trailMarks+noBreaks)
+}
+
+func Mention(path string) string {
+	plain := !strings.ContainsFunc(path, func(r rune) bool { return breaksWord(r) || r == '\\' })
+	if plain && trimMarks(path) == path {
+		return mentionMark + path
 	}
-	paths := make([]string, 0, len(list))
-	for _, word := range list {
-		if !strings.HasPrefix(word, "/") && !strings.HasPrefix(word, "~/") && !strings.HasPrefix(word, fileScheme) {
+	for _, quote := range quotes {
+		if !strings.ContainsRune(path, quote) {
+			return mentionMark + string(quote) + path + string(quote)
+		}
+	}
+	var b strings.Builder
+	b.WriteString(mentionMark)
+	for _, r := range path {
+		if breaksWord(r) || strings.ContainsRune(leadMarks+trailMarks+"\\", r) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+func MentionTyped(word string) string {
+	return strings.TrimLeft(strings.TrimPrefix(word, mentionMark), quotes)
+}
+
+func DroppedPaths(text string) ([]string, bool) {
+	var paths []string
+	for word := range words(text) {
+		if !startsPath(word) {
 			return nil, false
 		}
 		paths = append(paths, fromFileURL(word))
 	}
-	return paths, true
+	return paths, len(paths) > 0
+}
+
+func DroppedPath(text string) (string, bool) {
+	path := strings.Trim(text, " \t\r\n")
+	return path, startsPath(path) && !strings.HasPrefix(path, fileScheme) && !strings.Contains(path, "\n")
+}
+
+func startsPath(word string) bool {
+	return strings.HasPrefix(word, "/") || strings.HasPrefix(word, "~/") || strings.HasPrefix(word, fileScheme)
+}
+
+func breaksWord(r rune) bool {
+	return unicode.IsSpace(r) && !strings.ContainsRune(noBreaks, r)
 }
 
 func pathLike(word string) bool {
@@ -67,58 +111,75 @@ func fromFileURL(word string) string {
 	return rest
 }
 
-func words(text string) []string {
-	var out []string
-	runes := []rune(text)
-	for i := 0; i < len(runes); {
-		if unicode.IsSpace(runes[i]) {
-			i++
-			continue
-		}
-		var b strings.Builder
-		start := i
-		if runes[i] == '@' && i+1 < len(runes) && (runes[i+1] == '\'' || runes[i+1] == '"') {
-			b.WriteRune('@')
-			i++
-		}
-		if quote := runes[i]; (quote == '\'' || quote == '"') && (i == start || b.Len() > 0) {
-			if end := closing(runes, i+1, quote); end > 0 {
-				b.WriteString(string(runes[i+1 : end]))
-				i = end + 1
-				if i < len(runes) && !unicode.IsSpace(runes[i]) {
-					i = skipWord(runes, i, &b)
-				}
-				out = append(out, b.String())
+func words(text string) iter.Seq2[string, bool] {
+	return func(yield func(string, bool) bool) {
+		for i := 0; i < len(text); {
+			r, size := utf8.DecodeRuneInString(text[i:])
+			if breaksWord(r) {
+				i += size
 				continue
 			}
+			var b strings.Builder
+			start := i
+			if text[i] == '@' && i+1 < len(text) && (text[i+1] == '\'' || text[i+1] == '"') {
+				b.WriteByte('@')
+				i++
+			}
+			if quote := text[i]; (quote == '\'' || quote == '"') && (i == start || b.Len() > 0) {
+				if end := closing(text, i+1, quote); end > 0 {
+					writeRunes(&b, text[i+1:end])
+					i = end + 1
+					quoted := true
+					if r, _ := utf8.DecodeRuneInString(text[i:]); i < len(text) && !breaksWord(r) {
+						i = skipWord(text, i, &b)
+						quoted = false
+					}
+					if !yield(b.String(), quoted) {
+						return
+					}
+					continue
+				}
+			}
+			i = skipWord(text, i, &b)
+			if !yield(b.String(), false) {
+				return
+			}
 		}
-		i = skipWord(runes, i, &b)
-		out = append(out, b.String())
 	}
-	return out
 }
 
-func closing(runes []rune, from int, quote rune) int {
-	for j := from; j < len(runes); j++ {
-		if runes[j] == quote {
+func writeRunes(b *strings.Builder, text string) {
+	for _, r := range text {
+		b.WriteRune(r)
+	}
+}
+
+func closing(text string, from int, quote byte) int {
+	for j := from; j < len(text); j++ {
+		if text[j] == quote {
 			return j
 		}
-		if runes[j] == '\n' {
+		if text[j] == '\n' {
 			return -1
 		}
 	}
 	return -1
 }
 
-func skipWord(runes []rune, i int, b *strings.Builder) int {
-	for i < len(runes) && !unicode.IsSpace(runes[i]) {
-		if runes[i] == '\\' && i+1 < len(runes) {
-			b.WriteRune(runes[i+1])
-			i += 2
+func skipWord(text string, i int, b *strings.Builder) int {
+	for i < len(text) {
+		r, size := utf8.DecodeRuneInString(text[i:])
+		if breaksWord(r) {
+			break
+		}
+		if r == '\\' && i+size < len(text) {
+			next, nextSize := utf8.DecodeRuneInString(text[i+size:])
+			b.WriteRune(next)
+			i += size + nextSize
 			continue
 		}
-		b.WriteRune(runes[i])
-		i++
+		b.WriteRune(r)
+		i += size
 	}
 	return i
 }

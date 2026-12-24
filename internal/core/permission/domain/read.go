@@ -8,9 +8,14 @@ import (
 )
 
 const (
+	HardLinkReason        = "more than one hard link, so it may be a file outside the project under another name"
+	readHardLinkWhere     = "more than one hard link, may be outside the project"
 	readSecretDescription = "inside the project, secret-looking name: always asks"
 	gitFolderName         = ".git"
 	gitConfigName         = "config"
+	procFolderName        = "proc"
+	procTaskFolderName    = "task"
+	procEnvironName       = "environ"
 )
 
 var secretNames = []string{
@@ -24,6 +29,8 @@ var secretSuffixes = []string{
 	".pem", ".key", ".env", ".p12", ".pfx", ".jks", ".keystore", ".tfstate", ".tfstate.backup", ".tfvars",
 }
 
+var exampleNames = []string{".env.example", ".env.sample", ".env.template"}
+
 var secretFolders = []string{".ssh", ".gnupg"}
 
 var secretPairs = [][2]string{
@@ -33,21 +40,38 @@ var secretPairs = [][2]string{
 }
 
 func SecretName(path string) bool {
-	if path == "" {
-		return false
-	}
+	parts := foldedParts(path)
+	return secretFileName(parts[len(parts)-1]) || secretPlace(parts)
+}
+
+func SecretToRead(path string) bool {
+	parts := foldedParts(path)
+	return (secretFileName(parts[len(parts)-1]) && !exampleName(filepath.Base(path))) || secretPlace(parts)
+}
+
+func exampleName(name string) bool {
+	return slices.ContainsFunc(exampleNames, func(example string) bool { return strings.EqualFold(name, example) })
+}
+
+func foldedParts(path string) []string {
 	parts := strings.Split(filepath.ToSlash(filepath.Clean(path)), "/")
 	for i := range parts {
 		parts[i] = FoldName(parts[i])
 	}
-	name := parts[len(parts)-1]
-	has := func(list []string, match func(string, string) bool) bool {
-		return slices.ContainsFunc(list, func(part string) bool { return match(name, part) })
-	}
-	if slices.Contains(secretNames, name) || has(secretPrefixes, strings.HasPrefix) || has(secretSuffixes, strings.HasSuffix) {
+	return parts
+}
+
+func secretFileName(name string) bool {
+	return slices.Contains(secretNames, name) ||
+		slices.ContainsFunc(secretPrefixes, func(prefix string) bool { return strings.HasPrefix(name, prefix) }) ||
+		slices.ContainsFunc(secretSuffixes, func(suffix string) bool { return strings.HasSuffix(name, suffix) })
+}
+
+func secretPlace(parts []string) bool {
+	if processEnviron(parts) {
 		return true
 	}
-	folders := parts[:len(parts)-1]
+	name, folders := parts[len(parts)-1], parts[:len(parts)-1]
 	if slices.ContainsFunc(folders, func(f string) bool { return slices.Contains(secretFolders, f) }) {
 		return true
 	}
@@ -57,18 +81,32 @@ func SecretName(path string) bool {
 	return len(folders) > 0 && slices.Contains(secretPairs, [2]string{folders[len(folders)-1], name})
 }
 
+func processEnviron(parts []string) bool {
+	switch {
+	case len(parts) == 4:
+	case len(parts) == 6 && parts[3] == procTaskFolderName:
+	default:
+		return false
+	}
+	return parts[0] == "" && parts[1] == procFolderName && parts[len(parts)-1] == procEnvironName
+}
+
 func ReadLocation(inside bool, path, real string) Location {
 	switch {
 	case !inside:
 		return LocationOutside
-	case SecretName(path) || SecretName(real):
+	case SecretToRead(path) || SecretToRead(real):
 		return LocationProtected
 	}
 	return LocationInside
 }
 
 func (r FileRead) RunsWithoutAsking() bool {
-	return r.Location == LocationInside && !SecretName(r.Path) && !SecretName(r.Real)
+	return r.Location == LocationInside && !r.Secret()
+}
+
+func (r FileRead) Secret() bool {
+	return SecretToRead(r.Path) || SecretToRead(r.Real)
 }
 
 func (r FileRead) SavedOutputOf(folder string) bool {
@@ -80,7 +118,10 @@ func (r FileRead) SavedOutputOf(folder string) bool {
 }
 
 func (r FileRead) Where() string {
-	if r.Location == LocationProtected {
+	switch {
+	case r.HardLinked:
+		return readHardLinkWhere
+	case r.Location == LocationProtected:
 		return readSecretDescription
 	}
 	return r.Location.Describe()

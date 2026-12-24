@@ -35,6 +35,41 @@ scenarios:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
           contains: { $.stdout_text: "Usage:\n  zest config check" }
+      - id: config-add
+        do: zest.run
+        with: { command: help-for, args: [config, add] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest config add" }
+      - id: config-remove
+        do: zest.run
+        with: { command: help-for, args: [config, remove] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest config remove" }
+      - id: config-get
+        do: zest.run
+        with: { command: help-for, args: [config, get] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest config get" }
+      - id: config-unset
+        do: zest.run
+        with: { command: help-for, args: [config, unset] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest config unset" }
+      - id: config-path
+        do: zest.run
+        with: { command: help-for, args: [config, path] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest config path" }
       - id: config-set
         do: zest.run
         with: { command: help-for, args: [config, set] }
@@ -77,6 +112,21 @@ scenarios:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
           contains: { $.stdout_text: "Usage:\n  zest acp setup" }
+      - id: acp
+        do: zest.run
+        with: { command: help-for, args: [acp] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest acp" }
+      - id: extension
+        do: zest.run
+        with: { command: help-for, args: [extension] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
+          contains: { $.stdout_text: "Usage:\n  zest extension" }
+          excludes: { $.stdout_text: "docs/" }
       - id: version
         do: zest.run
         with: { command: help-for, args: [version] }
@@ -115,7 +165,8 @@ scenarios:
         with: { command: help-topic, args: [config] }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
-          contains: { $.stdout_text: ["Usage:\n  zest config [flags]\n  zest config [command]\n", "  set         Set one key in the config file\n", "  -h, --help   help for config\n"] }
+          contains: { $.stdout_text: ["Usage:\n  zest config [flags]\n  zest config [command]\n", "  -h, --help   help for config\n"] }
+          matches: { $.stdout_text: '(?s).*\n  set         Set one key in the config file\n.*' }
       - id: config-set
         do: zest.run
         with: { command: help-topic, args: [config, set] }
@@ -130,3 +181,24 @@ scenarios:
           matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
           contains: { $.stdout_text: ["zest help config set prints the help of zest config set, the same text as\nzest config set --help. A name that isn't a command is an error (exit code 2).\n", "Usage:\n  zest help [command] [flags]\n"] }
           excludes: { $.stdout_text: "Simply type" }
+tables:
+  - id: hlp-005-extension-pages
+    name: zest acp setup's and every zest extension subcommand's --help opens with a paragraph of its own, fits 80 columns, names its flags' values by what they hold rather than Go's types, and points at no repository path
+    steps:
+      - id: help
+        do: zest.run
+        with: { command: help-for, args: ["${row.first}", "${row.second}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '${row.opening}\n(?:[^\n]{0,80}\n)+' }
+          excludes: { $.stdout_text: [stringArray, "strings ", "docs/"] }
+    columns: [case, first, second, opening]
+    rows:
+      - [hlp-005-acp-setup, acp, setup, "zest acp setup is the sign-in an editor runs in a terminal\\. It opens Zest's"]
+      - [hlp-005-list, extension, list, "zest extension list shows each extension in the config file: whether it is on,"]
+      - [hlp-005-add, extension, add, "zest extension add checks a \\.wasm module, asks it what it does, shows the"]
+      - [hlp-005-pin, extension, pin, "zest extension pin trusts a new build of an extension: it loads the module as"]
+      - [hlp-005-on, extension, "on", "zest extension on loads the module and checks it against its pin and its"]
+      - [hlp-005-off, extension, "off", "zest extension off turns an extension off, so it acts as if it weren't"]
+      - [hlp-005-clear, extension, clear, "zest extension clear empties the extension's state folder and keeps the"]
+      - [hlp-005-remove, extension, remove, "zest extension remove deletes the extension's entry and its state folder, and"]

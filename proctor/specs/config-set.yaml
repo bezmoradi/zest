@@ -78,18 +78,22 @@ scenarios:
         with: { command: config-set, args: [provider.anthropic.effort, high], env: { ZEST_HOME: "${state}/cfg/cs02-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set provider.anthropic.effort = \"high\" in ${state}/cfg/cs02-${run.id}/config.toml.\n" }
+      - id: shell-link
+        do: zest.run
+        with: { command: fixture, args: [link, "zest-home/cfg/cs02-${run.id}/cs02 \"bash\" \\ ${run.id}", /bin/bash] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: set-shell
         do: zest.run
-        with: { command: config-set, args: [shell.executable, "/opt/cs02 \"bash\" \\ ${run.id}"], env: { ZEST_HOME: "${state}/cfg/cs02-${run.id}" } }
+        with: { command: config-set, args: [shell.executable, "${state}/cfg/cs02-${run.id}/cs02 \"bash\" \\ ${run.id}"], env: { ZEST_HOME: "${state}/cfg/cs02-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set shell.executable = \"/opt/cs02 \\\"bash\\\" \\\\ ${run.id}\" in ${state}/cfg/cs02-${run.id}/config.toml.\n" }
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set shell.executable = \"${state}/cfg/cs02-${run.id}/cs02 \\\"bash\\\" \\\\ ${run.id}\" in ${state}/cfg/cs02-${run.id}/config.toml.\n" }
       - id: file
         do: files.read
         with: { root: state, path: "cfg/cs02-${run.id}/config.toml" }
         expect:
           equal:
             $.mode: "0600"
-            $.text: "schema_version = 1\n\n[sessions]\nretention_days = 30\n\n[provider.anthropic]\neffort = \"high\"\n\n[shell]\nexecutable = \"/opt/cs02 \\\"bash\\\" \\\\ ${run.id}\"\n"
+            $.text: "schema_version = 1\n\n[sessions]\nretention_days = 30\n\n[provider.anthropic]\neffort = \"high\"\n\n[shell]\nexecutable = \"${state}/cfg/cs02-${run.id}/cs02 \\\"bash\\\" \\\\ ${run.id}\"\n"
       - id: show
         do: zest.run
         with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/cfg/cs02-${run.id}" } }
@@ -100,7 +104,7 @@ scenarios:
               - "/cfg/cs02-${run.id}/config.toml\n"
               - "sessions.retention_days = 30\n"
               - "provider.anthropic.effort = \"high\"\n"
-              - "shell.executable = \"/opt/cs02 \\\"bash\\\" \\\\ ${run.id}\"\n"
+              - "shell.executable = \"${state}/cfg/cs02-${run.id}/cs02 \\\"bash\\\" \\\\ ${run.id}\"\n"
 
   - id: cs-06-set-config-flag
     name: zest config set --config writes the file --config names and leaves config.toml in the config folder alone
@@ -229,6 +233,33 @@ scenarios:
         with: { root: state, path: "cfg/cs08-${run.id}", depth: 1 }
         expect:
           equal: { $.count: 3, "$.entries[0].path": config.toml, "$.entries[1].path": config.toml.lock, "$.entries[2].path": notes.tmp-123456 }
+
+  - id: cs-58-leftover-copies-in-a-folder-with-brackets
+    name: zest config set removes the temporary copies of the config file that an interrupted write left beside it also when the config folder's path has brackets in it
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/cfg/cs58[1]-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs58[1]-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leftover
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs58[1]-${run.id}/.config.toml.tmp-123456", "half-written cs58-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set
+        do: zest.run
+        with: { command: config-set, args: [updates.check, "false"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set updates.check = false in ${home}/config.toml.\n" }
+      - id: after
+        do: files.tree
+        with: { root: state, path: "cfg/cs58[1]-${run.id}", depth: 1 }
+        expect:
+          equal: { $.count: 2, "$.entries[0].path": config.toml, "$.entries[1].path": config.toml.lock }
 
   - id: cs-09-set-theme-loads-it-first
     name: zest config set ui.theme loads the theme as starting Zest does before it writes, so a name with no theme file in the config folder, or a theme file Zest can't use, is refused with exit 2 and the loader's message, leaving the file as it was and creating none; a built-in theme or a valid theme file is set, and the file then passes zest config check
@@ -368,6 +399,1461 @@ scenarios:
         expect:
           equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\nkey_source = \"keychain\"\n\n[provider.openai]\nkey_source = \"keychain\"\n" }
 
+  - id: cs-12-add-and-remove-one-entry-of-each-list
+    name: zest config add adds one entry to each list key, a rule to permissions.allow, deny and ask, a hook, a command tool, an MCP server and an MCP tool from a TOML inline table, keeping every other byte, and zest config remove takes each away again by its rule, number or name, and zest config show lists the entries between
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs12-${run.id}/config.toml", "# my config\nschema_version = 1\n\n[permissions]\n# what runs\nallow = [\n  [\"ls\"],\n]\n\n[ui]\ntheme = \"default\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/cs12-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true }, contains: { $.text: "# what runs" } }
+      - id: add-allow
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow, 'npm *'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added { prefix = [\"npm\"] } to permissions.allow in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: add-deny
+        do: zest.run
+        with: { command: config-add, args: [permissions.deny, 'rm -rf'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added [\"rm\", \"-rf\"] to permissions.deny in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: add-ask
+        do: zest.run
+        with: { command: config-add, args: [permissions.ask, 'docker *'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added { prefix = [\"docker\"] } to permissions.ask in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: add-hook
+        do: zest.run
+        with: { command: config-add, args: [hooks, '{event = "turn_end", command = ["make", "check"]}'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added { event = \"turn_end\", command = [\"make\", \"check\"] } to hooks in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: add-tool
+        do: zest.run
+        with: { command: config-add, args: [tools, '{name = "go_test", description = "Runs the Go tests.", command = ["go", "test", "./..."]}'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added \"go_test\" to tools in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: add-server
+        do: zest.run
+        with: { command: config-add, args: [mcp.servers, '{name = "files", command = "mcp-files"}'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added \"files\" to mcp.servers in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: add-mcp-tool
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow_mcp_tools, '{tool = "files__read", fingerprint = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added \"files__read\" to permissions.allow_mcp_tools in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: added
+        do: files.read
+        with: { root: state, path: "cfg/cs12-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "# my config\nschema_version = 1\n\n[permissions]\n# what runs\nallow = [\n  [\"ls\"],\n  { prefix = [\"npm\"] },\n]\ndeny = [\n  [\"rm\", \"-rf\"],\n]\nask = [\n  { prefix = [\"docker\"] },\n]\nallow_mcp_tools = [\n  { tool = \"files__read\", fingerprint = \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" },\n]\n\n[ui]\ntheme = \"default\"\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"make\", \"check\"]\n\n[[tools]]\nname = \"go_test\"\ndescription = \"Runs the Go tests.\"\ncommand = [\"go\", \"test\", \"./...\"]\n\n[mcp.servers.files]\ncommand = \"mcp-files\"\n" }
+      - id: show
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "permissions.allow = [[\"ls\"], { prefix = [\"npm\"] }]\n"
+              - "permissions.deny = [[\"rm\", \"-rf\"]]\n"
+              - "permissions.ask = [{ prefix = [\"docker\"] }]\n"
+              - "permissions.allow_mcp_tools = [\"files__read\"]\n"
+              - "mcp.servers = [\"files\"]"
+              - "tools = [\"go_test\"]\n"
+              - "hooks = [{ event = \"turn_end\", command = [\"make\", \"check\"], timeout_seconds = 60 }]\n"
+      - id: remove-allow
+        do: zest.run
+        with: { command: config-remove, args: [permissions.allow, 'npm *'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed { prefix = [\"npm\"] } from permissions.allow in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: remove-deny
+        do: zest.run
+        with: { command: config-remove, args: [permissions.deny, "1"], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed [\"rm\", \"-rf\"] from permissions.deny in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: remove-ask
+        do: zest.run
+        with: { command: config-remove, args: [permissions.ask, 'docker *'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed { prefix = [\"docker\"] } from permissions.ask in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: remove-hook
+        do: zest.run
+        with: { command: config-remove, args: [hooks, "1"], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed { event = \"turn_end\", command = [\"make\", \"check\"] } from hooks in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: remove-tool
+        do: zest.run
+        with: { command: config-remove, args: [tools, go_test], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed \"go_test\" from tools in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: remove-server
+        do: zest.run
+        with: { command: config-remove, args: [mcp.servers, files], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed \"files\" from mcp.servers in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: remove-mcp-tool
+        do: zest.run
+        with: { command: config-remove, args: [permissions.allow_mcp_tools, files__read], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed \"files__read\" from permissions.allow_mcp_tools in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+      - id: removed
+        do: files.read
+        with: { root: state, path: "cfg/cs12-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "# my config\nschema_version = 1\n\n[permissions]\n# what runs\nallow = [\n  [\"ls\"],\n]\ndeny = [\n]\nask = [\n]\nallow_mcp_tools = [\n]\n\n[ui]\ntheme = \"default\"\n" }
+      - id: show-again
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text: ["permissions.allow = [[\"ls\"]]\n", "permissions.deny = []\n", "tools = []\n", "hooks = []\n"]
+
+  - id: cs-13-add-and-remove-refuse-bad-input
+    name: zest config add and remove refuse an unknown key, a key with one value, telemetry.headers, an entry that isn't one inline table, an entry the loader refuses, an MCP server without a name, a rule Zest can't write, an entry already there, and an entry that isn't there, each with exit 2 and a message, and leave the file byte for byte as it was
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/cs13-${run.id}/config.toml", "# my config\nschema_version = 1\n\n[permissions]\n# what runs\nallow = [\n  [\"ls\"],\n]\n\n[ui]\ntheme = \"default\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/cs13-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true }, contains: { $.text: "# what runs" } }
+      - id: unknown
+        do: zest.run
+        with: { command: config-add, args: [model.name, x], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown key \"model.name\"; zest config show lists every key\n" }
+      - id: near
+        do: zest.run
+        with: { command: config-remove, args: [permissions.allows, "1"], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown key \"permissions.allows\"; did you mean \"permissions.allow\"? zest config show lists every key\n" }
+      - id: scalar
+        do: zest.run
+        with: { command: config-add, args: [model.id, x], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "model.id holds one value, not a list: zest config set changes it" }
+      - id: headers
+        do: zest.run
+        with: { command: config-add, args: [telemetry.headers, '{a = "b"}'], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "telemetry.headers holds secret header values: edit the file by hand, so no value lands in your shell history" }
+      - id: not-toml
+        do: zest.run
+        with: { command: config-add, args: [hooks, 'not toml'], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "hooks takes one TOML inline table, such as {event = \"turn_end\", command = [\"make\", \"check\"]}: got \"not toml\"; nothing was written" }
+      - id: bad-hook
+        do: zest.run
+        with: { command: config-add, args: [hooks, '{event = "never", command = "true"}'], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "event must be \"turn_end\", \"before_tool\" or \"after_tool\", got \"never\"; nothing was written" }
+      - id: no-name
+        do: zest.run
+        with: { command: config-add, args: [mcp.servers, '{command = "x"}'], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "an mcp.servers entry needs name = " }
+      - id: bad-rule
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow, 'echo "$HOME"'], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "isn't a rule Zest can write" }
+      - id: same
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow, ls], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.allow already holds [\"ls\"]; nothing was written" }
+      - id: no-number
+        do: zest.run
+        with: { command: config-remove, args: [permissions.allow, "2"], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.allow has 1 entry, so there is no entry 2; zest config show lists them" }
+      - id: no-rule
+        do: zest.run
+        with: { command: config-remove, args: [permissions.allow, 'npm *'], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.allow holds no { prefix = [\"npm\"] }; zest config show lists its entries" }
+      - id: hook-name
+        do: zest.run
+        with: { command: config-remove, args: [hooks, check], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "a hook has no name: give its number as zest config show lists it, such as zest config remove hooks 1" }
+      - id: no-tool
+        do: zest.run
+        with: { command: config-remove, args: [tools, go_test], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "tools has no entry named \"go_test\"; zest config show lists them" }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "cfg/cs13-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "# my config\nschema_version = 1\n\n[permissions]\n# what runs\nallow = [\n  [\"ls\"],\n]\n\n[ui]\ntheme = \"default\"\n" }
+
+  - id: cs-15-shell-that-cant-work
+    name: zest config set, zest config check and /settings refuse a shell.executable that isn't there or isn't bash, say that Zest needs bash and leave the file alone; starting Zest with such a shell, or with no bash on PATH, names the key and PATH in plain words
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs15-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/cs15-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: set-missing
+        do: zest.run
+        with: { command: config-set, args: ["shell.executable", "no-such-shell-${run.id}"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["shell.executable: no program named \"no-such-shell-${run.id}\" is on PATH", "Zest runs commands with bash", "nothing was written"] }
+          excludes: { $.stderr_text: ["exec:", "executable file"] }
+      - id: set-missing-path
+        do: zest.run
+        with: { command: config-set, args: ["shell.executable", "/no-such-folder/bash"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["shell.executable: there is no program at /no-such-folder/bash", "Zest runs commands with bash", "nothing was written"] }
+          excludes: { $.stderr_text: ["stat ", "no such file"] }
+      - id: set-other
+        do: zest.run
+        with: { command: config-set, args: ["shell.executable", "git"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["git isn't bash", "Zest runs commands with bash", "nothing was written"] }
+          excludes: { $.stderr_text: ["exit status"] }
+      - id: not-written
+        do: files.read
+        with: { root: state, path: "keys/cs15-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: set-bash
+        do: zest.run
+        with: { command: config-set, args: ["shell.executable", "bash"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["Set shell.executable = \"bash\" in "] }
+      - id: bad-file
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs15-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"git\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bad-file-written
+        do: files.read
+        with: { root: state, path: "keys/cs15-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[shell]\nexecutable = \"git\"\n" } }
+      - id: check-other
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["shell.executable: ", "git isn't bash", "Zest runs commands with bash"] }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: start-other
+        do: zest.run
+        with: { command: print-home, args: ["Never sent for ${run.id}"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
+        expect:
+          equal: { $.stdout_text: "", $.exit_code: 1 }
+          contains: { $.stderr_text: ["shell.executable: ", "git isn't bash", "Zest runs commands with bash"] }
+          excludes: { $.stderr_text: ["reports no bash version", "exit status"] }
+      - id: default-file
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs15-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: default-file-written
+        do: files.read
+        with: { root: state, path: "keys/cs15-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: start-no-bash
+        do: zest.run
+        with: { command: print-no-bash, args: ["Never sent for ${run.id}"], env: { ZEST_HOME: "${state}/keys/cs15-${run.id}" } }
+        expect:
+          equal: { $.stdout_text: "", $.exit_code: 1 }
+          contains: { $.stderr_text: ["shell.executable: no program named \"bash\" is on PATH", "Zest runs commands with bash"] }
+          excludes: { $.stderr_text: ["exec:", "executable file"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: cs-40-shell-inside-the-project
+    name: "zest config set, zest config check and /settings refuse a shell.executable that lies in the project before they run it, as starting Zest does, so the program there never starts and nothing is written"
+    steps:
+      - id: find-project
+        do: zest.run
+        with: { command: fixture, args: ["path", "project", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { project: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: write-bash
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/cs40-${run.id}/bash", "#!/bin/sh\ntouch \"$(dirname \"$0\")/ran\"\nprintf '5.2.0(1)-release'\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: runnable
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/cs40-${run.id}/bash", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs40-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/cs40-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: set
+        do: zest.run
+        with: { command: config-set, args: ["shell.executable", "${project}/cs40-${run.id}/bash"], env: { ZEST_HOME: "${zest}/keys/cs40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "shell.executable: refusing shell ${project}/cs40-${run.id}/bash: it is inside the session root ${project}; " }
+      - id: set-ran-nothing
+        do: files.read
+        with: { root: project, path: "cs40-${run.id}/ran" }
+        expect: { equal: { $.exists: false } }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "keys/cs40-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "cs40-${run.id}", "100", "50", "cs40-${run.id}", "cs40-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type-settings
+        do: zest.run
+        with: { command: tmux, args: ["type", "cs40-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-settings
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs40-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Advanced  " }
+      - id: to-advanced
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs40-${run.id}", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-advanced
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› Advanced  " }
+      - id: open-advanced
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs40-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: advanced-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› model.id   " }
+      - id: to-shell
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "cs40-${run.id}", "20", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-shell
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› shell.executable  " }
+      - id: open-shell
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs40-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "shell.executable · now \"bash\"" }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "cs40-${run.id}", "4", "BSpace"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "shell.executable · now" }
+          excludes: { $.stdout_text: "now bash\n" }
+      - id: type-shell
+        do: zest.run
+        with: { command: tmux, args: ["type", "cs40-${run.id}", "${project}/cs40-${run.id}/bash"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-shell
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs40-${run.id}", "Enter"] }
+        wait: 300ms
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*shell\.executable:\s+refusing\s+shell\s.*nothing\s+was\s+written.*' }
+      - id: settings-ran-nothing
+        do: files.read
+        with: { root: project, path: "cs40-${run.id}/ran" }
+        expect: { equal: { $.exists: false } }
+      - id: config-inside
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs40-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"${project}/cs40-${run.id}/bash\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: inside-written
+        do: files.read
+        with: { root: state, path: "keys/cs40-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "cs40-${run.id}/bash" } }
+      - id: check
+        do: zest.run
+        with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${zest}/keys/cs40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "shell.executable: refusing shell ${project}/cs40-${run.id}/bash: it is inside the session root ${project}; " }
+      - id: check-ran-nothing
+        do: files.read
+        with: { root: project, path: "cs40-${run.id}/ran" }
+        expect: { equal: { $.exists: false } }
+
+  - id: cs-41-shell-that-never-answers
+    name: "while /settings asks a new shell.executable for its bash version, the screen stays alive and says so, Esc stops the check and leaves the file and the text as they were, and a program that prints far more than a version is refused as not bash"
+    steps:
+      - id: find-project
+        do: zest.run
+        with: { command: fixture, args: ["path", "project", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { project: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: find-home
+        do: zest.run
+        with: { command: fixture, args: ["path", "home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: silent
+        do: zest.run
+        with: { command: fixture, args: ["write", "home/cs41-${run.id}/silent", "#!/bin/sh\nexec sleep 60\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: silent-runnable
+        do: zest.run
+        with: { command: fixture, args: ["mode", "home/cs41-${run.id}/silent", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chatty
+        do: zest.run
+        with: { command: fixture, args: ["write", "home/cs41-${run.id}/chatty", "#!/bin/sh\nhead -c 100000 /dev/zero | tr '\\0' a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chatty-runnable
+        do: zest.run
+        with: { command: fixture, args: ["mode", "home/cs41-${run.id}/chatty", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs41-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/cs41-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: set-chatty
+        do: zest.run
+        with: { command: config-set, args: ["shell.executable", "${home}/cs41-${run.id}/chatty"], env: { ZEST_HOME: "${zest}/keys/cs41-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "/chatty isn't bash; " }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "cs41-${run.id}", "100", "50", "cs41-${run.id}", "cs41-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type-settings
+        do: zest.run
+        with: { command: tmux, args: ["type", "cs41-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-settings
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs41-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Advanced  " }
+      - id: to-advanced
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs41-${run.id}", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-advanced
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› Advanced  " }
+      - id: open-advanced
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs41-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: advanced-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› model.id   " }
+      - id: to-shell
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "cs41-${run.id}", "20", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-shell
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› shell.executable  " }
+      - id: open-shell
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs41-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "shell.executable · now \"bash\"" }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "cs41-${run.id}", "4", "BSpace"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "shell.executable · now" }
+          excludes: { $.stdout_text: "now bash\n" }
+      - id: type-silent
+        do: zest.run
+        with: { command: tmux, args: ["type", "cs41-${run.id}", "${home}/cs41-${run.id}/silent"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-silent
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs41-${run.id}", "Enter"] }
+        wait: 300ms
+        expect: { equal: { $.exit_code: 0 } }
+      - id: checking
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "checking that it works · Esc to stop" }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: ["keys", "cs41-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["shell.executable · now \"bash\"", "/silent"] }
+          excludes: { $.stdout_text: "checking that it works" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "keys/cs41-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+
+  - id: cs-42-shell-that-prints-on-and-on
+    name: "a program named as shell.executable that prints far more than a version and ignores that nobody reads it is stopped at once, before it does anything else, and refused as not bash"
+    steps:
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: find-home
+        do: zest.run
+        with: { command: fixture, args: ["path", "home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: find-project
+        do: zest.run
+        with: { command: fixture, args: ["path", "project", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { project: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: loud
+        do: zest.run
+        with: { command: fixture, args: ["write", "home/cs42-${run.id}/loud", "#!/bin/sh\ntrap '' PIPE\n: >${project}/cs42-${run.id}-started\ni=0\nwhile [ $i -lt 2000 ]; do echo aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa; i=$((i + 1)); done 2>/dev/null\nsleep 3\n: >${project}/cs42-${run.id}-went-on\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: loud-runnable
+        do: zest.run
+        with: { command: fixture, args: ["mode", "home/cs42-${run.id}/loud", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-loud
+        do: zest.run
+        with: { command: config-set, args: ["shell.executable", "${home}/cs42-${run.id}/loud"], env: { ZEST_HOME: "${zest}/keys/cs42-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "/loud isn't bash; " }
+      - id: started
+        do: files.read
+        with: { root: project, path: "cs42-${run.id}-started" }
+        expect: { equal: { $.exists: true } }
+      - id: stopped
+        do: files.read
+        with: { root: project, path: "cs42-${run.id}-went-on" }
+        expect: { equal: { $.exists: false } }
+
+  - id: cs-65-values-a-start-refuses
+    name: "zest config set and zest config check refuse a shell inside the project, before running it, and an explore.model the provider doesn't have, as starting Zest does, and the file stays as it was"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: shell
+        do: zest.run
+        with: { command: fixture, args: [link, "project/cs42-${run.id}/bash", /bin/bash] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cs42-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-shell
+        do: zest.run
+        with: { command: config-set, args: [shell.executable, "./cs42-${run.id}/bash"], env: { ZEST_HOME: "${state}/keys/cs42-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: 'zest: shell\.executable: refusing shell /[^\n]*/cs42-${run.id}/bash: it is inside the session root /[^\n]*; nothing was written\n' }
+      - id: set-explore
+        do: zest.run
+        with: { command: config-set, args: [explore.model, claude-haiku-4-5], env: { ZEST_HOME: "${state}/keys/cs42-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: 'zest: explore\.model "claude-haiku-4-5" isn''t a model of the anthropic provider; its models are [^\n]*claude-haiku-5-5[^\n]*; nothing was written\n' }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "keys/cs42-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: config-shell
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cs42-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"./cs42-${run.id}/bash\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-shell
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/keys/cs42-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "it is inside the session root" }
+      - id: config-explore
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cs42-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-4-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-explore
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/keys/cs42-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "explore.model \"claude-haiku-4-5\" isn't a model of the anthropic provider" }
+      - id: written
+        do: files.read
+        with: { root: state, path: "keys/cs42-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "claude-haiku-4-5" } }
+
+  - id: cs-60-bad-explore-model-repaired
+    name: "zest config set explore.model replaces a value that keeps Zest from starting, one that isn't a model ID or is a model of the other provider, and a change of another key works while such a value is there"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: not-an-id
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs60-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"bad model\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repair-not-an-id
+        do: zest.run
+        with: { command: config-set, args: ["explore.model", "claude-haiku-5-5"], env: { ZEST_HOME: "${state}/keys/cs60-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set explore.model = \"claude-haiku-5-5\" in " }
+      - id: repaired-not-an-id
+        do: files.read
+        with: { root: state, path: "keys/cs60-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
+      - id: other-provider
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs60-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other-key
+        do: zest.run
+        with: { command: config-set, args: ["ui.verbosity", "normal"], env: { ZEST_HOME: "${state}/keys/cs60-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Set ui.verbosity = \"normal\" in ", $.stderr_text: "zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: explore.model \"gpt-6.2-sol\" isn't a model of the anthropic provider; its models are " }
+      - id: other-key-written
+        do: files.read
+        with: { root: state, path: "keys/cs60-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n\n[ui]\nverbosity = \"normal\"\n" } }
+      - id: repair-other-provider
+        do: zest.run
+        with: { command: config-set, args: ["explore.model", "claude-haiku-5-5"], env: { ZEST_HOME: "${state}/keys/cs60-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set explore.model = \"claude-haiku-5-5\" in " }
+      - id: repaired-other-provider
+        do: files.read
+        with: { root: state, path: "keys/cs60-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n\n[ui]\nverbosity = \"normal\"\n" } }
+
+  - id: cs-62-two-broken-keys-repaired
+    name: "a config file with a wrong agent.max_turns and an explore.model of the other provider is repaired one key after the other: agent.max_turns first at once, or explore.model first, which is saved with a warning that names agent.max_turns, and agent.max_turns after it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: broken
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs62-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = -1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: turns-first
+        do: zest.run
+        with: { command: config-set, args: ["agent.max_turns", "5"], env: { ZEST_HOME: "${state}/keys/cs62-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Set agent.max_turns = 5 in ", $.stderr_text: "zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: explore.model \"gpt-6.2-sol\" isn't a model of the anthropic provider; its models are " }
+      - id: explore-second
+        do: zest.run
+        with: { command: config-unset, args: ["explore.model"], env: { ZEST_HOME: "${state}/keys/cs62-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Removed explore.model from " }
+      - id: repaired
+        do: files.read
+        with: { root: state, path: "keys/cs62-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[agent]\nmax_turns = 5\n\n[explore]\n" } }
+      - id: broken-again
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs62-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = -1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: explore-first
+        do: zest.run
+        with: { command: config-set, args: ["explore.model", "claude-haiku-5-5"], env: { ZEST_HOME: "${state}/keys/cs62-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Set explore.model = \"claude-haiku-5-5\" in ", $.stderr_text: "agent.max_turns must be a whole number of model replies from 0 (no limit) to 10000, got -1\n" }
+      - id: turns-as-told
+        do: zest.run
+        with: { command: config-unset, args: ["agent.max_turns"], env: { ZEST_HOME: "${state}/keys/cs62-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Removed agent.max_turns from " }
+      - id: repaired-again
+        do: files.read
+        with: { root: state, path: "keys/cs62-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[agent]\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
+
+  - id: cs-63-unknown-provider-and-wrong-explore-model-repaired
+    name: "a config file with a provider Zest doesn't have, or one that isn't text, and an explore.model of neither provider is repaired one key after the other: explore.model first, which is saved with a warning that names provider.name, or provider.name first, set or unset, and explore.model after it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: broken
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs63-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"opnai\"\n\n[explore]\nmodel = \"claude-haiku-4-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: explore-first
+        do: zest.run
+        with: { command: config-unset, args: ["explore.model"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Removed explore.model from ", $.stderr_text: "provider.name \"opnai\" is not a provider this Zest has" }
+      - id: wrong-again
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs63-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"opnai\"\n\n[explore]\nmodel = \"claude-haiku-4-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-as-told
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "openai"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Set provider.name = \"openai\" in ", $.stderr_text: "zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: explore.model \"claude-haiku-4-5\" isn't a model of the openai provider; its models are " }
+      - id: provider-again
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "anthropic"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "explore.model \"claude-haiku-4-5\" isn't a model of the anthropic provider, so unset explore.model first; nothing was written\n" }
+      - id: explore-after
+        do: zest.run
+        with: { command: config-unset, args: ["explore.model"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Removed explore.model from " }
+      - id: repaired
+        do: files.read
+        with: { root: state, path: "keys/cs63-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[explore]\n" } }
+      - id: not-text
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs63-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = 5\n\n[explore]\nmodel = \"claude-haiku-4-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-unset
+        do: zest.run
+        with: { command: config-unset, args: ["provider.name"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Removed provider.name from ", $.stderr_text: "zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: explore.model \"claude-haiku-4-5\" isn't a model of the anthropic provider; its models are " }
+      - id: explore-set
+        do: zest.run
+        with: { command: config-set, args: ["explore.model", "claude-haiku-5-5"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set explore.model = \"claude-haiku-5-5\" in " }
+      - id: repaired-again
+        do: files.read
+        with: { root: state, path: "keys/cs63-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
+
+  - id: cs-61-provider-that-lacks-the-explore-model
+    name: "zest config set provider.name, zest config unset provider.name and both rows of /settings that choose the provider refuse a provider that doesn't have explore.model's model, since the next start would, write nothing and say to unset explore.model first; then it works"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs61-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-provider
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "openai"], env: { ZEST_HOME: "${state}/keys/cs61-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: "zest: explore\\.model \"claude-haiku-5-5\" isn't a model of the openai provider, so unset explore\\.model first; nothing was written\n" }
+      - id: set-unwritten
+        do: files.read
+        with: { root: state, path: "keys/cs61-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "50", "cs61-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: settings
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n  Provider         Anthropic\n" }
+      - id: to-provider
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "s-${run.id}", "5", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-provider
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› Provider         Anthropic\n" }
+      - id: open-provider
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: providers
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› Anthropic\n  OpenAI\n" }
+      - id: pick-openai
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✗ explore.model \"claude-haiku-5-5\" isn't a model of the openai provider, so\n  unset explore.model first; nothing was written\n", "› OpenAI\n"] }
+      - id: provider-unwritten
+        do: files.read
+        with: { root: state, path: "keys/cs61-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
+      - id: back
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› Provider         Anthropic\n" }
+      - id: to-advanced
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "s-${run.id}", "6", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-advanced
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› Advanced " }
+      - id: open-advanced
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: advanced
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› model.id " }
+      - id: to-name
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "s-${run.id}", "3", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-name
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› provider.name " }
+      - id: open-name
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: name-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "provider.name · " }
+      - id: name-openai
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: name-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✗ explore.model \"claude-haiku-5-5\" isn't a model of the openai provider, so\n  unset explore.model first; nothing was written\n"] }
+      - id: name-unwritten
+        do: files.read
+        with: { root: state, path: "keys/cs61-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
+      - id: unset-explore
+        do: zest.run
+        with: { command: config-unset, args: ["explore.model"], env: { ZEST_HOME: "${state}/keys/cs61-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Removed explore.model from " }
+      - id: set-provider-again
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "openai"], env: { ZEST_HOME: "${state}/keys/cs61-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set provider.name = \"openai\" in " }
+      - id: set-explore
+        do: zest.run
+        with: { command: config-set, args: ["explore.model", "gpt-6.2-sol"], env: { ZEST_HOME: "${state}/keys/cs61-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Set explore.model = \"gpt-6.2-sol\" in " }
+      - id: unset-provider
+        do: zest.run
+        with: { command: config-unset, args: ["provider.name"], env: { ZEST_HOME: "${state}/keys/cs61-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: "zest: explore\\.model \"gpt-6\\.2-sol\" isn't a model of the anthropic provider, so unset explore\\.model first; nothing was written\n" }
+      - id: still-openai
+        do: files.read
+        with: { root: state, path: "keys/cs61-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: ["name = \"openai\"", "model = \"gpt-6.2-sol\""] } }
+
+  - id: cs-14-approval-names-another-config
+    name: "an approval of a zest command that changes a config file other than the one this session uses names that file and the session's, for the standard file a command reaches when the session has a ZEST_HOME, for one the command names with --config, and for zest permissions; it says it can't tell when the command sets a home folder of its own, and says nothing when the command changes the session's own file"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs14-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs14-${run.id}/other.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "zest --config ${state}/keys/cs14-${run.id}/other.toml config set agent.max_run_cost_usd 6" } } }] } }
+            - { anthropic: { text: "Set for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "240", "40", "cs14-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Set the limit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! it changes ", "/other.toml,", "Run this command?"] }
+      - id: approve
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Set for ${run.id}."] }
+      - id: other-changed
+        do: files.read
+        with: { root: state, path: "keys/cs14-${run.id}/other.toml" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["max_run_cost_usd = 6"] }
+      - id: own-kept
+        do: files.read
+        with: { root: state, path: "keys/cs14-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: standard-path
+        do: zest.run
+        with: { command: config-home, args: [path] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["/run/home/"] }
+        save: { standard: { from: $.stdout_text, capture: '/run/home(/[^\n]+/config\.toml)' } }
+      - id: standard-answer
+        do: anthropic.respond
+        as: standard_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "zest config set agent.max_run_cost_usd 5" } } }] } }
+            - { anthropic: { text: "Told for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: standard
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Change it standard ${run.id}"], env: { ZEST_HOME: "${state}/keys/cs14-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stderr_text: ["it changes ~${standard}, not the config file this session uses, ${state}/keys/cs14-${run.id}/config.toml; asks: it changes Zest's own config or permissions"] }
+      - id: permissions-answer
+        do: anthropic.respond
+        as: permissions_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "bash -c 'zest permissions add deny make'" } } }] } }
+            - { anthropic: { text: "Told for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: permissions
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Change it permissions ${run.id}"], env: { ZEST_HOME: "${state}/keys/cs14-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stderr_text: ["it changes ~${standard}, not the config file this session uses, ${state}/keys/cs14-${run.id}/config.toml"] }
+      - id: own-home-answer
+        do: anthropic.respond
+        as: own_home_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "ZEST_HOME=/tmp/cs14 zest config set agent.max_run_cost_usd 5" } } }] } }
+            - { anthropic: { text: "Told for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: own-home
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Change it own-home ${run.id}"], env: { ZEST_HOME: "${state}/keys/cs14-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stderr_text: ["it may change another config file than the one this session uses, ${state}/keys/cs14-${run.id}/config.toml"] }
+      - id: same-answer
+        do: anthropic.respond
+        as: same_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "zest --config ${state}/keys/cs14-${run.id}/config.toml config set agent.max_run_cost_usd 7" } } }] } }
+            - { anthropic: { text: "Told for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: same
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Change it same ${run.id}"], env: { ZEST_HOME: "${state}/keys/cs14-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stderr_text: ["asks: it changes Zest's own config or permissions"] }
+          excludes: { $.stderr_text: ["this session uses"] }
+      - id: reading-answer
+        do: anthropic.respond
+        as: reading_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "zest config get model.id" } } }] } }
+            - { anthropic: { text: "Told for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+      - id: reading
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Change it reading ${run.id}"], env: { ZEST_HOME: "${state}/keys/cs14-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stderr_text: ["asks: not on your allowlist"] }
+          excludes: { $.stderr_text: ["this session uses"] }
+      - id: own-still-kept
+        do: files.read
+        with: { root: state, path: "keys/cs14-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: all-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 12, $.unmatched: 0 } }
+
+  - id: cs-16-approval-names-every-config-file
+    name: "an approval of a command that changes several config files names each one, and the session's own beside them; it says it can't tell the file only when a variable that moves Zest's config, by its whole name, is set, read or removed for that zest command, or when a word it can't read could name the file; it shows a file in a project folder named ~ as ./~/, and says nothing for a zest command that changes no config file"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs16-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: standard-path
+        do: zest.run
+        with: { command: config-home, args: [path] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["/run/home/"] }
+        save: { standard: { from: $.stdout_text, capture: '/run/home(/[^\n]+/config\.toml)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "JAVA_HOME=/x zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "echo HOME=1; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "HOME=/x ls; env -u ZEST_HOME zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "env -i zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "env - zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "unset HOME; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "read -r HOME; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "XDG_CONFIG_HOME=/x zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "zest --config=$FILE config set model.id a" } } }, { tool_use: { name: bash, input: { command: "zest config set model.id a; zest --config /cs16/z.toml config set model.id a; zest permissions add deny make" } } }, { tool_use: { name: bash, input: { command: "zest --config /cs16/z.toml config set model.id a; zest --config ${state}/keys/cs16-${run.id}/config.toml config set model.id a" } } }, { tool_use: { name: bash, input: { command: "zest --config /cs16/z.toml config set model.id a; ZEST_HOME=/x zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "zest --config=~/o.toml config set model.id a" } } }, { tool_use: { name: bash, input: { command: "zest config get set" } } }] } }
+            - { anthropic: { text: "Told for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Change them ${run.id}"], env: { ZEST_HOME: "${state}/keys/cs16-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Told for ${run.id}.\n" }
+          contains: { $.stderr_text: ["▶ JAVA_HOME=/x zest config set model.id a\n  denied (no-approval-channel): it changes ~${standard}, not the config file this session uses, ${state}/keys/cs16-${run.id}/config.toml; asks: it changes Zest's own config or permissions; ", "▶ echo HOME=1; zest config set model.id a\n  denied (no-approval-channel): it changes ~${standard}, not the config file this session uses, ${state}/keys/cs16-${run.id}/config.toml; asks: it changes Zest's own config or permissions; ", "▶ HOME=/x ls; env -u ZEST_HOME zest config set model.id a\n  denied (no-approval-channel): it changes ~${standard}, not the config file this session uses, ${state}/keys/cs16-${run.id}/config.toml; asks: it changes Zest's own config or permissions; ", "▶ env -i zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs16-${run.id}/config.toml; asks: it changes Zest's own config or permissions; ", "▶ env - zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs16-${run.id}/config.toml; asks: it changes Zest's own config or permissions; ", "▶ unset HOME; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs16-${run.id}/config.toml; asks: it changes Zest's own config or permissions; ", "▶ read -r HOME; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs16-${run.id}/config.toml; asks: it changes Zest's own config or permissions; ", "▶ XDG_CONFIG_HOME=/x zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs16-${run.id}/config.toml; asks: it changes Zest's own config or permissions; ", "▶ zest --config=$FILE config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs16-${run.id}/config.toml; asks: it changes Zest's own config or permissions; ", "▶ zest config set model.id a; zest --config /cs16/z.toml config set model.id a; zest permissions add deny make\n  denied (no-approval-channel): it changes ~${standard} and /cs16/z.toml, not the config file this session uses, ${state}/keys/cs16-${run.id}/config.toml; asks: it changes Zest's own config or permissions; ", "▶ zest --config /cs16/z.toml config set model.id a; zest --config ${state}/keys/cs16-${run.id}/config.toml config set model.id a\n  denied (no-approval-channel): it changes /cs16/z.toml, besides the config file this session uses, ${state}/keys/cs16-${run.id}/config.toml; asks: it changes Zest's own config or permissions; ", "▶ zest --config /cs16/z.toml config set model.id a; ZEST_HOME=/x zest config set model.id a\n  denied (no-approval-channel): it changes /cs16/z.toml, and maybe others, not the config file this session uses, ${state}/keys/cs16-${run.id}/config.toml; asks: it changes Zest's own config or permissions; ", "▶ zest --config=~/o.toml config set model.id a\n  denied (no-approval-channel): it changes ./~/o.toml, not the config file this session uses, ${state}/keys/cs16-${run.id}/config.toml; asks: it changes Zest's own config or permissions; ", "▶ zest config get set\n  denied (no-approval-channel): asks: it changes Zest's own config or permissions; "] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: own-kept
+        do: files.read
+        with: { root: state, path: "keys/cs16-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+
+  - id: cs-64-approval-sees-every-way-to-set-a-variable
+    name: "an approval of a command that changes Zest's config says it may be another file when the command sets, reads or drops a variable that moves Zest's config in any way bash has: a whole assignment in quotes, export through builtin, arithmetic, let, a number test, declare -n, getopts, wait -p, an open file or a coprocess named after it, export -n, a name Zest can't read, env, exec -c or another account through sudo; it stays certain when other variables are set that way, and says nothing when the command only prints help"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs64-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: standard-path
+        do: zest.run
+        with: { command: config-home, args: [path] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["/run/home/"] }
+        save: { standard: { from: $.stdout_text, capture: '/run/home(/[^\n]+/config\.toml)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "export \"ZEST_HOME=$X\"; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "export 'XDG_CONFIG_HOME=/x'; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "declare \"HOME=/x\"; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "export \"ZEST_HOME\"=/x; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "builtin export HOME=/x; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "((HOME=1)); zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "let \"a=1,HOME=1\"; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "[[ HOME=9 -eq 9 ]]; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "export \"$PAIR\"; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "read -r \"$NAME\"; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "env \"ZEST_HOME=$X\" zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "exec -c zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "sudo zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "export \"JAVA_HOME=/x\"; ((n=1)); let \"n=HOME\"; [[ $n -eq 0 ]]; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "zest config set --help" } } }, { tool_use: { name: bash, input: { command: "let \"a=HOME=1\"; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "declare -n \"r=HOME\"; r=/x; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "getopts x HOME; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "wait -p HOME; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "exec {HOME}>/dev/null; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "coproc HOME { cat; }; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "export -n HOME; zest config set model.id a" } } }, { tool_use: { name: bash, input: { command: "typeset +x HOME; zest config set model.id a" } } }] } }
+            - { anthropic: { text: "Told for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Change them ${run.id}"], env: { ZEST_HOME: "${state}/keys/cs64-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Told for ${run.id}.\n" }
+          contains: { $.stderr_text: ["▶ let \"a=HOME=1\"; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ declare -n \"r=HOME\"; r=/x; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ getopts x HOME; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ wait -p HOME; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ exec {HOME}>/dev/null; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ coproc HOME { cat; }; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ export -n HOME; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ typeset +x HOME; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ export \"ZEST_HOME=$X\"; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ export 'XDG_CONFIG_HOME=/x'; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ declare \"HOME=/x\"; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ export \"ZEST_HOME\"=/x; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ builtin export HOME=/x; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ ((HOME=1)); zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ let \"a=1,HOME=1\"; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ [[ HOME=9 -eq 9 ]]; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ export \"$PAIR\"; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ read -r \"$NAME\"; zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ env \"ZEST_HOME=$X\" zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ exec -c zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ sudo zest config set model.id a\n  denied (no-approval-channel): it may change another config file than the one this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ export \"JAVA_HOME=/x\"; ((n=1)); let \"n=HOME\"; [[ $n -eq 0 ]]; zest config set model.id a\n  denied (no-approval-channel): it changes ~${standard}, not the config file this session uses, ${state}/keys/cs64-${run.id}/config.toml; asks: ", "▶ zest config set --help\n  denied (no-approval-channel): asks: "] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: own-kept
+        do: files.read
+        with: { root: state, path: "keys/cs64-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+
+  - id: cs-80-a-correct-value-is-saved-beside-a-wrong-one
+    name: "zest config set and unset save a correct change while another key is wrong and name what is still wrong, refuse a wrong new value and leave the file as it was, and don't touch a file of another format version"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: broken
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/cs80-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = -1 # mine\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: set
+        do: zest.run
+        with: {"command": "config-set", "args": ["model.id", "claude-sonnet-5-6"], "env": {"ZEST_HOME": "${state}/keys/cs80-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Set model.id = \"claude-sonnet-5-6\" in ", "$.stderr_text": ["something else in the config file is still wrong, and Zest doesn't start until you correct it: ", "agent.max_turns must be a whole number of model replies from 0 (no limit) to 10000, got -1"]}}
+      - id: set-written
+        do: files.read
+        with: {"root": "state", "path": "keys/cs80-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nmax_turns = -1 # mine\n\n[model]\nid = \"claude-sonnet-5-6\"\n"}}
+      - id: wrong
+        do: zest.run
+        with: {"command": "config-set", "args": ["ui.verbosity", "loud"], "env": {"ZEST_HOME": "${state}/keys/cs80-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["ui.verbosity must be ", "nothing was written"]}}
+      - id: wrong-model
+        do: zest.run
+        with: {"command": "config-set", "args": ["explore.model", "claude-haiku-4-5"], "env": {"ZEST_HOME": "${state}/keys/cs80-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["explore.model \"claude-haiku-4-5\" isn't a model of the anthropic provider", "nothing was written"]}}
+      - id: wrong-not-written
+        do: files.read
+        with: {"root": "state", "path": "keys/cs80-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nmax_turns = -1 # mine\n\n[model]\nid = \"claude-sonnet-5-6\"\n"}}
+      - id: unset
+        do: zest.run
+        with: {"command": "config-unset", "args": ["model.id"], "env": {"ZEST_HOME": "${state}/keys/cs80-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Removed model.id from ", "$.stderr_text": ["something else in the config file is still wrong, and Zest doesn't start until you correct it: ", "agent.max_turns must be a whole number of model replies from 0 (no limit) to 10000, got -1"]}}
+      - id: correct
+        do: zest.run
+        with: {"command": "config-set", "args": ["agent.max_turns", "5"], "env": {"ZEST_HOME": "${state}/keys/cs80-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stderr_text": ""}, "contains": {"$.stdout_text": "Set agent.max_turns = 5 in "}}
+      - id: corrected
+        do: files.read
+        with: {"root": "state", "path": "keys/cs80-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nmax_turns = 5 # mine\n\n[model]\n"}}
+      - id: other-format
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/cs80-${run.id}/config.toml", "schema_version = 2\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "config-set", "args": ["model.id", "claude-sonnet-5-6"], "env": {"ZEST_HOME": "${state}/keys/cs80-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["schema_version must be the whole number 1, got 2", "nothing was written"]}}
+      - id: format-kept
+        do: files.read
+        with: {"root": "state", "path": "keys/cs80-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 2\n"}}
+
+  - id: cs-106-an-explore-model-of-another-provider-is-named
+    name: "after zest config set changes the provider while another key is wrong, correcting that key warns that explore.model isn't a model of the new provider, as zest config check then says"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: broken
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cs106-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = -4\n\n[explore]\nmodel = \"claude-haiku-4-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "openai"], env: { ZEST_HOME: "${state}/keys/cs106-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: "agent.max_turns must be a whole number" }
+      - id: turns
+        do: zest.run
+        with: { command: config-set, args: ["agent.max_turns", "5"], env: { ZEST_HOME: "${state}/keys/cs106-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Set agent.max_turns = 5 in ", $.stderr_text: ["something else in the config file is still wrong, and Zest doesn't start until you correct it: ", "explore.model \"claude-haiku-4-5\" isn't a model of the openai provider"] }
+      - id: unset
+        do: zest.run
+        with: { command: config-unset, args: ["explore.model"], env: { ZEST_HOME: "${state}/keys/cs106-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Removed explore.model from " }
+      - id: file
+        do: files.read
+        with: { root: state, path: "keys/cs106-${run.id}/config.toml" }
+        expect: { contains: { $.text: ["max_turns = 5", "name = \"openai\""] }, excludes: { $.text: "haiku" } }
+
 tables:
   - id: cs-03-set-refuses-invalid-values
     name: zest config set refuses a value the loader would refuse, or one that isn't of the key's type, with exit 2 and the loader's message, and leaves the file as it was
@@ -411,7 +1897,7 @@ tables:
       - [cs-03-provider, provider, provider.name, other, "provider.name \"other\" is not a provider this Zest has"]
 
   - id: cs-04-set-refuses-unknown-keys
-    name: zest config set refuses an unknown key with exit 2 naming the keys it takes, hints at the right case, refuses schema_version, permissions.allow and the MCP lists saying why, never offers the MCP lists as settable, and creates no file
+    name: zest config set refuses an unknown key with exit 2, pointing at zest config show and naming the one key two edits or fewer away, hints at the right case, refuses schema_version, permissions.allow and the MCP lists saying why, and creates no file
     steps:
       - id: state
         do: zest.run
@@ -431,15 +1917,15 @@ tables:
     columns: [case, key, name, says]
     rows:
       - [cs-04-case, case, Model.Id, "unknown key \"Model.Id\"; keys are case-sensitive: did you mean \"model.id\"?"]
-      - [cs-04-unknown, unknown, model.name, "unknown key \"model.name\"; zest config set takes model.id, model.max_output_tokens, explore.model, provider.name, provider.anthropic.api_key_env, provider.anthropic.key_source, provider.anthropic.base_url, provider.anthropic.effort, provider.openai.api_key_env, provider.openai.key_source, provider.openai.base_url, provider.openai.effort, agent.max_turns"]
-      - [cs-04-table, table, agent, "unknown key \"agent\"; zest config set takes "]
+      - [cs-04-unknown, unknown, model.name, "zest: unknown key \"model.name\"; zest config show lists every key\n"]
+      - [cs-04-table, table, agent, "zest: unknown key \"agent\"; zest config show lists every key\n"]
       - [cs-04-provider-case, provider-case, provider.anthropic.Effort, "did you mean \"provider.anthropic.effort\"?"]
       - [cs-04-provider-other, provider-other, provider.other.effort, "unknown key \"provider.other.effort\""]
       - [cs-04-schema, schema, schema_version, "schema_version is the config file's format version, which Zest writes itself"]
-      - [cs-04-allow, allow, permissions.allow, "permissions.allow is a list: add entries with a at an approval prompt or /allowlist-defaults in the session"]
-      - [cs-04-mcp-allow, mcp-allow, permissions.allow_mcp_tools, "permissions.allow_mcp_tools is a list of tables: add entries with a (always allow this tool) at an MCP approval prompt, or edit the file by hand"]
-      - [cs-04-mcp-servers, mcp-servers, mcp.servers, "mcp.servers is a table of servers: edit the file by hand"]
-      - [cs-04-list-end, list-end, ui.colour, "sessions.retention_days, isolate.image, updates.check, web.enabled, ui.theme, ui.notify, ui.settings_scope, ui.verbosity, telemetry.endpoint and telemetry.include_content"]
+      - [cs-04-allow, allow, permissions.allow, "permissions.allow is a list: zest permissions add and remove, or zest config add and remove, change it"]
+      - [cs-04-mcp-allow, mcp-allow, permissions.allow_mcp_tools, "permissions.allow_mcp_tools is a list of tables: zest config add and zest config remove change it"]
+      - [cs-04-mcp-servers, mcp-servers, mcp.servers, "mcp.servers is a table of servers: zest config add and zest config remove change it"]
+      - [cs-04-near, near, model.idd, "zest: unknown key \"model.idd\"; did you mean \"model.id\"? zest config show lists every key\n"]
 
   - id: cs-05-set-refuses-what-it-cant-edit-safely
     name: zest config set refuses, with exit 2 and a message to edit the file by hand, a key written as a dotted key or inside an inline table, and a table defined by dotted keys, and leaves the file as it was

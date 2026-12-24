@@ -163,13 +163,14 @@ scenarios:
           equal: { $.exists: true, $.type: symlink }
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
         with: { command: isolate-at, args: ["link-${run.id}", plain, "Run beside a linked repository for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
+          equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["zest: can't start isolated: ", "link-${run.id}/sub/.git", "symbolic link", "commands never run on this machine instead"] }
       - id: nothing-sent
         do: anthropic.received
@@ -303,14 +304,15 @@ scenarios:
           equal: { $.exists: false }
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
         with: { command: isolate-at, args: ["nohooks-${run.id}", plain, "Run without the hooks folder for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: ["zest: can't start isolated: ", "nohooks-${run.id}/.githooks-${run.id}", "doesn't exist", "commands never run on this machine instead"] }
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["zest: can't start isolated: ", "nohooks-${run.id}/.githooks-${run.id}", "doesn't exist, so a command could create it; create it or change the setting", "commands never run on this machine instead"] }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }
@@ -389,13 +391,14 @@ scenarios:
           equal: { $.exists: true, $.type: folder, $.mode: "0311" }
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
         with: { command: isolate-at, args: ["locked-${run.id}", plain, "Run beside a locked folder for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
+          equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["zest: can't start isolated: ", "can't list ", "locked-${run.id}/locked", "commands never run on this machine instead"] }
       - id: nothing-sent
         do: anthropic.received
@@ -475,10 +478,11 @@ scenarios:
         with: { root: state, path: "sessions/${sid}.jsonl", format: lines }
         expect:
           equal: { $.exists: true }
-          matches: { "$.lines[0]": '\{"schema_version":4,"type":"header","session_id":"${sid}",.*"shell_runner":"container",.*' }
+          matches: { "$.lines[0]": '\{"schema_version":5,"type":"header","session_id":"${sid}",.*"shell_runner":"container",.*' }
         save: { sum: $.sha256 }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: continue
@@ -523,6 +527,7 @@ scenarios:
           equal: { $.exists: true, $.text: "x\n" }
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
@@ -543,13 +548,14 @@ tables:
     steps:
       - id: before
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
         with: { command: isolate-at, args: ["${row.mode}-${run.id}", "${row.mode}", "Run in the guarded folder for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 1, $.stdout_text: "" }
+          equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: ["zest: can't start isolated: the session root ", "${row.mode}-${run.id}", "your home folder or Zest's own files", "commands never run on this machine instead"] }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
       - id: nothing-sent
@@ -561,6 +567,6 @@ tables:
     rows:
       - [ish-01-root-is-home, home]
       - [ish-01-root-holds-home, parent]
-      - [ish-01-root-holds-zest-home, zest-home]
+      - [ish-01-root-holds-config-folder, config-folder]
       - [ish-01-root-holds-config-file, config]
       - [ish-01-case-variant-of-home, case]

@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"strings"
+
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -23,6 +25,14 @@ const (
 	EventReview
 	EventRecovery
 	EventWeb
+	EventExtensionRun
+	EventHookStarted
+	EventDoorLine
+	EventExtensionIO
+	EventActionRefused
+	EventFirstSnapshotAwaited
+	EventFirstSnapshotTaken
+	EventWaiting
 )
 
 type RecoveryStatus int
@@ -53,23 +63,45 @@ type SessionInfo struct {
 	ReadOnly     bool
 }
 
+type NoticePart struct {
+	Text    string
+	Command bool
+}
+
+func NoticeText(parts []NoticePart) string {
+	var b strings.Builder
+	for _, p := range parts {
+		b.WriteString(p.Text)
+	}
+	return b.String()
+}
+
 type Event struct {
 	Kind            EventKind
+	ParentCallID    string
 	Session         SessionInfo
 	Text            string
+	Notice          []NoticePart
 	Discard         bool
+	Broken          bool
 	CallID          string
 	Action          permission.Action
 	Decision        permission.Decision
 	Outcome         Outcome
 	Usage           conversation.Usage
 	RunCostMicroUSD int64
+	UsagePurpose    string
 	End             RunEnd
 	Hook            HookRun
 	Skill           string
+	Seq             int64
 	Steer           bool
 	Continue        OutputLimitContinue
 	Review          ReviewProgress
 	Recovery        RecoveredCall
 	Web             conversation.WebCall
+	Extension       ExtensionRun
+	Door            DoorLine
+	DoorUse         DoorUse
+	Wait            conversation.Wait
 }

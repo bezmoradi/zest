@@ -50,6 +50,7 @@ type Config struct {
 	Private     []string
 	Shared      []string
 	StateDir    string
+	Pulling     func(runtime, image string) error
 }
 
 type Runner struct {
@@ -58,6 +59,7 @@ type Runner struct {
 	rt        Runtime
 	fixed     []string
 	sources   []string
+	readOnly  []string
 	gits      map[string]fs.FileMode
 	info      domain.ShellInfo
 	liveMu    sync.Mutex
@@ -128,11 +130,14 @@ func Start(ctx context.Context, cfg Config) (*Runner, error) {
 		return nil, err
 	}
 	if !runtimeLeavesOutSubmounts && len(submounts) > 0 {
-		return nil, fmt.Errorf("%s on this system shares a filesystem mounted beneath the project with the container, so it can't leave out the one at %s; unmount it or start Zest in a folder without one", rt, clean(submounts[0]))
+		return nil, refuse("%s on this system shares a filesystem mounted beneath the project with the container, so it can't leave out the one at %s; unmount it or start Zest in a folder without one", rt, clean(submounts[0]))
 	}
-	r := &Runner{cfg: cfg, root: root, rt: rt, gits: scan.entries, baseline: baseline, live: map[string]struct{}{}}
+	r := &Runner{cfg: cfg, root: root, rt: rt, gits: scan.entries, baseline: baseline, live: map[string]struct{}{}, readOnly: protected}
 	r.fixed = fixedArgs(rt, root, parents, protected)
 	r.sources = append([]string{root}, protected...)
+	if err := r.announcePull(ctx); err != nil {
+		return nil, err
+	}
 	info, err := r.probe(ctx, submounts)
 	if err != nil {
 		return nil, err
@@ -235,6 +240,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 		})
 	}
 	result, err := r.cfg.Host.Run(ctx, host, launched)
+	result.StoppedLeftovers = false
 	if !stopCancel() {
 		<-cancelled
 	}
@@ -262,7 +268,9 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 		result.TimedOut = true
 	}
 	if marker != "" {
-		if err := domain.StartFailure(result, marker); err != nil {
+		if err := domain.StartFailure(result, marker); errors.Is(err, domain.ErrProgramNotFound) {
+			return domain.RunResult{}, domain.ErrNotInContainer
+		} else if err != nil {
 			return domain.RunResult{}, err
 		}
 	}
@@ -399,6 +407,47 @@ func containerProgram(opts domain.RunOptions) ([]string, string, error) {
 	return nil, "", errors.New("run command: no command line or argument list is set")
 }
 
+func (r *Runner) announcePull(ctx context.Context) error {
+	_, err := r.rt.output(ctx, infoTimeout, "image", "inspect", "--format", "{{.Id}}", r.cfg.Image)
+	switch {
+	case ctx.Err() != nil:
+		return err
+	case err == nil, errors.Is(err, errTimedOut):
+		return nil
+	}
+	return r.cfg.Pulling(filepath.Base(r.rt.Path), r.cfg.Image)
+}
+
+func (r *Runner) OutsideRepository() (string, error) {
+	for dir := r.root; ; dir = filepath.Dir(dir) {
+		dotGit := filepath.Join(dir, ".git")
+		info, err := os.Stat(dotGit)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
+			return "", fmt.Errorf("checking %s, which may be the repository the project is in: %w", dotGit, err)
+		case info.Mode().IsRegular():
+			gitdir, named, err := gitdirIn(dotGit)
+			if err != nil || !named {
+				return "", err
+			}
+			real, ok := contain.RealPath(gitdir)
+			if ok && contain.Within(r.root, real) {
+				return "", nil
+			}
+			return filepath.Clean(gitdir), nil
+		case looksLikeGitDir(dotGit):
+			if dir == r.root {
+				return "", nil
+			}
+			return dotGit, nil
+		}
+		if filepath.Dir(dir) == dir {
+			return "", nil
+		}
+	}
+}
+
 func (r *Runner) probe(ctx context.Context, submounts []string) (_ domain.ShellInfo, err error) {
 	suffix := randomHex()
 	name := namePrefix + "probe-" + suffix
@@ -484,6 +533,8 @@ func checkOwner(file string) error {
 	return nil
 }
 
+func (r *Runner) ReadOnlyPaths() []string { return slices.Clone(r.readOnly) }
+
 func fixedArgs(rt Runtime, root string, parents, protected []string) []string {
 	args := []string{
 		"--network", "none",
@@ -541,7 +592,7 @@ func checkGuarded(given, root string, cfg Config) error {
 			return fmt.Errorf("check the folders isolated commands must not reach: %w", err)
 		}
 		if holds(g) {
-			return fmt.Errorf("the session root %s is or holds %s, and an isolated command must not reach your home folder or Zest's own files; start Zest in the project's own folder", root, g)
+			return refuse("the session root %s; start Zest in the project's own folder", guardedRelation(root, rootInfo, g, "a folder an isolated command must not reach: your home folder or Zest's own files", "and an isolated command must not reach your home folder or Zest's own files"))
 		}
 	}
 	for _, g := range cfg.Shared {
@@ -550,7 +601,7 @@ func checkGuarded(given, root string, cfg Config) error {
 			return fmt.Errorf("check the temporary and runtime folders: %w", err)
 		}
 		if holds(g) {
-			return fmt.Errorf("the session root %s is or holds %s, a temporary or runtime folder where other programs keep their sockets, which --network none doesn't block; start Zest in the project's own folder", root, g)
+			return refuse("the session root %s; start Zest in the project's own folder", guardedRelation(root, rootInfo, g, "a temporary or runtime folder where other programs keep their sockets, which --network none doesn't block", "a temporary or runtime folder where other programs keep their sockets, which --network none doesn't block"))
 		}
 	}
 	for _, g := range cfg.Private {
@@ -567,24 +618,42 @@ func checkGuarded(given, root string, cfg Config) error {
 			inside = contain.UnderByIdentity(root, info)
 		}
 		if inside {
-			return fmt.Errorf("the session root %s is inside %s, one of Zest's own folders, where an isolated command could rewrite session journals or settings; start Zest in the project's own folder", root, g)
+			return refuse("the session root %s is inside %s, one of Zest's own folders, where an isolated command could rewrite session journals or settings; start Zest in the project's own folder", root, contain.RealOrGiven(g))
 		}
 	}
 	return nil
 }
 
+func guardedRelation(root string, rootInfo fs.FileInfo, guarded, isWhat, holdsWhy string) string {
+	shown := contain.RealOrGiven(guarded)
+	if info, err := os.Stat(guarded); err == nil && os.SameFile(rootInfo, info) {
+		return shown + " is " + isWhat
+	}
+	return root + " holds " + shown + ", " + holdsWhy
+}
+
 func checkNotRepository(root string) error {
 	for dir := root; ; dir = filepath.Dir(dir) {
 		if permission.SameName(filepath.Base(dir), ".git") {
-			return fmt.Errorf("the session root %s is inside the git folder %s, which commands must not change; start Zest in the project's own folder", root, dir)
+			return refuse("the session root %s, which commands must not change; start Zest in the project's own folder", gitFolderRelation(root, dir, "the git folder", "a git folder"))
 		}
 		if looksLikeGitDir(dir) {
-			return fmt.Errorf("the session root %s is inside %s, which git treats as a repository folder (it holds HEAD, objects and refs), so commands could change it; start Zest in the project's own folder", root, dir)
+			return refuse("the session root %s git treats as a repository (it holds HEAD, objects and refs), so commands could change it; start Zest in the project's own folder", gitFolderRelation(root, dir, "", "a folder"))
 		}
 		if filepath.Dir(dir) == dir {
 			return nil
 		}
 	}
+}
+
+func gitFolderRelation(root, dir, kind, itself string) string {
+	if dir == root {
+		return root + " is " + itself
+	}
+	if kind == "" {
+		return root + " is inside " + dir
+	}
+	return root + " is inside " + kind + " " + dir
 }
 
 func looksLikeGitDir(dir string) bool {
@@ -695,11 +764,12 @@ func probeSuffix(s string) bool {
 }
 
 func removeProbeLeftovers(root string) error {
-	names, err := filepath.Glob(filepath.Join(root, probeFilePrefix+"*"))
+	names, err := fs.Glob(os.DirFS(root), probeFilePrefix+"*")
 	if err != nil {
 		return fmt.Errorf("looking for files an interrupted probe left in %s: %w", root, err)
 	}
 	for _, name := range names {
+		name = filepath.Join(root, name)
 		info, err := os.Lstat(name)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue

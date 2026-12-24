@@ -88,8 +88,8 @@ func newKeyStore(ctx context.Context, cfg configs.Config, notices io.Writer) (ke
 }
 
 func hiddenKeys(ctx context.Context, cfg configs.Config) []string {
-	stores := []keyports.KeyStore{env.New(cfg.APIKeyEnv)}
-	for _, name := range cfg.OtherKeyEnvs {
+	var stores []keyports.KeyStore
+	for _, name := range providerKeyVariables(cfg) {
 		stores = append(stores, env.New(name))
 	}
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
@@ -106,5 +106,6 @@ func hiddenKeys(ctx context.Context, cfg configs.Config) []string {
 			keys = append(keys, key.Reveal())
 		}
 	}
+	keysRead.add(keys...)
 	return keys
 }

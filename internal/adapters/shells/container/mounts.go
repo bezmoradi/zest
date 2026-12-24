@@ -1,7 +1,6 @@
 package container
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
@@ -10,7 +9,7 @@ import (
 
 func checkMountPath(p string) error {
 	if strings.ContainsAny(p, ",\"\n\r\x00") {
-		return fmt.Errorf("%q can't be mounted into a container: its path holds a comma, a quote or a line break", p)
+		return refuse("%q can't be mounted into a container: its path holds a comma, a quote or a line break", p)
 	}
 	return nil
 }

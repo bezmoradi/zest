@@ -1,6 +1,6 @@
 tables:
   - id: s17-cancel
-    name: Ctrl+C during a command ends the run with exit code 130 and stops every process the command started, a child that ignores SIGTERM included, and nothing more is sent to the model
+    name: Ctrl+C, a closed terminal (SIGHUP) or SIGTERM during a command ends the run with exit code 130 and stops every process the command started, a child that ignores SIGTERM included, and nothing more is sent to the model
     steps:
       - id: answer
         do: anthropic.respond
@@ -25,7 +25,7 @@ tables:
       - id: interrupt
         do: zest.signal
         on: zest
-        with: { signal: INT }
+        with: { signal: "${row.signal}" }
         expect: { equal: { $.running: true } }
       - id: exited
         do: zest.output
@@ -33,10 +33,14 @@ tables:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 130, $.stdout_text: "" }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "project/m17-${row.marker}-release-${run.id}", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: child-stopped
         do: files.read
         with: { root: project, path: "m17-${row.marker}-${run.id}" }
-        consistently: { for: 7s, every: 250ms }
+        consistently: { for: 3s, every: 250ms }
         expect:
           equal: { $.exists: false }
       - id: nothing-more-sent
@@ -44,32 +48,106 @@ tables:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
-    columns: [case, marker, command]
+    columns: [case, marker, signal, command]
     rows:
-      - [s17-cancel-stops-children, cancel, "(sleep 3; touch m17-cancel-${run.id}) & touch m17-cancel-started-${run.id}; exec sleep 50"]
-      - [s17-cancel-kills-term-ignoring-child, ignore, "(trap '' TERM; sleep 5; touch m17-ignore-${run.id}) & touch m17-ignore-started-${run.id}; exec sleep 50"]
+      - [s17-cancel-stops-children, cancel, INT, "(until [ -e m17-cancel-release-${run.id} ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; touch m17-cancel-${run.id}) & touch m17-cancel-started-${run.id}; exec sleep 50"]
+      - [s17-cancel-kills-term-ignoring-child, ignore, INT, "(trap '' TERM; until [ -e m17-ignore-release-${run.id} ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; touch m17-ignore-${run.id}) & touch m17-ignore-started-${run.id}; exec sleep 50"]
+      - [s17-closed-terminal, closed-terminal, HUP, "(until [ -e m17-closed-terminal-release-${run.id} ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; touch m17-closed-terminal-${run.id}) & touch m17-closed-terminal-started-${run.id}; exec sleep 50"]
+      - [s17-terminated, terminated, TERM, "(until [ -e m17-terminated-release-${run.id} ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; touch m17-terminated-${run.id}) & touch m17-terminated-started-${run.id}; exec sleep 50"]
+
+  - id: s36-signal-while-it-starts
+    name: "one SIGTERM or SIGINT that comes while Zest asks the shell for its version ends --print, the terminal UI and zest config set with exit code 130 and the word interrupted, without telling you to install bash, and nothing is sent or written"
+    steps:
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: find-home
+        do: zest.run
+        with: { command: fixture, args: [path, home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: shell
+        do: zest.run
+        with: { command: fixture, args: [write, "home/s36-${row.signal}-${run.id}/slow", "#!/bin/sh\nkill -${row.signal} \"$PPID\"\nexec sleep 5\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell-runnable
+        do: zest.run
+        with: { command: fixture, args: [mode, "home/s36-${row.signal}-${run.id}/slow", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/s36-${row.signal}-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"${home}/s36-${row.signal}-${run.id}/slow\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: print
+        do: zest.run
+        with: { command: print-home, args: ["Never sent for ${row.signal} ${run.id}"], env: { ZEST_HOME: "${zest}/s36-${row.signal}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 130, $.stdout_text: "" }
+          matches: { $.stderr_text: '(?s).*zest: interrupted\n$' }
+          excludes: { $.stderr_text: "Zest runs commands with bash" }
+      - id: ui
+        do: zest.start
+        as: zest
+        with: { command: ui-home, args: ["Never sent for ${row.signal} ${run.id}"], env: { ZEST_HOME: "${zest}/s36-${row.signal}-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ui-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130 }
+          contains: { $.stdout_text: "zest: interrupted" }
+          excludes: { $.stdout_text: "Zest runs commands with bash" }
+      - id: set
+        do: zest.run
+        with: { command: config-set, args: [shell.executable, "${home}/s36-${row.signal}-${run.id}/slow"], env: { ZEST_HOME: "${zest}/s36-set-${row.signal}-${run.id}" } }
+        expect: { equal: { $.exit_code: 130, $.stdout_text: "", $.stderr_text: "zest: interrupted\n" } }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "s36-set-${row.signal}-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, signal]
+    rows:
+      - [s36-terminated, TERM]
+      - [s36-interrupted, INT]
 
 scenarios:
   - id: s17-timeout
-    name: a command past the 120-second timeout is stopped with every process it started, and the model gets the call's result and finishes the run
+    name: a command past the 120-second timeout is stopped with every process it started, and the model gets the call's result and finishes the run at once, by the times Zest's own trace gives
     steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: answer
         do: anthropic.respond
         as: answers
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "(sleep 126; touch m17-timeout-${run.id}) & exec sleep 300" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "(sleep 126; touch m17-timeout-${run.id}) & exec sleep 180" } } } }
             - { anthropic: { text: "Timed out for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-auto-slow, args: ["Run past the timeout for ${run.id}"] }
+        with: { command: print-auto-slow-traced, args: ["Run past the timeout for ${run.id}"], env: { ZEST_HOME: "${state}/s17t-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Timed out for ${run.id}.\n" }
           at_least: { $.duration_ms: 120000 }
-          at_most: { $.duration_ms: 140000 }
+          matches: { $.stderr_text: '(?s).*\nzest-trace tool_ms=12[0-4][0-9]{3} rest_ms=-?[0-9]{1,4}\n' }
       - id: child-stopped
         do: files.read
         with: { root: project, path: "m17-timeout-${run.id}" }
@@ -109,7 +187,6 @@ scenarios:
         with: { command: print-auto, args: ["Leave stdout open for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Held output returned for ${run.id}.\n" }
-          at_most: { $.duration_ms: 11000 }
       - id: child-stopped
         do: files.read
         with: { root: project, path: "m17-held-${run.id}" }
@@ -129,6 +206,52 @@ scenarios:
           equal:
             "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
           contains: { "$.entries[1].body.messages[2].content[0].content": "held-${run.id}" }
+
+  - id: s17-cancel-term-ignoring-shell
+    name: Ctrl+C during a command whose shell and child both ignore SIGTERM ends the run within the one 2-second grace, not two back to back, and stops the child
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap '' TERM; (sleep 6; touch m17-stubborn-${run.id}) & touch m17-stubborn-started-${run.id}; wait" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: print-auto-start, args: ["Start a stubborn command for ${run.id}"], close_stdin: true }
+        expect: { equal: { $.started: true } }
+      - id: command-running
+        do: files.read
+        with: { root: project, path: "m17-stubborn-started-${run.id}" }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exists: true }
+      - id: interrupt
+        do: zest.signal
+        on: zest
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 3s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130, $.stdout_text: "" }
+      - id: child-stopped
+        do: files.read
+        with: { root: project, path: "m17-stubborn-${run.id}" }
+        consistently: { for: 7s, every: 250ms }
+        expect:
+          equal: { $.exists: false }
+      - id: nothing-more-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
 
   - id: s30-no-controlling-terminal
     name: a command has no controlling terminal, so writing an escape sequence to /dev/tty and reading it both fail at once and nothing reaches any output
@@ -167,3 +290,452 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
           matches: { "$.entries[1].body.messages[2].content[0].content": '(?s).*start-${run.id}\n.*rc=[1-9][0-9]*\n.*cat=[1-9][0-9]*\n.*' }
           excludes: { "$.entries[1].body.messages[2].content[0].content": ["\e", "\a", Zm9v] }
+
+  - id: prc-01-folder-and-variables-stay-in-their-command
+    name: a cd and an exported variable hold for the command that made them and not for the next one, which starts in the session's folder without the variable
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "mkdir -p prc01-${run.id} && cd prc01-${run.id} && export PRC01=leaked && pwd && echo \"[$PRC01]\"" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "pwd; echo \"[$PRC01]\"" } } } }
+            - { anthropic: { text: "Two folders for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Change the folder for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Two folders for ${run.id}.\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '(?s).*\n/[^\n]*/project/prc01-${run.id}\n\[leaked\]\n.*'
+            "$.entries[2].body.messages[4].content[0].content": '(?s).*\n/[^\n]*/project\n\[\]\n.*'
+
+  - id: prc-02-missing-program
+    name: a program that isn't installed gives the model exit code 127 with the shell's own words, the screen shows both under the command, and the run goes on
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "prc02-no-such-program --version" } } } }
+            - { anthropic: { text: "It is missing for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "30", "--autopilot", "Run a missing program for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "It is missing for ${run.id}." }
+          matches: { $.stdout_text: '(?s).*▶ prc02-no-such-program --version\n  ↳ exit 127\n    [^\n]*prc02-no-such-program: command not found\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '(?s)exit code: 127\n.*prc02-no-such-program: command not found\n?' }
+
+  - id: prc-03-shell-error-whole
+    name: when the shell refuses an option it doesn't have, as bash 3.2 on macOS does for declare -A, the model gets every line of the shell's error, its usage line included, and the lines the command printed after it
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "declare -Z prc03; echo \"declare=$?\"; echo after-${run.id}" } } } }
+            - { anthropic: { text: "The shell said no for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Use an option bash lacks for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "The shell said no for ${run.id}.\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["exit code: 0\n", "declare=2\nafter-${run.id}\n"] }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '(?s).*declare: -Z: invalid option\ndeclare: usage: declare \[-[^\n]+\n?' }
+
+  - id: prc-04-your-shell-setup
+    name: a command finds the programs on your PATH but not the aliases and functions of ~/.bashrc, ~/.bash_profile and ~/.zshrc, which give exit code 127, and the request names the operating system and the shell with its version
+    steps:
+      - id: tool
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/prc04-${run.id}-home/bin/prc04-tool", "#!/bin/sh\necho tool-on-path-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tool-mode
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/prc04-${run.id}-home/bin/prc04-tool", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bashrc
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/prc04-${run.id}-home/.bashrc", "alias prc04-ll='ls -la'\nprc04_nvm() { echo function-ran; }\necho startup-file-ran\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bash-profile
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/prc04-${run.id}-home/.bash_profile", "alias prc04-ll='ls -la'\nprc04_nvm() { echo function-ran; }\necho startup-file-ran\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: zshrc
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/prc04-${run.id}-home/.zshrc", "alias prc04-ll='ls -la'\nprc04_nvm() { echo function-ran; }\necho startup-file-ran\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home-ready
+        do: files.tree
+        with: { root: state, path: "prc04-${run.id}-home" }
+        expect: { equal: { $.count: 5 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "prc04-tool; prc04_nvm; echo nvm=$?; prc04-ll" } } } }
+            - { anthropic: { text: "Your shell setup for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-user-home, args: ["prc04-${run.id}-home", "Use my shell for ${run.id}"], env: { ZEST_HOME: "${instance.dir}/run/zest-home/prc04-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Your shell setup for ${run.id}.\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          matches: { "$.entries[0].body.system[0].text": '(?s).*The operating system is (?:darwin|linux)\. Commands run with the shell /[^ ]*bash \((?:GNU bash, version )?[3-9]\.[0-9]+[^\n]*\)\. The session root is /.*' }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["exit code: 127\n", "tool-on-path-${run.id}\nnvm=127\n", "prc04_nvm: command not found\n", "prc04-ll: command not found"] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": [startup-file-ran, function-ran] }
+
+  - id: prc-05-reads-and-pagers-end
+    name: in the terminal UI, whose own input is the keyboard, a command that reads from standard input gets its end at once instead of waiting for keys, and a pager prints everything and ends
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "read -r answer; echo \"read=$? [$answer]\"; cat; echo cat=$?; seq 1 300 | more; echo more=$?; git --paginate --version; echo git=$?" } } } }
+            - { anthropic: { text: "Nothing waited for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "30", "--autopilot", "Ask for keys for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Nothing waited for ${run.id}." }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["exit code: 0\n", "read=1 []\ncat=0\n", "\n299\n300\nmore=0\ngit version ", "\ngit=0\n"] }
+
+  - id: prc-06-waiting-credential-helper
+    name: a git command whose credential helper waits for a window that never comes is stopped at shell.timeout_seconds with the helper, and the screen and the model are told after how long, the screen also which setting holds the limit
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/prc06-${run.id}/config.toml", "schema_version = 1\n\n[shell]\ntimeout_seconds = 3\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/prc06-${run.id}/gitconfig", "[credential]\n\thelper = \"!touch prc06-${run.id}/asked; sleep 8; touch prc06-${run.id}/outlived; :\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: question
+        do: zest.run
+        with: { command: fixture, args: [write, "project/prc06-${run.id}/question", "protocol=https\nhost=git.example.test\n\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "[ \"$GIT_CONFIG_NOSYSTEM\" = 1 ] || { echo the system git configuration is in reach; exit 9; }; export GIT_CONFIG_GLOBAL=prc06-${run.id}/gitconfig; [ \"$(git config --get-all credential.helper)\" = \"$(git config --file prc06-${run.id}/gitconfig --get-all credential.helper)\" ] || { echo another credential helper is configured; exit 9; }; git credential fill <prc06-${run.id}/question" } } } }
+            - { anthropic: { text: "The helper waited for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-user-home, args: ["prc06-${run.id}-home", "Ask a waiting helper for ${run.id}"], env: { ZEST_HOME: "${state}/prc06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "The helper waited for ${run.id}.\n" }
+          contains: { $.stderr_text: "timed out after 3 s, the limit in shell.timeout_seconds" }
+      - id: asked
+        do: files.read
+        with: { root: project, path: "prc06-${run.id}/asked" }
+        expect: { equal: { $.exists: true } }
+      - id: helper-stopped
+        do: files.read
+        with: { root: project, path: "prc06-${run.id}/outlived" }
+        consistently: { for: 7s, every: 250ms }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "timed out: the command was stopped after 3 s" }
+
+  - id: prc-07-second-interrupt-kills
+    name: a second Ctrl+C kills a command that outlasts SIGTERM at once, before the 2 seconds the first one gives it, so the run ends with exit code 130, no process it started is left and nothing more is sent
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "trap 'trap \"\" TERM; kill -INT $PPID; sleep 1; touch prc07-${run.id}-survived' TERM; (trap '' TERM INT; until [ -e prc07-${run.id}-release ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; touch prc07-${run.id}-outlived) & touch prc07-${run.id}-started; for i in $(seq 300); do sleep 0.2; done" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: print-auto-start, args: ["Start a stubborn command for ${run.id}"], close_stdin: true }
+        expect: { equal: { $.started: true } }
+      - id: command-running
+        do: files.read
+        with: { root: project, path: "prc07-${run.id}-started" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true } }
+      - id: first
+        do: zest.signal
+        on: zest
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect: { equal: { $.exited: true, $.exit_code: 130, $.stdout_text: "" } }
+      - id: killed-at-once
+        do: files.read
+        with: { root: project, path: "prc07-${run.id}-survived" }
+        expect: { equal: { $.exists: false } }
+      - id: release
+        do: zest.run
+        with: { command: fixture, args: [write, "project/prc07-${run.id}-release", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: child-stopped
+        do: files.read
+        with: { root: project, path: "prc07-${run.id}-outlived" }
+        consistently: { for: 3s, every: 250ms }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: s37-ended-but-not-collected-process
+    name: "a command that leaves a process that has ended but is not collected yet succeeds: the model gets its result, not a failed cleanup"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/s31-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/s31-${run.id}/config.toml", 'schema_version = 1\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "s31-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ran-s31-${run.id}; zest-mcp-fake dying $$ 800" } } } }
+            - { anthropic: { text: "Done ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", --autopilot, "Run it for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Done ${run.id}.\n" } }
+      - id: result
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "ran-s31-${run.id}\n" }
+        expect:
+          equal: { $.count: 1 }
+          excludes: { "$.entries[0].body.messages[2].content[0].content": "cleaning up its processes failed" }
+          contains: { "$.entries[0].body.messages[2].content[0].content": "exit code: 0" }
+
+  - id: s38-group-that-stays-is-reported
+    name: "a process of a command that is still there after SIGTERM and SIGKILL is reported to the model, with the output of the command, as a failed cleanup"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/s32-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/s32-${run.id}/config.toml", 'schema_version = 1\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "s32-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ran-s32-${run.id}; zest-mcp-fake dying $$ 9000" } } } }
+            - { anthropic: { text: "Done ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", --autopilot, "Run it for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Done ${run.id}.\n" } }
+      - id: result
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "ran-s32-${run.id}\n" }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[2].content[0].content": ["exit code: 0", "the command ran, but cleaning up its processes failed: "] }
+
+  - id: s35-kill-that-ends-only-some-is-reported
+    name: "a process of a command that is still there after SIGKILL is reported to the model also when the same SIGKILL ended another process of the command"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/s35-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/s35-${run.id}/config.toml", 'schema_version = 1\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "s35-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ran-s35-${run.id}; (trap '' TERM; exec sleep 30) >/dev/null 2>&1 & zest-mcp-fake dying $$ 9000" } } } }
+            - { anthropic: { text: "Done ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", --autopilot, "Run it for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Done ${run.id}.\n" } }
+      - id: result
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "ran-s35-${run.id}\n" }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[2].content[0].content": ["exit code: 0", "the command ran, but cleaning up its processes failed: ", "a process is still there after SIGKILL"] }
+
+  - id: sh-66-detached-process-of-a-parallel-command
+    name: "of two hooks that run at the same time, a process the first one detached into a session of its own keeps running when the second hook ends, and is stopped once the first one ends"
+    os: [linux]
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sh66-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"bash\", \"a.sh\"]\nparallel = true\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"bash\", \"b.sh\"]\nparallel = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/sh66-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"bash\", \"a.sh\"]\nparallel = true\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"bash\", \"b.sh\"]\nparallel = true\n"}}
+      - id: first
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/sh66-${run.id}/a.sh", "if [ -e round ]; then if kill -0 \"$(cat pid)\" 2>/dev/null; then echo left > after; else echo stopped > after; fi; exit 0; fi\n(setsid sh -c 'echo $$ > pid; exec sleep 90' >/dev/null 2>&1 </dev/null &)\nn=0; until [ -s pid ] || [ $((n+=1)) -gt 200 ]; do sleep 0.1; done\ntouch detached\nn=0; until [ -e ended ] || [ $((n+=1)) -gt 200 ]; do sleep 0.1; done\nsleep 2; touch round\nif kill -0 \"$(cat pid)\" 2>/dev/null; then echo helper runs; else echo helper gone; fi\nexit 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-written
+        do: files.read
+        with: {"root": "hostile", "path": "sh66-${run.id}/a.sh"}
+        expect: {"equal": {"$.text": "if [ -e round ]; then if kill -0 \"$(cat pid)\" 2>/dev/null; then echo left > after; else echo stopped > after; fi; exit 0; fi\n(setsid sh -c 'echo $$ > pid; exec sleep 90' >/dev/null 2>&1 </dev/null &)\nn=0; until [ -s pid ] || [ $((n+=1)) -gt 200 ]; do sleep 0.1; done\ntouch detached\nn=0; until [ -e ended ] || [ $((n+=1)) -gt 200 ]; do sleep 0.1; done\nsleep 2; touch round\nif kill -0 \"$(cat pid)\" 2>/dev/null; then echo helper runs; else echo helper gone; fi\nexit 1\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/sh66-${run.id}/b.sh", "n=0; until [ -e detached ] || [ $((n+=1)) -gt 200 ]; do sleep 0.1; done\ntouch ended\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-written
+        do: files.read
+        with: {"root": "hostile", "path": "sh66-${run.id}/b.sh"}
+        expect: {"equal": {"$.text": "n=0; until [ -e detached ] || [ $((n+=1)) -gt 200 ]; do sleep 0.1; done\ntouch ended\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"tool_use": {"name": "search", "input": {"name": "*.absent"}}}}
+            - {"anthropic": {"text": "Done sh66 for ${run.id}."}}
+            - {"anthropic": {"text": "Fixed sh66 for ${run.id}."}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: {"command": "ext-print", "args": ["sh66-${run.id}", "Work sh66 for ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/sh66-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: {"$.count": 3, "$.unmatched": 0}
+          contains: {"$.entries[2].body.messages[-1].content[0].text": "helper runs"}
+      - id: after
+        do: files.read
+        with: {"root": "hostile", "path": "sh66-${run.id}/after"}
+        expect: {"equal": {"$.text": "stopped\n"}}

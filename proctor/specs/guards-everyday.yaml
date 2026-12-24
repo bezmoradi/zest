@@ -1,0 +1,448 @@
+scenarios:
+  - id: k-91-key-files-zest-refuses
+    name: "a key file that is empty, holds two lines, is a folder, a link, a link to nothing or can't be opened stops Zest with exit code 2 and a reason that names the file, also when the variable holds a key, and nothing is sent"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Never asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: set-empty
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/k91-${run.id}-empty/api-key", "\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: private-empty
+        do: zest.run
+        with: { command: fixture, args: ["mode", "zest-home/keys/k91-${run.id}-empty/api-key", "0600"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: set-two-lines
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/k91-${run.id}-two-lines/api-key", "proctor-file-key-one\nproctor-file-key-two\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: private-two-lines
+        do: zest.run
+        with: { command: fixture, args: ["mode", "zest-home/keys/k91-${run.id}-two-lines/api-key", "0600"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: set-closed
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/k91-${run.id}-closed/api-key", "proctor-file-key-one\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: set-target
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/k91-${run.id}-target/api-key", "proctor-file-key-one\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: private-target
+        do: zest.run
+        with: { command: fixture, args: ["mode", "zest-home/keys/k91-${run.id}-target/api-key", "0600"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: close
+        do: zest.run
+        with: { command: fixture, args: ["mode", "zest-home/keys/k91-${run.id}-closed/api-key", "0000"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: set-folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/k91-${run.id}-folder/api-key/inner", "x"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: set-link
+        do: zest.run
+        with: { command: fixture, args: ["link", "zest-home/keys/k91-${run.id}-link/api-key", "../k91-${run.id}-target/api-key"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: set-dangling
+        do: zest.run
+        with: { command: fixture, args: ["link", "zest-home/keys/k91-${run.id}-dangling/api-key", "../nowhere"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: empty
+        do: zest.run
+        with: { command: key-print-env, args: ["k91-${run.id}-empty", "Never sent for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["k91-${run.id}-empty/api-key", "is empty"] }
+          excludes: { $.stderr_text: ["proctor-file-key-one", "proctor-dummy-key-not-a-secret"] }
+      - id: two-lines
+        do: zest.run
+        with: { command: key-print-env, args: ["k91-${run.id}-two-lines", "Never sent for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["k91-${run.id}-two-lines/api-key", "contains"] }
+          excludes: { $.stderr_text: ["proctor-file-key-one", "proctor-dummy-key-not-a-secret"] }
+      - id: folder
+        do: zest.run
+        with: { command: key-print-env, args: ["k91-${run.id}-folder", "Never sent for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["k91-${run.id}-folder/api-key", "is not a regular file"] }
+          excludes: { $.stderr_text: ["proctor-file-key-one", "proctor-dummy-key-not-a-secret"] }
+      - id: link
+        do: zest.run
+        with: { command: key-print-env, args: ["k91-${run.id}-link", "Never sent for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["k91-${run.id}-link/api-key", "is a symbolic link"] }
+          excludes: { $.stderr_text: ["proctor-file-key-one", "proctor-dummy-key-not-a-secret"] }
+      - id: dangling
+        do: zest.run
+        with: { command: key-print-env, args: ["k91-${run.id}-dangling", "Never sent for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["k91-${run.id}-dangling/api-key", "is a symbolic link"] }
+          excludes: { $.stderr_text: ["proctor-file-key-one", "proctor-dummy-key-not-a-secret"] }
+      - id: closed
+        do: zest.run
+        with: { command: key-print-env, args: ["k91-${run.id}-closed", "Never sent for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["k91-${run.id}-closed/api-key", "permission denied"] }
+          excludes: { $.stderr_text: ["proctor-file-key-one", "proctor-dummy-key-not-a-secret"] }
+      - id: kept-as-it-was
+        do: files.read
+        with: { root: state, path: "keys/k91-${run.id}-target/api-key" }
+        expect:
+          equal: { $.type: file, $.mode: "0600", $.text: "proctor-file-key-one\n" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: ct-61-allowed-for-one-value-only
+    name: "a command tool whose command is on the allowlist with one value runs without asking with that value alone: another value, one that holds a shell's separator and one that adds an option each ask, so without a terminal they don't run"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/ct61-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"touch\", \"ct61-staging-${run.id}\"]]\n\n[[tools]]\nname = \"deploy\"\ndescription = \"Deploys to one place.\"\ncommand = [\"touch\", \"{place}\"]\n\n[tools.inputs]\nplace = \"Where to\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: deploy, input: {"place": "ct61-staging-${run.id}"} } }, { tool_use: { name: deploy, input: {"place": "ct61-production-${run.id}"} } }, { tool_use: { name: deploy, input: {"place": "ct61-staging-${run.id}; touch ct61-second-${run.id}"} } }, { tool_use: { name: deploy, input: {"place": "--reference=ct61-staging-${run.id}"} } }] } }
+            - { anthropic: { text: "Deployed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: key-print-env, args: ["ct61-${run.id}", "Deploy for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Deployed for ${run.id}.\n" }
+      - id: staging
+        do: files.read
+        with: { root: project, path: "ct61-staging-${run.id}" }
+        expect:
+          equal: { $.type: file, $.text: "" }
+      - id: not-there
+        do: files.read
+        with: { root: project, path: "ct61-production-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: not-there-2
+        do: files.read
+        with: { root: project, path: "ct61-staging-${run.id}; touch ct61-second-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: not-there-3
+        do: files.read
+        with: { root: project, path: "ct61-second-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "exit code: 0" }
+
+  - id: ct-62-values-as-given-and-tools-that-fail
+    name: "a command tool gets a pipe, $HOME, a star and an empty value as plain text; one whose program isn't installed gives the model a result that names the program, one that runs past shell.timeout_seconds gives one that says so, and the run goes on"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/ct62-${run.id}/config.toml", "schema_version = 1\n\n[shell]\ntimeout_seconds = 2\n\n[[tools]]\nname = \"show\"\ndescription = \"Shows two values.\"\ncommand = [\"printf\", \"[%s]\", \"{one}\", \"{two}\"]\n\n[tools.inputs]\none = \"One\"\ntwo = \"Two\"\n\n[[tools]]\nname = \"missing\"\ndescription = \"Not installed.\"\ncommand = [\"ct62-no-such-program\"]\n\n[[tools]]\nname = \"slow\"\ndescription = \"Too slow.\"\ncommand = [\"sleep\", \"60\"]\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: show, input: {"one": "$HOME | wc *", "two": ""} } }, { tool_use: { name: missing, input: {} } }, { tool_use: { name: slow, input: {} } }] } }
+            - { anthropic: { text: "Went on for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/ct62-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "timeout_seconds = 2" }
+      - id: run
+        do: zest.run
+        with: { command: key-print-auto-env, args: ["ct62-${run.id}", "Use the tools for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Went on for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstdout:\n[$HOME | wc *][]\nstderr: empty" }
+          contains: { "$.entries[1].body.messages[2].content[1].content": "the command could not be started: its program ct62-no-such-program wasn't found", "$.entries[1].body.messages[2].content[2].content": "timed out" }
+
+  - id: cs-105-linked-config-stays-a-link
+    name: "zest config set and an entry saved with zest permissions add write through a config.toml that is a link, so the file it leads to holds the change and the link stays a link"
+    steps:
+      - id: real-file
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs105-${run.id}-dotfiles/zest.toml", "schema_version = 1\n\n[agent]\nmax_turns = 3 # mine\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: ["link", "zest-home/keys/cs105-${run.id}/config.toml", "../cs105-${run.id}-dotfiles/zest.toml"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home/keys/cs105-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: add-a-rule
+        do: zest.run
+        with: { command: permissions-cmd, args: ["add", "allow", "touch cs105"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: unset
+        do: zest.run
+        with: { command: config-unset, args: ["agent.max_turns"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: still-a-link
+        do: files.read
+        with: { root: state, path: "keys/cs105-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: symlink }
+      - id: real-file-holds-it
+        do: files.read
+        with: { root: state, path: "keys/cs105-${run.id}-dotfiles/zest.toml" }
+        expect:
+          equal: { $.type: file }
+          contains: { $.text: ["schema_version = 1\n", "cs105"] }
+          excludes: { $.text: "max_turns" }
+
+  - id: gs-51-hooks-of-the-project-at-a-commit
+    name: "a commit that the project's own pre-commit hook refuses reaches the model with the hook's words and makes no commit, one whose hook reformats a file commits and leaves the rest to commit, and a signing program that wants a terminal fails at once instead of waiting"
+    steps:
+      - id: set-a-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/gs51-${run.id}/a.txt", "one\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: repository
+        do: zest.run
+        with: { command: git-repo, args: ["empty", "gs51-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: commit
+        do: zest.run
+        with: { command: git-repo, args: ["commit-all", "gs51-${run.id}", "first"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: user-name
+        do: zest.run
+        with: { command: git-repo, args: ["config", "gs51-${run.id}", "user.name=Proctor"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: user-email
+        do: zest.run
+        with: { command: git-repo, args: ["config", "gs51-${run.id}", "user.email=proctor@example.invalid"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: set-a-txt-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/gs51-${run.id}/a.txt", "two\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: hook-refuses
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/gs51-${run.id}/.git/hooks/pre-commit-refuses", "#!/bin/sh\necho \"gs51: remove the debug line first\" >&2\nexit 1\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: hook-refuses-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/gs51-${run.id}/.git/hooks/pre-commit-refuses", "0755"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: hook-formats
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/gs51-${run.id}/.git/hooks/pre-commit-formats", "#!/bin/sh\necho formatted > a.txt\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: hook-formats-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/gs51-${run.id}/.git/hooks/pre-commit-formats", "0755"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: hook-signs
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/gs51-${run.id}/.git/hooks/pre-commit-signs", "#!/bin/sh\nif (: </dev/tty) 2>/dev/null; then sleep 60; fi\necho \"gs51: no terminal for the passphrase\" >&2\nexit 1\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: hook-signs-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/gs51-${run.id}/.git/hooks/pre-commit-signs", "0755"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: refuses-first
+        do: zest.run
+        with: { command: fixture, args: ["move", "project/gs51-${run.id}/.git/hooks/pre-commit-refuses", "project/gs51-${run.id}/.git/hooks/pre-commit"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home/keys/gs51-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "git commit -qam second; echo \"commit exits $?\"; git log --format=%s"} } } }
+            - { anthropic: { text: "Heard the hook for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "git commit -qam second; echo \"commit exits $?\"; git log --format=%s; git status --short"} } } }
+            - { anthropic: { text: "Committed for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "git commit -q -S -am third; echo \"commit exits $?\"; git log --format=%s"} } } }
+            - { anthropic: { text: "Unsigned for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: refused
+        do: zest.run
+        with: { command: git-at, args: ["gs51-${run.id}", "--print", "--autopilot", "Commit for ${run.id}"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Heard the hook for ${run.id}.\n" }
+      - id: formats-next
+        do: zest.run
+        with: { command: fixture, args: ["move", "project/gs51-${run.id}/.git/hooks/pre-commit-formats", "project/gs51-${run.id}/.git/hooks/pre-commit"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: committed
+        do: zest.run
+        with: { command: git-at, args: ["gs51-${run.id}", "--print", "--autopilot", "Commit again for ${run.id}"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Committed for ${run.id}.\n" }
+      - id: signing-program
+        do: zest.run
+        with: { command: git-repo, args: ["config", "gs51-${run.id}", "gpg.program=./.git/hooks/pre-commit-signs"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: no-hook
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/gs51-${run.id}/.git/hooks/pre-commit", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: unsigned
+        do: zest.run
+        with: { command: git-at, args: ["gs51-${run.id}", "--print", "--autopilot", "Sign for ${run.id}"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Unsigned for ${run.id}.\n" }
+      - id: formatted
+        do: files.read
+        with: { root: project, path: "gs51-${run.id}/a.txt" }
+        expect:
+          equal: { $.type: file, $.text: "formatted\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstdout:\ncommit exits 1\nfirst\nstderr:\ngs51: remove the debug line first", "$.entries[3].body.messages[2].content[0].content": "exit code: 0\nstdout:\ncommit exits 0\nsecond\nfirst\n M a.txt\nstderr: empty" }
+          matches: { "$.entries[5].body.messages[2].content[0].content": '(?s)exit code: 0\nstdout:\ncommit exits 128\nsecond\nfirst\nstderr:\n.*gs51: no terminal for the passphrase.*' }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs51-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: lsum-51-the-limit-is-per-message
+    name: "after a run stopped at agent.max_turns, your next message in the same session starts a count of its own: it uses the tools again and finishes, and so do more messages than the limit has replies"
+    steps:
+      - id: set-config-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/lsum51-${run.id}/config.txt", "x\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: find-zest-home
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home/keys/lsum51-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { zest: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/lsum51-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\nmax_turns = 2\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo one"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo two"} } } }
+            - { anthropic: { text: "Stopped for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo three"} } } }
+            - { anthropic: { text: "Went on for ${run.id}." } }
+            - { anthropic: { text: "Second for ${run.id}." } }
+            - { anthropic: { text: "Third for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: limited
+        do: zest.run
+        with: { command: git-at, args: ["lsum51-${run.id}", "--print", "Count for ${run.id}"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 4, $.stdout_text: "Stopped for ${run.id}.\n" }
+      - id: next
+        do: zest.run
+        with: { command: git-at, args: ["lsum51-${run.id}", "--print", "--continue", "continue 0 ${run.id}"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Went on for ${run.id}.\n" }
+      - id: next-2
+        do: zest.run
+        with: { command: git-at, args: ["lsum51-${run.id}", "--print", "--continue", "continue 1 ${run.id}"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Second for ${run.id}.\n" }
+      - id: next-3
+        do: zest.run
+        with: { command: git-at, args: ["lsum51-${run.id}", "--print", "--continue", "continue 2 ${run.id}"], env: { ZEST_HOME: "${zest}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Third for ${run.id}.\n" }
+      - id: project-stays
+        do: files.read
+        with: { root: project, path: "lsum51-${run.id}/config.txt" }
+        expect:
+          equal: { $.type: file, $.text: "x\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 7, $.unmatched: 0 }
+          contains: { "$.entries[4].body.messages[-1].content[0].content": "three" }

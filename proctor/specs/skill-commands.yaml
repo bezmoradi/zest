@@ -1,6 +1,6 @@
 scenarios:
   - id: skc-01-print
-    name: zest --print "/<skill> <arguments>" sends the skill's instructions in the user message with $ARGUMENTS replaced by the arguments, or with an ARGUMENTS line appended when the skill has no $ARGUMENTS; a skill with disable-model-invocation true starts only as a command and is left out of the skills list and the skill tool; a name that is Zest's own command or no skill is sent as typed
+    name: zest --print "/<skill> <arguments>" sends the skill's instructions in the user message with $ARGUMENTS replaced by the arguments, or with an ARGUMENTS line appended when the skill has no $ARGUMENTS; a skill with disable-model-invocation true starts only as a command and is left out of the skills list and the skill tool; a name that is no skill is sent as typed, and one that is Zest's own command is refused and sends nothing
     steps:
       - id: fixture
         do: zest.run
@@ -22,7 +22,6 @@ scenarios:
             - { anthropic: { text: "Docs written for ${run.id}." } }
             - { anthropic: { text: "Linted for ${run.id}." } }
             - { anthropic: { text: "Deployed for ${run.id}." } }
-            - { anthropic: { text: "Helped for ${run.id}." } }
             - { anthropic: { text: "Nothing for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -47,8 +46,8 @@ scenarios:
         do: zest.run
         with: { command: skills-print, args: ["skc-${run.id}-print", "/help me for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Helped for ${run.id}.\n" }
-          excludes: { $.stderr_text: loaded skill }
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: /help is a command of Zest's own and works only in a session, not under --print; nothing was sent\n" }
       - id: nope
         do: zest.run
         with: { command: skills-print, args: ["skc-${run.id}-print", "/nope for ${run.id}"] }
@@ -60,21 +59,53 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal:
-            $.count: 5
+            $.count: 4
             $.unmatched: 0
             "$.entries[0].body.tools[4].name": skill
-            "$.entries[0].body.tools[4].input_schema.properties.name.enum": [help, lint-rules, write-docs]
-            "$.entries[2].body.tools[4].input_schema.properties.name.enum": [help, lint-rules, write-docs]
+            "$.entries[0].body.tools[4].input_schema.properties.name.enum": [help, lint-rules, write-docs, zest]
+            "$.entries[2].body.tools[4].input_schema.properties.name.enum": [help, lint-rules, write-docs, zest]
           length: { "$.entries[0].body.messages": 1, "$.entries[0].body.messages[0].content": 1, "$.entries[2].body.messages": 1 }
           matches:
-            "$.entries[0].body.messages[0].content[0].text": '(?s)<skills>\n.*<skill name="help" from="user".*<skill name="lint-rules" from="project".*<skill name="write-docs" from="user".*\n</skills>\n\n<skill name="write-docs" folder="/[^"]*/skc-${run.id}-print/home/\.agents/skills/write-docs">\nWrite docs about the README for ${run.id} for skc-${run.id}-print\.\nKeep the README for ${run.id} short\.\n</skill>\n\nThe skill''s folder is /[^\n]*/write-docs, and the paths in the skill are relative to it\. Read one of its files with the skill tool''s file input; run its scripts with bash\.\nFiles in the folder:\nreferences/style\.md'
+            "$.entries[0].body.messages[0].content[0].text": '(?s)<skills>\n.*<skill name="help" from="user".*<skill name="lint-rules" from="project".*<skill name="write-docs" from="user".*\n</skills>\n\n<skill name="write-docs" folder="/[^"]*/skc-${run.id}-print/home/\.agents/skills/write-docs">\nWrite docs about the README for ${run.id} for skc-${run.id}-print\.\nKeep the README for ${run.id} short\.\n</skill>\n\nThe skill''s folder is /[^\n]*/write-docs, and the paths in the skill are relative to it\. Read one of its files with the skill tool''s file input; run its scripts with bash, if you can use it\.\nFiles in the folder:\nreferences/style\.md'
             "$.entries[1].body.messages[0].content[0].text": '(?s)<skills>\n.*\n</skills>\n\n<skill name="lint-rules" folder="/[^"]*/skc-${run.id}-print/proj/\.agents/skills/lint-rules">\nLint body for skc-${run.id}-print\.\n\nARGUMENTS: src/main\.go\n</skill>\n.*'
-            "$.entries[2].body.messages[0].content[0].text": '(?s)<skills>\n.*\n</skills>\n\n<skill name="deploy" folder="/[^"]*/skc-${run.id}-print/home/\.agents/skills/deploy">\nDeploy body for skc-${run.id}-print to staging\.\n</skill>\n\nThe skill''s folder is /[^\n]*/deploy, and the paths in the skill are relative to it\. Read its files and run its scripts with bash\.\n.*'
-            "$.entries[3].body.messages[0].content[0].text": '(?s)<skills>\n.*\n</skills>\n\n/help me for ${run.id}'
-            "$.entries[4].body.messages[0].content[0].text": '(?s)<skills>\n.*\n</skills>\n\n/nope for ${run.id}'
+            "$.entries[2].body.messages[0].content[0].text": '(?s)<skills>\n.*\n</skills>\n\n<skill name="deploy" folder="/[^"]*/skc-${run.id}-print/home/\.agents/skills/deploy">\nDeploy body for skc-${run.id}-print to staging\.\n</skill>\n\nThe skill''s folder is /[^\n]*/deploy, and the paths in the skill are relative to it\. Read its files and run its scripts with bash, if you can use it\.\n.*'
+            "$.entries[3].body.messages[0].content[0].text": '(?s)<skills>\n.*\n</skills>\n\n/nope for ${run.id}'
           excludes:
             "$.entries[0].body.messages[0].content[0].text": ["$ARGUMENTS", "Deploys for", "ARGUMENTS:"]
-            "$.entries[3].body.messages[0].content[0].text": "Help skill body"
+
+  - id: skc-05-print-clash-notice
+    name: zest --print says on stderr, at start, that a skill named like a Zest command, such as help, can't be started with its name, as skills.md says notices appear at start and with --print, not only in /skills
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skc-fixture, args: [basic, "skc-${run.id}-clash"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: skill-file
+        do: files.read
+        with: { root: hostile, path: "skc-${run.id}-clash/home/.agents/skills/help/SKILL.md" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: "name: help" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Clash noted for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["skc-${run.id}-clash", "Say something for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Clash noted for ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: help: /help is Zest's own command, so this skill can't be started with it; the model can still load it\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
 
   - id: skc-02-journal
     name: the journal keeps the typed line beside the text sent, so --output jsonl and the journal show the typed line and a resumed session sends the same first message again
@@ -172,7 +203,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/update(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Install the newest.*/deploy \[<arguments>\](?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Skill: Deploys for skc-${run.id}-ui\..*/lint-rules \[<arguments>\](?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Skill: Lints for skc-${run.id}-ui\..*/write-docs \[<arguments>\](?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Skill: Writes docs for skc-${run.id}-ui\..*' }
+          matches: { $.stdout_text: '(?s).*/update(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Install the newest.*/deploy(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Skill: Deploys for skc-${run.id}-ui\..*/lint-rules(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Skill: Lints for skc-${run.id}-ui\..*/write-docs(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Skill: Writes docs for skc-${run.id}-ui\..*' }
       - id: command
         do: zest.stdin
         on: zest
@@ -203,7 +234,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Skills(?:\x1b\[[0-9;:]*[A-Za-z])*\r?\n.*Yours \(~/\.agents/skills\).*deploy(?:\x1b\[[0-9;:]*m|[ ])+Deploys for skc-${run.id}-ui\.(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+command only.*help(?:\x1b\[[0-9;:]*m|[ ])+Helps for skc-${run.id}-ui\..*write-docs(?:\x1b\[[0-9;:]*m|[ ])+Writes docs for skc-${run.id}-ui\..*This project.s \(\.agents/skills\).*lint-rules(?:\x1b\[[0-9;:]*m|[ ])+Lints for skc-${run.id}-ui\..*!(?:\x1b\[[0-9;:]*m|[ ])+help: /help is Zest''s own command, so this skill can''t be started with it; the model can still load it.*' }
+          matches: { $.stdout_text: '(?s).*Skills(?:\x1b\[[0-9;:]*[A-Za-z])*\r?\n.*Yours \(~/\.agents/skills\).*deploy(?:\x1b\[[0-9;:]*m|[ ])+Deploys for skc-${run.id}-ui\.(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+command only.*help(?:\x1b\[[0-9;:]*m|[ ])+Helps for skc-${run.id}-ui\..*write-docs(?:\x1b\[[0-9;:]*m|[ ])+Writes docs for skc-${run.id}-ui\..*This project.s \(/[^)]*/skc-${run.id}-ui/proj/\.agents/skills\).*lint-rules(?:\x1b\[[0-9;:]*m|[ ])+Lints for skc-${run.id}-ui\..*!(?:\x1b\[[0-9;:]*m|[ ])+help: /help is Zest''s own command, so this skill can''t be started with it; the model can still load it.*' }
           excludes: { $.stdout_text: ["skc-${run.id}-ui/home/.agents/skills/deploy"] }
       - id: slow
         do: zest.stdin
@@ -350,3 +381,84 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: skc-06-other-placeholders-are-text
+    name: "$1, a command after an exclamation mark and an @file in a skill reach the model as text: Zest fills in $ARGUMENTS alone, with quotes and line breaks as they were typed, and runs nothing"
+    steps:
+      - id: skill
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skc06-${run.id}/proj/.agents/skills/fill/SKILL.md", "---\nname: fill\ndescription: Fills in.\n---\nFirst: $1. Now: !`touch skc06-ran`. File: @skc06.txt. All: $ARGUMENTS|\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skc06-${run.id}/proj/skc06.txt", "the file text\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there
+        do: files.read
+        with: { root: hostile, path: "skc06-${run.id}/proj/skc06.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Filled ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["skc06-${run.id}", --autopilot, "/fill \"a b\" 'c'\nsecond line ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Filled ${run.id}.\n" }
+      - id: tree
+        do: files.tree
+        with: { root: hostile, path: "skc06-${run.id}/proj", depth: 1 }
+        expect: { any: { $.entries: { path: skc06.txt } }, none: { $.entries: { path: skc06-ran } } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[0].content[-1].text": "First: $1. Now: !`touch skc06-ran`. File: @skc06.txt. All: \"a b\" 'c'\nsecond line ${run.id}|" }
+          excludes: { "$.entries[0].body": the file text }
+
+  - id: skc-07-project-skill-named-review
+    name: "a project skill named review takes nothing over: a notice at the start says /review stays Zest's own, --print /review sends nothing, and the model can still load the skill"
+    steps:
+      - id: skill
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/skc07-${run.id}/proj/.agents/skills/review/SKILL.md", "---\nname: review\ndescription: Reviews.\n---\nReview body ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there
+        do: files.read
+        with: { root: hostile, path: "skc07-${run.id}/proj/.agents/skills/review/SKILL.md" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: skill, input: { name: review } } } }
+            - { anthropic: { text: "Loaded ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: typed
+        do: zest.run
+        with: { command: skills-print, args: ["skc07-${run.id}", "/review ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest: /review is a command of Zest's own and works only in a session, not under --print; nothing was sent\n" }
+      - id: run
+        do: zest.run
+        with: { command: skills-print, args: ["skc07-${run.id}", "Load it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Loaded ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: review: /review is Zest's own command, so this skill can't be started with it; the model can still load it\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[-1].content[0].content": "Review body ${run.id}." }

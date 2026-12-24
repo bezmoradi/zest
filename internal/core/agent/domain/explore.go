@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -23,6 +25,8 @@ type ExploreResult struct {
 	Calls   []string
 	End     RunEnd
 	Limits  Limits
+	Took    time.Duration
+	Cost    int64
 }
 
 func ExploreHelperNumber(id string) (int, bool) {
@@ -55,7 +59,7 @@ func ExploreHelpersClosedNotice(ids []string) string {
 	if len(ids) == 1 {
 		return "closed the explore helper " + ids[0] + " as the run ended"
 	}
-	return "closed the explore helpers " + strings.Join(ids[:len(ids)-1], ", ") + " and " + ids[len(ids)-1] + " as the run ended"
+	return "closed the explore helpers " + conversation.JoinAnd(ids) + " as the run ended"
 }
 
 func (r ExploreResult) Footer() string {

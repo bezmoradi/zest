@@ -7,7 +7,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
-
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -15,7 +14,7 @@ import (
 )
 
 const (
-	name           = "notes"
+	Name           = "notes"
 	MaxChars       = 16000
 	MaxAgreedChars = 16000
 	maxInputBytes  = 4 * (MaxChars + MaxAgreedChars)
@@ -48,19 +47,16 @@ func New(store ports.SessionNotes, sessionID func() string) (*Tool, error) {
 }
 
 func (t *Tool) Name() string {
-	return name
+	return Name
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
-	return conversation.ToolSpec{Name: name, Description: description, InputSchema: []byte(schema)}
+	return conversation.ToolSpec{Name: Name, Description: description, InputSchema: []byte(schema), Role: conversation.RolePlanning}
 }
 
 func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
-	if len(raw) > maxInputBytes {
-		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
-	}
 	var in input
-	if err := toolinput.Decode(raw, &in); err != nil {
+	if err := toolinput.Decode(raw, maxInputBytes, &in); err != nil {
 		return domain.PreparedCall{}, err
 	}
 	if in.Text == nil {
@@ -78,13 +74,13 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	}
 	return domain.PreparedCall{
 		CallID: callID,
-		Tool:   name,
-		Action: permission.Action{Kind: permission.ActionNotes, Tool: name, Notes: *in.Text},
+		Tool:   Name,
+		Action: permission.Action{Kind: permission.ActionNotes, Tool: Name, Notes: *in.Text},
 	}, nil
 }
 
 func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
-	if call.Action.Kind != permission.ActionNotes || call.Action.Tool != name {
+	if call.Action.Kind != permission.ActionNotes || call.Action.Tool != Name {
 		return domain.Outcome{}, fmt.Errorf("notes tool: call %s is not a notes update", call.CallID)
 	}
 	if ctx.Err() != nil {
@@ -92,13 +88,13 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.E
 	}
 	previous, err := t.store.Notes(t.sessionID())
 	if err != nil {
-		return domain.Outcome{Status: domain.StatusFailed, Content: "the notes weren't saved: the saved notes couldn't be read to check their agreed entries: " + err.Error(), IsError: true}, nil
+		return notSaved("the saved notes couldn't be read to check their agreed entries: " + err.Error()), nil
 	}
 	if err := keepsAgreements(previous, call.Action.Notes); err != nil {
 		return domain.Outcome{Status: domain.StatusFailed, Content: err.Error(), IsError: true}, nil
 	}
 	if err := t.store.SetNotes(t.sessionID(), call.Action.Notes); err != nil {
-		return domain.Outcome{Status: domain.StatusFailed, Content: "the notes weren't saved: " + err.Error(), IsError: true}, nil
+		return notSaved(err.Error()), nil
 	}
 	return domain.Outcome{Status: domain.StatusCompleted, Content: fmt.Sprintf("Saved the session notes (%d characters).", utf8.RuneCountInString(call.Action.Notes))}, nil
 }
@@ -113,4 +109,8 @@ func keepsAgreements(previous, next string) error {
 		return err
 	}
 	return domain.CheckAgreementsKept(before, after)
+}
+
+func notSaved(reason string) domain.Outcome {
+	return domain.Outcome{Status: domain.StatusFailed, Content: "the notes weren't saved: " + reason, Summary: reason, IsError: true}
 }

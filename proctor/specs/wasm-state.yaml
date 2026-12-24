@@ -1,0 +1,300 @@
+scenarios:
+  - id: ext-154
+    name: "state is a private folder preopened at /state: a file a tool writes there in one session is read in the next, also in read-only mode, while another extension from the same module sees only its own empty folder, and the folder is <ZEST_HOME>/extensions/<name> with mode 0700"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs write /state/kept.txt kept-${run.id}\n" } } } }
+            - { anthropic: { text: "Wrote ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs read /state/kept.txt\nfs write /state/more.txt more-${run.id}\n" } } } }
+            - { anthropic: { text: "Read ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_door-tool-state__run, input: { lines: "fs read /state/kept.txt\nfs list /state\n" } } } }
+            - { anthropic: { text: "Apart ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-154-${run.id}", x, "wasm:door-tool-state", pin, "grants = [\"state\"]\ntool = {}\n\n[[extensions]]\n@wasm:door-tool-state@\ngrants = [\"state\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write
+        do: zest.run
+        with: { command: wx-print, args: ["ext-154-${run.id}", project, "Write for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Wrote ${run.id}.\n" }
+      - id: kept
+        do: files.read
+        with: { root: state, path: "wx/ext-154-${run.id}/extensions/x/kept.txt" }
+        expect: { equal: { $.text: "kept-${run.id}", $.mode: "0600" } }
+      - id: read
+        do: zest.run
+        with: { command: wx-print, args: ["ext-154-${run.id}", project, --read-only, "Read for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read ${run.id}.\n" }
+      - id: more
+        do: files.read
+        with: { root: state, path: "wx/ext-154-${run.id}/extensions/x/more.txt" }
+        expect: { equal: { $.text: "more-${run.id}" } }
+      - id: apart
+        do: zest.run
+        with: { command: wx-print, args: ["ext-154-${run.id}", project, "Apart for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Apart ${run.id}.\n" }
+      - id: folders
+        do: files.tree
+        with: { root: state, path: "wx/ext-154-${run.id}/extensions" }
+        expect:
+          any: { $.entries: [{ path: x, type: folder, mode: "0700" }, { path: door-tool-state, type: folder, mode: "0700" }] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 6
+            "$.entries[1].body.messages[2].content[0].content": "wrote:/state/kept.txt\n"
+            "$.entries[3].body.messages[2].content[0].content": "read:kept-${run.id}\nwrote:/state/more.txt\n"
+            "$.entries[5].body.messages[2].content[0].content": "err:open /state/kept.txt: No such file or directory\nlist:\n"
+
+  - id: ext-100
+    name: "the state folder holds at most 256 MiB, counting 4 KiB for each entry: a write past it fails and changes nothing, the transcript and the journal say storage full once per request, a delete makes room, a 1 TiB sparse write fails, zest extension list shows the folder full, and the session resumes with its storage full record"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs fill /state/f1 16777216\nfs fill /state/f2 16777216\nfs fill /state/f3 16777216\nfs fill /state/f4 16777216\nfs fill /state/f5 16777216\nfs fill /state/f6 16777216\nfs fill /state/f7 16777216\nfs fill /state/f8 16777216\nfs fill /state/f9 16777216\nfs fill /state/f10 16777216\nfs fill /state/f11 16777216\nfs fill /state/f12 16777216\nfs fill /state/f13 16777216\nfs fill /state/f14 16777216\nfs fill /state/f15 16777216\nfs fill /state/f16 16711680\nfs sparse /state/f16 16711680\nfs write /state/extra x\n" } } } }
+            - { anthropic: { text: "Full ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs write /state/again x\nfs delete /state/f1\nfs write /state/after ok\nfs sparse /state/f2 1099511627776\nfs read /state/after\n" } } } }
+            - { anthropic: { text: "Room ${run.id}." } }
+            - { anthropic: { text: "Again ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-100-${run.id}", x, "wasm:door-tool-state", pin, "grants = [\"state\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fill
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-100-${run.id}", project, "Fill for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, extension: x, kind: tool, door: state, error: nospc, message: "storage full (256 MiB)" }
+      - id: full
+        do: zest.run
+        with: { command: wx, args: ["ext-100-${run.id}", list] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  data    256 MiB (full)\n"] }
+      - id: room
+        do: zest.run
+        with: { command: wx-print, args: ["ext-100-${run.id}", project, "Room for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Room ${run.id}.\n" }
+          matches: { $.stderr_text: '^[^⚑]*⚑ x: storage full \(256 MiB\); run zest extension clear x to empty it\n[^⚑]*$' }
+      - id: resumed
+        do: zest.run
+        with: { command: wx-print, args: ["ext-100-${run.id}", project, --continue, "Again for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Again ${run.id}.\n" }
+      - id: kept
+        do: files.tree
+        with: { root: state, path: "wx/ext-100-${run.id}/extensions/x" }
+        expect:
+          any: { $.entries: [{ path: f16, size: 16711680 }, { path: f2, size: 16777216 }, { path: after, size: 2 }] }
+          none: { $.entries: [{ path: extra }, { path: again }, { path: f1 }] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            "$.entries[1].body.messages[2].content[0].content": "filled:/state/f1\nfilled:/state/f2\nfilled:/state/f3\nfilled:/state/f4\nfilled:/state/f5\nfilled:/state/f6\nfilled:/state/f7\nfilled:/state/f8\nfilled:/state/f9\nfilled:/state/f10\nfilled:/state/f11\nfilled:/state/f12\nfilled:/state/f13\nfilled:/state/f14\nfilled:/state/f15\nfilled:/state/f16\nerr:write /state/f16: I/O error\nerr:open /state/extra: I/O error\n"
+            "$.entries[3].body.messages[2].content[0].content": "err:open /state/again: I/O error\ndeleted:/state/f1\nwrote:/state/after\nerr:write /state/f2: I/O error\nread:ok\n"
+  - id: ext-116
+    name: "zest extension list shows the state folder's size as the cap counts it, clear empties the folder without following a link out of it and keeps the entry, says when there is nothing to clear, refuses an unknown name, works on an entry that is off, and remove deletes the folder with its count and lock files"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs fill /state/d 3145728\nfs link ${state}/wx/ext-116-${run.id}/config.toml /state/l\n" } } } }
+            - { anthropic: { text: "Filled ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs list /state\n" } } } }
+            - { anthropic: { text: "Listed ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-116-${run.id}", x, "wasm:door-tool-state", pin, "grants = [\"state\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "wx/ext-116-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+        save: { before: $.text }
+      - id: fill
+        do: zest.run
+        with: { command: wx-print, args: ["ext-116-${run.id}", project, "Fill for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Filled ${run.id}.\n" }
+      - id: sized
+        do: zest.run
+        with: { command: wx, args: ["ext-116-${run.id}", list] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  data    3.0 MiB\n"] }
+      - id: clear
+        do: zest.run
+        with: { command: wx, args: ["ext-116-${run.id}", clear, x] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Cleared x: 3.0 MiB deleted.\n" }
+      - id: target
+        do: files.read
+        with: { root: state, path: "wx/ext-116-${run.id}/config.toml" }
+        expect: { equal: { $.text: "${before}" } }
+      - id: emptied
+        do: files.tree
+        with: { root: state, path: "wx/ext-116-${run.id}/extensions" }
+        expect:
+          any: { $.entries: [{ path: x, type: folder, mode: "0700" }] }
+          none: { $.entries: [{ path: x/d }, { path: x/l }] }
+      - id: empty-size
+        do: zest.run
+        with: { command: wx, args: ["ext-116-${run.id}", list] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  data    empty\n"] }
+      - id: listed
+        do: zest.run
+        with: { command: wx-print, args: ["ext-116-${run.id}", project, "List for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Listed ${run.id}.\n" }
+      - id: again
+        do: zest.run
+        with: { command: wx, args: ["ext-116-${run.id}", clear, x] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "x has no data; nothing was deleted.\n" }
+      - id: unknown
+        do: zest.run
+        with: { command: wx, args: ["ext-116-${run.id}", clear, nope] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["there is no extension named nope in "] }
+      - id: off
+        do: zest.run
+        with: { command: wx, args: ["ext-116-${run.id}", "off", x] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-off
+        do: zest.run
+        with: { command: wx, args: ["ext-116-${run.id}", clear, x] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "x has no data; nothing was deleted.\n" }
+      - id: remove
+        do: zest.run
+        with: { command: wx, args: ["ext-116-${run.id}", remove, x] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '^Removed extension x from /[^\n]*/config\.toml\.\nDeleted its state folder /[^\n]*/extensions/x \(empty\)\.\nKept your module /[^\n]*/door-tool-state\.wasm\.\n$' }
+      - id: gone
+        do: files.tree
+        with: { root: state, path: "wx/ext-116-${run.id}/extensions" }
+        expect:
+          none: { $.entries: [{ path: x }, { path: x.usage }, { path: x.lock }] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[1].body.messages[2].content[0].content": "filled:/state/d\nlinked:/state/l\n"
+            "$.entries[3].body.messages[2].content[0].content": "list:\n"
+  - id: ext-156
+    name: "every entry in the state folder counts 4 KiB besides its size, holes included: after a sparse file of 252.1 MiB, a folder and 999 empty files fill the last 4,000 KiB and the next file is refused, and list shows the folder full"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs sparse /state/f 264335359\nfs mkdir /state/e\nfs many /state/e 1100\n" } } } }
+            - { anthropic: { text: "Many ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-156-${run.id}", x, "wasm:door-tool-state", pin, "grants = [\"state\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: many
+        do: zest.run
+        with: { command: wx-print, args: ["ext-156-${run.id}", project, "Many for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Many ${run.id}.\n" }
+      - id: full
+        do: zest.run
+        with: { command: wx, args: ["ext-156-${run.id}", list] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  data    256 MiB (full)\n"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "sparse:/state/f\nmade:/state/e\nmade:999 err:open /state/e/999: I/O error\n"
+
+  - id: ext-246-state-across-projects
+    name: "what an extension keeps in /state while you work in one project it reads in another"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs write /state/kept.txt from-a-${run.id}\n" } } } }
+            - { anthropic: { text: "Wrote ${run.id}." } }
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "fs read /state/kept.txt\n" } } } }
+            - { anthropic: { text: "Read ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-230-${run.id}", x, "wasm:door-tool-state", pin, "grants = [\"state\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: in-a
+        do: zest.run
+        with: { command: wx-print, args: ["ext-230-${run.id}", "run:project/e230a-${run.id}", "Write for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Wrote ${run.id}.\n" }
+      - id: in-b
+        do: zest.run
+        with: { command: wx-print, args: ["ext-230-${run.id}", "run:project/e230b-${run.id}", "Read for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read ${run.id}.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4 }
+          contains: { "$.entries[3].body.messages[-1].content[0].content": "from-a-${run.id}" }

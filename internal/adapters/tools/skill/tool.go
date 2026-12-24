@@ -5,10 +5,10 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"slices"
 	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -17,20 +17,27 @@ import (
 )
 
 const (
-	name          = "skill"
+	Name          = conversation.SkillTool
 	maxInputBytes = 64 << 10
 	schemaFormat  = `{"type":"object","properties":{"name":{"type":"string","enum":%s},"file":{"type":"string"}},"required":["name"],"additionalProperties":false}`
 	description   = "Loads an installed skill, a folder of instructions, and sometimes scripts and other files, for a particular task; `name` is the skill's name. " +
 		"With only `name`, it returns the skill's SKILL.md instructions, the skill's folder and the names of the other files in it. " +
 		"With `file`, a path relative to the skill's folder such as `references/guide.md`, it returns that file. " +
-		"It only reads files inside the skill's folder, so it runs without asking; run a skill's scripts with bash, which asks as usual. " +
+		"It only reads files inside the skill's folder, so it runs without asking; run a skill's scripts with bash, if you can use it; it asks as usual. " +
 		"Files over 64 KiB are cut."
+	builtInFormat = " The skill `%s` is built into Zest and isn't in the list of installed skills: %s"
 )
 
 type Config struct {
 	Names     []string
+	BuiltIn   BuiltIn
 	Load      func(ctx context.Context, skill, file string) (string, error)
 	Sanitizer contracts.Sanitizer
+}
+
+type BuiltIn struct {
+	Name        string
+	Description string
 }
 
 type Tool struct {
@@ -57,24 +64,26 @@ func New(cfg Config) (*Tool, error) {
 }
 
 func (t *Tool) Name() string {
-	return name
+	return Name
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
+	about := description
+	if t.cfg.BuiltIn.Name != "" {
+		about += fmt.Sprintf(builtInFormat, t.cfg.BuiltIn.Name, t.cfg.BuiltIn.Description)
+	}
 	return conversation.ToolSpec{
 		ReadOnly:    true,
-		Name:        name,
-		Description: description,
+		Role:        conversation.RolePlanning,
+		Name:        Name,
+		Description: about,
 		InputSchema: t.schema,
 	}
 }
 
 func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
-	if len(raw) > maxInputBytes {
-		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
-	}
 	var in input
-	if err := toolinput.Decode(raw, &in); err != nil {
+	if err := toolinput.Decode(raw, maxInputBytes, &in); err != nil {
 		return domain.PreparedCall{}, err
 	}
 	if in.Name == nil {
@@ -89,13 +98,13 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	}
 	return domain.PreparedCall{
 		CallID: callID,
-		Tool:   name,
-		Action: permission.Action{Kind: permission.ActionSkill, Tool: name, Skill: read},
+		Tool:   Name,
+		Action: permission.Action{Kind: permission.ActionSkill, Tool: Name, Skill: read},
 	}, nil
 }
 
-func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.ExecHooks) (domain.Outcome, error) {
-	if call.Action.Kind != permission.ActionSkill || call.Action.Tool != name {
+func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
+	if call.Action.Kind != permission.ActionSkill || call.Action.Tool != Name {
 		return domain.Outcome{}, fmt.Errorf("skill tool: call %s is not a skill load", call.CallID)
 	}
 	text, err := t.cfg.Load(ctx, call.Action.Skill.Name, call.Action.Skill.File)
@@ -106,8 +115,17 @@ func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, _ domain.E
 		return domain.Outcome{
 			Status:  domain.StatusFailed,
 			Content: t.cfg.Sanitizer.Sanitize("skill " + call.Action.Skill.Name + ": " + err.Error()),
+			Summary: t.cfg.Sanitizer.Sanitize(err.Error()),
 			IsError: true,
 		}, nil
 	}
-	return domain.Outcome{Status: domain.StatusCompleted, Content: t.cfg.Sanitizer.Sanitize(text)}, nil
+	out := domain.Outcome{Status: domain.StatusCompleted, Content: t.cfg.Sanitizer.Sanitize(text)}
+	if hooks.Capture > 0 {
+		out.Raw = &domain.RawResult{
+			Source:         domain.SourceSkill,
+			MaxOutputBytes: domain.FilterOutputCap,
+			Skill:          &domain.RawSkill{Skill: call.Action.Skill.Name, File: call.Action.Skill.File, Text: domain.WholeStream(text)},
+		}
+	}
+	return out, nil
 }

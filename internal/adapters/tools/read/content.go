@@ -17,14 +17,12 @@ import (
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
-	maxLines      = 2000
 	maxTextBytes  = 64 << 10
-	maxLineRunes  = 2000
-	maxLineBytes  = maxLineRunes * utf8.UTFMax
 	sniffBytes    = 8 << 10
 	readBuffer    = 64 << 10
 	maxCountBytes = 256 << 20
@@ -32,7 +30,6 @@ const (
 	maxScanned    = 100_000
 	dirBatch      = 1024
 	cutMarker     = "…"
-	cutNote       = "; lines ending in … were cut at 2000 characters"
 	rangeNote     = " (offset and limit apply only to text files)"
 )
 
@@ -52,9 +49,12 @@ type window struct {
 	counted  bool
 	stop     stopReason
 	cutLines bool
+	cutToFit bool
+	maxLines int
+	marked   bool
 }
 
-func (t *Tool) file(ctx context.Context, f *os.File, info fs.FileInfo, read permission.FileRead) domain.Outcome {
+func (t *Tool) file(ctx context.Context, f *os.File, info fs.FileInfo, read permission.FileRead, raw bool) domain.Outcome {
 	head := make([]byte, sniffBytes)
 	n, err := io.ReadFull(f, head)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) && !errors.Is(err, io.EOF) {
@@ -67,7 +67,8 @@ func (t *Tool) file(ctx context.Context, f *os.File, info fs.FileInfo, read perm
 	if bytes.IndexByte(head, 0) >= 0 {
 		return t.failure(read.Shown + " looks binary: it has a NUL byte in its first 8 KiB")
 	}
-	return t.text(ctx, io.MultiReader(bytes.NewReader(head), f), read)
+	head, marked := bytes.CutPrefix(head, []byte(execution.ByteOrderMark))
+	return t.text(ctx, t.cfg.keys().Reader(io.MultiReader(bytes.NewReader(head), f)), read, window{marked: marked}, raw)
 }
 
 func (t *Tool) image(f *os.File, info fs.FileInfo, head []byte, read permission.FileRead) domain.Outcome {
@@ -103,13 +104,13 @@ func (t *Tool) image(f *os.File, info fs.FileInfo, head []byte, read permission.
 	}
 }
 
-func (t *Tool) text(ctx context.Context, r io.Reader, read permission.FileRead) domain.Outcome {
+func (t *Tool) text(ctx context.Context, r io.Reader, read permission.FileRead, w window, raw bool) domain.Outcome {
 	br := bufio.NewReaderSize(r, readBuffer)
-	var body strings.Builder
-	w := window{first: max(read.Offset, 1)}
+	var body, selected strings.Builder
+	w.first, w.maxLines = max(read.Offset, 1), t.cfg.MaxLines
 	line := 0
 	for {
-		text, cut, err := readLine(ctx, br)
+		text, cut, err := readLine(ctx, br, t.cfg.MaxLineChars)
 		if errors.Is(err, io.EOF) {
 			w.total, w.counted = line, true
 			break
@@ -125,6 +126,10 @@ func (t *Tool) text(ctx context.Context, r io.Reader, read permission.FileRead) 
 			continue
 		}
 		shown := numbered(line, text, cut)
+		if w.last == 0 && len(shown) > maxTextBytes {
+			text, w.cutToFit = fitted(line, text), true
+			shown = numbered(line, text, true)
+		}
 		w.stop = w.next(read.Limit, body.Len(), len(shown))
 		if w.stop != stopNone {
 			rest, counted, err := countLines(ctx, br)
@@ -138,16 +143,32 @@ func (t *Tool) text(ctx context.Context, r io.Reader, read permission.FileRead) 
 			break
 		}
 		body.WriteString(shown)
+		if raw {
+			selected.Write(text)
+			selected.WriteByte('\n')
+		}
 		w.last = line
-		w.cutLines = w.cutLines || cut
+		w.cutLines = w.cutLines || cut && !w.cutToFit
 	}
-	content, summary := w.describe(body.String(), read.Offset)
-	return domain.Outcome{
+	content, summary := w.describe(body.String(), read.Offset, t.cfg.MaxLineChars)
+	out := domain.Outcome{
 		Status:    domain.StatusCompleted,
 		Content:   t.cfg.Sanitizer.Sanitize(content),
-		Truncated: w.stop == stopLines || w.stop == stopBytes || w.cutLines,
+		Truncated: w.stop == stopLines || w.stop == stopBytes || w.cutLines || w.cutToFit,
 		Summary:   summary,
 	}
+	if raw {
+		out.Raw = &domain.RawResult{
+			Source:         domain.SourceRead,
+			Lead:           t.cfg.Sanitizer.Sanitize(fmt.Sprintf("[%s, %s]", read.Shown, summary)) + "\n",
+			MaxOutputBytes: maxTextBytes,
+			Read:           &domain.RawRead{Path: read.Path, FirstLine: w.first, LastLine: w.last, Text: domain.WholeStream(selected.String())},
+		}
+		if w.counted {
+			out.Raw.Read.TotalLines = w.total
+		}
+	}
+	return out
 }
 
 func (w *window) next(limit, written, adding int) stopReason {
@@ -158,7 +179,7 @@ func (w *window) next(limit, written, adding int) stopReason {
 	switch {
 	case limit > 0 && shown == limit:
 		return stopLimit
-	case shown == maxLines:
+	case shown == w.maxLines:
 		return stopLines
 	case written+adding > maxTextBytes:
 		return stopBytes
@@ -166,16 +187,22 @@ func (w *window) next(limit, written, adding int) stopReason {
 	return stopNone
 }
 
-func (w window) describe(body string, offset int) (string, string) {
+func (w window) describe(body string, offset, lineChars int) (string, string) {
 	total := strconv.Itoa(w.total)
 	if !w.counted {
 		total = "at least " + total
 	}
+	unit := "lines"
+	if w.total == 1 {
+		unit = "line"
+	}
 	switch {
+	case w.total == 0 && w.marked:
+		return "[the file is empty but for a byte order mark]", "empty file"
 	case w.total == 0:
 		return "[the file is empty]", "empty file"
 	case w.last == 0:
-		return fmt.Sprintf("[the file has %s lines, so offset %d is past its end]", total, offset),
+		return fmt.Sprintf("[the file has %s, so offset %d is past its end]", total+" "+unit, offset),
 			fmt.Sprintf("nothing at line %d of %s", offset, total)
 	}
 	lines := fmt.Sprintf("lines %d-%d of %s", w.first, w.last, total)
@@ -195,7 +222,13 @@ func (w window) describe(body string, offset int) (string, string) {
 		footer += fmt.Sprintf("; to read on, call read with offset %d", w.last+1)
 	}
 	if w.cutLines {
-		footer += cutNote
+		footer += fmt.Sprintf("; lines ending in %s were cut at %s", cutMarker, domain.CountOf(lineChars, "character", "characters"))
+	}
+	if w.cutToFit {
+		footer += fmt.Sprintf("; line %d was cut to fit in 64 KiB", w.first)
+	}
+	if w.marked && w.first == 1 {
+		footer += "; the file starts with a byte order mark, not shown here, which an edit keeps"
 	}
 	return body + "\n[" + footer + "]", lines
 }
@@ -208,7 +241,16 @@ func numbered(line int, text []byte, cut bool) string {
 	return fmt.Sprintf("%6d\t%s%s\n", line, text, marker)
 }
 
-func readLine(ctx context.Context, br *bufio.Reader) ([]byte, bool, error) {
+func fitted(line int, text []byte) []byte {
+	room := maxTextBytes - len(numbered(line, nil, true))
+	for room > 0 && !utf8.RuneStart(text[room]) {
+		room--
+	}
+	return text[:room]
+}
+
+func readLine(ctx context.Context, br *bufio.Reader, maxRunes int) ([]byte, bool, error) {
+	maxBytes := maxRunes * utf8.UTFMax
 	var kept []byte
 	size := 0
 	for {
@@ -221,7 +263,7 @@ func readLine(ctx context.Context, br *bufio.Reader) ([]byte, bool, error) {
 			data = chunk[:len(chunk)-1]
 		}
 		size += len(data)
-		if room := maxLineBytes + 1 - len(kept); room > 0 {
+		if room := maxBytes + 1 - len(kept); room > 0 {
 			kept = append(kept, data[:min(room, len(data))]...)
 		}
 		switch {
@@ -232,16 +274,16 @@ func readLine(ctx context.Context, br *bufio.Reader) ([]byte, bool, error) {
 		case err != nil && !errors.Is(err, io.EOF):
 			return nil, false, err
 		}
-		return trimLine(kept, size)
+		return trimLine(kept, size, maxRunes)
 	}
 }
 
-func trimLine(kept []byte, size int) ([]byte, bool, error) {
-	if size <= maxLineBytes && utf8.RuneCount(kept) <= maxLineRunes {
+func trimLine(kept []byte, size, maxRunes int) ([]byte, bool, error) {
+	if size <= maxRunes*utf8.UTFMax && utf8.RuneCount(kept) <= maxRunes {
 		return bytes.TrimSuffix(kept, []byte("\r")), false, nil
 	}
 	end, runes := 0, 0
-	for end < len(kept) && runes < maxLineRunes {
+	for end < len(kept) && runes < maxRunes {
 		_, width := utf8.DecodeRune(kept[end:])
 		end += width
 		runes++
@@ -276,7 +318,7 @@ func countLines(ctx context.Context, br *bufio.Reader) (int, bool, error) {
 	return lines, false, nil
 }
 
-func (t *Tool) listing(ctx context.Context, f *os.File, read permission.FileRead) domain.Outcome {
+func (t *Tool) listing(ctx context.Context, f *os.File, read permission.FileRead, raw bool) domain.Outcome {
 	var names []string
 	total := 0
 	for {
@@ -325,12 +367,25 @@ func (t *Tool) listing(ctx context.Context, f *os.File, read permission.FileRead
 	if len(shown) > 0 {
 		content = strings.Join(shown, "\n") + "\n\n" + content
 	}
-	return domain.Outcome{
+	out := domain.Outcome{
 		Status:    domain.StatusCompleted,
 		Content:   t.cfg.Sanitizer.Sanitize(content),
 		Truncated: total > maxListed,
 		Summary:   "a folder of " + countEntries(total),
 	}
+	if raw {
+		text := strings.Join(shown, "\n")
+		if text != "" {
+			text += "\n"
+		}
+		out.Raw = &domain.RawResult{
+			Source:         domain.SourceRead,
+			Lead:           t.cfg.Sanitizer.Sanitize("["+read.Shown+", "+footer+"]") + "\n",
+			MaxOutputBytes: maxTextBytes,
+			Read:           &domain.RawRead{Path: read.Path, FirstLine: min(1, len(shown)), LastLine: len(shown), TotalLines: total, Text: domain.WholeStream(text)},
+		}
+	}
+	return out
 }
 
 func countEntries(n int) string {

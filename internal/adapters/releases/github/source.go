@@ -24,6 +24,8 @@ const (
 
 var (
 	ErrBadURL      = errors.New("the release source URL must be an absolute http or https URL")
+	ErrUserinfo    = errors.New("the release source URL must not hold a user name or password")
+	ErrFragment    = errors.New("the release source URL must not have a fragment")
 	ErrPlainHTTP   = errors.New("the release source URL must use https (http is allowed only for 127.0.0.1, ::1 and localhost)")
 	ErrStatus      = errors.New("the release source answered with an unexpected status")
 	ErrBody        = errors.New("the release source's answer isn't a release")
@@ -45,7 +47,6 @@ func New(rawURL string) (*Source, error) {
 	return &Source{
 		url: u.String(),
 		client: &http.Client{
-			Timeout: Timeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
 				return http.ErrUseLastResponse
 			},
@@ -55,8 +56,13 @@ func New(rawURL string) (*Source, error) {
 
 func parseSourceURL(rawURL string) (*url.URL, error) {
 	u, err := url.Parse(rawURL)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || u.Fragment != "" {
+	switch {
+	case err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "":
 		return nil, ErrBadURL
+	case u.User != nil:
+		return nil, ErrUserinfo
+	case u.Fragment != "":
+		return nil, ErrFragment
 	}
 	if u.Scheme == "http" && !loopback(u.Hostname()) {
 		return nil, ErrPlainHTTP
@@ -71,6 +77,8 @@ func loopback(host string) bool {
 	}
 	return false
 }
+
+const lookingFormat = "looking for a newer release: %w"
 
 type wireRelease struct {
 	TagName    string `json:"tag_name"`
@@ -90,7 +98,7 @@ func (s *Source) Latest(ctx context.Context) (_ domain.Release, err error) {
 	req.Header.Set("User-Agent", userAgent)
 	res, err := s.client.Do(req)
 	if err != nil {
-		return domain.Release{}, err
+		return domain.Release{}, fmt.Errorf(lookingFormat, &ConnectionError{Err: err})
 	}
 	defer func() {
 		if cerr := res.Body.Close(); cerr != nil {
@@ -105,14 +113,14 @@ func (s *Source) Latest(ctx context.Context) (_ domain.Release, err error) {
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxBodySize+1))
 	if err != nil {
-		return domain.Release{}, err
+		return domain.Release{}, fmt.Errorf(lookingFormat, &ConnectionError{Err: err})
 	}
 	if len(body) > maxBodySize {
 		return domain.Release{}, ErrBodyTooLong
 	}
 	var wire wireRelease
 	if err := json.Unmarshal(body, &wire); err != nil {
-		return domain.Release{}, fmt.Errorf("%w: %w", ErrBody, err)
+		return domain.Release{}, ErrBody
 	}
 	return domain.Release{Tag: wire.TagName, Draft: wire.Draft, Prerelease: wire.Prerelease}, nil
 }

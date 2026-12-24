@@ -2,6 +2,7 @@ package jsonl
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"io"
 
@@ -18,7 +19,8 @@ type Config struct {
 }
 
 type Sink struct {
-	cfg Config
+	cfg       Config
+	stdoutErr error
 }
 
 var _ ports.EventSink = (*Sink)(nil)
@@ -50,18 +52,25 @@ func New(cfg Config) *Sink {
 }
 
 func (s *Sink) Emit(ev domain.Event) error {
+	if ev.ParentCallID != "" {
+		switch ev.Kind {
+		case domain.EventAssistantText, domain.EventActionRequested, domain.EventDecision, domain.EventActionResult, domain.EventUsage, domain.EventHookRun, domain.EventExtensionRun, domain.EventExtensionIO, domain.EventNotice, domain.EventWaiting:
+		default:
+			return nil
+		}
+	}
 	switch ev.Kind {
 	case domain.EventSessionStarted:
 		return s.write(s.session(ev.Session))
 	case domain.EventUserMessage:
 		return s.write(textRecord{header: head("user_message"), Text: s.clean(ev.Text)})
 	case domain.EventAssistantText:
-		return s.write(textRecord{header: head("assistant_text"), Text: s.clean(ev.Text)})
+		return s.write(textRecord{header: s.head("assistant_text", ev), Text: s.clean(ev.Text)})
 	case domain.EventActionRequested:
 		return s.actionRequested(ev)
 	case domain.EventDecision:
 		return s.write(decisionRecord{
-			header:   head("decision"),
+			header:   s.head("decision", ev),
 			ActionID: s.exact(ev.CallID),
 			Allowed:  ev.Decision.Allowed,
 			Source:   s.clean(string(ev.Decision.Source)),
@@ -76,6 +85,10 @@ func (s *Sink) Emit(ev domain.Event) error {
 		return s.runEnd(ev.End)
 	case domain.EventHookRun:
 		return s.hookRun(ev)
+	case domain.EventExtensionRun:
+		return s.extensionRun(ev)
+	case domain.EventExtensionIO:
+		return s.extensionIO(ev)
 	case domain.EventOutputLimitContinue:
 		return s.write(outputLimitContinueRecord{header: head("output_limit_continue"), Try: ev.Continue.Try, MaxTries: domain.MaxOutputLimitContinues})
 	case domain.EventRecovery:
@@ -83,15 +96,28 @@ func (s *Sink) Emit(ev domain.Event) error {
 	case domain.EventWeb:
 		return s.web(ev)
 	case domain.EventNotice:
-		if _, err := io.WriteString(s.cfg.Stderr, "zest: "+s.clean(ev.Text)+"\n"); err != nil {
-			return fmt.Errorf("writing a notice to stderr: %w", err)
-		}
+		return s.notice(s.clean(ev.Text))
+	case domain.EventWaiting:
+		return s.notice(domain.WaitNotice(ev.Wait.Cause, ev.Wait.For))
+	}
+	return nil
+}
+
+func (s *Sink) notice(text string) error {
+	if _, err := io.WriteString(s.cfg.Stderr, "zest: "+text+"\n"); err != nil {
+		return fmt.Errorf("writing a notice to stderr: %w", err)
 	}
 	return nil
 }
 
 func head(recordType string) header {
 	return header{SchemaVersion: schemaVersion, Type: recordType}
+}
+
+func (s *Sink) head(recordType string, ev domain.Event) header {
+	h := head(recordType)
+	h.ParentActionID = s.exact(ev.ParentCallID)
+	return h
 }
 
 func (s *Sink) session(info domain.SessionInfo) sessionRecord {
@@ -116,7 +142,7 @@ var locations = map[permission.Location]string{
 
 func (s *Sink) actionRequested(ev domain.Event) error {
 	rec := actionRequestedRecord{
-		header:   head("action_requested"),
+		header:   s.head("action_requested", ev),
 		ActionID: s.exact(ev.CallID),
 		Tool:     s.exact(ev.Action.Tool),
 	}
@@ -145,6 +171,9 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 	case permission.ActionMCP:
 		m := ev.Action.MCP
 		rec.Action = mcpAction{Kind: "mcp", Server: s.exact(m.Server), Name: s.exact(m.Tool), Arguments: s.exact(m.Arguments)}
+	case permission.ActionExtension:
+		x := ev.Action.Extension
+		rec.Action = mcpAction{Kind: "extension", Server: s.exact(x.Entry), Name: s.exact(x.Tool), Arguments: s.exact(x.Input)}
 	case permission.ActionRead:
 		r := ev.Action.Read
 		location, ok := locations[r.Location]
@@ -156,6 +185,20 @@ func (s *Sink) actionRequested(ev domain.Event) error {
 		rec.Action = exploreAction{Kind: "explore", Operation: helperOps[ev.Action.HelperOp], Helper: ev.Action.Helper, Question: s.exact(ev.Action.Question)}
 	case permission.ActionNotes:
 		rec.Action = notesAction{Kind: "notes", Text: s.exact(ev.Action.Notes)}
+	case permission.ActionBuild:
+		tasks := make([]buildTask, 0, len(ev.Action.Handoff.List()))
+		for _, t := range ev.Action.Handoff.List() {
+			tasks = append(tasks, buildTask{ID: s.exact(t.ID), Task: s.exact(t.Task), DoneWhen: s.exact(t.DoneWhen)})
+		}
+		rec.Action = buildAction{Kind: "build", Task: s.exact(ev.Action.Task), Tasks: tasks, Fresh: ev.Action.Fresh}
+	case permission.ActionBuildReport:
+		r := ev.Action.Report
+		if r == nil {
+			return fmt.Errorf("jsonl: build_report %s has no report", ev.CallID)
+		}
+		rec.Action = reportAction{Kind: "build_report", Tasks: s.reported(r.Tasks), Decisions: s.texts(r.Decisions), Found: s.texts(r.Found), OutsideChanges: s.texts(r.OutsideChanges)}
+	case permission.ActionBuildDiff:
+		rec.Action = buildDiffAction{Kind: "build_diff", Path: s.exact(ev.Action.DiffPath)}
 	case permission.ActionToolbox:
 		t := ev.Action.Toolbox
 		rec.Action = toolboxAction{Kind: "toolbox", Operation: t.Operation, Query: s.exact(t.Query), Server: s.exact(t.Group), Name: s.exact(t.Tool), Page: t.Page}
@@ -179,8 +222,11 @@ func (s *Sink) actionResult(ev domain.Event) error {
 	if !ok {
 		return fmt.Errorf("jsonl: action %s has unknown status %d", ev.CallID, o.Status)
 	}
+	if o.MayHaveRun {
+		status = "outcome_unknown"
+	}
 	rec := actionResultRecord{
-		header:    head("action_result"),
+		header:    s.head("action_result", ev),
 		ActionID:  s.exact(ev.CallID),
 		Status:    status,
 		Truncated: o.Truncated,
@@ -193,7 +239,40 @@ func (s *Sink) actionResult(ev domain.Event) error {
 		code := o.ExitCode
 		rec.ExitCode = &code
 	}
+	if h := o.Report; h != nil {
+		rec.Report = s.buildReport(h)
+	}
 	return s.write(rec)
+}
+
+func (s *Sink) buildReport(h *domain.HandoffReport) *buildReport {
+	out := &buildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Tasks: []reportedTask{}, Missing: []string{}, Unknown: s.texts(h.Gaps.Unknown),
+		Repeated: s.texts(h.Gaps.Repeated), NoEvidence: s.texts(h.Gaps.NoEvidence), Decisions: []string{}, Found: []string{}, OutsideChanges: []string{}}
+	if h.Report == nil {
+		for _, t := range h.Tasks {
+			out.Missing = append(out.Missing, s.exact(t.ID))
+		}
+		return out
+	}
+	out.Tasks, out.Missing = s.reported(h.Report.Tasks), s.texts(h.Gaps.Missing)
+	out.Decisions, out.Found, out.OutsideChanges = s.texts(h.Report.Decisions), s.texts(h.Report.Found), s.texts(h.Report.OutsideChanges)
+	return out
+}
+
+func (s *Sink) reported(tasks []permission.TaskReport) []reportedTask {
+	out := make([]reportedTask, 0, len(tasks))
+	for _, t := range tasks {
+		out = append(out, reportedTask{ID: s.exact(t.ID), Status: string(t.Status), Evidence: s.exact(t.Evidence)})
+	}
+	return out
+}
+
+func (s *Sink) texts(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, t := range in {
+		out = append(out, s.exact(t))
+	}
+	return out
 }
 
 var recoveryStatuses = map[domain.RecoveryStatus]string{
@@ -208,12 +287,13 @@ func (s *Sink) recovery(c domain.RecoveredCall) error {
 	if !ok {
 		return fmt.Errorf("jsonl: recovered action %s has unknown status %d", c.CallID, c.Status)
 	}
+	h := head("recovery")
+	h.ParentActionID = s.exact(c.ParentCallID)
 	rec := recoveryRecord{
-		header:         head("recovery"),
-		ActionID:       s.exact(c.CallID),
-		ParentActionID: s.exact(c.ParentCallID),
-		Status:         status,
-		NotRunReason:   s.clean(c.NotRun),
+		header:       h,
+		ActionID:     s.exact(c.CallID),
+		Status:       status,
+		NotRunReason: s.clean(c.NotRun),
 	}
 	if c.Status == domain.RecoveryStillRunning {
 		pgid := c.PGID
@@ -225,7 +305,7 @@ func (s *Sink) recovery(c domain.RecoveredCall) error {
 func (s *Sink) usage(ev domain.Event) usageRecord {
 	u := ev.Usage
 	return usageRecord{
-		header:             head("usage"),
+		header:             s.head("usage", ev),
 		InputTokens:        u.InputTokens,
 		OutputTokens:       u.OutputTokens,
 		CacheReadTokens:    u.CacheReadTokens,
@@ -236,6 +316,7 @@ func (s *Sink) usage(ev domain.Event) usageRecord {
 		Estimated:          u.Estimated,
 		PriceAssumed:       u.PriceAssumed,
 		Compactions:        u.Compactions,
+		Purpose:            ev.UsagePurpose,
 	}
 }
 
@@ -259,13 +340,41 @@ func (s *Sink) runEnd(end domain.RunEnd) error {
 	if !ok {
 		return fmt.Errorf("jsonl: unknown end reason %d", end.Reason)
 	}
-	return s.write(runEndRecord{
-		header:   head("run_end"),
-		Reason:   reason,
-		Limit:    s.clean(string(end.Limit)),
-		ExitCode: end.ExitCode,
-		Message:  s.clean(end.Message),
+	if line := end.CheckFiles.Line(); line != "" {
+		if _, err := io.WriteString(s.cfg.Stderr, "zest: "+s.clean(line)+"\n"); err != nil {
+			return fmt.Errorf("writing a notice to stderr: %w", err)
+		}
+	}
+	if s.stdoutErr != nil {
+		return s.endOnStderr(reason, end.Message)
+	}
+	var changed []string
+	for _, p := range end.CheckFiles.Files {
+		changed = append(changed, s.exact(p))
+	}
+	err := s.write(runEndRecord{
+		header:            head("run_end"),
+		Reason:            reason,
+		Limit:             s.clean(string(end.Limit)),
+		ExitCode:          end.ExitCode,
+		Message:           s.clean(end.Message),
+		CheckFilesChanged: changed,
 	})
+	if err != nil && s.stdoutErr != nil {
+		return errors.Join(err, s.endOnStderr(endReasons[domain.EndError], "writing output: "+err.Error()))
+	}
+	return err
+}
+
+func (s *Sink) endOnStderr(reason, message string) error {
+	line := "zest: run ended: " + reason
+	if message != "" {
+		line += ": " + s.clean(message)
+	}
+	if _, err := io.WriteString(s.cfg.Stderr, line+"\n"); err != nil {
+		return fmt.Errorf("writing a notice to stderr: %w", err)
+	}
+	return nil
 }
 
 func (s *Sink) write(record any) error {
@@ -274,7 +383,8 @@ func (s *Sink) write(record any) error {
 		return fmt.Errorf("jsonl: encode record: %w", err)
 	}
 	if _, err := s.cfg.Stdout.Write(append(line, '\n')); err != nil {
-		return fmt.Errorf("jsonl: write record to stdout: %w", err)
+		s.stdoutErr = err
+		return fmt.Errorf("write a record to stdout: %w", err)
 	}
 	return nil
 }

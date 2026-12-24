@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 type NativeHint int
 
 const (
@@ -14,7 +16,19 @@ type ToolSpec struct {
 	InputSchema []byte
 	Native      NativeHint
 	ReadOnly    bool
+	Role        ToolRole
+	Runs        string
+	Opening     string
+	Build       string
 }
+
+type ToolRole int
+
+const (
+	RoleHands ToolRole = iota
+	RolePlanning
+	RoleOrchestrating
+)
 
 type Request struct {
 	Model           string
@@ -24,10 +38,32 @@ type Request struct {
 	MaxOutputTokens int
 	NoToolUse       bool
 	Web             bool
+	DropThinking    bool
 	Trace           TraceScope
+	OnWait          func(Wait)
+}
+
+type Wait struct {
+	Cause ErrorKind
+	For   time.Duration
+}
+
+func (r Request) Waits(cause ErrorKind, d time.Duration) {
+	if r.OnWait != nil {
+		r.OnWait(Wait{Cause: cause, For: d})
+	}
+}
+
+func (r Request) WebAtStart() bool {
+	return WebAtStart(r.Messages, r.Web)
+}
+
+func (r Request) WebNow() bool {
+	return WebNow(r.Messages, r.Web)
 }
 
 type TraceScope struct {
+	SessionID    string
 	RunID        string
 	ParentCallID string
 }
@@ -44,6 +80,8 @@ type Response struct {
 	Message          Message
 	Stop             StopReason
 	Usage            Usage
+	ID               string
+	FirstChunk       time.Duration
 	RequestID        string
 	Model            string
 	CompactAt        int64
@@ -53,7 +91,9 @@ type Response struct {
 
 type TextDelta struct {
 	Text    string
+	Apart   bool
 	Discard bool
+	Broken  bool
 	Web     WebCall
 }
 

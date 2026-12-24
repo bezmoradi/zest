@@ -29,8 +29,7 @@
         "required_review_thread_resolution": false,
         "require_extra_approval_for_unattributed_changes": true,
         "allowed_merge_methods": [
-          "squash",
-          "merge"
+          "squash"
         ]
       }
     },
@@ -41,15 +40,35 @@
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           {
-            "context": "verify",
+            "context": "Static checks",
             "integration_id": 15368
           },
           {
-            "context": "Proctor verdict",
+            "context": "Go",
             "integration_id": 15368
           },
           {
-            "context": "Proctor on macOS (loopback, not authoritative)",
+            "context": "Architecture",
+            "integration_id": 15368
+          },
+          {
+            "context": "Build (ubuntu-24.04)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Cross-builds",
+            "integration_id": 15368
+          },
+          {
+            "context": "Release archives",
+            "integration_id": 15368
+          },
+          {
+            "context": "Vulnerabilities",
+            "integration_id": 15368
+          },
+          {
+            "context": "verdict",
             "integration_id": 15368
           },
           {

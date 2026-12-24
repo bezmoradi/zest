@@ -20,7 +20,7 @@ func NewApprover(inner permissionports.Approver) Approver {
 }
 
 func (a Approver) Decide(ctx context.Context, req permission.ApprovalRequest) (permission.Decision, error) {
-	if req.Action.Kind != permission.ActionCommand || req.OutcomeUnknownRepeat {
+	if req.Action.Kind != permission.ActionCommand || req.MustAsk() || req.Extension != "" {
 		req.DropLater(isCommand)
 		return a.inner.Decide(ctx, req)
 	}

@@ -1,11 +1,10 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -18,6 +17,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
@@ -27,13 +27,13 @@ const (
 	MaxToolNameBytes = 64
 	maxToolPages     = 50
 	maxTools         = 500
-	stderrTailBytes  = 4096
+	exitWait         = 5 * time.Second
 	outputWait       = 2 * time.Second
 	leftoverGrace    = 2 * time.Second
-	leftoverPoll     = 50 * time.Millisecond
+	LongestStop      = 2*exitWait + outputWait + leftoverGrace
 )
 
-var apiToolName = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+var apiToolName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 type Server struct {
 	Name         string
@@ -61,8 +61,33 @@ type Config struct {
 	Tokens         *TokenFile
 	Sanitizer      contracts.Sanitizer
 	MaxOutputBytes int
+	Secrets        []string
+	Escapes        hide.Escapes
 	Version        string
 	Tracer         contracts.Tracer
+	Started        func(position int, server string, kill func() error) Watch
+	Changed        func(server string)
+	PerSession     bool
+}
+
+type Watch struct {
+	Stopping func()
+	Gone     func()
+}
+
+func (c Config) hiding(secrets []string) hide.Keys {
+	return hide.Keys{Secrets: secrets, Mark: domain.HiddenKey, Escapes: c.Escapes}
+}
+
+func (c Config) OffFor() string {
+	if c.PerSession {
+		return "for this session"
+	}
+	return "until you start Zest again"
+}
+
+func (c *Client) OffFor() string {
+	return c.cfg.OffFor()
 }
 
 type State struct {
@@ -70,6 +95,7 @@ type State struct {
 	Tools   []*Tool
 	Skipped []string
 	Err     error
+	StopErr error
 }
 
 type Client struct {
@@ -77,29 +103,38 @@ type Client struct {
 	http   *http.Client
 	mu     sync.Mutex
 	states []State
-	conns  []conn
+	conns  []*conn
 }
 
 type conn struct {
-	session *sdk.ClientSession
-	cmd     *exec.Cmd
+	private     *private
+	session     *sdk.ClientSession
+	group       *group
+	stopHearing context.CancelFunc
+	once        sync.Once
+	err         error
 }
 
 func Connect(ctx context.Context, cfg Config) *Client {
 	c := &Client{cfg: cfg, http: newHTTPClient(), states: make([]State, len(cfg.Servers))}
 	var wg sync.WaitGroup
+	var stops []func() bool
 	for i, server := range cfg.Servers {
 		wg.Go(func() {
-			connected, state := c.connect(ctx, server)
+			connected, state := c.connect(ctx, i, server)
 			c.mu.Lock()
 			defer c.mu.Unlock()
 			c.states[i] = state
-			if connected.session != nil {
+			if connected != nil {
 				c.conns = append(c.conns, connected)
+				stops = append(stops, context.AfterFunc(ctx, func() { connected.stop(ctx) }))
 			}
 		})
 	}
 	wg.Wait()
+	for _, release := range stops {
+		release()
+	}
 	return c
 }
 
@@ -109,7 +144,15 @@ func (c *Client) States() []State {
 	return append([]State(nil), c.states...)
 }
 
-func (c *Client) Close() error {
+func (c *Client) NotStopped() error {
+	var errs []error
+	for _, state := range c.States() {
+		errs = append(errs, state.StopErr)
+	}
+	return errors.Join(errs...)
+}
+
+func (c *Client) Close(ctx context.Context) error {
 	c.mu.Lock()
 	conns := c.conns
 	c.conns = nil
@@ -117,93 +160,137 @@ func (c *Client) Close() error {
 	errs := make([]error, len(conns))
 	var wg sync.WaitGroup
 	for i, cn := range conns {
-		wg.Go(func() { errs[i] = cn.close() })
+		wg.Go(func() { errs[i] = cn.close(ctx) })
 	}
 	wg.Wait()
 	return errors.Join(errs...)
 }
 
-func (cn conn) close() error {
-	err := cn.session.Close()
-	if !unexpectedClose(err) {
-		err = nil
-	}
-	if cn.cmd == nil || cn.cmd.Process == nil {
-		return err
-	}
-	return errors.Join(err, stopLeftovers(cn.cmd.Process.Pid))
+func (cn *conn) close(ctx context.Context) error {
+	cn.stop(ctx)
+	return cn.err
 }
 
-func stopLeftovers(pgid int) error {
-	if err := syscall.Kill(-pgid, syscall.SIGTERM); err != nil {
-		return leftoverError(pgid, err)
-	}
-	deadline := time.Now().Add(leftoverGrace)
-	for time.Now().Before(deadline) {
-		if err := syscall.Kill(-pgid, 0); err != nil {
-			return leftoverError(pgid, err)
-		}
-		time.Sleep(leftoverPoll)
-	}
-	return leftoverError(pgid, syscall.Kill(-pgid, syscall.SIGKILL))
+func (cn *conn) stop(ctx context.Context) {
+	cn.once.Do(func() { cn.err = cn.end(ctx) })
 }
 
-func leftoverError(pgid int, err error) error {
-	if err == nil || errors.Is(err, syscall.ESRCH) {
+func (cn *conn) end(ctx context.Context) error {
+	if cn.stopHearing != nil {
+		cn.stopHearing()
+	}
+	if cn.group == nil {
+		return cn.closeSession()
+	}
+	cn.group.watch.Stopping()
+	release := context.AfterFunc(ctx, cn.group.stop)
+	defer release()
+	return errors.Join(cn.closeSession(), cn.group.ended())
+}
+
+func (cn *conn) closeSession() error {
+	if err := closeError(cn.session.Close()); err != nil {
+		return fmt.Errorf("ending its session: %w", plainError{err: err, private: cn.private})
+	}
+	return nil
+}
+
+func closeError(err error) error {
+	if errors.Is(err, sdk.ErrConnectionClosed) || errors.Is(err, exec.ErrWaitDelay) {
 		return nil
 	}
-	return fmt.Errorf("stopping what the server left running in process group %d: %w", pgid, err)
-}
-
-func unexpectedClose(err error) bool {
-	if err == nil || errors.Is(err, sdk.ErrConnectionClosed) || errors.Is(err, exec.ErrWaitDelay) {
-		return false
+	if _, exited := errors.AsType[*exec.ExitError](err); exited {
+		return nil
 	}
-	_, exited := errors.AsType[*exec.ExitError](err)
-	return !exited
+	return err
 }
 
-func (c *Client) connect(ctx context.Context, server Server) (conn, State) {
+func (c *Client) connect(ctx context.Context, position int, server Server) (*conn, State) {
 	state := State{Server: server}
+	asked, renewing := withRenewal(ctx)
+	ctx, sending := withDelivery(asked)
 	start, cancel := context.WithTimeout(ctx, server.StartTimeout)
 	defer cancel()
-	transport, stderr, cmd, err := c.transport(server)
+	private := &private{keys: c.cfg.hiding(domain.KeysInProse(c.cfg.Secrets))}
+	transport, stderr, cmd, err := c.transport(server, private)
 	if err != nil {
 		state.Err = err
-		return conn{}, state
+		return nil, state
 	}
+	stray := &straySink{}
+	release := func() bool { return true }
+	var started *group
+	if server.Command != "" {
+		transport = &watchedTransport{inner: transport, stray: stray, started: func(closeConn func() error) *group {
+			started = newGroup(cmd.Process, func() error {
+				defer stderr.end()
+				return closeConn()
+			})
+			started.register(func() Watch { return c.cfg.Started(position, server.Name, started.kill) })
+			release = context.AfterFunc(start, func() {
+				started.watch.Stopping()
+				started.stop()
+			})
+			return started
+		}}
+	}
+	remote, addressed := transport.(*sdk.StreamableClientTransport)
 	if c.cfg.Tracer != nil {
-		transport = &tracedTransport{inner: transport, server: server.Name, tracer: c.cfg.Tracer}
+		transport = &tracedTransport{inner: transport, server: server.Name, private: private, tracer: c.cfg.Tracer}
 	}
-	client := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: c.cfg.Version}, nil)
+	changes := &toolChanges{server: server.Name, tell: c.cfg.Changed}
+	client := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: c.cfg.Version}, changes.options())
 	session, err := client.Connect(start, transport, nil)
-	if err == nil {
-		state.Tools, state.Skipped, err = c.listTools(start, server, session)
-		if err != nil {
-			if cerr := (conn{session: session, cmd: cmd}).close(); cerr != nil {
-				err = errors.Join(err, fmt.Errorf("closing it: %w", cerr))
-			}
-			return conn{}, State{Server: server, Err: startError(start, server, err, stderr)}
-		}
-	}
+	release()
 	if err != nil {
-		state.Err = startError(start, server, err, stderr)
-		if cmd != nil && cmd.Process != nil {
-			state.Err = errors.Join(state.Err, stopLeftovers(cmd.Process.Pid))
+		state.Err = startError(start, server, private, renewing, sending, err, stderr, stray)
+		if started != nil {
+			started.watch.Stopping()
+			state.StopErr = started.ended()
 		}
-		return conn{}, state
+		return nil, state
 	}
-	return conn{session: session, cmd: cmd}, state
+	connected := &conn{private: private, session: session, group: started}
+	state.Tools, state.Skipped, err = c.listTools(start, server, &link{session: session, private: private, stray: stray})
+	if err != nil {
+		stopErr := connected.close(start)
+		return nil, State{Server: server, Err: startError(start, server, private, renewing, sending, err, stderr, stray), StopErr: stopErr}
+	}
+	changes.listed.Store(true)
+	if addressed && changes.tell != nil && reportsChanges(session) {
+		connected.stopHearing = c.hearChanges(server, remote.HTTPClient, connected, changes)
+	}
+	if started != nil {
+		started.serving.Store(true)
+	}
+	return connected, state
 }
 
-func startError(ctx context.Context, server Server, err error, stderr *tail) error {
+func startError(ctx context.Context, server Server, private *private, renewing *renewal, sending *delivery, err error, stderr *stderrWatch, stray *straySink) error {
 	if signIn, ok := errors.AsType[*SignInError](err); ok {
 		return signIn
 	}
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		err = fmt.Errorf("it didn't finish starting within %s", domain.FormatDuration(server.StartTimeout))
-	} else {
-		err = fmt.Errorf("it failed to start: %w", err)
+	switch {
+	case errors.Is(ctx.Err(), context.Canceled):
+		err = errors.New("it was stopped while it started")
+	case stray.printed():
+		err = errors.New(straysOnStdout)
+	case errors.Is(ctx.Err(), context.DeadlineExceeded) && renewing.stopped():
+		err = fmt.Errorf("it didn't finish starting within %s: its sign-in couldn't be renewed by then%s", domain.FormatDuration(server.StartTimeout), renewing.proxy.clause())
+	case errors.Is(ctx.Err(), context.DeadlineExceeded) && sending.proxy.clause() != "":
+		err = fmt.Errorf("it didn't finish starting within %s%s", domain.FormatDuration(server.StartTimeout), sending.proxy.clause())
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		err = fmt.Errorf("it didn't finish starting within %s; start_timeout_seconds in its config entry gives it longer", domain.FormatDuration(server.StartTimeout))
+	case folderMissing(server.Dir):
+		err = fmt.Errorf("it failed to start: its folder %s doesn't exist", server.Dir)
+	case server.Command != "" && (errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist)):
+		err = fmt.Errorf("it failed to start: its program %s wasn't found", server.Command)
+	case server.Command != "" && errors.Is(err, fs.ErrPermission):
+		err = fmt.Errorf("it failed to start: its program %s isn't allowed to run", server.Command)
+	case closed(err):
+		err = errors.New("it closed the connection before it finished starting")
+	default:
+		err = errors.New("it failed to start: " + plain(err, private))
 	}
 	if last := stderr.lastLine(); last != "" {
 		err = fmt.Errorf("%w; its last error output: %s", err, last)
@@ -211,21 +298,25 @@ func startError(ctx context.Context, server Server, err error, stderr *tail) err
 	return err
 }
 
-func (c *Client) transport(server Server) (sdk.Transport, *tail, *exec.Cmd, error) {
-	stderr := &tail{}
+func folderMissing(dir string) bool {
+	if dir == "" {
+		return false
+	}
+	_, err := os.Stat(dir)
+	return errors.Is(err, fs.ErrNotExist)
+}
+
+func (c *Client) transport(server Server, private *private) (sdk.Transport, *stderrWatch, *exec.Cmd, error) {
+	stderr := newStderrWatch(server.Name, private.keys, c.cfg.Tracer)
 	if server.URL != "" {
-		handler, err := c.signIn(server)
-		if err != nil {
-			return nil, stderr, nil, err
-		}
-		client, err := c.clientFor(server)
+		client, err := c.clientFor(server, private)
 		if err != nil {
 			return nil, stderr, nil, err
 		}
 		return &sdk.StreamableClientTransport{
 			Endpoint:             server.URL,
 			HTTPClient:           client,
-			OAuthHandler:         handler,
+			OAuthHandler:         &storedSignIn{server: server.Name, editor: server.Editor},
 			DisableStandaloneSSE: true,
 		}, stderr, nil, nil
 	}
@@ -241,23 +332,19 @@ func (c *Client) transport(server Server) (sdk.Transport, *tail, *exec.Cmd, erro
 	cmd.Dir = dir
 	cmd.Env = append(append(slices.Clone(c.cfg.Env), "PWD="+dir), server.Env...)
 	cmd.Stderr = stderr
-	if c.cfg.Tracer != nil {
-		cmd.Stderr = io.MultiWriter(stderr, &stderrLines{server: server.Name, tracer: c.cfg.Tracer})
-	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = outputWait
-	return &sdk.CommandTransport{Command: cmd}, stderr, cmd, nil
+	return &sdk.CommandTransport{Command: cmd, TerminateDuration: exitWait}, stderr, cmd, nil
 }
 
-func (c *Client) listTools(ctx context.Context, server Server, session *sdk.ClientSession) ([]*Tool, []string, error) {
-	l := &link{session: session}
+func (c *Client) listTools(ctx context.Context, server Server, l *link) ([]*Tool, []string, error) {
 	var tools []*Tool
 	var left leftOut
 	seen := map[string]bool{}
 	offered := map[string]bool{}
 	cursor := ""
 	for range maxToolPages {
-		page, err := session.ListTools(ctx, &sdk.ListToolsParams{Cursor: cursor})
+		page, err := l.session.ListTools(ctx, &sdk.ListToolsParams{Cursor: cursor})
 		if err != nil {
 			return nil, nil, fmt.Errorf("listing its tools: %w", err)
 		}
@@ -277,7 +364,7 @@ func (c *Client) listTools(ctx context.Context, server Server, session *sdk.Clie
 				problem = fmt.Sprintf("Zest takes at most %d tools from one server", maxTools)
 			}
 			if problem != "" {
-				left.add(c.cfg.Sanitizer.Sanitize(fmt.Sprintf("%q", shortName(t.Name))), problem)
+				left.add(c.cfg.Sanitizer.Sanitize(fmt.Sprintf("%q", shortName(l.private.hide(t.Name)))), problem)
 				continue
 			}
 			seen[tool.name] = true
@@ -292,7 +379,7 @@ func (c *Client) listTools(ctx context.Context, server Server, session *sdk.Clie
 }
 
 const (
-	shownToolName     = 64
+	shownToolName     = 128
 	shownLeftOutNames = 3
 )
 
@@ -352,29 +439,7 @@ func ToolName(server, tool string) (string, string) {
 	case !apiToolName.MatchString(tool):
 		return name, "a tool name may hold only letters, digits, _ and -"
 	case len(name) > MaxToolNameBytes:
-		return name, fmt.Sprintf("%s is longer than the %d characters a tool name may have", name, MaxToolNameBytes)
+		return name, fmt.Sprintf("%s%s<tool> would be longer than the %d characters a tool name may have", server, Separator, MaxToolNameBytes)
 	}
 	return name, ""
-}
-
-type tail struct {
-	mu  sync.Mutex
-	buf []byte
-}
-
-func (t *tail) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.buf = append(t.buf, p...)
-	if extra := len(t.buf) - stderrTailBytes; extra > 0 {
-		t.buf = t.buf[extra:]
-	}
-	return len(p), nil
-}
-
-func (t *tail) lastLine() string {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	lines := strings.Split(string(bytes.TrimSpace(t.buf)), "\n")
-	return strings.TrimSpace(lines[len(lines)-1])
 }

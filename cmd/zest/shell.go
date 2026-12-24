@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"regexp"
 	"slices"
@@ -11,10 +12,12 @@ import (
 	"strings"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/sanitizers/ansi"
 	"github.com/bezmoradi/zest/internal/adapters/shells/container"
 	"github.com/bezmoradi/zest/internal/adapters/shells/local"
 	"github.com/bezmoradi/zest/internal/adapters/tools"
 	"github.com/bezmoradi/zest/internal/adapters/tools/bash"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
@@ -26,6 +29,7 @@ type shell struct {
 	runner        executionports.ShellRunner
 	info          execution.ShellInfo
 	isolated      bool
+	outsideRepo   string
 	host          *local.Runner
 	container     *container.Runner
 	containerHost *local.Runner
@@ -117,28 +121,64 @@ func (s shell) backgroundShells() executionports.BackgroundShells {
 	return s.background
 }
 
-func (s shell) stopBackground() error {
+func (s shell) stopBackground() (int, error) {
 	if s.background == nil {
-		return nil
+		return 0, nil
+	}
+	running := 0
+	for _, b := range s.background.List() {
+		if b.Running {
+			running++
+		}
 	}
 	if err := s.background.StopAll(); err != nil {
-		return fmt.Errorf("stopping the background shells: %w", err)
+		return 0, fmt.Errorf("stopping the background shells: %w", err)
+	}
+	return running, nil
+}
+
+func stoppedShells(n int) string {
+	if n == 1 {
+		return "stopped 1 background shell"
+	}
+	return fmt.Sprintf("stopped %d background shells", n)
+}
+
+func unusableShell(err error) error {
+	return fmt.Errorf("%s: %w; Zest runs commands with bash: install it, or name one with zest config set %s <path>", shellKey, err, shellKey)
+}
+
+func locateShell(executable, root string) error {
+	if err := local.New(local.Config{Executable: executable, SessionRoot: root}).Locate(); err != nil {
+		return unusableShell(err)
 	}
 	return nil
 }
 
-func newShell(ctx context.Context, cfg configs.Config, root string, kills *killSwitch) (shell, error) {
-	runner := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root})
+func checkShell(ctx context.Context, executable string) error {
+	root, err := sessionRoot()
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	runner := local.New(local.Config{Executable: executable, SessionRoot: root})
+	if err := runner.CheckBash(ctx); err != nil {
+		return unusableShell(err)
+	}
+	return nil
+}
+
+func newShell(ctx context.Context, cfg configs.Config, root string, kills *killSwitch, logger contracts.Logger) (shell, error) {
+	runner := local.New(local.Config{Executable: cfg.Shell, SessionRoot: root, Warn: logger.Warn, Secrets: hiddenKeys(ctx, cfg), SecretMark: agentdomain.HiddenKey, Escapes: ansi.NextInEscape})
 	forget := kills.add(runner.KillActive)
 	info, err := runner.Describe(ctx)
 	if err != nil {
 		forget()
-		return shell{}, fmt.Errorf("finding the shell: %w", err)
+		return shell{}, unusableShell(err)
 	}
 	return shell{runner: runner, info: info, host: runner, forget: []func(){forget}}, nil
 }
 
-func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.ToolRegistry, error) {
+func newTools(ctx context.Context, cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer, saved *savedOutputFolder, extensions startedExtensions) (agentports.ToolRegistry, error) {
 	registry := tools.NewRegistry()
 	bashCfg := bashConfig(cfg, root, sh, sanitizer)
 	bashCfg.EditTool = true
@@ -148,14 +188,14 @@ func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.San
 	if err := registry.Register(newEditTool(root, sanitizer, cfg.Paths)); err != nil {
 		return nil, err
 	}
-	readTool, err := newReadTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated)})
+	readTool, err := newReadTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, readIsolated)})
 	if err != nil {
 		return nil, err
 	}
 	if err := registry.Register(readTool); err != nil {
 		return nil, err
 	}
-	searchTool, err := newSearchTool(cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, searchIsolated)})
+	searchTool, err := newSearchTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: isolatedOnly(sh, searchIsolated)})
 	if err != nil {
 		return nil, err
 	}
@@ -163,6 +203,9 @@ func newTools(cfg configs.Config, root string, sh shell, sanitizer contracts.San
 		return nil, err
 	}
 	if err := addCommandTools(registry, cfg, root, sh, sanitizer); err != nil {
+		return nil, err
+	}
+	if err := extensions.register(registry, hiddenKeys(ctx, cfg), sanitizer); err != nil {
 		return nil, err
 	}
 	return registry, nil
@@ -185,10 +228,13 @@ func bashConfig(cfg configs.Config, root string, sh shell, sanitizer contracts.S
 	}
 }
 
-func stopAllBackground(shells []shell) error {
+func stopAllBackground(shells []shell) (int, error) {
+	total := 0
 	var errs []error
 	for _, sh := range shells {
-		errs = append(errs, sh.stopBackground())
+		stopped, err := sh.stopBackground()
+		total += stopped
+		errs = append(errs, err)
 	}
-	return errors.Join(errs...)
+	return total, errors.Join(errs...)
 }

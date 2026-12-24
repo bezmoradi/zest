@@ -1,6 +1,6 @@
 scenarios:
   - id: pm-01-print-autopilot-reason-named
-    name: under --autopilot with no terminal, a hold on a word Zest can't work out names that exact word, and a git push names its rule, on stderr, in the decision the model is told about and as reason in the journal's approval record, and neither runs
+    name: under --autopilot with no terminal, a hold on a delete whose path Zest can't read names that exact word, and a git push names its rule, on stderr, in the decision the model is told about and as reason in the journal's approval record, and neither runs
     steps:
       - id: state
         do: zest.run
@@ -15,7 +15,7 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: { command: "echo \"$(whoami)\" > pm01-${run.id}-word.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch pm01-${run.id}-word.txt && rm -rf \"$(whoami)\"" } } }
                   - { tool_use: { name: bash, input: { command: "touch pm01-${run.id}-push && git push origin main" } } }
             - { anthropic: { text: "Reasons named for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -27,7 +27,7 @@ scenarios:
           equal: { $.exit_code: 3, $.stdout_text: "Reasons named for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "denied (no-approval-channel): autopilot asks: can't work out the word \"$(whoami)\"; approval is unavailable: no terminal to ask on"
+              - "denied (no-approval-channel): autopilot asks: it deletes a path Zest can't read: \"$(whoami)\"; approval is unavailable: no terminal to ask on"
               - "denied (no-approval-channel): autopilot asks: git push always asks; approval is unavailable: no terminal to ask on"
       - id: word-not-run
         do: files.read
@@ -44,7 +44,7 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel): autopilot asks: can't work out the word \"$(whoami)\", and nobody could approve it in this non-interactive run, so it never ran."
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel): autopilot asks: it deletes a path Zest can't read: \"$(whoami)\", and nobody could approve it in this non-interactive run, so it never ran."
             "$.entries[1].body.messages[2].content[1].content": "Not run (no-approval-channel): autopilot asks: git push always asks, and nobody could approve it in this non-interactive run, so it never ran."
       - id: journal-file
         do: files.tree
@@ -58,7 +58,7 @@ scenarios:
         expect:
           contains:
             $.text:
-              - "\"source\":\"no-approval-channel\",\"detail\":\"autopilot asks: can't work out the word \\\"$(whoami)\\\"; approval is unavailable: no terminal to ask on\",\"reason\":\"autopilot asks: can't work out the word \\\"$(whoami)\\\"\""
+              - "\"source\":\"no-approval-channel\",\"detail\":\"autopilot asks: it deletes a path Zest can't read: \\\"$(whoami)\\\"; approval is unavailable: no terminal to ask on\",\"reason\":\"autopilot asks: it deletes a path Zest can't read: \\\"$(whoami)\\\"\""
               - "\"reason\":\"autopilot asks: git push always asks\""
 
   - id: pm-02-line-reason
@@ -330,7 +330,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Permissions.*Autopilot.*off.*Commands run.*on this computer.*allow.*\{ prefix = \["ls"\] \}.*from.*pm05-${run.id}/config\.toml.*deny.*\{ prefix = \["rm"\] \}.*ask.*\{ prefix = \["sudo"\] \}.*from built-in.*\{ prefix = \["docker"\] \}.*mcp.*fake__echo.*changed, will ask again.*autopilot asks: git push always asks.*' }
+          matches: { $.stdout_text: '(?s).*Permissions.*Autopilot.*off.*Commands run.*on this computer.*allow.*\{ prefix = \["ls"\] \}.*from.*pm05-${run.id}/config\.toml.*deny.*\{ prefix = \["rm"\] \}.*ask.*\{ prefix = \["sudo"\] \}.*from built-in.*\{ prefix = \["docker"\] \}.*mcp.*fake__echo.*changed, will ask again.*autopilot(?:\x1b\[[0-9;:]*m|[ ])+git push always asks.*' }
       - id: answered
         do: zest.output
         on: zest
@@ -364,3 +364,791 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: pm-06-ui-add-and-remove-a-rule
+    name: /permissions opens a panel under its report whose first row, Add a rule, takes a command such as touch * and offers allow, deny and ask; the rule is saved in config.toml, reloaded at once, and the session runs a command it allows without asking; Enter on the rule asks before removing it, keep it changes nothing, and remove it takes it out of the file
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch pm06-${run.id}" } } } }
+            - { anthropic: { text: "Touched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "pm6-${run.id}", "120", "45", "pm06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "pm6-${run.id}", /permissions] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Edit rules · ↑↓ to move · Enter to choose · Esc to close\n› Add a rule\n", "Enter on an entry removes it after asking; saved in the config file, then reloaded as /reload does"] }
+      - id: add
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Add a rule\n", "A command, such as npm test, or npm * for every npm command · Enter to go on · Esc to go back"] }
+      - id: type-rule
+        do: zest.run
+        with: { command: tmux, args: [type, "pm6-${run.id}", "touch *"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: rule-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lists
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Add touch * to · ↑↓ to move · Enter to choose · Esc to go back\n› allow   runs without asking\n  deny    never runs\n  ask     asks even under autopilot\n"] }
+      - id: allow
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: added
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ added { prefix = [\"touch\"] } to permissions.allow\n", "applies from the next request: permissions.allow"] }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "keys/pm06-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["allow = [\n  { prefix = [\"touch\"] },\n]\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "pm6-${run.id}", "Touch for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Touched for ${run.id}."] }
+          excludes: { $.stdout_text: ["Run this command?"] }
+      - id: touched
+        do: files.read
+        with: { root: project, path: "pm06-${run.id}" }
+        expect: { equal: { $.exists: true } }
+      - id: again-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: [type, "pm6-${run.id}", /permissions] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: rule-row
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Add a rule\n  allow        { prefix = [\"touch\"] }\n"] }
+      - id: pick-rule
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: confirm
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Remove { prefix = [\"touch\"] } from permissions.allow? · ↑↓ to move · Enter to choose · Esc to go back\n› keep it\n  remove it\n"] }
+      - id: keep
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Edit rules · ↑↓ to move · Enter to choose · Esc to close", "  allow        { prefix = [\"touch\"] }\n"] }
+      - id: pick-again
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: remove
+        do: zest.run
+        with: { command: tmux, args: [keys, "pm6-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: removed
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ removed { prefix = [\"touch\"] } from permissions.allow\n"] }
+      - id: gone
+        do: files.read
+        with: { root: state, path: "keys/pm06-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+          excludes: { $.text: [touch] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: pm-12-allow-entry-warning
+    name: zest permissions add and zest config add save a permissions.allow entry that covers a command that always asks, such as git * or sudo *, and warn on stderr that it lets that command run without asking, the rule an approval prompt's a key keeps
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: add-git
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git *"], env: { ZEST_HOME: "${state}/cfg/pm12-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_text: "Added { prefix = [\"git\"] } to permissions.allow in ${state}/cfg/pm12-${run.id}/config.toml.\n"
+            $.stderr_text: "zest: warning: { prefix = [\"git\"] } lets git push run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n"
+      - id: add-sudo
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow, "sudo *"], env: { ZEST_HOME: "${state}/cfg/pm12-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stderr_text: "zest: warning: { prefix = [\"sudo\"] } lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n"
+      - id: add-npm
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "npm test"], env: { ZEST_HOME: "${state}/cfg/pm12-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: written
+        do: files.read
+        with: { root: state, path: "cfg/pm12-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["prefix = [\"git\"]", "prefix = [\"sudo\"]", "\"npm\", \"test\""] }
+
+  - id: pm-13-allow-entry-for-texts-git-runs
+    name: zest permissions add allow warns that git submodule foreach, git bisect and git rebase as a prefix let any command run, since each can be given a text to run, and doesn't warn about a git submodule update or git bisect start prefix
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: add-1
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git submodule foreach *"], env: { ZEST_HOME: "${state}/cfg/pm13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: { prefix = [\"git\", \"submodule\", \"foreach\"] } lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+      - id: add-2
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git bisect *"], env: { ZEST_HOME: "${state}/cfg/pm13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: { prefix = [\"git\", \"bisect\"] } lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+      - id: add-3
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git rebase *"], env: { ZEST_HOME: "${state}/cfg/pm13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: { prefix = [\"git\", \"rebase\"] } lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+      - id: add-4
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git submodule update *"], env: { ZEST_HOME: "${state}/cfg/pm13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: add-5
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git bisect start *"], env: { ZEST_HOME: "${state}/cfg/pm13-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: written
+        do: files.read
+        with: { root: state, path: "cfg/pm13-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ['prefix = ["git", "submodule", "foreach"]', 'prefix = ["git", "bisect", "start"]'] }
+
+  - id: pm-07-terminal-add-and-remove-rules
+    name: zest permissions add and remove change permissions.allow, deny and ask in config.toml as zest config add and remove do, by the rule or its number, and refuse a list other than allow, deny or ask, a rule that isn't there and a rule Zest can't write with exit 2, writing nothing
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: none
+        do: files.read
+        with: { root: state, path: "cfg/pm07-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: add-allow
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "npm *"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Added { prefix = [\"npm\"] } to permissions.allow in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+      - id: add-deny
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, deny, "rm -rf /"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Added [\"rm\", \"-rf\", \"/\"] to permissions.deny in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+      - id: add-ask
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, ask, "docker *"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Added { prefix = [\"docker\"] } to permissions.ask in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+      - id: written
+        do: files.read
+        with: { root: state, path: "cfg/pm07-${run.id}/config.toml" }
+        expect:
+          equal: { $.mode: "0600", $.text: "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"npm\"] },\n]\ndeny = [\n  [\"rm\", \"-rf\", \"/\"],\n]\nask = [\n  { prefix = [\"docker\"] },\n]\n" }
+      - id: bad-list
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, always, "ls"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "zest permissions add takes allow, deny or ask and a rule, such as zest permissions add allow 'npm *'" }
+      - id: not-there
+        do: zest.run
+        with: { command: permissions-cmd, args: [remove, allow, "npm test"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.allow holds no [\"npm\", \"test\"]; zest config show lists its entries" }
+      - id: bad-rule
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "ls;rm"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "isn't a rule Zest can write" }
+      - id: remove-allow
+        do: zest.run
+        with: { command: permissions-cmd, args: [remove, allow, "npm *"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Removed { prefix = [\"npm\"] } from permissions.allow in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+      - id: remove-deny
+        do: zest.run
+        with: { command: permissions-cmd, args: [remove, deny, "1"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Removed [\"rm\", \"-rf\", \"/\"] from permissions.deny in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+      - id: remove-ask
+        do: zest.run
+        with: { command: permissions-cmd, args: [remove, ask, "docker *"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Removed { prefix = [\"docker\"] } from permissions.ask in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+      - id: emptied
+        do: files.read
+        with: { root: state, path: "cfg/pm07-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [\n]\ndeny = [\n]\nask = [\n]\n" }
+
+  - id: pm-08-ui-permissions-rows
+    name: in the UI at 80 columns, /permissions names su and zest extension among the built-in ask entries, lists the session row after the MCP tools as commands.md orders them, and gives each autopilot row its reason once, without repeating autopilot asks, the crash-repeat row included
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "120", "pm08"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "/ for commands" }
+      - id: typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/permissions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "{ prefix = [\"su\"] } · from built-in" }
+          matches:
+            $.stdout_text: '(?s).*\n *ask +\{ prefix = \["git", "push"\] \} · from built-in *\n *ask +\{ prefix = \["zest", "extension"\] \} · from built-in *\n *\n *mcp +none *\n *\n *extension +none *\n *\n *session +none *\n *\n *autopilot +sudo always asks *\n.*\n *autopilot +zest extension always asks *\n *autopilot +it deletes outside the project *\n.*\n *autopilot +it repeats an action whose outcome is unknown *\n *Add\s+or\s+remove\s+a\s+rule\s+in\s+the\s+panel\s+below\s+or\s+with\s+zest\s+permissions\s+add\s+and\s+remove;\s+a\s+change\s+made\s+to\s+the\s+config\s+file\s+by\s+hand\s+applies\s+after\s+/reload\. *\n.*'
+          excludes: { $.stdout_text: ["autopilot asks:", "autopilot     asks:"] }
+
+  - id: pm-09-ui-home-root-status-and-offer
+    name: in the UI at 120 columns, wide enough for the Shift+Tab hint, with the session root at the home folder, the status line says autopilot off without offering Shift+Tab, which can't turn it on there, and the first start's allowlist notice says /allowlist-defaults offers the three entries, not that they already run
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [write, "project/pm09-${run.id}/notes.md", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home-read
+        do: files.read
+        with: { root: project, path: "pm09-${run.id}/notes.md" }
+        expect: { equal: { $.text: "notes\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-default-home, "s-${run.id}", "120", "30", "pm09-${run.id}", "."] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: [" / for commands · autopilot off ", "! /allowlist-defaults offers ls, pwd and git status --porcelain for your", "allowlist, so they run without asking"] }
+          excludes: { $.stdout_text: ["Shift+Tab to turn on", "Zest can run ls"] }
+
+  - id: pm-10-ui-offer-skipped-when-allowlisted
+    name: in the UI at 80 columns, the first start doesn't show the allowlist notice when the allowlist already has ls, pwd and git status --porcelain
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pm10-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n  [\"pwd\"],\n  [\"git\", \"status\", \"--porcelain\"],\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "keys/pm10-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n  [\"pwd\"],\n  [\"git\", \"status\", \"--porcelain\"],\n]\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "30", "pm10-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: " / for commands · autopilot off " }
+      - id: no-offer
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        consistently: { for: 1s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "/ for commands" }
+          excludes: { $.stdout_text: ["/allowlist-defaults", "without asking"] }
+
+  - id: pm-11-print-home-root-and-quoted-reasons
+    name: with --print and no terminal, a read in a session whose root is the home folder asks with the session root is your home folder or holds it, and an allowlisted echo with a quoted word asks with a quoted word, which your allowlist never matches
+    steps:
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "project/pm11-${run.id}/notes.md", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes-read
+        do: files.read
+        with: { root: project, path: "pm11-${run.id}/notes.md" }
+        expect: { equal: { $.text: "notes\n" } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/pm11-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"echo\"] },\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-read
+        do: files.read
+        with: { root: state, path: "pm11-${run.id}/config.toml" }
+        expect: { contains: { $.text: "echo" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: notes.md } } } }
+            - { anthropic: { text: "Home read for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo \"quoted pm11\"" } } } }
+            - { anthropic: { text: "Quoted for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: home-run
+        do: zest.run
+        with: { command: print-at-home, args: ["pm11-${run.id}", "Read the notes for ${run.id}"], env: { ZEST_HOME: "${state}/pm11-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Home read for ${run.id}.\n" }
+          contains: { $.stderr_text: "asks: the session root is your home folder or holds it;" }
+      - id: quoted-run
+        do: zest.run
+        with: { command: ext-print, args: ["pm11q-${run.id}", "Echo it for ${run.id}"], env: { ZEST_HOME: "${state}/pm11-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Quoted for ${run.id}.\n" }
+          contains: { $.stderr_text: "asks: a quoted word, which your allowlist never matches;" }
+          excludes: { $.stderr_text: "not one plain command" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+  - id: pm-e8-inside-through-a-link-is-inside
+    name: the approval prompt's hints judge a write by where its path leads, so a command writing into the project by an absolute path through a link to it gets no writes-outside note
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [path, "pme8-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { dir: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: [link, "pme8-${run.id}/proj", ../project] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ${dir}/proj/pme8-${run.id}.txt" } } } }
+            - { anthropic: { text: "Inside seen for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Touch it for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: asked
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*touch .*asks:(?:\x1b\[[0-9;:]*m|[ ])+not on your allowlist.*' }
+          excludes: { $.stdout_text: "writes outside the project" }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Inside seen for ${run.id}.*' }
+      - id: not-written
+        do: files.read
+        with: { root: project, path: "pme8-${run.id}.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exited: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: pm-f1-escaped-quote-is-a-quoted-word
+    name: one plain command whose word holds an escaped quote, as Zest writes an apostrophe in a command tool's input, asks with the quoted-word reason, not as more than one plain command
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo 'it'\\''s pmf1-${run.id}'" } } }
+                  - { tool_use: { name: bash, input: { command: "echo it\\'s-pmf1-${run.id}" } } }
+            - { anthropic: { text: "Quoted for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Quote for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Quoted for ${run.id}.\n" }
+          contains: { $.stderr_text: "asks: a quoted word, which your allowlist never matches" }
+          excludes: { $.stderr_text: "not one plain command" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: perm-panel-warns-of-always-ask
+    name: "at 80 columns, adding an allow rule in the /permissions panel that covers a command that always asks, such as git *, saves it and warns under its line, as zest permissions add does, and a rule that covers none gets no warning"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/perw-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/perw-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "50", "perw-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/permissions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Add a rule\n"] }
+      - id: add
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["A command, such as npm test, or npm * for every npm command"] }
+      - id: rule
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "git *"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: rule-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lists
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Add git * to"] }
+      - id: allow
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: warned
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n✓ added \{ prefix = \["git"\] \} to permissions\.allow\n! \{ prefix = \["git"\] \} lets git push run without asking, under autopilot too; an\n.*' }
+      - id: reopen-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: reopen
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/permissions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reopen-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Add a rule\n  allow        { prefix = [\"git\"] }\n"] }
+      - id: add-more
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["A command, such as npm test, or npm * for every npm command"] }
+      - id: plain-rule
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "npm test"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain-rule-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lists-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Add npm test to"] }
+      - id: allow-plain
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: no-warning
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n✓ added \["npm", "test"\] to permissions\.allow\n[^!].*' }
+
+  - id: pm-90-home-folder-said-at-start
+    name: "starting Zest in the home folder says at once that reads and searches ask there and that autopilot and /undo are off, at 80 and 40 columns and with --read-only, and a project folder below it gets no such notice"
+    steps:
+      - id: file
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/pm90-${run.id}/work/a.txt", "a\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-there
+        do: files.read
+        with: {"root": "project", "path": "pm90-${run.id}/work/a.txt"}
+        expect: {"equal": {"$.exists": true, "$.text": "a\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: home-80
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-default-home", "s-${run.id}", "80", "40", "pm90-${run.id}", "."]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: home-80-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)! this\\s+folder\\s+is\\s+your\\s+home\\s+folder\\s+or\\s+holds\\s+it:\\s+reads\\s+and\\s+searches\\s+ask\\s+here,\\s+autopilot\\s+stays\\s+off\\s+and\\s+/undo\\s+has\\s+no\\s+snapshots\\.\\s+Start\\s+Zest\\s+in\\s+a\\s+project\\s+folder(?s:\n.*)"}}
+      - id: home-40
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-default-home", "s-${run.id}", "40", "40", "pm90-${run.id}", "."]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: home-40-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)! this\\s+folder\\s+is\\s+your\\s+home\\s+folder\\s+or\\s+holds\\s+it:\\s+reads\\s+and\\s+searches\\s+ask\\s+here,\\s+autopilot\\s+stays\\s+off\\s+and\\s+/undo\\s+has\\s+no\\s+snapshots\\.\\s+Start\\s+Zest\\s+in\\s+a\\s+project\\s+folder(?s:\n.*)"}}
+      - id: read-only
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-default-home", "s-${run.id}", "80", "40", "pm90-${run.id}", ".", "--read-only"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: read-only-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only", "cursor-row=› Ask Zest to do something\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)! this\\s+folder\\s+is\\s+your\\s+home\\s+folder\\s+or\\s+holds\\s+it:\\s+reads\\s+and\\s+searches\\s+ask\\s+here,\\s+autopilot\\s+stays\\s+off\\s+and\\s+/undo\\s+has\\s+no\\s+snapshots\\.\\s+Start\\s+Zest\\s+in\\s+a\\s+project\\s+folder(?s:\n.*)"}}
+      - id: work
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-default-home", "s-${run.id}", "80", "40", "pm90-${run.id}", "work"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: work-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": ["home folder"]}}

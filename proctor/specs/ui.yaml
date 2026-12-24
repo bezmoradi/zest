@@ -4,6 +4,7 @@ scenarios:
     steps:
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: bare
@@ -60,7 +61,7 @@ scenarios:
         eventually: { within: 5s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          contains: { $.stdout_text: Opus 5.5 }
+          contains: { $.stdout_text: Opus 5.6 }
       - id: placeholder
         do: zest.output
         on: zest
@@ -97,7 +98,7 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[0].body.model": claude-opus-5-5
+            "$.entries[0].body.model": claude-opus-5-6
             "$.entries[0].body.messages[0].content[0].text": "First question for ${run.id}"
             "$.entries[1].body.messages[0].role": user
             "$.entries[1].body.messages[0].content[0].text": "First question for ${run.id}"
@@ -369,7 +370,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "touch m04e-${run.id}" }
-          matches: { $.stdout_text: '(?s).*Return/Enter(?:\x1b\[[0-9;:]*m|[ ])+run(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
+          matches: { $.stdout_text: '(?s).*or(?:\x1b\[[0-9;:]*m|[ ])+Enter(?:\x1b\[[0-9;:]*m|[ ])+run(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
       - id: not-run-before-approval
         do: files.read
         with: { root: project, path: "m04e-${run.id}" }
@@ -464,7 +465,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: "touch m13-${run.id}" }
-          matches: { $.stdout_text: '(?s).*\x1b\[(?:[0-9;]*;)?1m(?:\x1b\[[0-9;:]*m)*Return/Enter(?:\x1b\[[0-9;:]*m|[ ])+run(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[(?:[0-9;]*;)?1m(?:\x1b\[[0-9;:]*m)*Enter(?:\x1b\[[0-9;:]*m|[ ])+run(?:\x1b\[[0-9;:]*m|[ ])+·.*' }
       - id: never-faint
         do: zest.output
         on: zest
@@ -917,7 +918,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Model(?:\x1b\[[0-9;:]*m|[ ])+Opus 5\.5 · default effort.*' }
+          matches: { $.stdout_text: '(?s).*Model(?:\x1b\[[0-9;:]*m|[ ])+Opus 5\.6 · default effort.*' }
       - id: status-root
         do: zest.output
         on: zest
@@ -956,7 +957,7 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: 300ms
-        with: { text: "d" }
+        with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: model-shown
         do: zest.output
@@ -1080,7 +1081,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: ui-010-type-ahead
-    name: a y typed with the prompt, before the approval prompt opened, goes to the input box and never approves, and n after the prompt shows denies
+    name: a y typed with the prompt, before the approval prompt opened, goes to the input box and never approves, where Esc goes back to the answers and n then denies
     steps:
       - id: answer
         do: anthropic.respond
@@ -1088,7 +1089,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "touch m10-${run.id}" } } } }
+            - { delay: 700ms, anthropic: { tool_use: { name: bash, input: { command: "touch m10-${run.id}" } } } }
             - { anthropic: { text: "Typed ahead declined for ${run.id}" } }
             - { anthropic: { text: "Box kept the key for ${run.id}" } }
         expect: { equal: { $.active: true } }
@@ -1108,7 +1109,13 @@ scenarios:
       - id: prompt-and-y
         do: zest.stdin
         on: zest
-        with: { text: "Touch the typed ahead marker for ${run.id}\ry" }
+        with: { text: "Touch the typed ahead marker for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: then-y
+        do: zest.stdin
+        on: zest
+        wait: 100ms
+        with: { text: "y" }
         expect: { equal: { $.closed: false } }
       - id: approval-shown
         do: zest.output
@@ -1122,9 +1129,16 @@ scenarios:
         consistently: { for: 1s, every: 100ms }
         expect:
           equal: { $.exists: false }
+      - id: back-to-answers
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x1b" }
+        expect: { equal: { $.closed: false } }
       - id: deny
         do: zest.stdin
         on: zest
+        wait: 1s
         with: { text: "n" }
         expect: { equal: { $.closed: false } }
       - id: denial-shown
@@ -1183,7 +1197,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: ui-012-short-terminal
-    name: in a 12-row terminal with a multi-line draft, the approval prompt keeps its title on screen, and y approves a command taller than the window only after every line was scrolled into view; the draft survives, so the first Ctrl+C clears it and two more quit
+    name: in a 12-row terminal with a multi-line draft, the approval prompt keeps its title on screen, and once Esc goes back from the draft to the answers y approves a command taller than the window only after every line was scrolled into view; the draft survives, so the first Ctrl+C clears it and two more quit
     steps:
       - id: answer
         do: anthropic.respond
@@ -1191,7 +1205,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "echo l01\necho l02\necho l03\necho l04\necho l05\necho l06\necho l07\necho l08\necho l09\necho l10\necho l11\necho l12\necho l13\necho l14\necho l15\necho l16\necho l17\necho l18\necho l19\ntouch m12-${run.id}" } } } }
+            - { delay: 700ms, anthropic: { tool_use: { name: bash, input: { command: "echo l01\necho l02\necho l03\necho l04\necho l05\necho l06\necho l07\necho l08\necho l09\necho l10\necho l11\necho l12\necho l13\necho l14\necho l15\necho l16\necho l17\necho l18\necho l19\ntouch m12-${run.id}" } } } }
             - { anthropic: { text: "Short terminal done ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1210,7 +1224,13 @@ scenarios:
       - id: prompt-and-draft
         do: zest.stdin
         on: zest
-        with: { text: "Run the tall command ${run.id}\rdraft a\ndraft b\ndraft c\ndraft d\ndraft e\ndraft f" }
+        with: { text: "Run the tall command ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: then-draft
+        do: zest.stdin
+        on: zest
+        wait: 100ms
+        with: { text: "draft a\ndraft b\ndraft c\ndraft d\ndraft e\ndraft f" }
         expect: { equal: { $.closed: false } }
       - id: approval-shown
         do: zest.output
@@ -1218,6 +1238,12 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           contains: { $.stdout_text: ["Run this command?", "echo l01"] }
+      - id: back-to-answers
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "\x1b" }
+        expect: { equal: { $.closed: false } }
       - id: early-y
         do: zest.stdin
         on: zest
@@ -1286,7 +1312,7 @@ scenarios:
           equal: { $.exited: true, $.exit_code: 0 }
 
   - id: ui-016-cancelled-calls-show-their-command
-    name: after Ctrl+C at the first of two approval prompts, the second call shows its command above its not run (cancelled) line, not a bare line
+    name: after Ctrl+C at the first of two approval prompts, each call shows its command above one not run (cancelled) line, the first without a second line saying the same, and the second not as a bare line
     steps:
       - id: answer
         do: anthropic.respond
@@ -1342,15 +1368,15 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› continue · Tab to use it\n" }
-          matches: { $.stdout_text: '(?s).*\n\$ echo two-${run.id}\n  ↳ not run \(cancelled\)\n.*' }
+          contains: { $.stdout_text: ["cursor-row=› continue · Tab to use it\n", "\n▶ echo one-${run.id}\n  ↳ not run (cancelled)\n▶ echo two-${run.id}\n  ↳ not run (cancelled)\n"] }
+          excludes: { $.stdout_text: ["denied (cancelled)", "the approval prompt was cancelled"] }
       - id: asked-once
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages, "$.body.messages[0].content[0].text": "Two commands for ${run.id}" } }
         expect: { equal: { $.count: 1, $.unmatched: 0 } }
 
   - id: ui-019-sent-once-open
-    name: a prompt sent with Return while the first session is still opening stays in the input with a hint, reaches the model only once the session opens, and is sent exactly once
+    name: a prompt sent with Enter while the first session is still opening stays in the input with a hint, reaches the model only once the session opens, and is sent exactly once
     steps:
       - id: state
         do: zest.run
@@ -1460,6 +1486,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: start
@@ -1507,12 +1534,339 @@ scenarios:
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
 
+  - id: ui-021-failed-resume-keeps-suggestion
+    name: after a run stopped with Ctrl+C, a /resume that fails keeps the continue suggestion in the input, since the session didn't change
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo one-${run.id}" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "u21-${run.id}", "80", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["u21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "u21-${run.id}", "One command for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "u21-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["u21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Run this command?" }
+      - id: ctrl-c
+        do: zest.run
+        with: { command: tmux, args: [keys, "u21-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: suggested
+        do: zest.run
+        with: { command: tmux-screen, args: ["u21-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› continue · Tab to use it\n" }
+      - id: resume-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["u21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: resume
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [type, "u21-${run.id}", "/resume 20990101-000000-0badf00d"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resume-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "u21-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: failed
+        do: zest.run
+        with: { command: tmux-screen, args: ["u21-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["20990101-000000-0badf00d", "cursor-row=› continue · Tab to use it\n"] }
+          excludes: { $.stdout_text: "resumed session" }
+      - id: asked-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: ui-090-other-tools-commands-stay-here
+    name: "a slash command that other tools have and Zest doesn't is refused by name and never sent to the model, and the next prompt works"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "One."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start", "s-${run.id}", "80", "60"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: cost
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/cost"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cost-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cost-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ unknown command /cost; /help lists commands\n"]}}
+      - id: init
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/init"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: init-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: init-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ unknown command /init; /help lists commands\n"]}}
+      - id: memory
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/memory"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: memory-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: memory-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ unknown command /memory; /help lists commands\n"]}}
+      - id: login
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/login"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: login-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: login-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ unknown command /login; /help lists commands\n"]}}
+      - id: config
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/config"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ unknown command /config; /help lists commands\n"]}}
+      - id: plan
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/plan"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: plan-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: plan-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ unknown command /plan; /help lists commands\n"]}}
+      - id: agents
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/agents"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: agents-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: agents-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ unknown command /agents; /help lists commands\n"]}}
+      - id: on
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "go on"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: on-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: on-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One."]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1, "$.entries[0].body.messages[0].content[0].text": "go on"}}
+
+  - id: ui-091-esc-denies-and-ctrl-c-stops-early
+    name: "Esc at a command's prompt denies it and runs nothing, Ctrl+C before the first byte of an answer stops the run, and the next prompt works after each"
+    steps:
+      - id: file
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ui091-${run.id}/a.txt", "a\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: file-there
+        do: files.read
+        with: {"root": "project", "path": "ui091-${run.id}/a.txt"}
+        expect: {"equal": {"$.exists": true, "$.text": "a\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch made"}}}}, {"anthropic": {"text": "Denied."}}, {"anthropic": {"text": "Late."}, "delay": "20s"}, {"anthropic": {"text": "After."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in", "s-${run.id}", "80", "40", "ui091-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: make
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "make it"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: make-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?"]}}
+      - id: deny
+        do: zest.run
+        wait: 1s
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: denied
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Denied.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: not-made
+        do: files.read
+        with: {"root": "project", "path": "ui091-${run.id}/made"}
+        expect: {"equal": {"$.exists": false}}
+      - id: wait
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "wait"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: wait-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: waiting
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Ctrl+C to stop"]}}
+      - id: stop
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stopped
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "excludes": {"$.stdout_text": ["Ctrl+C to stop", "Late."]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)cursor-row=› [^\\n]*(?s:\n.*)"}}
+      - id: again
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "again"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: again-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: after
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["After."]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 4}}
+
 tables:
   - id: ui-011-quit
     name: an idle UI quits with exit code 0 on /exit, on Ctrl+D in an empty box and on two Ctrl+C, Ctrl+C first clears a box with text in it, and nothing reaches the model
     steps:
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: start
@@ -1539,9 +1893,15 @@ tables:
         expect:
           equal: { $.exited: false }
           matches: { $.stdout_text: '(?s).*Session(?:\x1b\[[0-9;:]*m|[ ])+[0-9A-Za-z_-]{6,}.*' }
+      - id: before
+        do: zest.stdin
+        on: zest
+        with: { text: "${row.before}" }
+        expect: { equal: { $.closed: false } }
       - id: keys
         do: zest.stdin
         on: zest
+        wait: 300ms
         with: { text: "${row.keys}" }
         expect: { equal: { $.closed: false } }
       - id: exited
@@ -1555,17 +1915,18 @@ tables:
         with: { after: "${mark}" }
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
-    columns: [case, keys]
+    columns: [case, before, keys]
     rows:
-      - [ui-011-slash-exit, "/exit\r"]
-      - [ui-011-ctrl-d, "\x04"]
-      - [ui-011-ctrl-c-twice, "\x03\x03"]
-      - [ui-011-ctrl-c-clears-box, "Never sent draft ${run.id}\x03\r/exit\r"]
+      - [ui-011-slash-exit, "\r", "/exit\r"]
+      - [ui-011-ctrl-d, "\r", "\x04"]
+      - [ui-011-ctrl-c-twice, "\r", "\x03\x03"]
+      - [ui-011-ctrl-c-clears-box, "Never sent draft ${run.id}\x03\r", "/exit\r"]
   - id: ui-014-terminal-refused
     name: a terminal that can't move the cursor (TERM dumb or unset) or a locale whose character set isn't UTF-8 stops the interactive session with exit 2 before the UI opens, naming the problem and zest --print, and nothing reaches the model
     steps:
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: start

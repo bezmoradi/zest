@@ -8,10 +8,12 @@ import (
 	"io/fs"
 	"os"
 	"runtime"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/adapters/releases/executable"
 	"github.com/bezmoradi/zest/internal/adapters/releases/github"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -33,10 +35,11 @@ func newUpdateCommand(stdout, stderr io.Writer, exitCode *int) *cobra.Command {
 				_, err := fmt.Fprintln(stderr, notice)
 				return err
 			}
-			done, err := updateZest(cmd.Context(), os.Getenv, notify)
+			done, err := updateZest(cmd.Context(), os.Getenv, notify, notify)
 			if err != nil {
+				_, usage := errors.AsType[usageError](err)
 				switch {
-				case errors.Is(err, errUpdateInCI):
+				case usage || errors.Is(err, errUpdateInCI):
 					*exitCode = agentdomain.ExitUsage
 				case cmd.Context().Err() != nil:
 					*exitCode = agentdomain.ExitInterrupted
@@ -51,27 +54,27 @@ func newUpdateCommand(stdout, stderr io.Writer, exitCode *int) *cobra.Command {
 	}
 }
 
-func updateZest(ctx context.Context, getenv func(string) string, notify func(string) error) (tui.UpdateOutcome, error) {
+func updateZest(ctx context.Context, getenv func(string) string, notify, progress func(string) error) (tui.UpdateOutcome, error) {
 	if inCI(getenv) {
 		return tui.UpdateOutcome{}, errUpdateInCI
 	}
-	current, ok := releasedomain.ParseVersion(VERSION)
+	current, ok := releasedomain.ParseVersion(zestVersion)
 	if !ok {
-		return tui.UpdateOutcome{}, fmt.Errorf("this build's version %s isn't a version vMAJOR.MINOR.PATCH", VERSION)
+		return tui.UpdateOutcome{}, fmt.Errorf("this build's version %s isn't a version vMAJOR.MINOR.PATCH", zestVersion)
 	}
 	rawURL, override := releaseSourceURL(getenv)
+	source, err := github.New(rawURL)
+	if err != nil {
+		return tui.UpdateOutcome{}, usageError{fmt.Sprintf("%s: %v", releasesURLEnv, err)}
+	}
+	assets, err := github.NewAssets(rawURL)
+	if err != nil {
+		return tui.UpdateOutcome{}, usageError{fmt.Sprintf("%s: %v", releasesURLEnv, err)}
+	}
 	if override != "" {
 		if err := notify(releaseSourceNotice(override)); err != nil {
 			return tui.UpdateOutcome{}, err
 		}
-	}
-	source, err := github.New(rawURL)
-	if err != nil {
-		return tui.UpdateOutcome{}, fmt.Errorf("%s: %w", releasesURLEnv, err)
-	}
-	assets, err := github.NewAssets(rawURL)
-	if err != nil {
-		return tui.UpdateOutcome{}, fmt.Errorf("%s: %w", releasesURLEnv, err)
 	}
 	sanitizer := newSanitizer()
 	running, err := os.Executable()
@@ -87,20 +90,33 @@ func updateZest(ctx context.Context, getenv func(string) string, notify func(str
 		return tui.UpdateOutcome{}, errors.New(sanitizer.Reveal(err.Error()))
 	}
 	platform := releasedomain.Platform{OS: runtime.GOOS, Arch: arch}
-	outcome, err := releaseservices.NewUpdater(source, assets, program, current, platform).Update(ctx)
+	outcome, err := releaseservices.NewUpdater(source, assets, program, current, platform).Update(ctx, func(latest releasedomain.Version) error {
+		return progress(fmt.Sprintf("downloading Zest %s", latest))
+	})
 	switch {
 	case errors.Is(err, releasedomain.ErrNotWritable):
 		return tui.UpdateOutcome{}, fmt.Errorf("can't write in %s, so zest update can't replace %s (%s). Install Zest %s with the install command instead:\n  %s",
-			sanitizer.Reveal(program.Folder()), sanitizer.Reveal(program.Path()), sanitizer.Reveal(writeFailure(err)), outcome.Latest, installCommand)
+			sanitizer.Reveal(program.Folder()), sanitizer.Reveal(program.Path()), sanitizer.Reveal(pathFailure(err)), outcome.Latest, installCommand)
+	case err != nil && ctx.Err() != nil:
+		return tui.UpdateOutcome{}, fmt.Errorf("the update was stopped; %s wasn't changed", sanitizer.Reveal(program.Path()))
 	case err != nil:
-		return tui.UpdateOutcome{}, fmt.Errorf("%s; %s wasn't changed", sanitizer.Reveal(err.Error()), sanitizer.Reveal(program.Path()))
+		return tui.UpdateOutcome{}, fmt.Errorf("%s; %s wasn't changed", sanitizer.Reveal(updateFailure(err)), sanitizer.Reveal(program.Path()))
 	case !outcome.Newer:
 		return tui.UpdateOutcome{Text: fmt.Sprintf("Zest %s is up to date (the latest release is %s).", outcome.Current, outcome.Latest)}, nil
 	}
-	return tui.UpdateOutcome{Text: fmt.Sprintf("Updated Zest from %s to %s; the new version runs from the next start.", outcome.Current, outcome.Latest), Installed: true}, nil
+	return tui.UpdateOutcome{Text: fmt.Sprintf("Updated %s from %s to %s; the new version runs from the next start.", sanitizer.Reveal(program.Path()), outcome.Current, outcome.Latest), Installed: outcome.Latest.String()}, nil
 }
 
-func writeFailure(err error) string {
+func updateFailure(err error) string {
+	lost, ok := errors.AsType[*github.ConnectionError](err)
+	if !ok {
+		return err.Error()
+	}
+	before, _ := strings.CutSuffix(err.Error(), lost.Error())
+	return before + wire.ConnectionFailure(lost.Err)
+}
+
+func pathFailure(err error) string {
 	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
 		return pathErr.Err.Error()
 	}

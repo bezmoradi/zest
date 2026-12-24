@@ -2,7 +2,6 @@ package services
 
 import (
 	"context"
-	"fmt"
 	"slices"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -19,16 +18,22 @@ func (r *Runner) RecordPolicy(_ context.Context, change permission.PolicyChange)
 		return nil
 	}
 	policy := session.Policy{
-		Trigger:      string(change.Trigger),
-		Allowlist:    allowEntries(change.Allowlist.Entries),
-		Added:        session.AllowEntry{Words: slices.Clone(change.Added.Words), Prefix: change.Added.Prefix},
-		MCPTools:     slices.Clone(change.MCPTools),
-		AddedMCPTool: change.AddedMCPTool,
-		Autopilot:    change.Autopilot,
+		Trigger:            string(change.Trigger),
+		Allowlist:          allowEntries(change.Allowlist.Entries),
+		Added:              session.AllowEntry{Words: slices.Clone(change.Added.Words), Prefix: change.Added.Prefix},
+		MCPTools:           slices.Clone(change.MCPTools),
+		AddedMCPTool:       change.AddedMCPTool,
+		ExtensionTools:     slices.Clone(change.ExtensionTools),
+		AddedExtensionTool: change.AddedExtensionTool,
+		Autopilot:          change.Autopilot,
 	}
-	if err := r.deps.Journal.Append(session.Entry{Type: session.RecordPolicyChanged, RunID: r.activeRun, Policy: policy}); err != nil {
-		return fmt.Errorf("recording the session journal: %w", err)
+	if change.Trigger == permission.TriggerResume && r.lastPolicy != nil && r.lastPolicy.SameRules(policy) {
+		return nil
 	}
+	if _, err := r.deps.Journal.Append(session.Entry{Type: session.RecordPolicyChanged, RunID: r.activeRun, Policy: policy}); err != nil {
+		return r.unsaved(err)
+	}
+	r.lastPolicy = &policy
 	return nil
 }
 

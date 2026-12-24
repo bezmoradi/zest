@@ -4,9 +4,12 @@ import (
 	"context"
 	"maps"
 	"sync"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
 )
+
+const batchJudging = 2 * time.Second
 
 type grant struct {
 	reply    string
@@ -59,7 +62,7 @@ func (p *Policy) granted(req *domain.ApprovalRequest) (domain.Decision, bool) {
 	if !found.decision.Allowed {
 		return found.decision, true
 	}
-	if found.action == req.Action && found.pathTrap == req.Shell.PathTrap && req.Batchable() {
+	if found.action == req.Action && found.pathTrap == req.Shell.PathTrap && p.batchable(*req) {
 		return found.decision, true
 	}
 	req.Notice = domain.BatchChangedNotice
@@ -67,16 +70,19 @@ func (p *Policy) granted(req *domain.ApprovalRequest) (domain.Decision, bool) {
 }
 
 func (p *Policy) batch(ctx context.Context, req domain.ApprovalRequest) []domain.ApprovalRequest {
-	if !req.Batchable() || req.Later == nil || p.alwaysAsks(req) {
+	if !p.batchable(req) || req.Later == nil || alwaysAsks(req) {
 		return nil
 	}
+	judging, stop := context.WithTimeout(ctx, batchJudging)
+	defer stop()
 	var out []domain.ApprovalRequest
 	for _, other := range req.Later() {
-		if other.Action.Kind == domain.ActionCommand && p.cfg.Classifier != nil {
-			other.Shell = p.cfg.Classifier.Classify(domain.Script{Text: other.Action.Command}, other.SessionRoot)
+		other.Shell = p.classify(judging, other)
+		if judging.Err() != nil {
+			break
 		}
 		other.Offer, other.Notice, other.Reason, other.Later, other.Batch = domain.Offer{}, "", "", nil, nil
-		if !other.Batchable() || p.alwaysAsks(other) || p.grants.has(req.Reply, other.CallID) {
+		if !p.batchable(other) || alwaysAsks(other) || p.grants.has(req.Reply, other.CallID) {
 			continue
 		}
 		if _, auto := p.automatic(ctx, &other); auto || p.autopilotRuns(other) {
@@ -88,6 +94,7 @@ func (p *Policy) batch(ctx context.Context, req domain.ApprovalRequest) []domain
 		if other.Reason == "" {
 			other.Reason = p.reason(other)
 		}
+		other.Reason = p.namingWhatRunsIt(judging, other)
 		out = append(out, other)
 	}
 	return out

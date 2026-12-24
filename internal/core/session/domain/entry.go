@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"slices"
+	"strings"
 	"time"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -37,24 +39,33 @@ const (
 	RecordHookStarted         RecordType = "hook_started"
 	RecordReview              RecordType = "review"
 	RecordReadOnlyChanged     RecordType = "read_only_changed"
+	RecordBuilderChanged      RecordType = "builder_changed"
 	RecordUndo                RecordType = "undo"
 	RecordBackgroundEnded     RecordType = "background_ended"
 	RecordForked              RecordType = "forked"
 	RecordSnapshotBefore      RecordType = "snapshot_before"
 	RecordSnapshotAfter       RecordType = "snapshot_after"
+	RecordExtensionRun        RecordType = "extension_run"
+	RecordExtensionIO         RecordType = "extension_io"
+	RecordBuilderStarted      RecordType = "builder_started"
+	RecordThinkingDropped     RecordType = "thinking_dropped"
 )
 
 const (
-	ActionCommand = "command"
-	ActionEdit    = "edit"
-	ActionSkill   = "skill"
-	ActionMCP     = "mcp"
-	ActionRead    = "read"
-	ActionSearch  = "search"
-	ActionExplore = "explore"
-	ActionShell   = "shell"
-	ActionNotes   = "notes"
-	ActionToolbox = "toolbox"
+	ActionCommand     = "command"
+	ActionEdit        = "edit"
+	ActionSkill       = "skill"
+	ActionMCP         = "mcp"
+	ActionRead        = "read"
+	ActionSearch      = "search"
+	ActionExplore     = "explore"
+	ActionShell       = "shell"
+	ActionNotes       = "notes"
+	ActionToolbox     = "toolbox"
+	ActionBuild       = "build"
+	ActionBuildDiff   = "build_diff"
+	ActionBuildReport = "build_report"
+	ActionExtension   = "extension"
 )
 
 const ShellStop = "stop"
@@ -74,6 +85,12 @@ type Entry struct {
 
 	Text         string
 	Typed        string
+	Note         string
+	FromZest     bool
+	Date         string
+	Mode         conversation.Mode
+	Web          conversation.WebSwitch
+	ShellEnded   bool
 	Images       []conversation.Image
 	Assistant    Assistant
 	CallID       string
@@ -92,14 +109,24 @@ type Entry struct {
 	Usage        conversation.Usage
 	Review       Review
 	Snapshot     string
+	Repository   string
 	Undo         UndoRecord
+	Extension    ExtensionRecord
+	Door         DoorRecord
 
 	Model    string
 	ReadOnly bool
+	Builder  bool
+	Agent    string
+	System   string
+	Tools    []conversation.ToolSpec
 }
+
+const AgentBuilder = "builder"
 
 type Assistant struct {
 	Message conversation.Message
+	LeftOut int
 	Stop    conversation.StopReason
 	Usage   conversation.Usage
 	Kept    bool
@@ -134,6 +161,8 @@ type Action struct {
 	Args        string
 	Pattern     string
 	Question    string
+	Tasks       []HandoffTask
+	Fresh       bool
 	Helper      string
 	Background  bool
 	Operation   string
@@ -143,9 +172,16 @@ type Action struct {
 	Limit       int
 }
 
+type HandoffTask struct {
+	ID       string
+	Task     string
+	DoneWhen string
+}
+
 type Review struct {
 	Outcome string
 	Path    string
+	Focus   string
 }
 
 type EditHashes struct {
@@ -177,6 +213,10 @@ const (
 	ResultOutcomeUnknown ResultStatus = "outcome_unknown"
 )
 
+func (s ResultStatus) Words() string {
+	return strings.ReplaceAll(string(s), "_", " ")
+}
+
 type Result struct {
 	Status       ResultStatus
 	NotRun       string
@@ -187,6 +227,27 @@ type Result struct {
 	IsError      bool
 	Images       []conversation.Image
 	Instructions InstructionsSent
+	Report       *BuildReport
+}
+
+type BuildReport struct {
+	Outcome        string
+	Received       bool
+	SentBack       bool
+	Tasks          []ReportedTask
+	Missing        []string
+	Unknown        []string
+	Repeated       []string
+	NoEvidence     []string
+	Decisions      []string
+	Found          []string
+	OutsideChanges []string
+}
+
+type ReportedTask struct {
+	ID       string
+	Status   string
+	Evidence string
 }
 
 type InstructionsSent struct {
@@ -241,12 +302,21 @@ const (
 )
 
 type Policy struct {
-	Trigger      string
-	Allowlist    []AllowEntry
-	Added        AllowEntry
-	MCPTools     []string
-	AddedMCPTool string
-	Autopilot    bool
+	Trigger            string
+	Allowlist          []AllowEntry
+	Added              AllowEntry
+	MCPTools           []string
+	AddedMCPTool       string
+	ExtensionTools     []string
+	AddedExtensionTool string
+	Autopilot          bool
+}
+
+func (p Policy) SameRules(other Policy) bool {
+	return p.Autopilot == other.Autopilot && slices.Equal(p.MCPTools, other.MCPTools) && slices.Equal(p.ExtensionTools, other.ExtensionTools) &&
+		slices.EqualFunc(p.Allowlist, other.Allowlist, func(a, b AllowEntry) bool {
+			return a.Prefix == b.Prefix && slices.Equal(a.Words, b.Words)
+		})
 }
 
 type AllowEntry struct {
@@ -273,6 +343,95 @@ type HookRecord struct {
 	Output      string
 }
 
+var (
+	ExtensionRunKinds    = []string{"output_filter", "command_check", "edit_check", "tool"}
+	ExtensionRunStatuses = []string{"passed", "warned", "blocked", "kept", "replaced", "failed"}
+)
+
+const ExtensionRunFailed = "failed"
+
+type ExtensionRecord struct {
+	Entry      string
+	SHA256     string
+	Kind       string
+	Status     string
+	Reason     string
+	Detail     string
+	Message    string
+	DurationMS int64
+	InBytes    int64
+	OutBytes   int64
+	Original   string
+}
+
+var (
+	DoorRecordDoors  = []string{"exec", "http", "files.read", "files.write", "net.connect", "net.listen", "state", "model", "user"}
+	DoorUserOps      = []string{"show", "ask"}
+	DoorNetOps       = []string{"connect", "listen", "accept"}
+	DoorNetEnded     = []string{"closed", "peer_closed", "timed_out", "error", "request_end"}
+	DoorRecordErrors = []string{"bad_request", "too_large", "timed_out", "cancelled", "denied", "read_only", "limit", "failed", "nospc", "no_user"}
+)
+
+type DoorRecord struct {
+	Entry         string
+	Kind          string
+	Door          string
+	Error         string
+	Message       string
+	Argv          []string
+	Dir           string
+	ExitCode      int
+	Ran           bool
+	Decision      string
+	Method        string
+	URL           string
+	Status        int
+	SentBytes     int64
+	ReceivedBytes int64
+	Remote        string
+	Path          string
+	Files         *DoorFiles
+	Net           DoorNet
+	Model         DoorModel
+	User          DoorUser
+	DurationMS    int64
+}
+
+type DoorUser struct {
+	Op     string
+	Text   string
+	Answer string
+}
+
+type DoorModel struct {
+	InputTokens  int64
+	OutputTokens int64
+	CostMicroUSD int64
+}
+
+type DoorNet struct {
+	Op                string
+	Protocol          string
+	Host              string
+	Port              int
+	Local             string
+	TLSVersion        string
+	ServerName        string
+	DatagramsSent     int
+	DatagramsReceived int
+	Connections       int
+	Ended             string
+}
+
+type DoorFiles struct {
+	Read    []string
+	Created []string
+	Changed []string
+	Renamed []string
+	Deleted []string
+	More    int
+}
+
 type Setting struct {
 	Name  string
 	Value string
@@ -287,6 +446,18 @@ func (t RecordType) CallRecord() bool {
 	return false
 }
 
+func (t RecordType) StartsCall() bool {
+	switch t {
+	case RecordToolRequested, RecordToolRejected, RecordNotRun:
+		return true
+	}
+	return false
+}
+
+func (t RecordType) NestedCallRecord() bool {
+	return t.CallRecord() || t == RecordExtensionRun || t == RecordExtensionIO
+}
+
 func (e Entry) ResultRecord() bool {
 	switch e.Type {
 	case RecordToolRejected, RecordNotRun, RecordToolCompleted:
@@ -297,17 +468,20 @@ func (e Entry) ResultRecord() bool {
 	return false
 }
 
-func (r Result) ToolResult(callID string) conversation.ToolResult {
-	content := r.Content
+func (r Result) ToolResult(call conversation.ToolCall) conversation.ToolResult {
+	sent := conversation.ToolResult{CallID: call.ID, Content: r.Content, IsError: r.IsError, Images: r.Images}.Marked(call.Name)
 	if r.Instructions.Block != "" {
-		content += "\n\n" + r.Instructions.Block
+		sent.Content += "\n\n" + r.Instructions.Block
 	}
-	return conversation.ToolResult{CallID: callID, Content: content, IsError: r.IsError, Images: r.Images}
+	return sent
 }
 
-func (e Entry) Prompt() string {
-	if e.Typed != "" {
+func (e Entry) Prompt(stripInstructions func(message string) string) string {
+	switch {
+	case e.FromZest:
+		return ""
+	case e.Typed != "":
 		return e.Typed
 	}
-	return e.Text
+	return StripBlocks(e.Text, stripInstructions)
 }

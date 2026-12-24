@@ -17,7 +17,14 @@ type BackgroundShell struct {
 	Started    time.Time
 	Running    bool
 	End        string
+	Exit       ShellExit
 	LastOutput time.Time
+}
+
+type ShellExit struct {
+	Code    int
+	HasCode bool
+	Signal  string
 }
 
 type ShellOutput struct {

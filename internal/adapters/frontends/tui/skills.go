@@ -2,6 +2,7 @@ package tui
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -17,10 +18,10 @@ func (m *model) commitSkillRead(o agentdomain.Outcome, read permission.SkillRead
 		name += " " + m.reveal(read.File)
 	}
 	if o.Status == agentdomain.StatusCompleted && !o.IsError {
-		m.commitInfo([]span{{glyphResult + " ", m.th.muted}, {"loaded skill ", m.th.muted}, {name, m.th.plain}})
+		m.commitInfo([]span{{glyphResult + " ", m.th.muted}, {"loaded skill ", m.th.muted}, {name, m.th.plain}, {m.session.Skills.Whose(read.Name), m.th.muted}})
 		return
 	}
-	reason, _, _ := strings.Cut(m.sanitize(o.Content), "\n")
+	reason, _, _ := strings.Cut(m.sanitize(o.Reason()), "\n")
 	m.commitWrapped(span{"  " + glyphError + " ", m.th.danger.Bold(true)}, "couldn't load skill "+name+": "+reason, m.th.danger)
 }
 
@@ -35,8 +36,9 @@ func (m *model) skillsCommand(args []string) {
 	}
 	skills := m.session.Skills
 	userFolder := shortPath(m.reveal(skills.UserFolder), m.home)
-	projectFolder := instructions.SkillsFolder("")
-	if len(skills.Entries) == 0 {
+	projectFolder := shortPath(m.reveal(skills.ProjectFolder), m.home)
+	builtIn := m.builtInSkills(skills)
+	if !slices.ContainsFunc(skills.Entries, func(e agentdomain.SkillEntry) bool { return !e.BuiltIn() }) {
 		var where []reportRow
 		if skills.UserFolder != "" {
 			where = append(where, m.skillFolderRow("Yours", userFolder))
@@ -46,7 +48,7 @@ func (m *model) skillsCommand(args []string) {
 		}
 		m.commitReport(report{
 			heading: "Skills",
-			groups:  [][]reportRow{where, m.skillWarnings(skills)},
+			groups:  [][]reportRow{builtIn, where, m.skillWarnings(skills)},
 			closing: "No skills found: put a skill's folder, holding its SKILL.md, in one of these, and the next new session finds it",
 		})
 		return
@@ -66,7 +68,21 @@ func (m *model) skillsCommand(args []string) {
 			groups = append(groups, group)
 		}
 	}
-	m.commitReport(report{heading: "Skills", groups: append(groups, m.skillWarnings(skills))})
+	m.commitReport(report{heading: "Skills", groups: append(groups, builtIn, m.skillWarnings(skills))})
+}
+
+func (m *model) builtInSkills(skills agentdomain.Skills) []reportRow {
+	var rows []reportRow
+	for _, e := range skills.Entries {
+		if !e.BuiltIn() {
+			continue
+		}
+		if rows == nil {
+			rows = append(rows, reportRow{value: []span{{"Built into Zest", m.th.muted}}})
+		}
+		rows = append(rows, m.skillRow(e, ""))
+	}
+	return rows
 }
 
 func (m *model) skillFolderRow(label, folder string) reportRow {
@@ -78,10 +94,10 @@ func (m *model) skillRow(e agentdomain.SkillEntry, scopeFolder string) reportRow
 	if e.CommandOnly {
 		value = append(value, span{separator + commandOnlyMark, m.th.muted})
 	}
-	if folder, err := filepath.Rel(scopeFolder, e.Folder); err == nil && folder != e.Name {
+	if folder, err := filepath.Rel(scopeFolder, e.Folder); err == nil && !e.BuiltIn() && folder != e.Name {
 		value = append(value, span{separator + "folder " + m.reveal(folder), m.th.muted})
 	}
-	return reportRow{cols: []span{{m.reveal(e.Name), m.th.accent}}, value: value}
+	return reportRow{cols: []span{{m.reveal(e.Name), m.th.accentRegular}}, value: value}
 }
 
 func (m *model) skillWarnings(skills agentdomain.Skills) []reportRow {

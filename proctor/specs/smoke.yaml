@@ -4,6 +4,7 @@ scenarios:
     steps:
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: version
@@ -22,6 +23,7 @@ scenarios:
     steps:
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: command
@@ -43,10 +45,11 @@ scenarios:
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
   - id: smk-005-version-takes-no-arguments
-    name: zest version with an argument exits 2 saying it takes none, in Zest's words rather than cobra's unknown command, prints no version and sends nothing to the Anthropic API
+    name: zest version and zest --version with an argument exit 2 saying they take none, in Zest's words rather than cobra's unknown command, prints no version and sends nothing to the Anthropic API
     steps:
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: version
@@ -54,6 +57,11 @@ scenarios:
         with: { command: version, args: ["smk5-${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: zest version takes no arguments\n" }
+      - id: flag
+        do: zest.run
+        with: { command: version-flag, args: ["smk5-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: zest --version takes no arguments\n" }
       - id: no-model-call
         do: anthropic.received
         with: { after: "${mark}" }
@@ -64,6 +72,7 @@ scenarios:
     steps:
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: help
@@ -130,6 +139,7 @@ scenarios:
     steps:
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: refused

@@ -34,8 +34,8 @@ func ModelChoices() []ModelChoice {
 	}
 	for i, c := range choices {
 		p := priceTable[c.ID]
-		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", domain.FormatPrice(p.input), domain.FormatPrice(p.output))
-		choices[i].Rates = fmt.Sprintf("%s / %s per million tokens", domain.FormatPrice(p.input), domain.FormatPrice(p.output))
+		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", domain.FormatDollars(p.input), domain.FormatDollars(p.output))
+		choices[i].Rates = fmt.Sprintf("%s / %s per million tokens", domain.FormatDollars(p.input), domain.FormatDollars(p.output))
 	}
 	return choices
 }
@@ -44,14 +44,18 @@ func (a *Adapter) ContextWindow(string) int64 {
 	return contextWindow
 }
 
-func (a *Adapter) CompactionTrigger(string) int64 {
-	if a.autoOff {
-		return 0
-	}
-	return int64(a.compactAt)
+func (*Adapter) AwaitsServerTool([]domain.Message) bool {
+	return false
 }
 
-func priced(model string, u domain.Usage, written int64) domain.Usage {
+func (a *Adapter) CompactionTrigger(string) int64 {
+	if a.tuning.Load().AutoCompactOff {
+		return 0
+	}
+	return int64(a.tuning.Load().CompactAt)
+}
+
+func priced(model string, u domain.Usage) domain.Usage {
 	p, known := priceOf(model)
 	if !known {
 		p = highestPrice()
@@ -60,9 +64,9 @@ func priced(model string, u domain.Usage, written int64) domain.Usage {
 	u.InputTokens = max(u.InputTokens, 0)
 	u.OutputTokens = max(u.OutputTokens, 0)
 	u.CacheReadTokens = max(u.CacheReadTokens, 0)
+	u.CacheWrite5mTokens = max(u.CacheWrite5mTokens, 0)
 	var total float64
-	written = min(max(written, 0), u.InputTokens)
-	for _, part := range [][2]int64{{u.InputTokens - written, p.input}, {written, p.written}, {u.CacheReadTokens, p.cached}, {u.OutputTokens, p.output}} {
+	for _, part := range [][2]int64{{u.InputTokens, p.input}, {u.CacheWrite5mTokens, p.written}, {u.CacheReadTokens, p.cached}, {u.OutputTokens, p.output}} {
 		total += float64(part[0]) * float64(part[1]) / 1_000_000
 	}
 	u.CostMicroUSD = int64(math.Min(math.Ceil(total), math.MaxInt64/2))

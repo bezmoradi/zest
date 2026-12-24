@@ -29,6 +29,7 @@ type ReviewRow struct {
 	Name         string
 	State        ReviewRowState
 	Doing        string
+	Waiting      RetryWait
 	Started      time.Time
 	Ended        time.Time
 	CostMicroUSD int64
@@ -54,6 +55,7 @@ type ReviewProgress struct {
 	Rows    []ReviewRow
 	Outcome ReviewOutcome
 	Summary string
+	Partial bool
 	Report  string
 	Path    string
 }
@@ -74,26 +76,35 @@ func (r ReviewRow) Elapsed(now time.Time) time.Duration {
 	return now.Sub(r.Started)
 }
 
+func (r ReviewRow) Shown(now time.Time) string {
+	if !r.Finished() {
+		if notice, waiting := r.Waiting.Notice(now); waiting {
+			return notice
+		}
+	}
+	return r.Result()
+}
+
 func (r ReviewRow) Result() string {
 	switch r.State {
 	case RowStopped:
 		if r.Why != "" {
-			return r.Why
+			return OneLine(r.Why)
 		}
 		return "stopped by you"
 	case RowFailed:
-		return "failed: " + r.Why
+		return "failed: " + OneLine(r.Why)
 	case RowDone:
 		switch r.Kind {
 		case MergeRow:
-			return "merged into " + countOf(r.Findings, "finding", "findings")
+			return "merged into " + CountOf(r.Findings, "finding", "findings")
 		case AdjudicatorRow:
 			if r.Verdict == "" {
 				return "not checked: its verdict couldn't be read"
 			}
 			return r.Verdict
 		}
-		result := countOf(r.Findings, "finding", "findings")
+		result := CountOf(r.Findings, "finding", "findings")
 		switch {
 		case r.Findings < 0:
 			result = "findings not counted"

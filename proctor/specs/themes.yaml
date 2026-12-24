@@ -21,6 +21,7 @@ tables:
         expect: { equal: { $.type: file }, contains: { $.text: "theme = \"bad\"" } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: start
@@ -34,7 +35,7 @@ tables:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 2 }
-          contains: { $.stdout_text: ["theme bad", "${state}/${row.home}-${run.id}/themes/bad.json", "${row.problem}"] }
+          contains: { $.stdout_text: ["theme bad", "${state}/${row.home}-${run.id}/themes/bad.json", "${row.problem}", "zest config set ui.theme default"] }
           excludes: { $.stdout_text: "Ask Zest to do something" }
       - id: nothing-sent
         do: anthropic.received
@@ -195,6 +196,7 @@ scenarios:
         expect: { equal: { $.type: file }, contains: { $.text: "theme = \"${run.id}\"" } }
       - id: mark
         do: anthropic.received
+        with: { text_contains: "${run.id}" }
         expect: { present: [$.last_seq] }
         save: { mark: $.last_seq }
       - id: start
@@ -217,7 +219,7 @@ scenarios:
           equal: { $.count: 0, $.unmatched: 0 }
 
   - id: th-04-theme-command
-    name: /theme opens the theme picker, which lists the built-in themes and each theme file with its appearance or its problem, marks the current one and says where theme files go; a choice or /theme <name> switches at once and saves ui.theme; a broken theme leaves the current one in place, and a name the picker doesn't list is refused at once, naming the choices
+    name: /theme opens the theme picker, which lists the built-in themes and each theme file with its appearance or its problem, marks the current one and says where theme files go; a choice or /theme <name> switches at once and saves ui.theme; a broken theme leaves the current one in place, and a name the picker doesn't list is refused at once, naming only the themes that can be used
     steps:
       - id: state
         do: zest.run
@@ -272,7 +274,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Return/Enter to choose · Esc to close.*›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light.*broken(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+can''t be used: colors\.rule is missing.*paper(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+light.*probe(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+dark.*' }
+          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Enter to choose · Esc to close.*broken(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+can''t be used: colors\.rule is missing.*calm(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in.*›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light.*high-contrast(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in.*paper(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+light.*probe(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+dark.*' }
       - id: folder-shown
         do: zest.output
         on: zest
@@ -298,18 +300,6 @@ scenarios:
         wait: 300ms
         with: { text: "\e[B" }
         expect: { equal: { $.closed: false } }
-      - id: down-4
-        do: zest.stdin
-        on: zest
-        wait: 300ms
-        with: { text: "\e[B" }
-        expect: { equal: { $.closed: false } }
-      - id: down-5
-        do: zest.stdin
-        on: zest
-        wait: 300ms
-        with: { text: "\e[B" }
-        expect: { equal: { $.closed: false } }
       - id: switch
         do: zest.stdin
         on: zest
@@ -320,7 +310,7 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: 300ms
-        with: { text: "d" }
+        with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: switched
         do: zest.output
@@ -376,7 +366,8 @@ scenarios:
         expect:
           contains:
             $.stdout_text:
-              - "theme nosuch isn't on the list; choose default, calm, high-contrast, broken, paper or probe"
+              - "theme nosuch isn't on the list; choose calm, default, high-contrast, paper or probe"
+          excludes: { $.stdout_text: "choose broken" }
       - id: bad-name
         do: zest.stdin
         on: zest
@@ -390,7 +381,8 @@ scenarios:
         expect:
           contains:
             $.stdout_text:
-              - "theme ../probe isn't on the list; choose default, calm, high-contrast, broken, paper or probe"
+              - "theme ../probe isn't on the list; choose calm, default, high-contrast, paper or probe"
+          excludes: { $.stdout_text: "choose broken" }
       - id: list-again
         do: zest.stdin
         on: zest
@@ -461,6 +453,78 @@ scenarios:
         with: { root: state, path: "th04-${run.id}/config.toml" }
         expect:
           equal: { $.type: file, $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"th04-${run.id}\"]]\n\n[ui]\ntheme = \"probe\"\n" }
+
+  - id: th-08-badly-named-and-cut-files
+    name: on an 80-column window the theme picker lists a theme file whose name isn't a theme name with that problem instead of leaving it out, reports a file cut off mid-object as invalid JSON rather than an unknown key, wraps each long problem under its column, and /theme <unknown> names only the themes that can be used
+    steps:
+      - id: upper
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/th08-${run.id}/themes/Upper.json", "{}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cut
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/th08-${run.id}/themes/cut.json", "{\"bad\":"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "30", "th08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/theme"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\nTheme · ↑↓ to move · Enter to choose · Esc to close\n  calm            built-in, dark and light\n  cut             can't be used: it isn't valid JSON: it ends too early\n› default         built-in, dark and light\n  high-contrast   built-in, dark and light\n  Upper           can't be used: its file name isn't a theme name, which is 1 to\n                  64 lowercase letters, digits and hyphens, starting with a\n                  letter or digit, followed by .json\ntheme files go in "
+          excludes: { $.stdout_text: ["unknown key", "to…", "a…"] }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [type, "s-${run.id}", "/theme nosuch"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✗ theme nosuch isn't on the list; choose calm, default or high-contrast\n" }
+      - id: files-kept
+        do: files.read
+        with: { root: state, path: "keys/th08-${run.id}/themes/cut.json" }
+        expect: { equal: { $.text: "{\"bad\":" } }
 
   - id: th-05-print-ignores-theme
     name: zest --print never reads a theme, so a ui.theme with no file doesn't stop a scripted run
@@ -663,7 +727,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Return/Enter to choose · Esc to close.*default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+calm(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+high-contrast(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+theme files go in .*' }
+          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Enter to choose · Esc to close.*calm(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+high-contrast(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+theme files go in .*' }
       - id: keep
         do: zest.stdin
         on: zest
@@ -686,7 +750,7 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: 300ms
-        with: { text: "d" }
+        with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: calm-set
         do: zest.output
@@ -741,3 +805,202 @@ scenarios:
         with: { root: state, path: "th07-${run.id}/config.toml" }
         expect:
           equal: { $.text: "schema_version = 1\n\n[ui]\ntheme = \"calm\"\n" }
+  - id: th-09-theme-folder-unreadable
+    name: when the themes folder can't be read, the / list says why once, in the usual failure form, while it stays open, and /help says it again
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/th09-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: themes-file
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/th09-${run.id}/themes", "not a folder\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: themes-written
+        do: files.read
+        with: { root: state, path: "keys/th09-${run.id}/themes" }
+        expect: { equal: { $.type: file } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/th09-${run.id}/notes.txt", "th09\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "th09-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "th09\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "th09-${run.id}", "220", "40", "th09-${run.id}", "th09-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["th09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: slash
+        do: zest.run
+        with: { command: tmux, args: [type, "th09-${run.id}", "/"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["th09-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n✗ reading /[^\n]*/keys/th09-${run.id}/themes: not a directory\n.*/theme .*' }
+      - id: narrow
+        do: zest.run
+        with: { command: tmux, args: [type, "th09-${run.id}", "th"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrowed
+        do: zest.run
+        with: { command: tmux-screen, args: ["th09-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /th\n" }
+          matches: { $.stdout_text: '\A[^✗]*✗ reading [^✗]*\z' }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [keys, "th09-${run.id}", BSpace, BSpace, BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["th09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: help
+        do: zest.run
+        with: { command: tmux, args: [type, "th09-${run.id}", "/help"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-sent
+        do: zest.run
+        with: { command: tmux, args: [keys, "th09-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-shown
+        do: zest.run
+        with: { command: tmux-history, args: ["th09-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*✗ reading /[^\n]*/keys/th09-${run.id}/themes: not a directory\n.*✗ reading /[^\n]*/keys/th09-${run.id}/themes: not a directory\n.*Commands.*' }
+
+  - id: th-90-background-asked-again
+    name: "after the terminal's background turns light, /reload takes the default theme's light variant without a restart, and /theme takes the dark one after it turns dark again"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "One."}}, {"anthropic": {"text": "Two."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "s-${run.id}", "80", "30", "th90-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: dark
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["38;2;244;166;93m"]}}
+      - id: early
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "1b5d31313b7267623a666666662f666666662f6666666607"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: light
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "1b5d31313b7267623a666666662f666666662f6666666607"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "say one"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One."]}}
+      - id: light-shown
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["38;2;180;80;14m"]}}
+      - id: theme-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: theme
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/theme default"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: dark-again
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "1b5d31313b7267623a303030302f303030302f3030303007"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "say two"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Two."]}}
+      - id: dark-shown
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["38;2;244;166;93m"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 2}}

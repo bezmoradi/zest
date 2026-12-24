@@ -2,15 +2,21 @@ package domain
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
 	MaxReviewFocus       = 10_000
 	ReviewInlineMax      = 256 << 10
 	MaxReviewPromptBytes = 32 << 10
+
+	ReviewAsksNotice   = "autopilot is on, but a reviewer's commands still ask, so the review waits for you at each one"
+	reviewOpensNoOther = "/review opens no pull request, link or commit range, "
 )
 
 type ReviewFile struct {
@@ -29,9 +35,11 @@ type ReviewChange struct {
 	NoCommits   bool
 	NoShared    bool
 	Uncommitted bool
+	Merging     bool
 	Files       []ReviewFile
 	Secret      []string
 	Own         []string
+	Locks       []string
 	Diff        string
 	Hashes      map[string]string
 }
@@ -62,6 +70,24 @@ func ReviewFocus(text string) (string, error) {
 	return focus, nil
 }
 
+var otherChange = regexp.MustCompile(`^(#?[0-9]+|(PR|pr|MR|mr|pull|issue) ?[#!]?[0-9]+|https?://\S+|([^\s.]|[^\s.]\S*[^\s/])\.\.\.?[^\s./]\S*)$`)
+
+func NamesOtherChange(focus string) bool {
+	return otherChange.MatchString(focus)
+}
+
+func ReviewFocusNotice(change ReviewChange, focus string) string {
+	return reviewOpensNoOther + "so it reviews " + change.What() + " and passes " + focus + " on as what to look at first"
+}
+
+func ReviewStart(change ReviewChange, reviewers []ReviewerPrompt) string {
+	names := make([]string, len(reviewers))
+	for i, r := range reviewers {
+		names[i] = r.Name
+	}
+	return "/review starts " + CountOf(len(reviewers), "reviewer", "reviewers") + " on " + change.What() + ": " + conversation.JoinAnd(names)
+}
+
 func RecentPrompts(prompts []string, maxBytes int) (kept []string, left int) {
 	total, start := 0, len(prompts)
 	for start > 0 && total+len(prompts[start-1]) <= maxBytes {
@@ -74,7 +100,7 @@ func RecentPrompts(prompts []string, maxBytes int) (kept []string, left int) {
 		for cut > 0 && !utf8.RuneStart(newest[cut]) {
 			cut--
 		}
-		return []string{newest[:cut] + "\n[the rest of this prompt is left out]"}, start - 1
+		return []string{newest[:BeforeHiddenKey(newest, cut)] + "\n[the rest of this prompt is left out]"}, start - 1
 	}
 	return prompts[start:], start
 }
@@ -111,6 +137,9 @@ func (c ReviewChange) Opening(now time.Time) []string {
 	case c.NoShared:
 		lines = append(lines, fmt.Sprintf("This branch shares no commit with %s, so every file is reviewed as new.", c.Base))
 	}
+	if c.Merging {
+		lines = append(lines, "A merge isn't finished here, so the change can also hold the other branch's work and conflict markers.")
+	}
 	if main := c.MainLine(now); main != "" {
 		lines = append(lines, main)
 	}
@@ -127,6 +156,42 @@ func (c ReviewChange) Holds() string {
 		return "every file this branch's commits hold, as new"
 	}
 	return "the commits since the branch split off main"
+}
+
+const maxLeftOutNamed = 10
+
+func (c ReviewChange) LeftOut(show func(string) string) string {
+	var groups []string
+	for _, g := range []struct {
+		paths     []string
+		one, many string
+	}{
+		{c.Secret, "file whose name looks secret", "files whose names look secret"},
+		{c.Own, "file of Zest's own", "files of Zest's own"},
+		{c.Locks, "lock file a package manager writes", "lock files package managers write"},
+	} {
+		if len(g.paths) == 0 {
+			continue
+		}
+		named := make([]string, 0, maxLeftOutNamed)
+		for _, path := range g.paths[:min(len(g.paths), maxLeftOutNamed)] {
+			named = append(named, show(path))
+		}
+		list := strings.Join(named, ", ")
+		if more := len(g.paths) - len(named); more > 0 {
+			list += fmt.Sprintf(" and %d more", more)
+		}
+		groups = append(groups, CountOf(len(g.paths), g.one, g.many)+" ("+list+")")
+	}
+	return strings.Join(groups, ", ")
+}
+
+func (c ReviewChange) LeftOutLine(show func(string) string) string {
+	left := c.LeftOut(asCode(show))
+	if left == "" {
+		return ""
+	}
+	return "\nLeft out of the diff the reviewers got: " + left + ".\n"
 }
 
 func (c ReviewChange) What() string {
@@ -170,6 +235,9 @@ func (b ReviewBrief) Text() string {
 	if len(c.Own) > 0 {
 		fmt.Fprintf(&s, "Left out of the diff, since they are Zest's own files: %s\n", strings.Join(c.Own, ", "))
 	}
+	if len(c.Locks) > 0 {
+		fmt.Fprintf(&s, "Left out of the diff, since a package manager writes these lock files: %s. Read one with git diff or read when a finding depends on it.\n", strings.Join(c.Locks, ", "))
+	}
 	if b.Focus != "" {
 		s.WriteString("\nThe user asked the reviewers to start here, then cover the rest of the change:\n<focus>\n")
 		s.WriteString(b.Focus)
@@ -181,7 +249,7 @@ func (b ReviewBrief) Text() string {
 	}
 	kept, left := RecentPrompts(b.Prompts, MaxReviewPromptBytes)
 	if left > 0 {
-		fmt.Fprintf(&s, "[%s left out, to keep this brief short]\n", countOf(left, "older prompt", "older prompts"))
+		fmt.Fprintf(&s, "[%s left out, to keep this brief short]\n", CountOf(left, "older prompt", "older prompts"))
 	}
 	for _, p := range kept {
 		s.WriteString("<prompt>\n" + p + "\n</prompt>\n")
@@ -191,8 +259,9 @@ func (b ReviewBrief) Text() string {
 		return s.String()
 	}
 	s.WriteString("\nThe diff:\n<diff>\n")
-	s.WriteString(c.Diff)
-	if !strings.HasSuffix(c.Diff, "\n") {
+	diff := conversation.MarkForeign(c.Diff)
+	s.WriteString(diff)
+	if !strings.HasSuffix(diff, "\n") {
 		s.WriteString("\n")
 	}
 	s.WriteString("</diff>\n")

@@ -5,10 +5,10 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"slices"
 	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/tools/toolinput"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -82,15 +82,34 @@ func (c *Command) Spec() conversation.ToolSpec {
 		Name:        c.spec.Name,
 		Description: c.description(),
 		InputSchema: c.schema,
+		Opening:     c.opening(),
+		Runs:        c.template(),
 	}
 }
 
+func (c *Command) template() string {
+	args := make([]string, len(c.spec.Args))
+	for i, a := range c.spec.Args {
+		args[i] = a.Text
+		if a.Input != "" {
+			args[i] = "{" + a.Input + "}"
+		}
+	}
+	return execution.CommandLine(args)
+}
+
+const ownWordsStart = "\n\nIt asks for approval as a bash call does"
+
+func (c *Command) opening() string {
+	return strings.TrimSpace(c.spec.Description) + ownWordsStart
+}
+
 func (c *Command) description() string {
-	return fmt.Sprintf("%s\n\nIt asks for approval as a bash call does, and each call runs the command from the user's config without a shell, in the session root, so each input reaches it as one whole argument, exactly as given. "+
+	return c.opening() + fmt.Sprintf(", and each call runs the command from the user's config without a shell, in the session root, so each input reaches it as one whole argument, exactly as given. "+
 		"The result gives the exit code, stdout and stderr; a nonzero exit code is a normal result. "+
 		"Each of stdout and stderr over %s keeps only its head and tail. "+
 		"A command still running after %s is stopped.",
-		strings.TrimSpace(c.spec.Description), byteSize(c.cfg.MaxOutputBytes/4*2), domain.FormatDuration(c.cfg.Timeout))
+		byteSize(c.cfg.MaxOutputBytes/4*2), domain.FormatDuration(c.cfg.Timeout))
 }
 
 func (c *Command) unknownField(key string) error {
@@ -105,11 +124,8 @@ func (c *Command) unknownField(key string) error {
 }
 
 func (c *Command) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
-	if len(raw) > maxInputBytes {
-		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
-	}
 	var values map[string]*string
-	if err := toolinput.Decode(raw, &values); err != nil {
+	if err := toolinput.Decode(raw, maxInputBytes, &values); err != nil {
 		return domain.PreparedCall{}, err
 	}
 	if values == nil {

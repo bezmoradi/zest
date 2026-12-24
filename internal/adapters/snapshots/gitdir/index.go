@@ -6,12 +6,16 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 )
 
 const (
 	indexHeader     = 12
 	oidSize         = 20
 	entryFixed      = 62
+	modifiedOffset  = 8
+	deviceOffset    = 16
+	inodeOffset     = 20
 	modeOffset      = 24
 	sizeOffset      = 36
 	oidOffset       = 40
@@ -29,12 +33,18 @@ type indexEntry struct {
 	name string
 	mode uint32
 	oid  []byte
+	stat []byte
+}
+
+func (e indexEntry) modified() int64 {
+	seconds := binary.BigEndian.Uint32(e.stat[modifiedOffset:])
+	nanoseconds := binary.BigEndian.Uint32(e.stat[modifiedOffset+4:])
+	return time.Unix(int64(seconds), int64(nanoseconds)).UnixNano()
 }
 
 type snapshotIndex struct {
-	entries  []indexEntry
-	size     int64
-	checksum []byte
+	entries []indexEntry
+	size    int64
 }
 
 func readIndex(path string) (snapshotIndex, error) {
@@ -51,7 +61,7 @@ func readIndex(path string) (snapshotIndex, error) {
 	}
 	count := binary.BigEndian.Uint32(data[8:12])
 	body := data[:len(data)-oidSize]
-	idx := snapshotIndex{entries: make([]indexEntry, 0, count), checksum: data[len(body):]}
+	idx := snapshotIndex{entries: make([]indexEntry, 0, count)}
 	at := indexHeader
 	for range count {
 		entry, length, err := readEntry(body[at:], version)
@@ -110,6 +120,7 @@ func readEntry(entry []byte, version uint32) (indexEntry, int, error) {
 		name: string(entry[start:end]),
 		mode: binary.BigEndian.Uint32(entry[modeOffset:]),
 		oid:  entry[oidOffset : oidOffset+oidSize],
+		stat: entry[:oidOffset],
 	}, length, nil
 }
 

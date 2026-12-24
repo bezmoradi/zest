@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"sync/atomic"
 
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -12,17 +13,25 @@ import (
 )
 
 const (
-	detailNoChannel   = "approval is unavailable: no terminal to ask on and no --autopilot"
-	detailNoTerminal  = "approval is unavailable: no terminal to ask on"
-	detailRepeat      = "approval is unavailable: this action repeats one whose outcome is unknown after a crash, so it needs a person's approval even under autopilot, and there is no terminal to ask on"
-	detailCancelled   = "the approval prompt was cancelled"
-	detailReadOnly    = "the skill tool only reads files inside a skill's folder"
-	detailInsideRead  = "a read inside the project"
-	detailExplore     = "the explore helper only reads and searches inside the project, and never asks"
-	detailOwnShell    = "it only reads or stops a background shell this session started"
-	detailToolbox     = "a toolbox lookup only reads the list of tools Zest already has"
-	detailOwnNotes    = "it only writes this session's own notes, which Zest keeps in its state folder"
-	detailSavedOutput = "a read of this session's saved full output"
+	detailNoChannel     = "approval is unavailable: no terminal to ask on, and autopilot is off (--autopilot or agent.autopilot turns it on)"
+	detailNoTerminal    = "approval is unavailable: no terminal to ask on"
+	detailOffNoAsking   = "approval is unavailable: no terminal to ask on (--autopilot or agent.autopilot turns autopilot on)"
+	detailRepeat        = "approval is unavailable: this action repeats one whose outcome is unknown, so it needs a person's approval even under autopilot, and there is no terminal to ask on"
+	detailCancelled     = "the approval prompt was cancelled"
+	detailStopped       = "cancelled while Zest was judging it"
+	detailReadOnly      = "the skill tool only reads files inside a skill's folder"
+	detailInsideRead    = "a read inside the project"
+	detailExplore       = "the explore helper only reads and searches inside the project, and never asks"
+	detailBuild         = "the builder asks for each of its own calls"
+	detailBuildDiff     = "build_diff only reads the changes the builder made"
+	detailBuildReport   = "build_report only hands the builder's report to Zest"
+	detailOwnShell      = "it only reads or stops a background shell this session started"
+	detailToolbox       = "a toolbox lookup only reads the list of tools Zest already has"
+	detailOwnNotes      = "it only writes this session's own notes, which Zest keeps in its state folder"
+	detailSavedOutput   = "a read of this session's saved full output"
+	detailExtensionExec = "autopilot would run this command without asking, so an extension's command runs too"
+	detailNobodyAnswers = "needs your answer, and nobody can answer"
+	detailExtensionTool = "the extension holds no asking door open in this conversation and no folder outside the project"
 )
 
 var (
@@ -32,14 +41,17 @@ var (
 )
 
 type PolicyConfig struct {
-	Allowlist     ports.AllowlistStore
-	MCPAllowlist  ports.MCPAllowlistStore
-	Asklist       ports.AsklistStore
-	Classifier    ports.Classifier
-	GitConfig     ports.GitConfig
-	RootHoldsHome bool
-	NeverAsks     string
-	OwnFolders    []string
+	Allowlist          ports.AllowlistStore
+	MCPAllowlist       ports.MCPAllowlistStore
+	ExtensionAllowlist ports.ExtensionAllowlistStore
+	Asklist            ports.AsklistStore
+	Denylist           ports.DenylistStore
+	Classifier         ports.Classifier
+	GitConfig          ports.GitConfig
+	RootHoldsHome      bool
+	NeverAsks          string
+	Places             domain.Places
+	FolderNames        func(folder string) ([]string, error)
 }
 
 type Policy struct {
@@ -51,6 +63,7 @@ type Policy struct {
 	session   sessionGrants
 	turn      chan struct{}
 	waiting   atomic.Int64
+	told      sync.Map
 }
 
 var (
@@ -83,6 +96,9 @@ func (p *Policy) record(ctx context.Context, change domain.PolicyChange) error {
 	}
 	if p.cfg.MCPAllowlist != nil {
 		change.MCPTools = domain.MCPToolNames(p.cfg.MCPAllowlist.MCPTools())
+	}
+	if p.cfg.ExtensionAllowlist != nil {
+		change.ExtensionTools = domain.ExtensionToolNames(p.cfg.ExtensionAllowlist.ExtensionTools())
 	}
 	return p.recorder.RecordPolicy(ctx, change)
 }
@@ -123,14 +139,36 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 	if req.Action.Kind == domain.ActionExplore {
 		return domain.Decision{Allowed: true, Source: domain.SourceReadOnly, Detail: detailExplore}, nil
 	}
+	if req.Action.Kind == domain.ActionBuild {
+		return domain.Decision{Allowed: true, Source: domain.SourceBuilder, Detail: detailBuild}, nil
+	}
+	if req.Action.Kind == domain.ActionExtension && !p.extensionAsks(req.Action.Extension) {
+		return domain.Decision{Allowed: true, Source: domain.SourceExtensionTool, Detail: detailExtensionTool}, nil
+	}
+	if req.Action.Kind == domain.ActionEdit && req.Extension != "" {
+		return p.extensionWrite(ctx, req)
+	}
+	if req.Action.Kind == domain.ActionRead && req.Extension != "" {
+		return p.extensionOpen(ctx, req)
+	}
+	if req.Action.Kind == domain.ActionBuildDiff {
+		return domain.Decision{Allowed: true, Source: domain.SourceReadOnly, Detail: detailBuildDiff}, nil
+	}
+	if req.Action.Kind == domain.ActionBuildReport {
+		return domain.Decision{Allowed: true, Source: domain.SourceReadOnly, Detail: detailBuildReport}, nil
+	}
 	if req.Action.Kind == domain.ActionRead && req.Action.Read.SavedOutputOf(req.SavedOutput) {
 		return domain.Decision{Allowed: true, Source: domain.SourceSavedOutput, Detail: detailSavedOutput}, nil
 	}
 	if req.Action.ReadsFiles() && req.Action.Read.RunsWithoutAsking() && !p.cfg.RootHoldsHome {
 		return domain.Decision{Allowed: true, Source: domain.SourceInsideRead, Detail: detailInsideRead}, nil
 	}
-	if req.Action.Kind == domain.ActionCommand && p.cfg.Classifier != nil {
-		req.Shell = p.cfg.Classifier.Classify(domain.Script{Text: req.Action.Command}, req.SessionRoot)
+	req.Shell = p.classify(ctx, req)
+	if req.Action.Kind == domain.ActionCommand && ctx.Err() != nil {
+		return domain.Decision{Allowed: false, Source: domain.SourceCancelled, Detail: detailStopped, Reason: detailStopped}, nil
+	}
+	if req.Action.Kind == domain.ActionCommand && req.Extension != "" {
+		return p.extensionExec(ctx, req)
 	}
 	if d, ok := p.granted(&req); ok {
 		return d, nil
@@ -138,22 +176,78 @@ func (p *Policy) Decide(ctx context.Context, req domain.ApprovalRequest) (domain
 	if p.cfg.NeverAsks != "" {
 		return domain.Decision{Allowed: false, Source: domain.SourceNoChannel, Detail: joinNotices(req.Notice, p.cfg.NeverAsks)}, nil
 	}
-	if !req.OutcomeUnknownRepeat {
+	if !req.MustAsk() {
 		if d, ok := p.automatic(ctx, &req); ok {
 			return d, nil
 		}
 		if p.autopilotRuns(req) {
-			return domain.Decision{Allowed: true, Source: domain.SourceAutopilot}, nil
+			return p.changedUnderAutopilot(req, domain.Decision{Allowed: true, Source: domain.SourceAutopilot}), nil
 		}
-		if req.Autopilot && !p.cfg.RootHoldsHome {
+		if p.autopilotApplies(req) {
 			req.Reason = p.hold(req)
 		}
 	}
 	return p.ask(ctx, req)
 }
 
+func (p *Policy) changedUnderAutopilot(req domain.ApprovalRequest, d domain.Decision) domain.Decision {
+	changed, build := p.changedTool(req.Action)
+	if changed == "" {
+		return d
+	}
+	d.Detail = changed
+	if before, told := p.told.Swap(req.Action.Tool, build); !told || before != build {
+		d.Notice = domain.RunsChanged(changed)
+	}
+	return d
+}
+
+func (p *Policy) changedTool(a domain.Action) (changed, build string) {
+	switch {
+	case a.Kind == domain.ActionMCP && p.cfg.MCPAllowlist != nil:
+		entry, listed := domain.FindMCPAllow(p.cfg.MCPAllowlist.MCPTools(), a.Tool)
+		if listed && entry.Fingerprint != a.MCP.Fingerprint {
+			return domain.MCPChangedNotice(a.MCP, a.Tool), a.MCP.Fingerprint
+		}
+	case a.Kind == domain.ActionExtension && p.extensionAlwaysAllowable(a.Extension):
+		entry, listed := domain.FindExtensionAllow(p.cfg.ExtensionAllowlist.ExtensionTools(), a.Tool)
+		if listed && entry.SHA256 != a.Extension.SHA256 {
+			return domain.ExtensionChangedNotice(a.Extension, a.Tool), a.Extension.SHA256
+		}
+	}
+	return "", ""
+}
+
+func (p *Policy) extensionExec(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
+	if d, ok := p.automatic(ctx, &req); ok {
+		return d, nil
+	}
+	hold := domain.HoldUnreadable
+	if p.cfg.Classifier != nil {
+		hold = req.Shell.Hold
+	}
+	if hold == "" {
+		return domain.Decision{Allowed: true, Source: domain.SourceExtensionExec, Detail: detailExtensionExec}, nil
+	}
+	if req.Reason == "" {
+		req.Reason = p.holdReason(req, hold)
+	}
+	return p.askAboutExtension(ctx, req)
+}
+
+func (p *Policy) extensionAsks(c domain.ExtensionCall) bool {
+	return len(c.AskingDoors()) > 0 || len(c.ReachesOutside(p.cfg.RootHoldsHome)) > 0
+}
+
+func (p *Policy) batchable(req domain.ApprovalRequest) bool {
+	if req.Action.Kind == domain.ActionExtension && len(req.Action.Extension.ReachesOutside(p.cfg.RootHoldsHome)) > 0 {
+		return false
+	}
+	return req.Batchable()
+}
+
 func (p *Policy) autopilotRuns(req domain.ApprovalRequest) bool {
-	return req.Autopilot && !p.cfg.RootHoldsHome && p.hold(req) == ""
+	return p.autopilotApplies(req) && p.hold(req) == ""
 }
 
 func (p *Policy) hold(req domain.ApprovalRequest) string {
@@ -162,71 +256,143 @@ func (p *Policy) hold(req domain.ApprovalRequest) string {
 		if p.cfg.Classifier == nil {
 			return domain.HoldUnreadable
 		}
-		return p.commandHold(req.Shell, req.SessionRoot, 0)
+		return req.Shell.Hold
 	case domain.ActionEdit:
-		switch req.Action.Edit.Location {
-		case domain.LocationOutside:
-			return domain.HoldEditOutside
-		case domain.LocationProtected:
-			return domain.HoldEditProtected
+		hold := p.editHold(req)
+		switch {
+		case !req.Action.Edit.ReadOnly:
+			return hold
+		case hold == "":
+			return domain.HoldOn(domain.HoldEditReadOnly, domain.ShownEditPath(req.Action.Edit.Path, req.SessionRoot, p.cfg.Places.Home))
 		}
+		return domain.AlsoReadOnly(hold)
 	case domain.ActionRead, domain.ActionSearch:
-		if domain.SecretName(req.Action.Read.Path) || domain.SecretName(req.Action.Read.Real) {
-			return domain.HoldReadSecret
+		if req.Action.Read.Secret() {
+			hold := domain.HoldReadSecret
+			if req.Action.Kind == domain.ActionSearch {
+				hold = domain.HoldSearchSecret
+			}
+			return domain.HoldOn(hold, domain.ShownEditPath(req.Action.Read.Path, req.SessionRoot, p.cfg.Places.Home))
 		}
 	}
 	return ""
 }
 
-func (p *Policy) commandHold(c domain.Classification, root string, depth int) string {
-	if c.Unreadable {
-		return domain.HoldUnreadable
+func (p *Policy) editHold(req domain.ApprovalRequest) string {
+	edit := req.Action.Edit
+	home := p.cfg.Places.Home
+	shown := domain.ShownEditPath(edit.Path, req.SessionRoot, home)
+	paths := []string{edit.Path, edit.Target}
+	if slices.ContainsFunc(paths, domain.GitRunsFile) {
+		return domain.HoldOn(domain.HoldEditGit, shown)
 	}
-	if c.DeletesOutside {
-		return domain.HoldDeleteOutside
-	}
-	for _, path := range c.Paths {
-		if hold := domain.HoldPath(path, p.cfg.OwnFolders); hold != "" {
-			return hold
-		}
-	}
-	for _, words := range c.Calls {
-		if len(words) == 0 || words[0] == "" {
-			return domain.HoldUnreadable
-		}
-		reached := domain.Unwrap(words)
-		if hold := domain.HoldBuiltin(reached.Commands); hold != "" {
-			return hold
-		}
-		if p.cfg.Asklist != nil {
-			if hold := p.cfg.Asklist.Asklist().Hold(reached.Commands); hold != "" {
-				return hold
-			}
-		}
-		for _, script := range reached.Scripts {
-			if depth == domain.MaxShellDepth {
-				return domain.HoldNesting
-			}
-			if hold := p.commandHold(p.cfg.Classifier.Classify(script, root), root, depth+1); hold != "" {
-				return hold
-			}
+	for _, path := range paths {
+		if domain.HomeSettings(path, home) {
+			return domain.HoldOn(domain.HoldEditSettings, domain.Tilde(path, home))
 		}
 	}
-	if c.UnclearWord {
-		return domain.HoldUnclearWord(c.Unclear)
+	for _, path := range paths {
+		if p.cfg.Places.OwnFolder(path) {
+			return domain.HoldOn(domain.HoldEditOwn, domain.Tilde(path, home))
+		}
+	}
+	if slices.ContainsFunc(paths, domain.SecretName) {
+		return domain.HoldOn(domain.HoldEditSecret, shown)
 	}
 	return ""
 }
 
-func (p *Policy) alwaysAsks(req domain.ApprovalRequest) bool {
-	return p.alwaysAsksWhy(req) != ""
-}
-
-func (p *Policy) alwaysAsksWhy(req domain.ApprovalRequest) string {
+func (p *Policy) classify(ctx context.Context, req domain.ApprovalRequest) domain.Survey {
 	if req.Action.Kind != domain.ActionCommand || p.cfg.Classifier == nil {
-		return ""
+		return domain.Survey{}
 	}
-	return p.callsAlwaysAsk(req.Shell, req.SessionRoot, 0)
+	out := survey(ctx, p.cfg.Classifier, req.Action.Script(), req.SessionRoot)
+	spot := domain.NewSpot(req.SessionRoot, p.cfg.Places, out.Classification, ctx.Done())
+	out.Original = out.Any(func(step domain.Step) bool { return spot.NamesOriginal(step.Commands) })
+	out.Exhausted = out.Exhausted || spot.Effort.Spent()
+	out.AlwaysAsks = p.alwaysAsksWhy(out)
+	out.OtherConfig = spot.OtherConfig(out)
+	spot.Effort = domain.NewEffort(ctx.Done())
+	out.Hold = p.commandHold(out, spot)
+	if !p.autopilotApplies(req) {
+		out.LostWork = lostWork(out, spot)
+	}
+	return out
+}
+
+func lostWork(s domain.Survey, spot domain.Spot) string {
+	if s.Hold == "" || domain.LosesWork(s.Hold) {
+		return s.Hold
+	}
+	lost := ""
+	s.Any(func(step domain.Step) bool {
+		lost = spot.LostWork(step)
+		return lost != ""
+	})
+	return lost
+}
+
+func (p *Policy) alwaysAsksWhy(s domain.Survey) string {
+	if s.Exhausted {
+		return domain.ExhaustedAsks
+	}
+	if s.Original {
+		return domain.OriginalAsks
+	}
+	why := ""
+	s.Any(func(step domain.Step) bool {
+		why = domain.AlwaysAsksWhy(step.Words(), p.asklist())
+		return why != ""
+	})
+	return why
+}
+
+func (p *Policy) commandHold(s domain.Survey, spot domain.Spot) string {
+	switch {
+	case s.Exhausted:
+		return domain.HoldExhausted
+	case s.Unreadable:
+		return domain.HoldUnreadable
+	case s.TooDeep:
+		return domain.HoldNesting
+	case s.Original:
+		return domain.HoldReadOriginal
+	}
+	if hold := domain.PipeHold(s.Steps); hold != "" {
+		return hold
+	}
+	for _, step := range s.Steps {
+		if hold := domain.HoldBuiltin(step.Words()); hold != "" {
+			return hold
+		}
+		if hold := p.asklist().Hold(step.Words()); hold != "" {
+			return hold
+		}
+		if hold := spot.CallHold(step); hold != "" {
+			return hold
+		}
+		for i, script := range step.Scripts {
+			if hold := script.Hold(); hold != "" {
+				return hold
+			}
+			if hold := p.commandHold(step.Inner[i], spot); hold != "" {
+				return hold
+			}
+		}
+	}
+	for _, w := range s.Writes {
+		if hold := spot.WriteHold(w); hold != "" {
+			return hold
+		}
+	}
+	if spot.Effort.Spent() {
+		return domain.HoldExhausted
+	}
+	return ""
+}
+
+func alwaysAsks(req domain.ApprovalRequest) bool {
+	return req.Shell.AlwaysAsks != ""
 }
 
 func (p *Policy) asklist() domain.Asklist {
@@ -234,24 +400,6 @@ func (p *Policy) asklist() domain.Asklist {
 		return domain.Asklist{}
 	}
 	return p.cfg.Asklist.Asklist()
-}
-
-func (p *Policy) callsAlwaysAsk(c domain.Classification, root string, depth int) string {
-	for _, words := range c.Calls {
-		reached := domain.Unwrap(words)
-		if why := domain.AlwaysAsksWhy(reached.Commands, p.asklist()); why != "" {
-			return why
-		}
-		if depth == domain.MaxShellDepth {
-			continue
-		}
-		for _, script := range reached.Scripts {
-			if why := p.callsAlwaysAsk(p.cfg.Classifier.Classify(script, root), root, depth+1); why != "" {
-				return why
-			}
-		}
-	}
-	return ""
 }
 
 func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (domain.Decision, bool) {
@@ -268,7 +416,7 @@ func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (do
 			return decision, true
 		}
 		if held := p.gitHold(ctx, req.SessionRoot); held != "" {
-			req.Reason = domain.AsksBecause(held)
+			req.Reason = domain.AsksAlso(domain.AsksBecause(held), req.Shell.LostWork)
 			return domain.Decision{}, false
 		}
 		decision.HardenGit = true
@@ -277,12 +425,23 @@ func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (do
 		if p.cfg.MCPAllowlist == nil {
 			return domain.Decision{}, false
 		}
-		entry, listed := domain.FindMCPAllow(p.cfg.MCPAllowlist.MCPTools(), req.Action.Tool)
-		if !listed {
+		if changed, _ := p.changedTool(req.Action); changed != "" {
+			req.Reason = domain.AsksBecause(changed)
 			return domain.Decision{}, false
 		}
-		if entry.Fingerprint != req.Action.MCP.Fingerprint {
-			req.Reason = domain.AsksBecause(domain.MCPChangedNotice(req.Action.Tool))
+		if _, listed := domain.FindMCPAllow(p.cfg.MCPAllowlist.MCPTools(), req.Action.Tool); !listed {
+			return domain.Decision{}, false
+		}
+		return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: req.Action.Tool}, true
+	case domain.ActionExtension:
+		if !p.extensionAlwaysAllowable(req.Action.Extension) {
+			return domain.Decision{}, false
+		}
+		if changed, _ := p.changedTool(req.Action); changed != "" {
+			req.Reason = domain.AsksBecause(changed)
+			return domain.Decision{}, false
+		}
+		if _, listed := domain.FindExtensionAllow(p.cfg.ExtensionAllowlist.ExtensionTools(), req.Action.Tool); !listed {
 			return domain.Decision{}, false
 		}
 		return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: req.Action.Tool}, true
@@ -290,13 +449,25 @@ func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (do
 	return domain.Decision{}, false
 }
 
+func (p *Policy) extensionAlwaysAllowable(c domain.ExtensionCall) bool {
+	return p.cfg.ExtensionAllowlist != nil && len(c.ReachesOutside(p.cfg.RootHoldsHome)) == 0
+}
+
+func (p *Policy) onAllowlist(req domain.ApprovalRequest) bool {
+	_, listed := p.listed(req)
+	return listed
+}
+
 func (p *Policy) listed(req domain.ApprovalRequest) (domain.Decision, bool) {
+	if req.Shell.Original || req.Shell.Exhausted {
+		return domain.Decision{}, false
+	}
 	if p.cfg.Allowlist != nil {
 		if entry, ok := p.cfg.Allowlist.Current().Match(req.Shell.Words); ok {
 			return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: entry.String()}, true
 		}
 	}
-	if p.alwaysAsks(req) {
+	if alwaysAsks(req) {
 		return domain.Decision{}, false
 	}
 	if entry, ok := p.session.match(req.Shell.Words); ok {
@@ -327,7 +498,7 @@ func (p *Policy) offer(req domain.ApprovalRequest) domain.Offer {
 	var o domain.Offer
 	switch req.Action.Kind {
 	case domain.ActionCommand:
-		if p.cfg.Allowlist != nil && req.Shell.Simple && req.Shell.PathTrap == "" && len(req.Shell.Words) > 0 && !p.alwaysAsks(req) {
+		if p.cfg.Allowlist != nil && req.Shell.Simple && req.Shell.PathTrap == "" && len(req.Shell.Words) > 0 && !alwaysAsks(req) {
 			if _, listed := p.listed(req); !listed {
 				o.AlwaysAllow = true
 				o.AllowlistPath = p.cfg.Allowlist.Path()
@@ -340,6 +511,11 @@ func (p *Policy) offer(req domain.ApprovalRequest) domain.Offer {
 			o.AlwaysAllow = true
 			o.AllowlistPath = p.cfg.MCPAllowlist.Path()
 		}
+	case domain.ActionExtension:
+		if p.extensionAlwaysAllowable(req.Action.Extension) {
+			o.AlwaysAllow = true
+			o.AllowlistPath = p.cfg.ExtensionAllowlist.Path()
+		}
 	}
 	return o
 }
@@ -348,31 +524,47 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 	if req.Reason == "" {
 		req.Reason = p.reason(req)
 	}
+	if req.Shell.OtherConfig != "" {
+		req.Notice = joinNotices(req.Notice, req.Shell.OtherConfig)
+	}
 	if ctx.Err() != nil {
 		return cancelled(req.Reason), nil
 	}
 	if p.prompter == nil {
-		return noChannel(req), nil
+		return noChannel(req, p.autopilotWouldRun(req)), nil
 	}
-	if !p.waitTurn(ctx) {
+	turn := p.waitTurn(ctx)
+	if turn == turnCancelled {
 		return cancelled(req.Reason), nil
 	}
 	defer func() { <-p.turn }()
+	if turn == turnAfterOthers {
+		req.Shell = p.classify(ctx, req)
+	}
 	if d, ok := p.allowedMeanwhile(ctx, req); ok {
 		return d, nil
 	}
+	req.Reason = p.namingWhatRunsIt(ctx, req)
 	req.Offer = p.offer(req)
 	req.Batch = p.batch(ctx, req)
 	req.Waiting = func() int { return int(p.waiting.Load()) }
 	answer, err := p.prompter.Ask(ctx, req)
 	switch {
 	case ctx.Err() != nil, errors.Is(err, domain.ErrPromptCancelled):
-		return cancelled(req.Reason), nil
+		decision := cancelled(req.Reason)
+		decision.Prompted = true
+		return decision, nil
 	case errors.Is(err, domain.ErrNoChannel):
-		return noChannel(req), nil
+		return noChannel(req, p.autopilotWouldRun(req)), nil
 	case err != nil:
 		return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
 	}
+	decision, err := p.answered(ctx, req, answer)
+	decision.Prompted = err == nil
+	return decision, err
+}
+
+func (p *Policy) answered(ctx context.Context, req domain.ApprovalRequest, answer domain.Answer) (domain.Decision, error) {
 	switch answer.Choice {
 	case domain.ChoiceAllowOnce:
 		return userDecision(true, req.Reason), nil
@@ -384,6 +576,15 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: always allowing this tool wasn't offered", req.CallID)
 			}
 			if err := p.addMCPTool(ctx, domain.MCPAllowEntry{Tool: req.Action.Tool, Fingerprint: req.Action.MCP.Fingerprint}); err != nil {
+				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+			}
+			return userDecision(true, req.Reason), nil
+		}
+		if req.Action.Kind == domain.ActionExtension {
+			if !req.Offer.AlwaysAllow {
+				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: always allowing this tool wasn't offered", req.CallID)
+			}
+			if err := p.addExtensionTool(ctx, domain.ExtensionAllowEntry{Tool: req.Action.Tool, SHA256: req.Action.Extension.SHA256}); err != nil {
 				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
 			}
 			return userDecision(true, req.Reason), nil
@@ -410,22 +611,37 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 	return domain.Decision{}, fmt.Errorf("ask for approval of call %s: unknown choice %d", req.CallID, answer.Choice)
 }
 
-func (p *Policy) waitTurn(ctx context.Context) bool {
+type turn int
+
+const (
+	turnAtOnce turn = iota
+	turnAfterOthers
+	turnCancelled
+)
+
+func (p *Policy) waitTurn(ctx context.Context) turn {
 	p.waiting.Add(1)
 	defer p.waiting.Add(-1)
 	select {
 	case p.turn <- struct{}{}:
-		return true
+		return turnAtOnce
+	default:
+	}
+	select {
+	case p.turn <- struct{}{}:
+		return turnAfterOthers
 	case <-ctx.Done():
-		return false
+		return turnCancelled
 	}
 }
 
 func (p *Policy) allowedMeanwhile(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, bool) {
-	if d, ok := p.granted(&req); ok {
-		return d, true
+	if req.Extension == "" {
+		if d, ok := p.granted(&req); ok {
+			return d, true
+		}
 	}
-	if req.OutcomeUnknownRepeat {
+	if req.MustAsk() {
 		return domain.Decision{}, false
 	}
 	return p.automatic(ctx, &req)
@@ -449,15 +665,24 @@ func (p *Policy) addEntry(ctx context.Context, entry domain.Entry) error {
 
 func (p *Policy) addMCPTool(ctx context.Context, entry domain.MCPAllowEntry) error {
 	kind, err := p.cfg.MCPAllowlist.AllowMCPTool(entry)
-	effect := domain.Effect{Kind: kind, Tool: entry.Tool, Path: p.cfg.MCPAllowlist.Path()}
-	if err != nil {
-		effect.Kind, effect.Err = domain.EffectAllowlistFailed, err
+	return p.reportToolAllowed(ctx, domain.Effect{Kind: kind, Tool: entry.Tool, List: domain.MCPToolList, Path: p.cfg.MCPAllowlist.Path(), Err: err}, domain.PolicyChange{AddedMCPTool: entry.Tool})
+}
+
+func (p *Policy) addExtensionTool(ctx context.Context, entry domain.ExtensionAllowEntry) error {
+	kind, err := p.cfg.ExtensionAllowlist.AllowExtensionTool(entry)
+	return p.reportToolAllowed(ctx, domain.Effect{Kind: kind, Tool: entry.Tool, List: domain.ExtensionToolList, Path: p.cfg.ExtensionAllowlist.Path(), Err: err}, domain.PolicyChange{AddedExtensionTool: entry.Tool})
+}
+
+func (p *Policy) reportToolAllowed(ctx context.Context, effect domain.Effect, change domain.PolicyChange) error {
+	if effect.Err != nil {
+		effect.Kind = domain.EffectAllowlistFailed
 	}
 	reportErr := p.prompter.Report(ctx, effect)
 	if effect.Kind != domain.EffectAllowlistAdded && effect.Kind != domain.EffectAllowlistUpdated {
 		return reportErr
 	}
-	return errors.Join(reportErr, p.record(ctx, domain.PolicyChange{Trigger: domain.TriggerAlwaysAllow, AddedMCPTool: entry.Tool, Autopilot: p.Autopilot()}))
+	change.Trigger, change.Autopilot = domain.TriggerAlwaysAllow, p.Autopilot()
+	return errors.Join(reportErr, p.record(ctx, change))
 }
 
 func userDecision(allowed bool, reason string) domain.Decision {
@@ -468,49 +693,85 @@ func cancelled(reason string) domain.Decision {
 	return domain.Decision{Allowed: false, Source: domain.SourceCancelled, Detail: detailCancelled, Reason: reason}
 }
 
-func noChannel(req domain.ApprovalRequest) domain.Decision {
+func (p *Policy) autopilotWouldRun(req domain.ApprovalRequest) bool {
+	return !req.MustAsk() && req.Asker == "" && !p.cfg.RootHoldsHome && p.hold(req) == ""
+}
+
+func noChannel(req domain.ApprovalRequest, autopilotWouldRun bool) domain.Decision {
 	detail := detailNoChannel
 	switch {
 	case req.OutcomeUnknownRepeat:
 		detail = detailRepeat
-	case req.Autopilot:
+	case req.Autopilot, !autopilotWouldRun:
 		detail = detailNoTerminal
+	case req.Reason == domain.AsksAutopilotOff:
+		detail = detailOffNoAsking
 	}
 	return domain.Decision{Allowed: false, Source: domain.SourceNoChannel, Detail: joinNotices(joinNotices(req.Notice, req.Reason), detail), Reason: req.Reason}
 }
 
 func (p *Policy) reason(req domain.ApprovalRequest) string {
-	a := req.Action
+	lost := req.Shell.LostWork
+	switch first := p.firstReason(req); {
+	case first != "":
+		return domain.AsksAlso(first, lost)
+	case lost != "":
+		return domain.AsksWithoutAutopilot(lost)
+	}
+	return p.usualReason(req)
+}
+
+func (p *Policy) firstReason(req domain.ApprovalRequest) string {
 	switch {
 	case req.OutcomeUnknownRepeat:
 		return domain.AsksRepeat
+	case req.ToolChanged:
+		return domain.AsksToolChanged(req.Action.Tool)
 	case req.Asker != "" && p.Autopilot():
 		return domain.AsksReviewer
-	case a.Kind == domain.ActionCommand:
+	case alwaysAsks(req):
+		return domain.AsksBecause(req.Shell.AlwaysAsks)
+	case req.Shell.PathTrap != "" && p.onAllowlist(req):
+		return domain.AsksPathTrap
+	}
+	return ""
+}
+
+func (p *Policy) usualReason(req domain.ApprovalRequest) string {
+	a := req.Action
+	switch a.Kind {
+	case domain.ActionCommand:
 		switch {
+		case req.Shell.QuotedWord:
+			return domain.AsksQuotedWord
 		case !req.Shell.Simple:
 			return domain.AsksNotPlain
-		case req.Shell.PathTrap != "":
-			return domain.AsksPathTrap
-		}
-		if why := p.alwaysAsksWhy(req); why != "" {
-			return domain.AsksBecause(why)
 		}
 		return domain.AsksNotAllowlisted
-	case a.Kind == domain.ActionEdit:
-		switch a.Edit.Location {
-		case domain.LocationOutside:
+	case domain.ActionEdit:
+		switch {
+		case a.Edit.ReadOnly && a.Edit.Location == domain.LocationOutside:
+			return domain.AsksOutsideReadOnly
+		case a.Edit.ReadOnly && a.Edit.Location == domain.LocationProtected:
+			return domain.AsksProtectedReadOnly
+		case a.Edit.ReadOnly:
+			return domain.AsksReadOnly
+		case a.Edit.Location == domain.LocationOutside:
 			return domain.AsksOutside
-		case domain.LocationProtected:
+		case a.Edit.Location == domain.LocationProtected:
 			return domain.AsksProtected
 		}
-	case a.Kind == domain.ActionMCP:
+	case domain.ActionMCP:
 		return domain.AsksMCPNotAllowed(a.Tool)
-	case a.Kind == domain.ActionRead, a.Kind == domain.ActionSearch:
+	case domain.ActionExtension:
+		return domain.AsksExtension(a.Extension, a.Extension.ReachesOutside(p.cfg.RootHoldsHome))
+	case domain.ActionRead, domain.ActionSearch:
 		switch {
+		case a.Read.HardLinked:
+			return domain.AsksHardLink
 		case a.Read.Location == domain.LocationOutside:
 			return domain.AsksOutside
-		case domain.SecretName(a.Read.Path) || domain.SecretName(a.Read.Real):
+		case a.Read.Secret():
 			return domain.AsksSecret
 		case p.cfg.RootHoldsHome:
 			return domain.AsksHomeRoot

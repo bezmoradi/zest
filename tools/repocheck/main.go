@@ -22,7 +22,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: repocheck comments <root> < file-list | repocheck tags <dir> | repocheck pins <root> | repocheck changelog <root> | repocheck instructions <root> <max-bytes>")
+		fmt.Fprintln(os.Stderr, "usage: repocheck comments <root> < file-list | repocheck tags <dir> | repocheck pins <root> | repocheck required <root> | repocheck timing <root> | repocheck changelog <root> | repocheck instructions <root> <max-bytes> | repocheck wasm <dir>")
 		os.Exit(2)
 	}
 	var problems []string
@@ -46,12 +46,30 @@ func main() {
 			os.Exit(2)
 		}
 		problems, err = checkPins(os.Args[2])
+	case "required":
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "usage: repocheck required <root>")
+			os.Exit(2)
+		}
+		problems, err = checkRequired(os.Args[2])
+	case "timing":
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "usage: repocheck timing <root>")
+			os.Exit(2)
+		}
+		problems, err = checkTiming(os.Args[2])
 	case "changelog":
 		if len(os.Args) != 3 {
 			fmt.Fprintln(os.Stderr, "usage: repocheck changelog <root>")
 			os.Exit(2)
 		}
 		problems, err = checkChangelog(os.Args[2])
+	case "wasm":
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "usage: repocheck wasm <dir>")
+			os.Exit(2)
+		}
+		problems, err = checkWasm(os.Args[2])
 	case "instructions":
 		if len(os.Args) != 4 {
 			fmt.Fprintln(os.Stderr, "usage: repocheck instructions <root> <max-bytes>")
@@ -118,10 +136,12 @@ func checkComments(root string, list io.Reader) ([]string, error) {
 }
 
 type hashSyntax struct {
-	quotes   string
-	escapes  string
-	markers  string
-	anywhere bool
+	quotes     string
+	escapes    string
+	markers    string
+	anywhere   bool
+	wordBreaks string
+	backslash  bool
 }
 
 var (
@@ -130,6 +150,8 @@ var (
 	tomlSyntax      = hashSyntax{quotes: `"'`, escapes: `"`, markers: "#", anywhere: true}
 	awkSyntax       = hashSyntax{quotes: `"`, escapes: `"`, markers: "#", anywhere: true}
 	gitConfigSyntax = hashSyntax{quotes: `"`, escapes: `"`, markers: "#;", anywhere: true}
+	shellSyntax     = hashSyntax{quotes: `"'`, escapes: `"`, markers: "#", wordBreaks: ";&|()<>", backslash: true}
+	makeSyntax      = hashSyntax{markers: "#", anywhere: true, backslash: true}
 )
 
 func commentCheck(path string) (func(string, []byte) []string, bool) {
@@ -148,8 +170,11 @@ func commentCheck(path string) (func(string, []byte) []string, bool) {
 		return tomlSyntax.comments, true
 	case base == ".gitmodules", base == ".lfsconfig":
 		return gitConfigSyntax.comments, true
-	case base == "Makefile", base == ".gitignore", base == ".dockerignore", strings.HasPrefix(base, "Dockerfile"), ext == ".sh",
-		base == "CODEOWNERS", base == ".gitattributes":
+	case base == "Makefile":
+		return makefileComments, true
+	case ext == ".sh", base == "pre-commit", base == "pre-push", strings.HasPrefix(base, "Dockerfile"):
+		return shellSyntax.comments, true
+	case base == ".gitignore", base == ".dockerignore", base == "CODEOWNERS", base == ".gitattributes":
 		return plainSyntax.comments, true
 	case ext == ".json", ext == ".mod", ext == ".sum", ext == ".gz", base == "LICENSE", base == "SHA256SUMS":
 		return nil, true
@@ -166,24 +191,46 @@ func goComments(path string, data []byte) []string {
 		problems = append(problems, fmt.Sprintf("%s: %s", pos, msg))
 	}, scanner.ScanComments)
 	for {
-		pos, tok, _ := s.Scan()
+		pos, tok, lit := s.Scan()
 		if tok == token.EOF {
 			break
 		}
-		if tok == token.COMMENT {
+		if tok == token.COMMENT && !isGoDirective(lit) {
 			problems = append(problems, fmt.Sprintf("%s: comment", fset.Position(pos)))
 		}
 	}
 	return problems
 }
 
+func isGoDirective(comment string) bool {
+	name, found := strings.CutPrefix(comment, "//go:")
+	if !found || name == "" {
+		return false
+	}
+	c := name[0]
+	return 'a' <= c && c <= 'z' || '0' <= c && c <= '9'
+}
+
 func (s hashSyntax) comments(path string, data []byte) []string {
+	return scanLines(path, data, func(string) hashSyntax { return s })
+}
+
+func makefileComments(path string, data []byte) []string {
+	return scanLines(path, data, func(line string) hashSyntax {
+		if strings.HasPrefix(line, "\t") {
+			return shellSyntax
+		}
+		return makeSyntax
+	})
+}
+
+func scanLines(path string, data []byte, syntaxFor func(string) hashSyntax) []string {
 	var problems []string
 	for i, line := range strings.Split(string(data), "\n") {
 		if i == 0 && strings.HasPrefix(line, "#!") {
 			continue
 		}
-		if col := s.scan(line); col >= 0 {
+		if col := syntaxFor(line).scan(line); col >= 0 {
 			problems = append(problems, fmt.Sprintf("%s:%d:%d: comment", path, i+1, col+1))
 		}
 	}
@@ -192,10 +239,14 @@ func (s hashSyntax) comments(path string, data []byte) []string {
 
 func (s hashSyntax) scan(line string) int {
 	var quote byte
-	prevSpace := true
+	wordStart := true
 	for i := 0; i < len(line); i++ {
 		c := line[i]
 		switch {
+		case quote == 0 && s.backslash && c == '\\':
+			i++
+			wordStart = false
+			continue
 		case quote != 0:
 			if c == '\\' && strings.IndexByte(s.escapes, quote) >= 0 {
 				i++
@@ -204,10 +255,10 @@ func (s hashSyntax) scan(line string) int {
 			}
 		case strings.IndexByte(s.quotes, c) >= 0:
 			quote = c
-		case strings.IndexByte(s.markers, c) >= 0 && (s.anywhere || prevSpace):
+		case strings.IndexByte(s.markers, c) >= 0 && (s.anywhere || wordStart):
 			return i
 		}
-		prevSpace = c == ' ' || c == '\t'
+		wordStart = quote == 0 && (c == ' ' || c == '\t' || strings.IndexByte(s.wordBreaks, c) >= 0)
 	}
 	return -1
 }
@@ -321,17 +372,25 @@ func checkTags(dir string) ([]string, error) {
 }
 
 var (
-	actionSHA   = regexp.MustCompile(`@([0-9a-f]{40})\b`)
-	sha256Hex   = regexp.MustCompile(`\b([0-9a-f]{64})\b`)
-	makeVersion = regexp.MustCompile(`(?m)^[A-Z_]+_VERSION[ \t]*:=[ \t]*(\S+)`)
+	actionSHA     = regexp.MustCompile(`@([0-9a-f]{40})\b`)
+	sha256Hex     = regexp.MustCompile(`\b([0-9a-f]{64})\b`)
+	scriptVersion = regexp.MustCompile(`(?m)^[a-z_]+_version=(\S+)$`)
 )
+
+func filesNamed(dir, pattern string) ([]string, error) {
+	names, err := fs.Glob(os.DirFS(dir), pattern)
+	for i, name := range names {
+		names[i] = filepath.Join(dir, name)
+	}
+	return names, err
+}
 
 func checkPins(root string) ([]string, error) {
 	doc, err := os.ReadFile(filepath.Join(root, "docs", "development.md"))
 	if err != nil {
 		return nil, err
 	}
-	workflows, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
+	workflows, err := filesNamed(filepath.Join(root, ".github", "workflows"), "*.yml")
 	if err != nil {
 		return nil, err
 	}
@@ -339,7 +398,13 @@ func checkPins(root string) ([]string, error) {
 	for _, w := range workflows {
 		sources[w] = []*regexp.Regexp{actionSHA, sha256Hex}
 	}
-	sources[filepath.Join(root, "Makefile")] = []*regexp.Regexp{makeVersion, sha256Hex}
+	scripts, err := filesNamed(filepath.Join(root, "scripts"), "*.sh")
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range scripts {
+		sources[s] = []*regexp.Regexp{scriptVersion, sha256Hex}
+	}
 	for _, f := range []string{
 		filepath.Join("proctor", "environments", "image", "Dockerfile"),
 		filepath.Join("proctor", "environments", "compose.yaml"),
@@ -429,7 +494,11 @@ func checkChangelog(root string) ([]string, error) {
 		if len(sections) > 0 && strings.Contains(line, breakingMarker) && !strings.HasPrefix(line, breakingBullet) {
 			add(n, "%s may only start an entry, as %q", breakingMarker, breakingBullet+"…")
 		}
-		if strings.HasPrefix(line, "- ") && len(sections) > 0 {
+		if strings.HasPrefix(line, "- ") {
+			if len(sections) == 0 {
+				add(n, "an entry stands above the first heading, where the release notes don't take it")
+				continue
+			}
 			sections[len(sections)-1].entries++
 		}
 		if !strings.HasPrefix(line, "## ") {
@@ -499,7 +568,7 @@ func checkInstructions(root string, max int) ([]string, error) {
 		return nil, err
 	}
 	if len(data) > max {
-		problems = append(problems, fmt.Sprintf("%s: %d bytes, over its budget of %d (INSTRUCTIONS_MAX_BYTES in the Makefile); move scoped rules to %s/ or a folder's own CLAUDE.md", rootInstructions, len(data), max, rulesDir))
+		problems = append(problems, fmt.Sprintf("%s: %d bytes, over its budget of %d (instructions_max_bytes in scripts/lint.sh); move scoped rules to %s/ or a folder's own CLAUDE.md", rootInstructions, len(data), max, rulesDir))
 	}
 	linked := map[string]bool{}
 	for _, m := range ruleLink.FindAllStringSubmatch(string(data), -1) {
@@ -510,7 +579,7 @@ func checkInstructions(root string, max int) ([]string, error) {
 			problems = append(problems, fmt.Sprintf("%s: links %s, which doesn't exist", rootInstructions, l))
 		}
 	}
-	rules, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(rulesDir), "*.md"))
+	rules, err := filesNamed(filepath.Join(root, filepath.FromSlash(rulesDir)), "*.md")
 	if err != nil {
 		return nil, err
 	}

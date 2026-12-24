@@ -31,6 +31,8 @@ func hostError(err error, id string) error {
 	var fixed *session.FixedSettingError
 	var invalid *InvalidError
 	switch {
+	case errors.Is(err, context.Canceled):
+		return newError(codeCancelled, "Request cancelled: it was stopped before it finished")
 	case errors.Is(err, session.ErrNotFound), errors.Is(err, session.ErrInvalidID):
 		return sessionNotFound(id)
 	case errors.As(err, &fixed), errors.As(err, &invalid), errors.Is(err, session.ErrLocked):
@@ -62,15 +64,10 @@ func rootParam(cwd *string, method string) (string, error) {
 
 func mcpParams(list []mcpServerParam) ([]MCPServer, error) {
 	var out []MCPServer
-	seen := map[string]bool{}
 	for i, p := range list {
 		if p.Name == "" {
 			return nil, invalidParams("Invalid params: MCP server %d has no name", i+1)
 		}
-		if seen[p.Name] {
-			return nil, invalidParams("Invalid params: two MCP servers are named %q", p.Name)
-		}
-		seen[p.Name] = true
 		server := MCPServer{Name: p.Name}
 		switch p.Type {
 		case "stdio":
@@ -127,12 +124,10 @@ func (a *Agent) register(s *sess) error {
 	return nil
 }
 
-func (a *Agent) unregister(id string) *sess {
+func (a *Agent) unregister(id string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	s := a.sessions[id]
 	delete(a.sessions, id)
-	return s
 }
 
 func (a *Agent) newSession(ctx context.Context, params jsontext.Value) (any, error) {
@@ -152,7 +147,7 @@ func (a *Agent) newSession(ctx context.Context, params jsontext.Value) (any, err
 		return nil, err
 	}
 	s := newSess(a, root, servers)
-	host, err := a.cfg.Host.New(ctx, Setup{Root: root, MCPServers: servers, Sink: s, Prompter: s})
+	host, err := a.cfg.Host.New(ctx, Setup{Root: root, MCPServers: servers, Sink: s, Prompter: s, Asker: s})
 	if err != nil {
 		return nil, hostError(err, "")
 	}
@@ -194,7 +189,7 @@ func (a *Agent) resumeSession(ctx context.Context, params jsontext.Value) (any, 
 		return s.resync(root, servers, replay)
 	}
 	s := newSess(a, root, servers)
-	host, err := a.cfg.Host.Resume(ctx, id, Setup{Root: root, MCPServers: servers, Sink: s, Prompter: s})
+	host, err := a.cfg.Host.Resume(ctx, id, Setup{Root: root, MCPServers: servers, Sink: s, Prompter: s, Asker: s})
 	if err != nil {
 		return nil, hostError(err, id)
 	}
@@ -258,7 +253,7 @@ func sameServer(a, b MCPServer) bool {
 func (s *sess) syncInfo(entries []session.Entry) {
 	for _, e := range entries {
 		if userPrompt(e) {
-			s.sendNow(infoUpdate{SessionUpdate: "session_info_update", Title: s.a.cfg.Sanitizer.Sanitize(session.FirstLine(session.StripContextBlocks(instructions.StripBlocks(e.Prompt())), titleRunes))})
+			s.sendNow(infoUpdate{SessionUpdate: "session_info_update", Title: s.a.cfg.Sanitizer.Sanitize(session.FirstLine(e.Prompt(instructions.StripBlocks), titleRunes))})
 			break
 		}
 	}
@@ -309,7 +304,7 @@ func (a *Agent) listSessions(_ context.Context, params jsontext.Value) (any, err
 	}
 	end := min(offset+listPage, len(matched))
 	for _, sum := range matched[offset:end] {
-		info := sessionInfo{SessionID: sum.ID, Cwd: sum.Root, Title: a.cfg.Sanitizer.Sanitize(session.FirstLine(session.StripContextBlocks(instructions.StripBlocks(sum.FirstPrompt)), titleRunes))}
+		info := sessionInfo{SessionID: sum.ID, Cwd: sum.Root, Title: a.cfg.Sanitizer.Sanitize(session.FirstLine(sum.FirstPrompt, titleRunes))}
 		if !sum.LastActivity.IsZero() {
 			info.UpdatedAt = sum.LastActivity.UTC().Format(time.RFC3339)
 		}

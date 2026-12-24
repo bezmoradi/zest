@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -59,9 +60,9 @@ type reasoning struct {
 
 type apiRequest struct {
 	Model           string     `json:"model"`
-	Instructions    string     `json:"instructions,omitzero"`
 	Input           []any      `json:"input"`
 	Tools           []any      `json:"tools,omitzero"`
+	ToolChoice      string     `json:"tool_choice,omitzero"`
 	MaxOutputTokens int        `json:"max_output_tokens"`
 	Reasoning       *reasoning `json:"reasoning,omitzero"`
 	Include         []string   `json:"include"`
@@ -74,18 +75,24 @@ type compactionData struct {
 	Summary string `json:"summary"`
 }
 
+const webSearchName = "web_search"
+
+func (*Adapter) WebTools() []string {
+	return []string{webSearchName}
+}
+
 type webSearchTool struct {
 	Type string `json:"type"`
 }
 
-func buildBody(req domain.Request, effort string, extra []inputMessage, noTools bool) ([]byte, error) {
+func buildBody(req domain.Request, effort string, extra []inputMessage, summarize bool) ([]byte, error) {
 	if req.Model == "" {
 		return nil, errors.New("no model given")
 	}
 	if req.MaxOutputTokens <= 0 {
 		return nil, errors.New("the output token limit must be positive")
 	}
-	input, err := convert(req.Messages, len(extra))
+	input, err := convert(req.System, req.Messages, len(extra))
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +101,6 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, noTools 
 	}
 	body := apiRequest{
 		Model:           req.Model,
-		Instructions:    req.System,
 		Input:           input,
 		MaxOutputTokens: req.MaxOutputTokens,
 		Include:         []string{"reasoning.encrypted_content"},
@@ -103,7 +109,7 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, noTools 
 	if effort != "" {
 		body.Reasoning = &reasoning{Effort: effort}
 	}
-	if !req.NoToolUse && !noTools && len(req.Tools) > 0 {
+	if len(req.Tools) > 0 {
 		body.Tools = make([]any, 0, len(req.Tools)+1)
 		for _, spec := range req.Tools {
 			schema := jsontext.Value(spec.InputSchema)
@@ -112,8 +118,11 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, noTools 
 			}
 			body.Tools = append(body.Tools, apiTool{Type: "function", Name: spec.Name, Description: spec.Description, Parameters: schema})
 		}
-		if req.Web {
-			body.Tools = append(body.Tools, webSearchTool{Type: "web_search"})
+		if req.WebNow() {
+			body.Tools = append(body.Tools, webSearchTool{Type: webSearchName})
+		}
+		if req.NoToolUse || summarize {
+			body.ToolChoice = "none"
 		}
 	}
 	return json.Marshal(body)
@@ -141,10 +150,13 @@ func summaryOf(m domain.Message) (string, bool) {
 	return "", false
 }
 
-func convert(messages []domain.Message, extra int) ([]any, error) {
+func convert(system string, messages []domain.Message, extra int) ([]any, error) {
 	start, summary := lastSummary(messages)
 	messages = messages[start+1:]
-	out := make([]any, 0, len(messages)+1+extra)
+	out := make([]any, 0, len(messages)+2+extra)
+	if system != "" {
+		out = append(out, inputMessage{Role: "developer", Content: system})
+	}
 	if start >= 0 {
 		out = append(out, inputMessage{Role: "user", Content: summaryLead + summary})
 	}
@@ -209,8 +221,20 @@ func imagePart(img domain.Image) contentPart {
 	return contentPart{Type: "input_image", Detail: "auto", ImageURL: "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)}
 }
 
+func saysNothing(b domain.Block) bool {
+	if b.Kind != domain.BlockOpaque {
+		return b.Kind == domain.BlockText && strings.TrimSpace(b.Text) == ""
+	}
+	var item outputItem
+	return json.Unmarshal(b.Provider.Raw, &item) == nil && (item.Type == reasoningItem || item.Type == messageItem)
+}
+
 func appendAssistant(out []any, m domain.Message) []any {
-	for _, b := range m.Blocks {
+	blocks := m.Blocks
+	for len(blocks) > 0 && saysNothing(blocks[len(blocks)-1]) {
+		blocks = blocks[:len(blocks)-1]
+	}
+	for _, b := range blocks {
 		if b.Provider.Provider == Name && len(b.Provider.Raw) > 0 {
 			out = append(out, jsontext.Value(b.Provider.Raw))
 			continue

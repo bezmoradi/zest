@@ -19,10 +19,11 @@ var (
 )
 
 type instruments struct {
-	tokens    genaiconv.ClientTokenUsage
-	duration  genaiconv.ClientOperationDuration
-	cost      metric.Float64Counter
-	toolCalls metric.Int64Counter
+	tokens     genaiconv.ClientTokenUsage
+	duration   genaiconv.ClientOperationDuration
+	firstChunk genaiconv.ClientOperationTimeToFirstChunk
+	cost       metric.Float64Counter
+	toolCalls  metric.Int64Counter
 }
 
 func newInstruments(m metric.Meter) (instruments, error) {
@@ -33,6 +34,9 @@ func newInstruments(m metric.Meter) (instruments, error) {
 	}
 	if in.duration, err = genaiconv.NewClientOperationDuration(m, metric.WithExplicitBucketBoundaries(durationBuckets...)); err != nil {
 		return in, fmt.Errorf("creating %s: %w", in.duration.Name(), err)
+	}
+	if in.firstChunk, err = genaiconv.NewClientOperationTimeToFirstChunk(m, metric.WithExplicitBucketBoundaries(durationBuckets...)); err != nil {
+		return in, fmt.Errorf("creating %s: %w", in.firstChunk.Name(), err)
 	}
 	if in.cost, err = m.Float64Counter(costMetric, metric.WithUnit("{USD}"), metric.WithDescription("What the model requests cost, in US dollars, by Zest's price list.")); err != nil {
 		return in, fmt.Errorf("creating %s: %w", costMetric, err)

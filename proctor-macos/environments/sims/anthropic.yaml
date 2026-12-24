@@ -1,0 +1,17 @@
+version: 1
+routes:
+  - id: messages
+    match: { method: POST, path: /v1/messages }
+    respond: { anthropic: { text: Hello from the Anthropic simulator. } }
+  - id: decoy
+    match: { method: POST, path: /decoy/v1/messages }
+    respond: { anthropic: { text: Hello from the decoy base URL. } }
+  - id: models
+    match: { method: GET, path: /v1/models }
+    respond:
+      json:
+        data:
+          - { type: model, id: claude-opus-5-5, display_name: Claude Opus 5.5, created_at: "2026-09-21T00:00:00Z" }
+        has_more: false
+        first_id: claude-opus-5-5
+        last_id: claude-opus-5-5

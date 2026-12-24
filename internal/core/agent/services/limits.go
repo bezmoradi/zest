@@ -20,11 +20,26 @@ func (r *Runner) SetRunCostLimit(microUSD int64) {
 }
 
 func (r *Runner) budgetForRun() *domain.Budget {
-	if r.sharedBudget != nil {
-		r.sharedBudget.UseLimits(r.limits)
-		return r.sharedBudget
+	if r.lent != nil {
+		return r.lent
 	}
 	return domain.NewBudget(r.limits)
+}
+
+func (r *Runner) countFor(message *domain.Budget) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.messageBudget = message
+}
+
+func (r *Runner) lastMessageBudget() *domain.Budget {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.messageBudget == nil {
+		r.messageBudget = domain.NewBudget(r.limits)
+	}
+	r.messageBudget.UseLimits(r.limits)
+	return r.messageBudget
 }
 
 func (r *Runner) newRun(ctx context.Context) (*run, error) {
@@ -34,14 +49,17 @@ func (r *Runner) newRun(ctx context.Context) (*run, error) {
 		return nil, ErrBusy
 	}
 	rn := &run{Runner: r, ctx: ctx, id: newRunID(), budget: r.budgetForRun(), maxOutputTokens: r.maxOutputTokens, repeats: &domain.RepeatWatch{}}
+	rn.doors = newDoorKeeper(rn)
 	if err := r.recordPendingModel(rn.id); err != nil {
 		return nil, err
 	}
 	if err := r.recordPendingReadOnly(); err != nil {
 		return nil, err
 	}
-	rn.readOnlyRun = r.readOnly
-	rn.offered = r.offeredTools(r.tools, r.readOnly)
+	if err := r.recordPendingBuilder(); err != nil {
+		return nil, err
+	}
+	rn.readOnlyRun, rn.builderRun = r.readOnly, r.builderOn
 	r.activeRun = rn.id
 	return rn, nil
 }

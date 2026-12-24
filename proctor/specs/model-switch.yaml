@@ -8,7 +8,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { model: claude-opus-5-5, usage: { input_tokens: 40, output_tokens: 9 }, content: [{ thinking: { text: "Weighing ms01 for ${run.id}.", signature: "sig-ms01-${run.id}" } }, { redacted_thinking: "redacted-ms01-${run.id}" }, { text: "Opus thought for ${run.id}." }] } }
+            - { anthropic: { model: claude-opus-5-6, usage: { input_tokens: 40, output_tokens: 9 }, content: [{ thinking: { text: "Weighing ms01 for ${run.id}.", signature: "sig-ms01-${run.id}" } }, { redacted_thinking: "redacted-ms01-${run.id}" }, { text: "Opus thought for ${run.id}." }] } }
             - { anthropic: { text: "Sonnet answer for ${run.id}." } }
             - { anthropic: { text: "Resumed on sonnet for ${run.id}.", usage: { input_tokens: 1000, output_tokens: 100 } } }
             - { anthropic: { text: "Same model flag for ${run.id}." } }
@@ -77,14 +77,14 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: 300ms
-        with: { text: "d" }
+        with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: switched
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+claude-sonnet-5-5(?:\x1b\[[0-9;:]*m|[ ])+from the next request.*' }
+          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+Sonnet 5\.5(?:\x1b\[[0-9;:]*m|[ ])+from the next request.*' }
           excludes: { $.stdout_text: [takes effect with /new, "→"] }
       - id: journaled
         do: files.read
@@ -119,7 +119,7 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[0].body.model": claude-opus-5-5
+            "$.entries[0].body.model": claude-opus-5-6
             "$.entries[1].body.model": claude-sonnet-5-5
             "$.entries[1].body.messages[0].content[0].text": "Think first for ${run.id}"
             "$.entries[1].body.messages[1].role": assistant
@@ -192,7 +192,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*resumed session(?:\x1b\[[0-9;:]*m|[ ])+${sid}(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+model(?:\x1b\[[0-9;:]*m|[ ])+claude-sonnet-5-5.*' }
+          matches: { $.stdout_text: '(?s).*resumed session(?:\x1b\[[0-9;:]*m|[ ])+${sid}(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+model(?:\x1b\[[0-9;:]*m|[ ])+Sonnet 5\.5.*' }
       - id: again-exit
         do: zest.stdin
         on: again
@@ -304,14 +304,14 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: 300ms
-        with: { text: "d" }
+        with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: switched
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+claude-sonnet-5-5(?:\x1b\[[0-9;:]*m|[ ])+from the next request.*' }
+          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+Sonnet 5\.5(?:\x1b\[[0-9;:]*m|[ ])+from the next request.*' }
       - id: help
         do: zest.stdin
         on: zest
@@ -323,7 +323,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/model \[<id>\](?:\x1b\[[0-9;:]*m|[ ])+Switch the model from the next request.*' }
+          matches: { $.stdout_text: '(?s).*/model \[claude-fable-5-2\|claude-haiku-5-5\|claude-opus-5-5\|claude-opus-5-6\|claude-sonnet-5-5\|claude-sonnet-5-6\](?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Switch the model for this session or as the default.*' }
           excludes: { $.stdout_text: choose the model for the next /new }
       - id: second-prompt
         do: zest.stdin
@@ -363,7 +363,7 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[0].body.model": claude-opus-5-5
+            "$.entries[0].body.model": claude-opus-5-6
             "$.entries[1].body.model": claude-sonnet-5-5
             "$.entries[1].body.messages[1].content[0].text": "A slow answer arriving word by word for ${run.id}"
             "$.entries[1].body.messages[2].content[0].text": "Now on sonnet for ${run.id}"
@@ -447,14 +447,14 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: 300ms
-        with: { text: "d" }
+        with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: switched-back
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+claude-opus-5-5(?:\x1b\[[0-9;:]*m|[ ])+from the next request.*' }
+          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+Opus 5\.5(?:\x1b\[[0-9;:]*m|[ ])+from the next request.*' }
       - id: second-prompt
         do: zest.stdin
         on: zest
@@ -517,14 +517,14 @@ scenarios:
         do: zest.run
         with: { command: jsonl, args: ["Start for ${run.id}"] }
         expect:
-          equal: { $.exit_code: 0, "$.stdout_json.records[0].model": claude-opus-5-5 }
+          equal: { $.exit_code: 0, "$.stdout_json.records[0].model": claude-opus-5-6 }
         save: { sid: "$.stdout_json.records[0].session_id" }
       - id: continue
         do: zest.run
         with: { command: print-continue-model, args: ["Continue for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Continued on another model for ${run.id}.\n" }
-          contains: { $.stderr_text: "session ${sid} used the model claude-opus-5-5; --model switches it to claude-fixture-other-model from the next request" }
+          contains: { $.stderr_text: "session ${sid} used the model claude-opus-5-6; --model switches it to claude-fixture-other-model from the next request" }
       - id: journaled
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl" }
@@ -538,7 +538,7 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[0].body.model": claude-opus-5-5
+            "$.entries[0].body.model": claude-opus-5-6
             "$.entries[1].body.model": claude-fixture-other-model
             "$.entries[1].body.messages[1].content[0].text": "Started on opus for ${run.id}."
             "$.entries[1].body.messages[2].content[0].text": "Continue for ${run.id}"
@@ -579,7 +579,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*resumed session(?:\x1b\[[0-9;:]*m|[ ])+${newer}(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+model(?:\x1b\[[0-9;:]*m|[ ])+claude-fable-5-2.*session ${newer} used the model claude-opus-5-5; --model switches it to claude-fable-5-2 from the next request.*' }
+          matches: { $.stdout_text: '(?s).*resumed session(?:\x1b\[[0-9;:]*m|[ ])+${newer}(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+model(?:\x1b\[[0-9;:]*m|[ ])+Fable 5\.2.*session ${newer} used the model claude-opus-5-6; --model switches it to claude-fable-5-2 from the next request.*' }
       - id: journaled
         do: files.read
         with: { root: state, path: "sessions/${newer}.jsonl" }
@@ -614,7 +614,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*resumed session(?:\x1b\[[0-9;:]*m|[ ])+${older}(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+model(?:\x1b\[[0-9;:]*m|[ ])+claude-opus-5-5.*' }
+          matches: { $.stdout_text: '(?s).*resumed session(?:\x1b\[[0-9;:]*m|[ ])+${older}(?:\x1b\[[0-9;:]*m|[ ])+·(?:\x1b\[[0-9;:]*m|[ ])+model(?:\x1b\[[0-9;:]*m|[ ])+Opus 5\.6.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -639,14 +639,14 @@ scenarios:
           equal:
             $.count: 3
             $.unmatched: 0
-            "$.entries[1].body.model": claude-opus-5-5
+            "$.entries[1].body.model": claude-opus-5-6
             "$.entries[2].body.model": claude-fable-5-2
             "$.entries[2].body.messages[0].content[0].text": "Newer prompt ${run.id}"
             "$.entries[2].body.messages[2].content[0].text": "Go on with fable ${run.id}"
           length: { "$.entries[2].body.messages": 3 }
 
   - id: ms-06-model-saved
-    name: /model <id> writes the model as model.id in the config file in use, keeping every other byte, says it is now the default for new sessions, /help lists /model [<id>] and no /model save, and a later run starts with it
+    name: /model <id> writes the model as model.id in the config file in use, keeping every other byte, says it is now the default for new sessions, /help lists /model with the provider's model IDs and no /model save, and a later run starts with it
     steps:
       - id: state
         do: zest.run
@@ -692,14 +692,14 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: 300ms
-        with: { text: "d" }
+        with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: switched
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+claude-haiku-5-5(?:\x1b\[[0-9;:]*m|[ ])+from the next request, and the default for new sessions.*' }
+          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+Haiku 5\.5(?:\x1b\[[0-9;:]*m|[ ])+from the next request, and saved for new sessions.*' }
       - id: file
         do: files.read
         with: { root: state, path: "cfg/ms06-${run.id}/config.toml" }
@@ -716,7 +716,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/model \[<id>\](?:\x1b\[[0-9;:]*m|[ ])+Switch the model from the next request and make it the default.*' }
+          matches: { $.stdout_text: '(?s).*/model \[claude-fable-5-2\|claude-haiku-5-5\|claude-opus-5-5\|claude-opus-5-6\|claude-sonnet-5-5\|claude-sonnet-5-6\](?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Switch the model for this session or as the default.*' }
           excludes: { $.stdout_text: /model save }
       - id: exit
         do: zest.stdin
@@ -788,14 +788,14 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: 300ms
-        with: { text: "d" }
+        with: { text: "\r" }
         expect: { equal: { $.closed: false } }
       - id: not-saved
         do: zest.output
         on: zest
         eventually: { within: 15s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+claude-haiku-5-5(?:\x1b\[[0-9;:]*m|[ ])+from the next request, but it couldn.t be saved: .*' }
+          matches: { $.stdout_text: '(?s).*model(?:\x1b\[[0-9;:]*m|[ ])+Haiku 5\.5(?:\x1b\[[0-9;:]*m|[ ])+from the next request, but it couldn.t be saved: .*' }
       - id: unchanged
         do: files.read
         with: { root: state, path: "cfg/ms07-${run.id}/config.toml" }

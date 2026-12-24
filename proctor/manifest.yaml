@@ -1,4 +1,32 @@
 specifications:
+  - id: wasm-extensions
+    path: specs/wasm-extensions.yaml
+  - id: wasm-kinds
+    path: specs/wasm-kinds.yaml
+  - id: wasm-doors
+    path: specs/wasm-doors.yaml
+  - id: wasm-exec-http
+    path: specs/wasm-exec-http.yaml
+  - id: wasm-allow
+    path: specs/wasm-allow.yaml
+  - id: wasm-state
+    path: specs/wasm-state.yaml
+  - id: wasm-model
+    path: specs/wasm-model.yaml
+  - id: wasm-user
+    path: specs/wasm-user.yaml
+  - id: wasm-files
+    path: specs/wasm-files.yaml
+  - id: wasm-net
+    path: specs/wasm-net.yaml
+  - id: wasm-undo
+    path: specs/wasm-undo.yaml
+  - id: wasm-runtime
+    path: specs/wasm-runtime.yaml
+  - id: wasm-menu
+    path: specs/wasm-menu.yaml
+  - id: wasm-refusals
+    path: specs/wasm-refusals.yaml
   - id: smoke
     path: specs/smoke.yaml
   - id: print
@@ -91,14 +119,20 @@ specifications:
     path: specs/model-switch.yaml
   - id: config-set
     path: specs/config-set.yaml
+  - id: saved-modes
+    path: specs/saved-modes.yaml
   - id: welcome
     path: specs/welcome.yaml
   - id: settings
     path: specs/settings.yaml
+  - id: settings-apply
+    path: specs/settings-apply.yaml
   - id: pricing
     path: specs/pricing.yaml
   - id: screen
     path: specs/screen.yaml
+  - id: screen-frames
+    path: specs/screen-frames.yaml
   - id: export
     path: specs/export.yaml
   - id: effort
@@ -111,6 +145,10 @@ specifications:
     path: specs/command-tools.yaml
   - id: undo
     path: specs/undo.yaml
+  - id: undo-folders
+    path: specs/undo-folders.yaml
+  - id: undo-plan
+    path: specs/undo-plan.yaml
   - id: snapshot-git
     path: specs/snapshot-git.yaml
   - id: fork
@@ -171,6 +209,10 @@ specifications:
     path: specs/always-asks.yaml
   - id: autopilot
     path: specs/autopilot.yaml
+  - id: autopilot-list
+    path: specs/autopilot-list.yaml
+  - id: autopilot-paths
+    path: specs/autopilot-paths.yaml
   - id: limit-summary
     path: specs/limit-summary.yaml
   - id: clean-start
@@ -191,3 +233,39 @@ specifications:
     path: specs/read-only.yaml
   - id: web
     path: specs/web.yaml
+  - id: config-knobs
+    path: specs/config-knobs.yaml
+  - id: builder
+    path: specs/builder.yaml
+  - id: narrow-screen
+    path: specs/narrow-screen.yaml
+  - id: undo-safety
+    path: specs/undo-safety.yaml
+  - id: undo-keeps
+    path: specs/undo-keeps.yaml
+  - id: undo-kept
+    path: specs/undo-kept.yaml
+  - id: undo-stopped
+    path: specs/undo-stopped.yaml
+  - id: undo-nested
+    path: specs/undo-nested.yaml
+  - id: append-only
+    path: specs/append-only.yaml
+  - id: approval-keys
+    path: specs/approval-keys.yaml
+  - id: undo-everyday
+    path: specs/undo-everyday.yaml
+  - id: edit-everyday
+    path: specs/edit-everyday.yaml
+  - id: guards-everyday
+    path: specs/guards-everyday.yaml
+  - id: sessions-everyday
+    path: specs/sessions-everyday.yaml
+  - id: journeys-everyday
+    path: specs/journeys-everyday.yaml
+  - id: coverage-b
+    path: specs/coverage-b.yaml
+  - id: coverage-a
+    path: specs/coverage-a.yaml
+  - id: coverage-c
+    path: specs/coverage-c.yaml

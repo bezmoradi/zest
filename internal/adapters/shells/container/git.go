@@ -13,17 +13,18 @@ import (
 	"strings"
 	"syscall"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/bezmoradi/zest/internal/adapters/contain"
 	"github.com/bezmoradi/zest/internal/core/execution/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
-	"golang.org/x/sys/unix"
 )
 
 const (
 	maxGitFileBytes   = 4096
 	maxGitConfigBytes = 1 << 20
 	maxIncludeDepth   = 10
-	quarantinePrefix  = "zest-quarantined-git-"
+	QuarantinePrefix  = "zest-quarantined-git-"
 )
 
 type gitScan struct {
@@ -78,14 +79,14 @@ type protector struct {
 
 func protectedPaths(root string, scan gitScan) ([]string, error) {
 	if len(scan.blocked) > 0 {
-		return nil, fmt.Errorf("can't list %s, which you own or could write into, so a .git a command made there couldn't be found; make it readable or move it out of the project", scan.blocked[0])
+		return nil, refuse("can't list %s, which you own or could write into, so a .git a command made there couldn't be found; make it readable or move it out of the project", scan.blocked[0])
 	}
 	p := &protector{root: root, seen: map[string]bool{}, visited: map[string]bool{}}
 	for _, path := range byDepth(slices.Collect(maps.Keys(scan.entries))) {
 		mode := scan.entries[path]
 		switch {
 		case mode&fs.ModeSymlink != 0:
-			return nil, fmt.Errorf("%s is a symbolic link, which can't be made read-only, so a command could point it at a repository of its own; replace it with the folder itself or a .git file", path)
+			return nil, refuse("%s is a symbolic link, which can't be made read-only, so a command could point it at a repository of its own; replace it with the folder itself or a .git file", path)
 		case mode.IsDir():
 			p.add(path)
 			if err := p.repository(path, filepath.Dir(path)); err != nil {
@@ -129,11 +130,11 @@ func (p *protector) place(path, what string) (string, bool, error) {
 	if contain.Within(p.root, path) {
 		switch {
 		case path == p.root:
-			return "", false, fmt.Errorf("%s names the project folder itself, which can't be made read-only", what)
+			return "", false, refuse("%s names the project folder itself, which can't be made read-only", what)
 		case missing:
-			return "", false, fmt.Errorf("%s names %s inside the project, which doesn't exist, so a command could create it; create it or change the setting", what, path)
+			return "", false, refuse("%s names %s inside the project, which doesn't exist, so a command could create it; create it or change the setting", what, path)
 		case real != path:
-			return "", false, fmt.Errorf("%s names %s inside the project through a symbolic link, which a command could change", what, path)
+			return "", false, refuse("%s names %s inside the project through a symbolic link, which a command could change", what, path)
 		}
 		p.add(path)
 		return path, true, nil
@@ -143,7 +144,7 @@ func (p *protector) place(path, what string) (string, bool, error) {
 	}
 	if contain.Within(p.root, real) {
 		if real == p.root {
-			return "", false, fmt.Errorf("%s names the project folder itself, which can't be made read-only", what)
+			return "", false, refuse("%s names the project folder itself, which can't be made read-only", what)
 		}
 		p.add(real)
 	}
@@ -151,6 +152,14 @@ func (p *protector) place(path, what string) (string, bool, error) {
 }
 
 func (p *protector) gitdirOf(file string) (string, bool, error) {
+	dir, ok, err := gitdirIn(file)
+	if err != nil || !ok {
+		return "", false, err
+	}
+	return p.place(dir, "the .git file "+file)
+}
+
+func gitdirIn(file string) (string, bool, error) {
 	line, ok, err := firstLine(file)
 	if err != nil || !ok {
 		return "", false, err
@@ -163,7 +172,7 @@ func (p *protector) gitdirOf(file string) (string, bool, error) {
 	if !filepath.IsAbs(dir) {
 		dir = filepath.Join(filepath.Dir(file), dir)
 	}
-	return p.place(dir, "the .git file "+file)
+	return dir, true, nil
 }
 
 func (p *protector) repository(gitdir, worktree string) error {
@@ -270,14 +279,14 @@ func expandGitPath(v, base string) (string, bool, error) {
 		name, rest, _ := strings.Cut(v[1:], "/")
 		u, err := user.Lookup(name)
 		if err != nil {
-			return "", false, fmt.Errorf("can't tell where %s points, since the home folder of user %q can't be found (%w); change the setting before you start", v, name, err)
+			return "", false, refuse("can't tell where %s points, since the home folder of user %q can't be found (%v); change the setting before you start", v, name, err)
 		}
 		if u.HomeDir == "" {
-			return "", false, fmt.Errorf("can't tell where %s points, since user %q has no home folder; change the setting before you start", v, name)
+			return "", false, refuse("can't tell where %s points, since user %q has no home folder; change the setting before you start", v, name)
 		}
 		return filepath.Join(u.HomeDir, rest), true, nil
 	case strings.HasPrefix(v, "%(prefix)/"):
-		return "", false, fmt.Errorf("can't tell where %s points, since Zest doesn't know git's install prefix; change the setting before you start", v)
+		return "", false, refuse("can't tell where %s points, since Zest doesn't know git's install prefix; change the setting before you start", v)
 	case filepath.IsAbs(v):
 		return filepath.Clean(v), true, nil
 	}
@@ -481,11 +490,11 @@ func (r *Runner) recheck(callID string) error {
 	if len(changes) == 0 {
 		return nil
 	}
-	return fmt.Errorf("%w: %s; look at it with ls and cat, never with git, whose settings can run programs; no more commands run in this session", domain.ErrIsolationBroken, strings.Join(changes, "; "))
+	return fmt.Errorf("%w: %s; look at it with ls and cat, never with git, whose settings can run programs; no more commands run in this session; if you made a moved .git yourself, rename it back to .git and start a new session", domain.ErrIsolationBroken, strings.Join(changes, "; "))
 }
 
 func quarantine(path, callID string) (string, error) {
-	dest := filepath.Join(filepath.Dir(path), quarantinePrefix+safeID(callID))
+	dest := filepath.Join(filepath.Dir(path), QuarantinePrefix+safeID(callID))
 	if _, err := os.Lstat(dest); !errors.Is(err, fs.ErrNotExist) {
 		dest += "-" + randomHex()
 	}

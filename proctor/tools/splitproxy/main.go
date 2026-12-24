@@ -43,11 +43,20 @@ func main() {
 }
 
 func run(args []string) int {
+	if len(args) > 0 && args[0] == archiveFlag {
+		return breakArchive(args[1:])
+	}
+	if len(args) > 0 && args[0] == standInFlag {
+		return runStandIn(args[1:])
+	}
+	if len(args) > 0 && args[0] == holdFlag {
+		return holdAnswers(args[1:])
+	}
 	summaryPath, zestArgs, err := parseArgs(args)
 	if err != nil {
 		return fail(err)
 	}
-	upstream, err := upstreamURL(os.Getenv(baseURLName))
+	upstream, err := upstreamURL(baseURLName)
 	if err != nil {
 		return fail(err)
 	}
@@ -55,37 +64,48 @@ func run(args []string) int {
 	if err != nil {
 		return fail(err)
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return fail(fmt.Errorf("listening: %w", err))
-	}
 	s := &splitter{
 		upstream:  upstream,
 		transport: &http.Transport{Proxy: nil, DisableCompression: true, ForceAttemptHTTP2: true},
 	}
-	server := &http.Server{Handler: s}
-	served := make(chan error, 1)
-	go func() { served <- server.Serve(ln) }()
-	cmd := exec.Command(zest, zestArgs...)
-	cmd.Env = withBaseURL(os.Environ(), "http://"+ln.Addr().String())
-	cmd.Stdin = os.Stdin
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	code, runErr := exitCode(cmd.Run())
-	closeErr := server.Close()
-	if serveErr := <-served; !errors.Is(serveErr, http.ErrServerClosed) {
-		return fail(fmt.Errorf("serving zest: %w", serveErr))
-	}
-	if runErr != nil {
-		return fail(fmt.Errorf("running %s: %w", zest, runErr))
-	}
-	if closeErr != nil {
-		return fail(fmt.Errorf("closing the proxy: %w", closeErr))
+	code, err := runBehind(s, func(address string) (int, error) {
+		cmd := exec.Command(zest, zestArgs...)
+		cmd.Env = withVariable(os.Environ(), baseURLName, address)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		return exitCode(cmd.Run())
+	})
+	if err != nil {
+		return fail(err)
 	}
 	if err := s.writeSummary(summaryPath); err != nil {
 		return fail(err)
 	}
 	return code
+}
+
+func runBehind(proxy http.Handler, program func(address string) (int, error)) (int, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return 0, fmt.Errorf("listening: %w", err)
+	}
+	server := &http.Server{Handler: proxy}
+	served := make(chan error, 1)
+	go func() { served <- server.Serve(ln) }()
+	code, runErr := program("http://" + ln.Addr().String())
+	if runErr != nil {
+		runErr = fmt.Errorf("running the program: %w", runErr)
+	}
+	closeErr := server.Close()
+	if closeErr != nil {
+		closeErr = fmt.Errorf("closing the proxy: %w", closeErr)
+	}
+	serveErr := <-served
+	if errors.Is(serveErr, http.ErrServerClosed) {
+		serveErr = nil
+	} else {
+		serveErr = fmt.Errorf("serving the program: %w", serveErr)
+	}
+	return code, errors.Join(serveErr, runErr, closeErr)
 }
 
 func fail(err error) int {
@@ -95,21 +115,22 @@ func fail(err error) int {
 
 func parseArgs(args []string) (string, []string, error) {
 	if len(args) < 3 || args[0] != "--summary" || args[1] == "" || args[2] != "--" {
-		return "", nil, errors.New("usage: zest-split-proxy --summary FILE -- ZEST-ARGS")
+		return "", nil, errors.New("usage: zest-split-proxy --summary FILE -- ZEST-ARGS, zest-split-proxy --archive cut|stall -- PROGRAM ARGS, zest-split-proxy --hold-until FILE -- PROGRAM ARGS, or zest-split-proxy --stand-in KIND -- PROGRAM ARGS")
 	}
 	return args[1], args[3:], nil
 }
 
-func upstreamURL(raw string) (*url.URL, error) {
+func upstreamURL(name string) (*url.URL, error) {
+	raw := os.Getenv(name)
 	if raw == "" {
-		return nil, fmt.Errorf("%s isn't set", baseURLName)
+		return nil, fmt.Errorf("%s isn't set", name)
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", baseURLName, err)
+		return nil, fmt.Errorf("reading %s: %w", name, err)
 	}
 	if (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
-		return nil, fmt.Errorf("%s is %q, not an http or https URL with a host and no query", baseURLName, raw)
+		return nil, fmt.Errorf("%s is %q, not an http or https URL with a host and no query", name, raw)
 	}
 	return u, nil
 }
@@ -134,14 +155,14 @@ func siblingZest() (string, error) {
 	return zest, nil
 }
 
-func withBaseURL(env []string, baseURL string) []string {
+func withVariable(env []string, name, value string) []string {
 	out := make([]string, 0, len(env)+1)
 	for _, kv := range env {
-		if !strings.HasPrefix(kv, baseURLName+"=") {
+		if !strings.HasPrefix(kv, name+"=") {
 			out = append(out, kv)
 		}
 	}
-	return append(out, baseURLName+"="+baseURL)
+	return append(out, name+"="+value)
 }
 
 func exitCode(err error) (int, error) {

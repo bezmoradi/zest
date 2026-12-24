@@ -1,6 +1,7 @@
 package configs
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,17 +11,19 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
-	DefaultModel           = "claude-opus-5-5"
+	DefaultModel           = "claude-opus-5-6"
 	DefaultProvider        = "anthropic"
 	DefaultMaxOutputTokens = 64000
 	DefaultShell           = "bash"
 	DefaultShellTimeout    = 120 * time.Second
 	DefaultMaxOutputBytes  = 65536
 	DefaultCompactAtTokens = 300_000
-	DefaultIsolateImage    = "docker.io/library/buildpack-deps:trixie@sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb"
+	DefaultIsolateImage    = "docker.io/library/buildpack-deps:trixie@sha256:9ee2912b56201d736f585ef31f2ded84cd003b072c500d771d754d02c7f66dcc"
 	DefaultTheme           = "default"
 	NotifyAuto             = "auto"
 	NotifyBell             = "bell"
@@ -36,7 +39,20 @@ const (
 	RunnerContainer        = "container"
 	CompactionAuto         = "auto"
 	CompactionOff          = "off"
+	ContextUsageAuto       = "auto"
+	ContextUsageAlways     = "always"
+	ContextUsageOff        = "off"
+	DefaultPromptHistory   = 1000
+	DefaultResumedMessages = 6
+	DefaultPasteChipLines  = 3
+	DefaultPasteChipChars  = 800
+	DefaultReadMaxLines    = 2000
+	DefaultReadLineChars   = 2000
+	DefaultWatchNotice     = 2 * time.Minute
+	DefaultWatchRepeat     = 10 * time.Minute
 	microUSDPerUSD         = 1_000_000
+	xdgConfigVariable      = "XDG_CONFIG_HOME"
+	xdgStateVariable       = "XDG_STATE_HOME"
 )
 
 type Config struct {
@@ -50,14 +66,22 @@ type Config struct {
 	BaseURL            string
 	BaseURLFrom        string
 	Effort             string
+	MaxRetries         int
 	MaxOutputTokens    int
 	MaxTurns           int
 	MaxToolCalls       int
 	MaxRunCostMicroUSD int64
+	Builder            bool
+	Autopilot          bool
+	ReadOnly           bool
 	Shell              string
 	ShellRunner        string
 	ShellTimeout       time.Duration
 	MaxOutputBytes     int
+	WatchNotice        time.Duration
+	WatchRepeat        time.Duration
+	ReadMaxLines       int
+	ReadMaxLineChars   int
 	RetentionDays      int
 	Compaction         string
 	CompactAtTokens    int
@@ -68,6 +92,13 @@ type Config struct {
 	Notify             string
 	SettingsScope      string
 	Verbosity          string
+	ContextUsage       string
+	Suggestions        bool
+	HighlightCode      bool
+	PasteChipLines     int
+	PasteChipChars     int
+	PromptHistory      int
+	ResumedMessages    int
 	MCPServers         []MCPServer
 	Telemetry          Telemetry
 	Paths              Paths
@@ -77,11 +108,17 @@ type Config struct {
 func (c Config) AutoCompaction() bool { return c.Compaction != CompactionOff }
 
 type Paths struct {
-	Config string
-	State  string
-	File   string
-	Home   string
+	Config         string
+	State          string
+	File           string
+	Home           string
+	UserHome       string
+	ConfigVariable string
+	StateVariable  string
+	StandardConfig string
 }
+
+func (p Paths) CommandsConfig() string { return Paths{Config: p.StandardConfig}.UserConfig() }
 
 func (p Paths) Logs() string { return filepath.Join(p.State, "logs") }
 
@@ -89,7 +126,15 @@ func (p Paths) Sessions() string { return filepath.Join(p.State, "sessions") }
 
 func (p Paths) Reviews() string { return filepath.Join(p.State, "reviews") }
 
+func (p Paths) Originals() string { return filepath.Join(p.State, "originals") }
+
 func (p Paths) Snapshots() string { return filepath.Join(p.State, "snapshots") }
+
+func (p Paths) ExtensionState(name string) string { return filepath.Join(p.extensionStates(), name) }
+
+func (p Paths) extensionStates() string { return filepath.Join(p.State, "extensions") }
+
+func (p Paths) Exports() string { return filepath.Join(p.State, "exports") }
 
 func (p Paths) Themes() string { return filepath.Join(p.Config, "themes") }
 
@@ -99,6 +144,7 @@ type ProviderFacts struct {
 	BaseURL     string
 	BaseURLFrom string
 	Effort      string
+	MaxRetries  int
 	Model       string
 }
 
@@ -109,6 +155,8 @@ type Sources struct {
 	File       string
 	Providers  map[string]ProviderDecoder
 	KeySources []string
+	OwnTools   []string
+	Startable  func(changed string, wasLoadable bool, cfg Config) (stillWrong, refused error)
 }
 
 func Locate(src Sources) (Paths, error) {
@@ -145,10 +193,19 @@ func Load(src Sources) (Config, error) {
 	return settle(src, paths, user)
 }
 
+func (c Config) WithProvider(src Sources, name string) (Config, error) {
+	user := c.User
+	user.Provider = name
+	return settle(src, c.Paths, user)
+}
+
 func settle(src Sources, paths Paths, user User) (Config, error) {
 	cfg := Defaults(paths)
 	cfg.User = user
 	cfg.apply(user)
+	if err := checkToolNames(paths.UserConfig(), user, src.OwnTools); err != nil {
+		return Config{}, err
+	}
 	if err := cfg.applyProvider(paths.UserConfig(), user, src); err != nil {
 		return Config{}, err
 	}
@@ -157,23 +214,34 @@ func settle(src Sources, paths Paths, user User) (Config, error) {
 
 func Defaults(paths Paths) Config {
 	return Config{
-		Model:           DefaultModel,
-		Provider:        DefaultProvider,
-		MaxOutputTokens: DefaultMaxOutputTokens,
-		Shell:           DefaultShell,
-		ShellRunner:     RunnerLocal,
-		ShellTimeout:    DefaultShellTimeout,
-		MaxOutputBytes:  DefaultMaxOutputBytes,
-		Compaction:      CompactionAuto,
-		CompactAtTokens: DefaultCompactAtTokens,
-		IsolateImage:    DefaultIsolateImage,
-		UpdatesCheck:    true,
-		Web:             true,
-		Theme:           DefaultTheme,
-		Notify:          NotifyAuto,
-		SettingsScope:   ScopeAsk,
-		Verbosity:       VerbosityMinimal,
-		Paths:           paths,
+		Model:            DefaultModel,
+		Provider:         DefaultProvider,
+		MaxOutputTokens:  DefaultMaxOutputTokens,
+		Shell:            DefaultShell,
+		ShellRunner:      RunnerLocal,
+		ShellTimeout:     DefaultShellTimeout,
+		MaxOutputBytes:   DefaultMaxOutputBytes,
+		Compaction:       CompactionAuto,
+		CompactAtTokens:  DefaultCompactAtTokens,
+		IsolateImage:     DefaultIsolateImage,
+		UpdatesCheck:     true,
+		Web:              true,
+		Theme:            DefaultTheme,
+		Notify:           NotifyAuto,
+		SettingsScope:    ScopeAsk,
+		Verbosity:        VerbosityMinimal,
+		WatchNotice:      DefaultWatchNotice,
+		WatchRepeat:      DefaultWatchRepeat,
+		ReadMaxLines:     DefaultReadMaxLines,
+		ReadMaxLineChars: DefaultReadLineChars,
+		ContextUsage:     ContextUsageAuto,
+		Suggestions:      true,
+		HighlightCode:    true,
+		PasteChipLines:   DefaultPasteChipLines,
+		PasteChipChars:   DefaultPasteChipChars,
+		PromptHistory:    DefaultPromptHistory,
+		ResumedMessages:  DefaultResumedMessages,
+		Paths:            paths,
 	}
 }
 
@@ -187,6 +255,9 @@ func (c *Config) apply(u User) {
 	if u.MaxRunCostMicroUSD != nil {
 		c.MaxRunCostMicroUSD = *u.MaxRunCostMicroUSD
 	}
+	setBool(&c.Builder, u.Builder)
+	setBool(&c.Autopilot, u.Autopilot)
+	setBool(&c.ReadOnly, u.ReadOnly)
 	setString(&c.Shell, u.Shell)
 	setString(&c.ShellRunner, u.ShellRunner)
 	if u.ShellTimeout != 0 {
@@ -197,16 +268,27 @@ func (c *Config) apply(u User) {
 	setInt(&c.CompactAtTokens, u.CompactAtTokens)
 	setInt(&c.RetentionDays, u.RetentionDays)
 	setString(&c.IsolateImage, u.IsolateImage)
-	if u.UpdatesCheck != nil {
-		c.UpdatesCheck = *u.UpdatesCheck
-	}
-	if u.Web != nil {
-		c.Web = *u.Web
-	}
+	setBool(&c.UpdatesCheck, u.UpdatesCheck)
+	setBool(&c.Web, u.Web)
 	setString(&c.Theme, u.Theme)
 	setString(&c.Notify, u.Notify)
 	setString(&c.SettingsScope, u.SettingsScope)
 	setString(&c.Verbosity, u.Verbosity)
+	if u.WatchNotice != 0 {
+		c.WatchNotice = u.WatchNotice
+	}
+	if u.WatchRepeat != 0 {
+		c.WatchRepeat = u.WatchRepeat
+	}
+	setInt(&c.ReadMaxLines, u.ReadMaxLines)
+	setInt(&c.ReadMaxLineChars, u.ReadMaxLineChars)
+	setString(&c.ContextUsage, u.ContextUsage)
+	setBool(&c.Suggestions, u.Suggestions)
+	setBool(&c.HighlightCode, u.HighlightCode)
+	setInt(&c.PasteChipLines, u.PasteChipLines)
+	setInt(&c.PasteChipChars, u.PasteChipChars)
+	setCount(&c.PromptHistory, u.PromptHistory)
+	setCount(&c.ResumedMessages, u.ResumedMessages)
 	c.MCPServers = u.MCPServers
 	c.Telemetry = u.Telemetry
 }
@@ -231,9 +313,12 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 		if name == c.Provider {
 			continue
 		}
+		if err := checkKeySourceKind(path, name, u.Providers[name], src); err != nil {
+			return err
+		}
 		other, err := src.Providers[name](u.Providers[name], src.getenv())
 		if err != nil {
-			return userError(path, "%v", err)
+			return providerError(path, err)
 		}
 		if err := checkKeySource(path, name, other, src); err != nil {
 			return err
@@ -241,9 +326,12 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 		c.OtherKeyEnvs = append(c.OtherKeyEnvs, other.APIKeyEnv)
 		c.ProviderKeySources[name] = other.KeySource
 	}
+	if err := checkKeySourceKind(path, c.Provider, u.Providers[c.Provider], src); err != nil {
+		return err
+	}
 	facts, err := decode(u.Providers[c.Provider], src.getenv())
 	if err != nil {
-		return userError(path, "%v", err)
+		return providerError(path, err)
 	}
 	if err := checkKeySource(path, c.Provider, facts, src); err != nil {
 		return err
@@ -254,8 +342,31 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 	c.BaseURL = facts.BaseURL
 	c.BaseURLFrom = facts.BaseURLFrom
 	c.Effort = facts.Effort
+	c.MaxRetries = facts.MaxRetries
 	if u.Model == "" && facts.Model != "" {
 		c.Model = facts.Model
+	}
+	return nil
+}
+
+func providerError(path string, err error) error {
+	if envErr, ok := errors.AsType[*EnvironmentError](err); ok {
+		return envErr
+	}
+	return userError(path, "%v", err)
+}
+
+func checkKeySourceKind(path, provider string, table map[string]any, src Sources) error {
+	raw, ok := table["key_source"]
+	if !ok || src.KeySources == nil {
+		return nil
+	}
+	source, isString := raw.(string)
+	switch {
+	case !isString:
+		return userError(path, "provider.%s.key_source %s", provider, notText(raw, src.KeySources))
+	case source == "":
+		return userError(path, "provider.%s.key_source must be %s, got %q", provider, orList(src.KeySources), source)
 	}
 	return nil
 }
@@ -273,21 +384,7 @@ func knownList(name string, names []string) string {
 			return fmt.Sprintf("; names are case-sensitive: did you mean %q?", n)
 		}
 	}
-	return "; it has " + quotedList(names)
-}
-
-func quotedList(items []string) string {
-	quoted := make([]string, len(items))
-	for i, s := range items {
-		quoted[i] = fmt.Sprintf("%q", s)
-	}
-	switch len(quoted) {
-	case 0:
-		return "none"
-	case 1:
-		return quoted[0]
-	}
-	return strings.Join(quoted[:len(quoted)-1], ", ") + " and " + quoted[len(quoted)-1]
+	return "; it has " + cmp.Or(conversation.JoinAnd(goQuoted(names)), "none")
 }
 
 func setString(dst *string, v string) {
@@ -302,44 +399,58 @@ func setInt(dst *int, v int) {
 	}
 }
 
+func setBool(dst *bool, v *bool) {
+	if v != nil {
+		*dst = *v
+	}
+}
+
+func setCount(dst *int, v *int) {
+	if v != nil {
+		*dst = *v
+	}
+}
+
 func resolvePaths(getenv func(string) string, goos string) (Paths, error) {
+	userHome := getenv("HOME")
+	if userHome == "" {
+		return Paths{}, errors.New("HOME is not set: Zest needs your home folder to find its own files and to guard your home dot-files")
+	}
+	paths := standardPaths(getenv, goos, userHome)
 	if home := getenv("ZEST_HOME"); home != "" {
 		if !filepath.IsAbs(home) {
 			return Paths{}, fmt.Errorf("ZEST_HOME must be an absolute path, got %q", home)
 		}
-		return Paths{Config: home, State: home, Home: home}, nil
+		return Paths{Config: home, State: home, Home: home, UserHome: userHome, StandardConfig: paths.StandardConfig}, nil
 	}
-	userHome := getenv("HOME")
-	if userHome == "" {
-		return Paths{}, errors.New("HOME is not set, and neither is ZEST_HOME")
-	}
-	configDir := xdgDir(getenv, "XDG_CONFIG_HOME")
-	stateDir := xdgDir(getenv, "XDG_STATE_HOME")
-	if goos == "darwin" {
-		macDir := filepath.Join(userHome, "Library", "Application Support", "zest")
-		if configDir == "" {
-			configDir = macDir
-		}
-		if stateDir == "" {
-			stateDir = macDir
-		}
-		return Paths{Config: configDir, State: stateDir}, nil
-	}
-	if configDir == "" {
-		configDir = filepath.Join(userHome, ".config", "zest")
-	}
-	if stateDir == "" {
-		stateDir = filepath.Join(userHome, ".local", "state", "zest")
-	}
-	return Paths{Config: configDir, State: stateDir}, nil
+	return paths, nil
 }
 
-func xdgDir(getenv func(string) string, name string) string {
+func standardPaths(getenv func(string) string, goos, userHome string) Paths {
+	paths := Paths{UserHome: userHome}
+	paths.Config, paths.ConfigVariable = xdgDir(getenv, xdgConfigVariable)
+	paths.State, paths.StateVariable = xdgDir(getenv, xdgStateVariable)
+	defaultConfig, defaultState := filepath.Join(userHome, ".config", "zest"), filepath.Join(userHome, ".local", "state", "zest")
+	if goos == "darwin" {
+		defaultConfig = filepath.Join(userHome, ".zest")
+		defaultState = defaultConfig
+	}
+	if paths.Config == "" {
+		paths.Config = defaultConfig
+	}
+	if paths.State == "" {
+		paths.State = defaultState
+	}
+	paths.StandardConfig = paths.Config
+	return paths
+}
+
+func xdgDir(getenv func(string) string, name string) (string, string) {
 	value := getenv(name)
 	if value == "" || !filepath.IsAbs(value) {
-		return ""
+		return "", ""
 	}
-	return filepath.Join(value, "zest")
+	return filepath.Join(value, "zest"), name
 }
 
 const privateFolder = 0o700
@@ -349,6 +460,18 @@ func EnsureDir(path string) error {
 		return err
 	}
 	return makePrivate(path)
+}
+
+func MakeStatePrivate(p Paths) error {
+	if err := EnsureDir(p.State); err != nil {
+		return err
+	}
+	for _, folder := range []string{p.Snapshots(), p.Exports(), p.Reviews(), p.Originals(), p.extensionStates()} {
+		if err := MakePrivateIfPresent(folder); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func MakePrivateIfPresent(path string) error {

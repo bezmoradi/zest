@@ -9,14 +9,20 @@ import (
 	"time"
 )
 
+const RepositoryUnknown = "unknown"
+
 type Undoable struct {
-	ID      string
-	Prompt  string
-	At      time.Time
-	Before  string
-	After   string
-	Waiting int
-	Failure string
+	ID         string
+	Prompt     string
+	At         time.Time
+	Ended      time.Time
+	Before     string
+	After      string
+	Waiting    int
+	Failure    string
+	Edited     []string
+	Repository string
+	Tried      bool
 }
 
 func (u Undoable) Missing() string {
@@ -46,15 +52,103 @@ func (u Undoable) Named() string {
 	return `"` + u.Line() + `"`
 }
 
-type UndoPlan struct {
-	Target    Undoable
+const folderEnd = "/"
+
+func IsFolder(path string) bool {
+	return strings.HasSuffix(path, folderEnd)
+}
+
+func AnyFolder(paths ...string) bool {
+	return slices.ContainsFunc(paths, IsFolder)
+}
+
+type UndoPaths struct {
 	Restore   []string
 	Remove    []string
 	BringBack []string
 	Conflicts []string
+}
+
+func (p UndoPaths) Empty() bool {
+	return len(p.Restore)+len(p.Remove)+len(p.BringBack)+len(p.Conflicts) == 0
+}
+
+func (p UndoPaths) where(keep func(name string) bool) UndoPaths {
+	only := func(names []string) []string {
+		return slices.DeleteFunc(slices.Clone(names), func(name string) bool { return !keep(name) })
+	}
+	return UndoPaths{Restore: only(p.Restore), Remove: only(p.Remove), BringBack: only(p.BringBack), Conflicts: only(p.Conflicts)}
+}
+
+type UncoveredReason int
+
+const (
+	InRepository UncoveredReason = iota + 1
+	WasRepository
+	OlderThanTask
+	ClosedByTask
+	ClosedBefore
+	SameFile
+)
+
+type Uncovered struct {
+	Path   string
+	Reason UncoveredReason
+}
+
+type UndoPlan struct {
+	UndoPaths
+
+	Target          Undoable
+	Edited          map[string]bool
+	OnlyModes       map[string]bool
+	NotCovered      []string
+	Uncovered       []Uncovered
+	Closed          []string
+	RepositoryMoved bool
+	RepositoryErr   error
+	RepositoryTook  time.Duration
+	CommitsUnknown  bool
+
+	OtherSessions    []string
+	OtherSessionsErr error
 
 	Running       string
 	BesideRunning bool
+}
+
+func (p UndoPlan) Empty() bool {
+	return p.UndoPaths.Empty() && len(p.Uncovered) == 0
+}
+
+func (p UndoPlan) ReplacesFiles() bool {
+	return slices.ContainsFunc(slices.Concat(p.Restore, p.Remove, p.Conflicts), func(name string) bool { return !IsFolder(name) && !p.OnlyModes[name] })
+}
+
+func (p UndoPlan) UncoveredPaths() []string {
+	names := make([]string, 0, len(p.Uncovered))
+	for _, u := range p.Uncovered {
+		names = append(names, u.Path)
+	}
+	return names
+}
+
+func (p UndoPlan) UncoveredFor(reason UncoveredReason) []string {
+	var names []string
+	for _, u := range p.Uncovered {
+		if u.Reason == reason {
+			names = append(names, u.Path)
+		}
+	}
+	return names
+}
+
+func (p UndoPlan) ByEdits() UndoPaths {
+	return p.where(func(name string) bool { return p.Edited[name] })
+}
+
+func (p UndoPlan) WhileItRan() UndoPaths {
+	return p.where(func(name string) bool { return !p.Edited[name] })
 }
 
 type PathChange struct {
@@ -82,7 +176,8 @@ func PlanUndo(target Undoable, changed map[string]PathChange, changedSince map[s
 
 func (p UndoPlan) Same(q UndoPlan) bool {
 	return slices.Equal(p.Restore, q.Restore) && slices.Equal(p.Remove, q.Remove) &&
-		slices.Equal(p.BringBack, q.BringBack) && slices.Equal(p.Conflicts, q.Conflicts)
+		slices.Equal(p.BringBack, q.BringBack) && slices.Equal(p.Conflicts, q.Conflicts) &&
+		slices.Equal(p.Uncovered, q.Uncovered)
 }
 
 func (p UndoPlan) Steps(overwrite bool, changed map[string]PathChange) (restore, remove, left []string) {
@@ -101,22 +196,58 @@ func (p UndoPlan) Steps(overwrite bool, changed map[string]PathChange) (restore,
 	return restore, remove, nil
 }
 
-func (p UndoPlan) Empty() bool {
-	return len(p.Restore)+len(p.Remove)+len(p.BringBack)+len(p.Conflicts) == 0
+type UndoProgress func(done, total int)
+
+type KeptFiles struct {
+	Count  int
+	Folder string
+}
+
+func (k KeptFiles) Line() string {
+	if k.Count == 1 {
+		return "kept the 1 file it replaced or removed in " + k.Folder
+	}
+	return fmt.Sprintf("kept the %d files it replaced or removed in %s", k.Count, k.Folder)
+}
+
+func KeptLines(kept []KeptFiles, earlier []string) []string {
+	var lines []string
+	for _, k := range kept {
+		if k.Count > 0 {
+			lines = append(lines, k.Line())
+		}
+	}
+	for _, folder := range earlier {
+		lines = append(lines, "a stopped undo may have kept files in "+folder+", which Zest can't use now")
+	}
+	return lines
 }
 
 type UndoRecord struct {
 	ID          string
+	Began       time.Time
 	Restored    []string
 	Removed     []string
 	BroughtBack []string
 	Left        []string
 	Failed      []string
 	Unchecked   []string
+	NotCovered  []string
+	NotCleared  []string
+	Kept        KeptFiles
+	KeptEarlier []string
+}
+
+func (r UndoRecord) NothingBack() bool {
+	return len(r.Left)+len(r.NotCovered) > 0 && len(r.Changed())+len(r.Failed)+len(r.Unchecked) == 0
 }
 
 func (r UndoRecord) Finished() bool {
 	return len(r.Failed)+len(r.Unchecked) == 0
+}
+
+func (r UndoRecord) Wrote() bool {
+	return len(r.Changed())+len(r.Unchecked) > 0
 }
 
 func (r UndoRecord) Changed() []string {
@@ -126,41 +257,146 @@ func (r UndoRecord) Changed() []string {
 }
 
 type UndoneSince struct {
-	Changed   []string
-	Left      []string
-	Failed    []string
-	Unchecked []string
-	Blocked   *CantUndoError
-	Notice    string
+	Changed     []string
+	Left        []string
+	Failed      []string
+	Unchecked   []string
+	NotCovered  []string
+	NotCleared  []string
+	Kept        []KeptFiles
+	KeptEarlier []string
+	Blocked     *CantUndoError
 }
 
-func (u *UndoneSince) Add(target Undoable, r UndoRecord) {
+func (u *UndoneSince) Add(r UndoRecord) {
 	u.Changed = append(u.Changed, r.Changed()...)
 	u.Left = append(u.Left, r.Left...)
 	u.Failed = append(u.Failed, r.Failed...)
 	u.Unchecked = append(u.Unchecked, r.Unchecked...)
-	u.Notice = JoinNotices(u.Notice, UndoNotice(target, r))
+	u.NotCovered = withNew(u.NotCovered, r.NotCovered)
+	u.NotCleared = withNew(u.NotCleared, r.NotCleared)
+	u.KeptEarlier = withNew(u.KeptEarlier, r.KeptEarlier)
+	if r.Kept.Count > 0 {
+		u.Kept = append(u.Kept, r.Kept)
+	}
+}
+
+func (u *UndoneSince) AddNotCovered(names []string) {
+	u.NotCovered = withNew(u.NotCovered, names)
+}
+
+func withNew(names, more []string) []string {
+	for _, name := range more {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func (u UndoneSince) ForkNotice() string {
+	if len(u.Changed)+len(u.Left)+len(u.Failed)+len(u.Unchecked)+len(u.NotCovered) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("Zest note: this conversation was forked from another session at this point")
+	if len(u.Changed) > 0 {
+		b.WriteString(", and the user undid the file changes that session made after it")
+	}
+	b.WriteString(".")
+	writeFileGroups(&b, u.Changed, u.Failed, u.Unchecked, u.Left, "")
+	writeNotCovered(&b, u.NotCovered)
+	b.WriteString(" Read a file again before you rely on its content.")
+	return b.String()
+}
+
+const mostNamed = 200
+
+func listed(names []string) string {
+	return strings.Join(Shorten(names), ", ")
+}
+
+func Shorten(names []string) []string {
+	if len(names) <= mostNamed {
+		return names
+	}
+	depth := 0
+	for _, name := range names {
+		depth = max(depth, strings.Count(name, folderEnd))
+	}
+	for ; ; depth-- {
+		counts, first := map[string]int{}, map[string]string{}
+		var order []string
+		for _, name := range names {
+			folder := folderAt(name, depth)
+			if counts[folder]++; counts[folder] == 1 {
+				first[folder] = name
+				order = append(order, folder)
+			}
+		}
+		if len(order) > mostNamed && depth > 0 {
+			continue
+		}
+		short := make([]string, 0, len(order))
+		for _, folder := range order {
+			if counts[folder] == 1 {
+				short = append(short, first[folder])
+				continue
+			}
+			short = append(short, fmt.Sprintf("%s* (%d paths)", folder, counts[folder]))
+		}
+		return short
+	}
+}
+
+func folderAt(name string, depth int) string {
+	end := 0
+	for range depth {
+		next := strings.Index(name[end:], folderEnd)
+		if next < 0 {
+			break
+		}
+		end += next + 1
+	}
+	return name[:end]
+}
+
+func writeFileGroups(b *strings.Builder, changed, failed, unchecked, left []string, before string) {
+	if len(changed) > 0 {
+		fmt.Fprintf(b, " These files went back to how they were%s: %s.", before, listed(changed))
+	}
+	if len(failed) > 0 {
+		fmt.Fprintf(b, " These files are still not as they were%s: %s.", before, listed(failed))
+	}
+	if len(unchecked) > 0 {
+		fmt.Fprintf(b, " Zest couldn't check whether these files went back: %s.", listed(unchecked))
+	}
+	if len(left) > 0 {
+		fmt.Fprintf(b, " These files had changed since and were left as they are: %s.", listed(left))
+	}
+	if AnyFolder(slices.Concat(changed, failed, unchecked, left)...) {
+		b.WriteString(" A path that ends in / is a folder, and only its permissions are meant.")
+	}
+}
+
+func writeNotCovered(b *strings.Builder, names []string) {
+	if len(names) > 0 {
+		fmt.Fprintf(b, " Undo doesn't cover these files and left them as they are: %s.", listed(names))
+	}
 }
 
 func UndoNotice(u Undoable, r UndoRecord) string {
 	var b strings.Builder
-	if r.Finished() {
-		fmt.Fprintf(&b, "Zest note: the user undid your earlier task %s, so its file changes are gone.", u.Named())
-	} else {
+	switch {
+	case r.NothingBack():
+		fmt.Fprintf(&b, "Zest note: the user tried to undo your earlier task %s, but none of its file changes went back.", u.Named())
+	case r.Finished():
+		fmt.Fprintf(&b, "Zest note: the user undid your earlier task %s.", u.Named())
+	default:
 		fmt.Fprintf(&b, "Zest note: the user tried to undo your earlier task %s, but the undo didn't finish.", u.Named())
 	}
-	if paths := r.Changed(); len(paths) > 0 {
-		fmt.Fprintf(&b, " These files went back to how they were before it: %s.", strings.Join(paths, ", "))
-	}
-	if len(r.Failed) > 0 {
-		fmt.Fprintf(&b, " These files are still not as they were before it: %s.", strings.Join(r.Failed, ", "))
-	}
-	if len(r.Unchecked) > 0 {
-		fmt.Fprintf(&b, " Zest couldn't check whether these files went back: %s.", strings.Join(r.Unchecked, ", "))
-	}
-	if len(r.Left) > 0 {
-		fmt.Fprintf(&b, " These files had changed since and were left as they are: %s.", strings.Join(r.Left, ", "))
-	}
+	writeFileGroups(&b, r.Changed(), r.Failed, r.Unchecked, r.Left, " before it")
+	writeNotCovered(&b, r.NotCovered)
 	b.WriteString(" Read a file again before you rely on its content.")
 	return b.String()
 }
@@ -173,7 +409,97 @@ func firstLine(s string) string {
 	return line
 }
 
-var ErrNothingToUndo = errors.New("no task in this session changed files, so there is nothing to undo")
+type LeftAloneError struct {
+	Uncovered bool
+}
+
+func (e *LeftAloneError) Error() string {
+	if e.Uncovered {
+		return "nothing was undone: every file under Leave alone has changed again since the task; /undo overwrite puts those back all the same, and what is under Not covered stays as it is"
+	}
+	return "nothing was undone: every file the task changed has changed again since; /undo overwrite puts them back all the same"
+}
+
+var ErrUndoStopped = errors.New("you stopped it; what is back stays back, and the next /undo takes back the rest")
+
+type TookTooLongError struct {
+	Limit time.Duration
+}
+
+func (e *TookTooLongError) Error() string { return "it " + e.Took() }
+
+func (e *TookTooLongError) Took() string {
+	return "took longer than " + e.Limit.Truncate(time.Second).String()
+}
+
+type UndoNotSavedError struct {
+	Finished bool
+	Err      error
+}
+
+func (e *UndoNotSavedError) Error() string {
+	return "files went back, but the undo wasn't saved, so the model won't know of it: " + e.Err.Error()
+}
+
+func (e *UndoNotSavedError) Unwrap() error { return e.Err }
+
+func UndoState(err error) string {
+	if unsaved, ok := errors.AsType[*UndoNotSavedError](err); ok && unsaved.Finished {
+		return ""
+	}
+	return " didn't finish"
+}
+
+type NothingToUndoError struct {
+	Undone     bool
+	PassedOver bool
+	Ran        bool
+	ReviewRan  bool
+	NotCovered []string
+}
+
+func (e *NothingToUndoError) Error() string {
+	switch {
+	case e.ReviewRan && e.Ran:
+		return e.tasks() + " Nor does it cover what the commands of a /review changed."
+	case e.ReviewRan:
+		return e.tasks() + "; /undo doesn't cover what the commands of a /review changed"
+	}
+	return e.tasks()
+}
+
+func (e *NothingToUndoError) tasks() string {
+	switch {
+	case !e.Ran && e.PassedOver:
+		return "nothing is left to undo: every task in this session that changed files is undone, or /undo passed over it since none of its changes could go back"
+	case !e.Ran && e.Undone:
+		return "every task in this session that changed files is undone, so there is nothing left to undo"
+	case !e.Ran:
+		return "no task in this session changed files, so there is nothing to undo"
+	}
+	text := "there is nothing /undo can take back: "
+	if e.Undone {
+		text = "nothing is left that /undo can take back: "
+	}
+	text += "it covers only files in the project folder that git doesn't ignore, not ignored files, files in a nested git repository such as a submodule, or files outside the project."
+	if len(e.NotCovered) > 0 {
+		text += " The tasks' edits of " + strings.Join(e.NotCovered, ", ") + " stay."
+	}
+	return text
+}
+
+type TooBigError struct {
+	Limit int64
+}
+
+func (e *TooBigError) Error() string {
+	return fmt.Sprintf("the project's files that git doesn't ignore are over %d MiB, so Zest takes no snapshots in this session", e.Limit>>20)
+}
+
+type Largest struct {
+	Path string
+	Size int64
+}
 
 type CantUndoError struct {
 	Target Undoable
@@ -184,14 +510,40 @@ func (e *CantUndoError) Error() string {
 	return fmt.Sprintf("the last task that changed files, %s, can't be undone: %s", e.Target.Named(), e.Reason)
 }
 
-type CallTask struct {
-	RunID  string
-	Before string
+func RanTaskDuring(entries []Entry, from, to time.Time) bool {
+	open := map[string]int{}
+	background := map[string]bool{}
+	for _, e := range entries {
+		switch e.Type {
+		case RecordSnapshotBefore:
+			if !e.Time.After(to) {
+				open[e.RunID] = 1
+			}
+		case RecordToolRequested:
+			background[e.CallID] = e.Action.Kind == ActionCommand && e.Action.Background
+		case RecordToolStarted:
+			if open[e.RunID] > 0 && background[e.CallID] {
+				open[e.RunID]++
+			}
+		case RecordSnapshotAfter, RecordBackgroundEnded:
+			if open[e.RunID] > 0 && !e.Time.Before(from) {
+				return true
+			}
+			if open[e.RunID]--; open[e.RunID] <= 0 {
+				delete(open, e.RunID)
+			}
+		case RecordUndo:
+			if e.Undo.Wrote() && !e.Time.Before(from) && !e.Undo.Began.After(to) {
+				return true
+			}
+		}
+	}
+	return len(open) > 0
 }
 
-func CallTasks(entries []Entry) map[string]CallTask {
+func SnapshotsBeforeCalls(entries []Entry) map[string]string {
 	before := map[string]string{}
-	out := map[string]CallTask{}
+	out := map[string]string{}
 	for _, e := range entries {
 		switch {
 		case e.Type == RecordForked:
@@ -200,7 +552,7 @@ func CallTasks(entries []Entry) map[string]CallTask {
 			before[e.RunID] = e.Snapshot
 		case e.Type == RecordToolStarted && e.ParentCallID == "":
 			if b, ok := before[e.RunID]; ok && b != "" {
-				out[e.CallID] = CallTask{RunID: e.RunID, Before: b}
+				out[e.CallID] = b
 			}
 		}
 	}

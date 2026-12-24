@@ -31,7 +31,10 @@ const (
 	maxErrorBytes    = 512
 	maxPathspecBytes = 128 << 10
 	emptyTree        = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-	unbornHead       = 1
+	answeredNo       = 1
+	statusDeleted    = "deleted"
+
+	outsideRepository = "fatal: not a git repository (or any"
 )
 
 var repositoryConfigs = map[string]string{"local": ".git/config", "worktree": ".git/config.worktree"}
@@ -51,7 +54,7 @@ type scan struct {
 type Finder struct {
 	Env []string
 	Own func(abs string) bool
-	Git func(root string) (string, error)
+	Git func(ctx context.Context, root string) (string, error)
 }
 
 var _ ports.ChangeFinder = Finder{}
@@ -67,20 +70,20 @@ func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, err
 	if err != nil {
 		return domain.ReviewChange{}, err
 	}
-	path, err := f.Git(root)
+	path, err := f.Git(ctx, root)
 	if err != nil {
 		return domain.ReviewChange{}, err
 	}
-	g := git{path: path, dir: root, env: env}
-	top, code, err := g.run(ctx, "rev-parse", "--show-toplevel")
+	g := git{path: path, dir: root, env: append(env, "LC_ALL=C", "LANGUAGE=")}
+	top, said, code, err := g.output(ctx, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return domain.ReviewChange{}, err
 	}
 	if code != 0 {
-		return domain.ReviewChange{}, &domain.ReviewRefusal{Text: "/review needs a git repository, and this folder isn't in one"}
+		return domain.ReviewChange{}, g.unusable(said, code)
 	}
 	g.dir = strings.TrimRight(top, "\n")
-	if _, err := f.Git(g.dir); err != nil {
+	if _, err := f.Git(ctx, g.dir); err != nil {
 		return domain.ReviewChange{}, err
 	}
 	if err := g.refuseFilters(ctx); err != nil {
@@ -96,7 +99,11 @@ func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, err
 		c.NoCommits = true
 	} else {
 		c.Head = shortHash(head)
-		work := scan{Top: g.dir, Head: c.Head, Uncommitted: true, mergeBase: head}
+		merging, err := g.merging(ctx)
+		if err != nil {
+			return domain.ReviewChange{}, err
+		}
+		work := scan{Top: g.dir, Head: c.Head, Uncommitted: true, Merging: merging, mergeBase: head}
 		if err := g.collect(ctx, &work, f.Own); err != nil {
 			return domain.ReviewChange{}, err
 		}
@@ -120,13 +127,21 @@ func (f Finder) Find(ctx context.Context, root string) (domain.ReviewChange, err
 	return c.ReviewChange, nil
 }
 
-func (g git) refuseFilters(ctx context.Context) error {
-	out, code, err := g.run(ctx, "config", "--includes", "--show-scope", "-z", "--get-regexp", `^filter\..*\.(clean|smudge|process)$`)
-	if err != nil {
-		return err
+func (g git) unusable(said string, code int) error {
+	if strings.HasPrefix(said, outsideRepository) {
+		return &domain.ReviewRefusal{Text: "/review needs a git repository, and this folder isn't in one"}
 	}
-	if code != 0 {
-		return nil
+	reason, _, _ := strings.Cut(strings.TrimPrefix(said, "fatal: "), "\n")
+	if reason == "" {
+		return g.failed("rev-parse --show-toplevel", code)
+	}
+	return &domain.ReviewRefusal{Text: "/review can't use this folder's git repository; git says: " + reason}
+}
+
+func (g git) refuseFilters(ctx context.Context) error {
+	out, found, err := g.asks(ctx, "config", "config", "--includes", "--show-scope", "-z", "--get-regexp", `^filter\..*\.(clean|smudge|process)$`)
+	if err != nil || !found {
+		return err
 	}
 	fields := strings.Split(out, "\x00")
 	for i := 0; i+1 < len(fields); i += 2 {
@@ -135,7 +150,7 @@ func (g git) refuseFilters(ctx context.Context) error {
 		if !ok || key == "" || slices.Contains(gitLFSFilters[key], value) {
 			continue
 		}
-		return &domain.ReviewRefusal{Text: fmt.Sprintf("/review won't read this change: %s sets %s to %s, a program git would run on the change's files. Remove it, or review the change another way", file, key, value)}
+		return &domain.ReviewRefusal{Text: fmt.Sprintf("/review won't read this change: %s sets %s to %s, a program git would run on the change's files. Leave the filter in place, since one such as git-crypt's keeps files from being committed as plain text, and review the change another way", file, key, value)}
 	}
 	return nil
 }
@@ -149,8 +164,8 @@ func (g git) findBase(ctx context.Context, c *scan) (string, error) {
 	var tried []string
 	try := func(name, ref string) (bool, error) {
 		tried = append(tried, name)
-		hash, code, err := g.run(ctx, "rev-parse", "-q", "--verify", ref+"^{commit}")
-		if err != nil || code != 0 {
+		hash, found, err := g.asks(ctx, "rev-parse "+ref, "rev-parse", "-q", "--verify", ref+"^{commit}")
+		if err != nil || !found {
 			return false, err
 		}
 		c.Base, c.BaseCommit = name, shortHash(hash)
@@ -216,18 +231,21 @@ func (g git) mergeBase(ctx context.Context, c *scan, ref string, err error) (str
 	if c.Remote {
 		c.Fetched, c.FetchKnown = g.fetchedAt(ctx, ref)
 	}
-	out, code, err := g.run(ctx, "merge-base", ref, "HEAD")
+	out, shared, err := g.asks(ctx, "merge-base", "merge-base", ref, "HEAD")
 	if err != nil {
 		return "", err
 	}
-	if code != 0 {
+	if !shared {
 		c.NoShared = true
 		return emptyTree, nil
 	}
 	mb := strings.TrimSpace(out)
-	ahead, _, err := g.run(ctx, "rev-list", "--count", mb+"..HEAD")
+	ahead, code, err := g.run(ctx, "rev-list", "--count", mb+"..HEAD")
 	if err != nil {
 		return "", err
+	}
+	if code != 0 {
+		return "", g.failed("rev-list", code)
 	}
 	c.noCommitsAhead = strings.TrimSpace(ahead) == "0"
 	return mb, nil
@@ -253,6 +271,15 @@ func (g git) fetchedAt(ctx context.Context, ref string) (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return time.Unix(secs, 0), true
+}
+
+var lockFiles = []string{
+	"Cargo.lock", "Gemfile.lock", "Pipfile.lock", "bun.lock", "composer.lock", "deno.lock", "flake.lock", "go.sum", "mix.lock",
+	"npm-shrinkwrap.json", "package-lock.json", "packages.lock.json", "pdm.lock", "pnpm-lock.yaml", "poetry.lock", "pubspec.lock", "uv.lock", "yarn.lock",
+}
+
+func lockFile(path string) bool {
+	return slices.Contains(lockFiles, filepath.Base(path))
 }
 
 func (g git) collect(ctx context.Context, c *scan, own func(string) bool) error {
@@ -303,6 +330,10 @@ func (g git) collect(ctx context.Context, c *scan, own func(string) bool) error 
 		c.Hashes[f.Path] = fileHash(filepath.Join(g.dir, f.Path))
 	}
 	c.Files = files
+	if code := slices.DeleteFunc(slices.Clone(kept), lockFile); len(code) > 0 {
+		c.Locks = slices.DeleteFunc(slices.Clone(kept), func(path string) bool { return !lockFile(path) })
+		kept = code
+	}
 	var diff strings.Builder
 	if !c.NoCommits {
 		keptSet := make(map[string]bool, len(kept))
@@ -374,7 +405,7 @@ func (f Finder) Moved(ctx context.Context, c domain.ReviewChange) (string, []str
 	if err != nil {
 		return "", changed, err
 	}
-	path, err := f.Git(c.Top)
+	path, err := f.Git(ctx, c.Top)
 	if err != nil {
 		return "", changed, err
 	}
@@ -385,17 +416,126 @@ func (f Finder) Moved(ctx context.Context, c domain.ReviewChange) (string, []str
 	return head, changed, err
 }
 
+func (Finder) Nowhere(c domain.ReviewChange, sessionRoot string, findings []domain.MergedFinding) (nowhere map[int]string, err error) {
+	start, err := filepath.EvalSymlinks(sessionRoot)
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(c.Top)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, root.Close()) }()
+	out := map[int]string{}
+	for i, f := range findings {
+		if path, line, ok := f.PathAndLine(); ok {
+			if why := missing(root, c, pathsInRepository(c.Top, start, path), line); why != "" {
+				out[i] = why
+			}
+		}
+	}
+	return out, nil
+}
+
+func pathsInRepository(top, start, path string) []string {
+	if !filepath.IsAbs(path) {
+		return slices.Compact([]string{filepath.Clean(path), relativeTo(top, filepath.Join(start, path))})
+	}
+	return []string{relativeTo(top, path)}
+}
+
+func relativeTo(top, path string) string {
+	rel, err := filepath.Rel(top, path)
+	if err != nil {
+		return path
+	}
+	return rel
+}
+
+func missing(root *os.Root, c domain.ReviewChange, paths []string, line int) string {
+	why := ""
+	for _, path := range paths {
+		deleted := func(f domain.ReviewFile) bool { return f.Path == path && f.Status == statusDeleted }
+		if !filepath.IsLocal(path) {
+			continue
+		}
+		if slices.ContainsFunc(c.Files, deleted) {
+			return ""
+		}
+		lines, err := countLines(root, path)
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+			if why == "" {
+				why = domain.NoSuchFile
+			}
+		case err != nil || line <= lines:
+			return ""
+		default:
+			why = domain.PastTheEnd(lines)
+		}
+	}
+	return why
+}
+
+func countLines(root *os.Root, path string) (lines int, err error) {
+	info, err := root.Stat(path)
+	if err != nil {
+		return 0, err
+	}
+	if !info.Mode().IsRegular() {
+		return 0, fmt.Errorf("%s isn't a regular file", path)
+	}
+	f, err := root.Open(path)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	last := byte('\n')
+	buf := make([]byte, 64<<10)
+	for {
+		n, err := f.Read(buf)
+		if n > 0 {
+			lines += bytes.Count(buf[:n], []byte{'\n'})
+			last = buf[n-1]
+		}
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+	if last != '\n' {
+		lines++
+	}
+	return lines, nil
+}
+
+func (g git) merging(ctx context.Context) (bool, error) {
+	_, found, err := g.asks(ctx, "rev-parse MERGE_HEAD", "rev-parse", "-q", "--verify", "MERGE_HEAD")
+	return found, err
+}
+
 func (g git) head(ctx context.Context) (string, error) {
-	out, code, err := g.run(ctx, "rev-parse", "-q", "--verify", "HEAD^{commit}")
+	out, _, err := g.asks(ctx, "rev-parse HEAD", "rev-parse", "-q", "--verify", "HEAD^{commit}")
+	return strings.TrimSpace(out), err
+}
+
+func (g git) asks(ctx context.Context, name string, args ...string) (string, bool, error) {
+	out, code, err := g.run(ctx, args...)
 	switch {
 	case err != nil:
-		return "", err
+		return "", false, err
 	case code == 0:
-		return strings.TrimSpace(out), nil
-	case code == unbornHead:
-		return "", nil
+		return out, true, nil
+	case code == answeredNo:
+		return "", false, nil
 	}
-	return "", fmt.Errorf("git rev-parse HEAD exited with code %d in %s", code, g.dir)
+	return "", false, g.failed(name, code)
+}
+
+func (g git) failed(name string, code int) error {
+	return fmt.Errorf("git %s exited with code %d in %s", name, code, g.dir)
 }
 
 func pathBatches(specs []string, maxBytes int) [][]string {
@@ -432,7 +572,7 @@ func statusName(code string) string {
 	case strings.HasPrefix(code, "A"):
 		return "new"
 	case strings.HasPrefix(code, "D"):
-		return "deleted"
+		return statusDeleted
 	case strings.HasPrefix(code, "T"):
 		return "type changed"
 	}
@@ -481,6 +621,11 @@ func fileHash(path string) string {
 }
 
 func (g git) run(ctx context.Context, args ...string) (string, int, error) {
+	out, _, code, err := g.output(ctx, args...)
+	return out, code, err
+}
+
+func (g git) output(ctx context.Context, args ...string) (stdout, said string, code int, err error) {
 	ctx, cancel := context.WithTimeout(ctx, commandTimeout)
 	defer cancel()
 	full := append([]string{"-c", "core.quotePath=false", "-c", "diff.noprefix=false", "-c", "color.ui=false", "-c", "log.showSignature=false", "-c", "submodule.recurse=false"}, args...)
@@ -490,33 +635,33 @@ func (g git) run(ctx context.Context, args ...string) (string, int, error) {
 	cmd.WaitDelay = waitDelay
 	var stderr bytes.Buffer
 	cmd.Stderr = &limitedWriter{buf: &stderr, max: maxErrorBytes}
-	stdout, err := cmd.StdoutPipe()
+	pipe, err := cmd.StdoutPipe()
 	if err != nil {
-		return "", 0, fmt.Errorf("run git: %w", err)
+		return "", "", 0, fmt.Errorf("run git: %w", err)
 	}
 	if err := cmd.Start(); err != nil {
-		return "", 0, fmt.Errorf("run git: %w", err)
+		return "", "", 0, fmt.Errorf("run git: %w", err)
 	}
-	out, readErr := io.ReadAll(io.LimitReader(stdout, maxOutputBytes+1))
+	out, readErr := io.ReadAll(io.LimitReader(pipe, maxOutputBytes+1))
 	if len(out) > maxOutputBytes {
 		cancel()
 	}
 	waitErr := cmd.Wait()
 	switch {
 	case len(out) > maxOutputBytes:
-		return "", 0, fmt.Errorf("git %s printed more than %d MiB, more than /review reads", args[0], maxOutputBytes>>20)
+		return "", "", 0, fmt.Errorf("git %s printed more than %d MiB, more than /review reads", args[0], maxOutputBytes>>20)
 	case readErr != nil:
-		return "", 0, fmt.Errorf("read git's output: %w", readErr)
+		return "", "", 0, fmt.Errorf("read git's output: %w", readErr)
 	case ctx.Err() != nil:
-		return "", 0, fmt.Errorf("git %s: %w", args[0], ctx.Err())
+		return "", "", 0, fmt.Errorf("git %s: %w", args[0], ctx.Err())
 	}
 	if exit, ok := errors.AsType[*exec.ExitError](waitErr); ok {
-		return string(out), exit.ExitCode(), nil
+		return string(out), stderr.String(), exit.ExitCode(), nil
 	}
 	if waitErr != nil {
-		return "", 0, fmt.Errorf("git %s failed: %w", args[0], waitErr)
+		return "", "", 0, fmt.Errorf("git %s failed: %w", args[0], waitErr)
 	}
-	return string(out), 0, nil
+	return string(out), stderr.String(), 0, nil
 }
 
 type limitedWriter struct {

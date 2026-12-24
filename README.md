@@ -29,7 +29,7 @@ Zest runs commands with your operating-system account's permissions, and your pr
 ## Before you install
 
 - **An API key.** Zest calls the model with your own key: an Anthropic API key, which you create in the [Anthropic Console](https://console.anthropic.com), or an OpenAI key for [OpenAI's models](docs/reference/openai.md).
-- **Every request costs money.** The account the key belongs to pays for every token Zest sends and receives, at the model's price. The default model is Claude Opus 5.5 ($4 / $20 per million input and output tokens), and there is no spending limit unless you set one: `zest config set agent.max_run_cost_usd 20` stops each run at $20. A run is one prompt you send and all the work the model does for it, so a session of several prompts can cost more than that. `/status` shows what a session has cost so far, and a run that reaches a limit ends with exit code 4.
+- **Every request costs money.** The account the key belongs to pays for every token Zest sends and receives, at the model's price. The default model is Claude Opus 5.6 ($4 / $20 per million input and output tokens), and there is no spending limit unless you set one: `zest config set agent.max_run_cost_usd 20` stops each run at $20. A run is one prompt you send and all the work the model does for it, so a session of several prompts can cost more than that. `/status` shows what a session has cost so far, and a run that reaches a limit ends with exit code 4.
 - **`bash`, `curl` and `tar`.** Zest runs the model's commands with `bash`; the install script needs `curl`, `tar`, and `sha256sum` or `shasum`. macOS and most Linux systems have them.
 
 ## Install
@@ -44,7 +44,7 @@ The script checks the download's SHA-256 and installs `zest` into `~/.local/bin`
 
 ## Quick start
 
-The first time you run `zest` with no API key, it opens a welcome screen: paste your Anthropic API key (it shows only `********` and a count of its characters), pick the default model from a list, and the session opens. Zest stores the key in plain text in its key file, readable only by your account (`zest config path` shows where). The session then shows, once, a notice on what Zest can do with your permissions and an offer to allow three common commands with `/allowlist-defaults`; [Installation](docs/guides/install.md#first-run) lists the rest. `/settings` in a session changes the model, effort, spending limit, theme and notifications later. Instead, you can store just the key with `zest key set`, or set `ANTHROPIC_API_KEY`, which skips the welcome screen.
+The first time you run `zest` with no API key, it opens a welcome screen: pick Anthropic or OpenAI, paste that provider's API key (it shows only `********` and a count of its characters), pick the default model from a list, and the session opens. Zest stores the key in plain text in its key file, readable only by your account (`zest config path` shows where). The session then shows, once, a notice on what Zest can do with your permissions and an offer to allow three common commands with `/allowlist-defaults`; [Installation](docs/guides/install.md#first-run) lists the rest. `/settings` in a session changes the model, effort, spending limit, theme and notifications later. Instead, you can store just the key with `zest key set`, or set `ANTHROPIC_API_KEY`, which skips the welcome screen.
 
 `/undo` takes back the file changes your last task made in the project folder, but not what a command did anywhere else, so commit or stash your work first. Then start Zest in your project folder:
 
@@ -53,7 +53,7 @@ cd ~/projects/my-app
 zest
 ```
 
-Type a request, such as `add a --verbose flag to the CLI`, and press Return/Enter. For each command or edit, Zest shows exactly what will run and waits for `y` or Return/Enter (run it) or `n` (don't). `/help` lists the session's commands; Ctrl+D on an empty line quits.
+Type a request, such as `add a --verbose flag to the CLI`, and press Enter. For each command or edit, Zest shows exactly what will run and waits for `y` or Enter (run it) or `n` (don't). `/help` lists the session's commands; Ctrl+D on an empty line quits.
 
 To run once, from a script or another program, without the full-screen UI:
 
