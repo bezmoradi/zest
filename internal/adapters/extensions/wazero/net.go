@@ -5,8 +5,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -94,22 +92,9 @@ type netHandles struct {
 }
 
 func (d *doorCall) net(ctx context.Context, data []byte) doorAnswer {
-	var fields map[string]jsontext.Value
-	if err := json.Unmarshal(data, &fields); err != nil {
-		return badRequest(err)
-	}
 	var req netRequest
-	if err := strict(data, &req); err != nil {
-		return badRequest(err)
-	}
-	allowed, ok := netFields[req.Op]
-	if !ok {
-		return refused(domain.DoorBadRequest, "op must be connect, listen, accept, read, write, tls_upgrade, close_write or close")
-	}
-	for name := range fields {
-		if name != "op" && !slices.Contains(allowed, name) {
-			return refused(domain.DoorBadRequest, "%s isn't a field of %s", name, req.Op)
-		}
+	if problem := decodeOp(data, &req, &req.Op, netFields, "op must be connect, listen, accept, read, write, tls_upgrade, close_write or close"); problem != nil {
+		return doorAnswer{err: problem}
 	}
 	timeout, problem := d.netTimeout(req.TimeoutMS)
 	if problem != nil {
