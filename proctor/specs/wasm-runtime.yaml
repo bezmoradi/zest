@@ -241,9 +241,13 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-may-follow
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ new session", "cursor-row=› Ask Zest to do something\n"] } }
       - id: prompt
         do: zest.run
-        wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "Second for ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-enter
@@ -513,9 +517,13 @@ scenarios:
         wait: 300ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-may-follow
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ new session", "cursor-row=› Ask Zest to do something\n"] } }
       - id: prompt
         do: zest.run
-        wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "Second for ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-enter

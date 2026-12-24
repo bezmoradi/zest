@@ -4319,6 +4319,11 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: again-may-follow
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
       - id: again
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /shells] }

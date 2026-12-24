@@ -1129,6 +1129,11 @@ scenarios:
         with: { command: "tmux", args: ["keys", "tb09-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
+      - id: type-status-2-may-follow
+        do: zest.run
+        with: { command: tmux-screen, args: ["tb09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
       - id: type-status-2
         do: zest.run
         with: { command: "tmux", args: ["type", "tb09-${run.id}", "/status"] }
@@ -1158,6 +1163,11 @@ scenarios:
         with: { command: "tmux", args: ["keys", "tb09-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
+      - id: type-context-2-may-follow
+        do: zest.run
+        with: { command: tmux-screen, args: ["tb09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
       - id: type-context-2
         do: zest.run
         with: { command: "tmux", args: ["type", "tb09-${run.id}", "/context"] }
@@ -4794,6 +4804,11 @@ scenarios:
         with: { command: "tmux", args: ["keys", "tb46-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
+      - id: type-queue-queued-two-may-follow
+        do: zest.run
+        with: { command: tmux-screen, args: ["tb46-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["queued: queued one"] } }
       - id: type-queue-queued-two
         do: zest.run
         with: { command: "tmux", args: ["type", "tb46-${run.id}", "/queue queued two"] }
@@ -4805,6 +4820,11 @@ scenarios:
         with: { command: "tmux", args: ["keys", "tb46-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
+      - id: type-queue-queued-three-may-follow
+        do: zest.run
+        with: { command: tmux-screen, args: ["tb46-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["queued: queued two"] } }
       - id: type-queue-queued-three
         do: zest.run
         with: { command: "tmux", args: ["type", "tb46-${run.id}", "/queue queued three"] }

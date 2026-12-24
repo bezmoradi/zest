@@ -1050,6 +1050,11 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "h14-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: type-again-may-follow
+        do: zest.run
+        with: { command: tmux-screen, args: ["h14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ new session", "cursor-row=› Ask Zest to do something\n"] } }
       - id: type-again
         do: zest.run
         with: { command: tmux, args: [type, "h14-${run.id}", "/hooks"] }
