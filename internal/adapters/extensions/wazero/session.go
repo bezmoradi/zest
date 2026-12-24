@@ -57,7 +57,15 @@ func (l *Loader) NewSession() *Session {
 }
 
 func (s *Session) Load(ctx context.Context, name, module, pin string) (domain.LoadedExtension, error) {
-	loaded, compiled, err := s.loader.load(ctx, name, module, pin)
+	file, hash, err := s.loader.readPinned(name, module, pin)
+	if err != nil {
+		return domain.LoadedExtension{}, err
+	}
+	key := keptKey(name, hash)
+	if description, ok := s.keepUsing(key); ok {
+		return domain.LoadedExtension{Description: description, SHA256: hash, Module: file.data, ModTime: file.modTime}, nil
+	}
+	loaded, compiled, err := s.loader.load(ctx, name, file, hash)
 	if err != nil {
 		if compiled != nil {
 			err = errors.Join(err, compiled.Close(ctx))
@@ -66,13 +74,23 @@ func (s *Session) Load(ctx context.Context, name, module, pin string) (domain.Lo
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	key := keptKey(name, loaded.SHA256)
 	if k, ok := s.kept[key]; ok {
 		k.retired = false
 		return loaded, compiled.Close(ctx)
 	}
 	s.kept[key] = &kept{compiled: compiled, description: loaded.Description}
 	return loaded, nil
+}
+
+func (s *Session) keepUsing(key string) (domain.ExtensionDescription, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	k, ok := s.kept[key]
+	if !ok {
+		return domain.ExtensionDescription{}, false
+	}
+	k.retired = false
+	return k.description, true
 }
 
 func (s *Session) Keep(ctx context.Context, active []domain.ActiveExtension) error {

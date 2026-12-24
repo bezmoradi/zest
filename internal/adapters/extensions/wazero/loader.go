@@ -80,7 +80,11 @@ func (l *Loader) start(ctx context.Context) error {
 }
 
 func (l *Loader) Load(ctx context.Context, name, module, pin string) (_ domain.LoadedExtension, err error) {
-	loaded, compiled, err := l.load(ctx, name, module, pin)
+	file, hash, err := l.readPinned(name, module, pin)
+	if err != nil {
+		return domain.LoadedExtension{}, err
+	}
+	loaded, compiled, err := l.load(ctx, name, file, hash)
 	if compiled != nil {
 		if cerr := compiled.Close(ctx); cerr != nil {
 			err = errors.Join(err, fmt.Errorf("closing the compiled module of %s: %w", name, cerr))
@@ -89,23 +93,27 @@ func (l *Loader) Load(ctx context.Context, name, module, pin string) (_ domain.L
 	return loaded, err
 }
 
-func (l *Loader) load(ctx context.Context, name, module, pin string) (domain.LoadedExtension, wazero.CompiledModule, error) {
+func (l *Loader) readPinned(name, module, pin string) (moduleFile, string, error) {
 	l.lateMu.Lock()
 	late := l.late
 	l.late = nil
 	l.lateMu.Unlock()
 	if late != nil {
-		return domain.LoadedExtension{}, nil, late
+		return moduleFile{}, "", late
 	}
 	file, err := readModule(module)
 	if err != nil {
-		return domain.LoadedExtension{}, nil, refusal(name, err)
+		return moduleFile{}, "", refusal(name, err)
 	}
 	sum := sha256.Sum256(file.data)
 	hash := hex.EncodeToString(sum[:])
 	if pin != "" && pin != hash {
-		return domain.LoadedExtension{}, nil, domain.RefuseExtension(name, "%s changed since it was pinned (pinned %s, now %s, modified %s). If you rebuilt it, run zest extension pin %s; if you didn't, something else changed it", module, pin, hash, file.modTime.Local().Format(modTimeLayout), name)
+		return moduleFile{}, "", domain.RefuseExtension(name, "%s changed since it was pinned (pinned %s, now %s, modified %s). If you rebuilt it, run zest extension pin %s; if you didn't, something else changed it", module, pin, hash, file.modTime.Local().Format(modTimeLayout), name)
 	}
+	return file, hash, nil
+}
+
+func (l *Loader) load(ctx context.Context, name string, file moduleFile, hash string) (domain.LoadedExtension, wazero.CompiledModule, error) {
 	info, err := preparse(file.data)
 	if err != nil {
 		return domain.LoadedExtension{}, nil, refusal(name, err)
