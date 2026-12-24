@@ -173,8 +173,10 @@ func AlwaysAsksWhy(calls [][]string, ask Asklist) string {
 	if e, ok := matchCalls(builtinAsk, calls); ok {
 		return strings.Join(e.Words, " ") + alwaysAsks
 	}
-	if slices.ContainsFunc(calls, selfGrant) {
-		return selfGrantWhy
+	for _, words := range calls {
+		if why := selfGrantWhy(words); why != "" {
+			return why
+		}
 	}
 	if e, ok := matchCalls(ask.Entries, calls); ok {
 		return e.String() + askListFromSettings
@@ -352,7 +354,7 @@ func operands(args []string) []string {
 }
 
 func deletesOnly(name string, args []string) bool {
-	return name == "rm" || name == "rmdir" || name == "unlink" || name == "shred" && shredRemoves(args)
+	return slices.Contains(deleters, name) && (name != "shred" || shredRemoves(args))
 }
 
 func (s Spot) deletes(paths []string, call Call, sparesGit func(start string) bool) string {
@@ -1018,13 +1020,14 @@ func AutopilotAlwaysAsks() []string {
 func autopilotHolds() []string {
 	fixed := []string{
 		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks, HoldDeleteIgnored, HoldMoveIgnored, HoldDeleteRepository, HoldDeleteUnchecked, HoldIgnoreUnread,
-		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitProgram, HoldGitUnread,
+		HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitProgram, HoldGitUnread,
 		HoldWriteSettings, HoldWriteUnnamed, HoldMayWriteHome, HoldEditSettings, HoldWriteGit, HoldMayWriteGit, HoldChangeGit, HoldChangeGitUnchecked, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldMayWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldTerraform, HoldCluster, HoldGitHub, HoldCloudDelete, HoldAddOn, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldStdinProgram, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, HoldExhausted, HoldFolders, AsksReviewer, AsksRepeat,
 	}
-	out := make([]string, 0, len(builtinAsk)+len(fixed))
+	own := selfGrantHolds()
+	out := make([]string, 0, len(builtinAsk)+len(own)+len(fixed))
 	for _, e := range builtinAsk {
 		out = append(out, autopilotAsks+strings.Join(e.Words, " ")+alwaysAsks)
 	}
-	return append(out, fixed...)
+	return append(append(out, own...), fixed...)
 }

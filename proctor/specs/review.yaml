@@ -1649,7 +1649,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["The adversarial reviewer asks: Run this command?", "touch rv38-adv-${run.id}"] }
+          contains: { $.stdout_text: ["The adversarial reviewer asks: Run this command?", "touch rv38-adv-${run.id}", "┃ autopilot asks: a /review reviewer's call, which autopilot never covers\n"] }
       - id: deny
         do: zest.run
         wait: 1s

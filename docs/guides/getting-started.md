@@ -31,7 +31,7 @@ A command prompt is titled **Run this command?** and shows the exact command, wh
 | Key | What it does |
 |---|---|
 | `y` or Enter | run it once |
-| `a` | always allow: add it to the allowlist, then run it ([below](#the-allowlist)); offered only for a single simple command, and not for `sudo`, `su`, `doas`, `git push`, `zest extension` or your `permissions.ask` entries |
+| `a` | always allow: add it to the allowlist, then run it ([below](#the-allowlist)); offered only for a single simple command, and not for a [command that always asks](../reference/commands.md#commands-that-always-ask), such as `sudo`, `git push` or `zest update` |
 | `s`, then Enter | run it, and run the exact same command without asking until the session ends; kept in memory only, offered where `a` is |
 | `n` or Esc | don't run it; the model is told it was denied |
 | Ctrl+C | stop the run |
@@ -62,7 +62,7 @@ It finds files and text in them with the `search` tool, which also runs without 
 
 ## The allowlist
 
-The allowlist is a list of commands in your config file that run without asking. To add one, press `a` at its prompt: Zest offers the exact command as an entry; `p` turns it into a prefix entry and drops one word from the end each time you press it again, never down to a prefix such as `git` that would also cover `sudo`, `su`, `doas`, `git push`, `zest extension` or one of your `permissions.ask` entries, `y` adds the entry shown and runs the command, and `n` goes back. `/allowlist-defaults` offers `ls` (any arguments), `pwd` and `git status --porcelain`, and asks before adding them; read the caveat below about `git` first.
+The allowlist is a list of commands in your config file that run without asking. To add one, press `a` at its prompt: Zest offers the exact command as an entry; `p` turns it into a prefix entry and drops one word from the end each time you press it again, never down to a prefix such as `git` that would also cover a [command that always asks](../reference/commands.md#commands-that-always-ask), such as `git push`, or to one that names only a program that can delete, write or send any file, such as `rm`; `y` adds the entry shown and runs the command, and `n` goes back. `/allowlist-defaults` offers `ls` (any arguments), `pwd` and `git status --porcelain`, and asks before adding them; read the caveat below about `git` first.
 
 You can also edit the file by hand (`zest config path` shows where it is):
 
@@ -96,7 +96,7 @@ A call is refused when any command in it matches, also inside a pipeline, a `&&`
 
 ## Autopilot
 
-With autopilot on, commands and edits run without asking, so Zest can keep working while you're away. A short list still asks: deleting outside the project or the project's `.git`, writing a git hook or `.git/config`, an edit of a secret-looking file such as `.env`, git work that throws changes away or pushes them, `sudo`, a write to a dot file in your home folder such as `~/.zshrc`, `~/.ssh` or Zest's own folder, a download piped into a shell or run by an interpreter such as `python3`, a `zest` command that changes Zest's own config or permissions, an edit or write into Zest's own config or state folders, publishing a package, wiping a disk, a command Zest can't read clearly, the read or search tool reaching a file with a secret-looking name (a command such as `cat .env` isn't checked for that and runs), and anything you add to [`permissions.ask`](../reference/config.md#the-ask-list), which is empty at first. Each such prompt names its reason. [Autopilot](../reference/commands.md#autopilot) has the details.
+With autopilot on, commands and edits run without asking, so Zest can keep working while you're away. A short list still asks: deleting outside the project or the project's `.git`, writing a git hook or `.git/config`, an edit of a secret-looking file such as `.env`, git work that throws changes away or pushes them, `sudo`, a write to a dot file in your home folder such as `~/.zshrc`, `~/.ssh` or Zest's own folder, a download piped into a shell or run by an interpreter such as `python3`, a `zest` command that changes Zest's own config or permissions, replaces the zest program, deletes your API key or a session, or signs in or out of an MCP server, an edit or write into Zest's own config or state folders, publishing a package, wiping a disk, a command Zest can't read clearly, the read or search tool reaching a file with a secret-looking name (a command such as `cat .env` isn't checked for that and runs), and anything you add to [`permissions.ask`](../reference/config.md#the-ask-list), which is empty at first. Each such prompt names its reason. [Autopilot](../reference/commands.md#autopilot) has the details.
 
 Everything else runs, edits of build files such as `Makefile`, `package.json` or `.github/workflows/` included. Commit before you turn it on, and use [`--isolate`](../reference/isolation.md) for work you don't trust.
 

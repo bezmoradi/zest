@@ -20,13 +20,14 @@ const (
 
 var secretNames = []string{
 	".env", ".envrc", ".netrc", ".npmrc", ".pypirc", ".pgpass", ".git-credentials", ".htpasswd",
-	"credentials", "credentials.json", "kubeconfig",
+	"credentials", "credentials.json", "credentials.db", "credentials.toml", "credentials.tfrc.json", "kubeconfig",
+	".vault-token", "accesstokens.json", "application_default_credentials.json", "msal_token_cache.json", "service-account.json",
 }
 
 var secretPrefixes = []string{".env.", "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
 
 var secretSuffixes = []string{
-	".pem", ".key", ".env", ".p12", ".pfx", ".jks", ".keystore", ".tfstate", ".tfstate.backup", ".tfvars",
+	".pem", ".key", ".env", ".p12", ".pfx", ".jks", ".keystore", ".tfstate", ".tfstate.backup", ".tfvars", ".kdbx", ".ovpn",
 }
 
 var exampleNames = []string{".env.example", ".env.sample", ".env.template"}
@@ -37,6 +38,8 @@ var secretPairs = [][2]string{
 	{".docker", "config.json"},
 	{".kube", "config"},
 	{".aws", "config"},
+	{"gh", "hosts.yml"},
+	{".codex", "auth.json"},
 }
 
 func SecretName(path string) bool {

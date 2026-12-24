@@ -18,7 +18,7 @@ const (
 	AsksProtectedReadOnly = AsksProtected + "; " + readOnlyFile
 	AsksHomeRoot          = asks + "the session root is your home folder or holds it"
 	AsksAutopilotOff      = asks + "autopilot is off"
-	AsksReviewer          = autopilotAsks + "a /review reviewer's calls always ask"
+	AsksReviewer          = autopilotAsks + "a /review reviewer's call, which autopilot never covers"
 )
 
 func AsksBecause(why string) string {

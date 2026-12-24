@@ -1136,3 +1136,111 @@ tables:
       - [autopilot-top-key, autopilot-top-key, "schema_version = 1\nautopilot = true\n"]
       - [schema-version-2, schema-version-2, "schema_version = 2\n\n[permissions]\nallow = []\n"]
       - [bad-toml, bad-toml, "schema_version = 1\n\n[permissions]\nallow = [\n"]
+
+  - id: r4p-03-one-word-prefix-offers
+    name: "with --print on a terminal, p at the always-allow step never offers a prefix that leaves a program that deletes, writes or sends files with nothing but its options, also behind env, and wraps back to the exact entry; for a program that only reads, such as cat, it goes down to one word"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "${row.command} r4p03-${run.id}" } } } }
+            - { anthropic: { text: "Left alone for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Offer ${row.key} for ${run.id}"], env: { ZEST_HOME: "${state}/r4p03-${run.id}-${row.key}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["r4p03-${run.id}", "Allow? [y]es once / [a]lways allow / "] }
+      - id: always
+        do: zest.stdin
+        on: tty
+        wait: 300ms
+        with: { text: "a\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exact-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*adds:    \[${row.words}, "r4p03-${run.id}"\]\r\n[^\n]*\nAdd it to the allowlist and run\? [^\n]*go back: $' }
+      - id: shorten
+        do: zest.stdin
+        on: tty
+        wait: 300ms
+        with: { text: "p\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: prefix-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*adds:    \{ prefix = \[${row.words}, "r4p03-${run.id}"\] \}\r\n[^\n]*\r\n[^\n]*\nAdd it to the allowlist and run\? [^\n]*go back: $' }
+      - id: shorten-again
+        do: zest.stdin
+        on: tty
+        wait: 300ms
+        with: { text: "p\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: last-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*adds:    \{ prefix = .*adds:    ${row.last}\r\n(?:  allows:  [^\n]*\n)?[^\n]*\nAdd it to the allowlist and run\? [^\n]*go back: $' }
+      - id: back
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: back-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*go back: n\r\nAllow\? [^\n]*Enter: $' }
+      - id: deny
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Left alone for ${run.id}.", "zest-exit=0"] }
+      - id: nothing-saved
+        do: files.read
+        with: { root: state, path: "r4p03-${run.id}-${row.key}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    columns: [case, key, command, words, last]
+    rows:
+      - [rm, rm, "rm", '"rm"', '\["rm", "r4p03-[^\n]*"\]']
+      - [rm-options, rm-options, "rm -rf", '"rm", "-rf"', '\["rm", "-rf", "r4p03-[^\n]*"\]']
+      - [curl, curl, "curl -s", '"curl", "-s"', '\["curl", "-s", "r4p03-[^\n]*"\]']
+      - [behind-env, behind-env, "env cp -r", '"env", "cp", "-r"', '\["env", "cp", "-r", "r4p03-[^\n]*"\]']
+      - [formatter, formatter, "gzip", '"gzip"', '\["gzip", "r4p03-[^\n]*"\]']
+      - [python, python, "python3", '"python3"', '\["python3", "r4p03-[^\n]*"\]']
+      - [npm, npm, "npm", '"npm"', '\["npm", "r4p03-[^\n]*"\]']
+      - [cat, cat, "cat", '"cat"', '\{ prefix = \["cat"\] \}']
+      - [subcommand, subcommand, "npm run", '"npm", "run"', '\{ prefix = \["npm", "run"\] \}']

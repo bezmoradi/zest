@@ -141,7 +141,7 @@ func EntryChoices(words []string, ask Asklist) []Entry {
 	choices := []Entry{ExactEntry(words...)}
 	for n := min(len(words), maxPrefixWords); n >= 1; n-- {
 		prefix := PrefixEntry(words[:n]...)
-		if prefix.coversAlwaysAsk(ask) {
+		if prefix.coversAlwaysAsk(ask) || prefix.OpensFileChanger() {
 			break
 		}
 		choices = append(choices, prefix)

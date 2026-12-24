@@ -16,7 +16,7 @@ const (
 var configVariables = []string{homeVariable, zestHomeVariable, configHomeVariable}
 
 var configChanges = map[string][]string{
-	"config":      {"set", "unset", "add", "remove"},
+	"config":      configVerbs,
 	"permissions": {"add", "remove"},
 	"extension":   {"add", "pin", "on", "off", "remove"},
 }
