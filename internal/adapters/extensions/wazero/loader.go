@@ -177,19 +177,22 @@ func (l *Loader) compile(ctx context.Context, name string, data []byte) (wazero.
 		}
 		return result.module, nil
 	case <-timer.C:
-		go func() {
-			result := <-done
-			if result.err != nil {
-				return
-			}
-			if cerr := result.module.Close(context.WithoutCancel(ctx)); cerr != nil {
-				l.lateMu.Lock()
-				l.late = fmt.Errorf("closing the compiled module of %s after its compile timed out: %w", name, cerr)
-				l.lateMu.Unlock()
-			}
-		}()
+		go l.closeLate(ctx, name, done)
 		return nil, domain.ExtensionDidNotStart(name, "took longer than %s to compile", compileDeadline)
 	case <-ctx.Done():
+		go l.closeLate(ctx, name, done)
 		return nil, ctx.Err()
+	}
+}
+
+func (l *Loader) closeLate(ctx context.Context, name string, done <-chan compileResult) {
+	result := <-done
+	if result.err != nil {
+		return
+	}
+	if err := result.module.Close(context.WithoutCancel(ctx)); err != nil {
+		l.lateMu.Lock()
+		l.late = fmt.Errorf("closing the compiled module of %s after Zest stopped waiting for its compile: %w", name, err)
+		l.lateMu.Unlock()
 	}
 }
