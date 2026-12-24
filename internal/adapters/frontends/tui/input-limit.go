@@ -3,6 +3,8 @@ package tui
 import (
 	"slices"
 	"strings"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 func (m *model) fits(text string) bool {
@@ -79,4 +81,14 @@ func (m *model) textBeforeImage(text string) (string, string) {
 		}
 	}
 	return text[:first], image
+}
+
+func (m *model) updateInput(msg tea.Msg) tea.Cmd {
+	rows := m.input.MaxHeight
+	m.input.MaxHeight, m.input.DynamicHeight = 0, false
+	input, cmd := m.input.Update(msg)
+	input.MaxHeight, input.DynamicHeight = rows, true
+	input.SetWidth(m.width)
+	m.input = input
+	return cmd
 }

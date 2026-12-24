@@ -156,7 +156,7 @@ func (m *model) typeBehind(typed []heldMsg) {
 			}
 			write()
 			if !m.deletes(msg.Keystroke()) {
-				m.input, _ = m.input.Update(msg)
+				m.updateInput(msg)
 			}
 		}
 	}

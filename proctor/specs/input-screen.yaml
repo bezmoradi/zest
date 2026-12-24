@@ -10761,3 +10761,60 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Builder · ↑↓ to move · Enter to choose · Esc to go back" }
+
+  - id: r4v-01-arrows-in-a-long-text
+    name: "20 presses of Left and a letter, right behind each other in an input that holds 1,001 lines of one long word each, show within seconds, with the cursor and the letter where they belong"
+    steps:
+      - id: text
+        do: zest.run
+        with: { command: read-fixture, args: [unmarked-lines, "r4v01-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ready }
+      - id: text-there
+        do: files.read
+        with: { root: project, path: "r4v01-${run.id}/lines.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "30", "r4v01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: paste
+        do: zest.run
+        with: { command: tmux, args: [paste-file-plain, "s-${run.id}", "r4v01-${run.id}/lines.txt"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pasted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=  END\n" }
+      - id: lefts
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: [repeat, "s-${run.id}", "20", Left] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: letter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", q] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: letter-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=  line-1000-of-a-long-text-that-a-terminal-without-pqaste-marks-sends\n" }
