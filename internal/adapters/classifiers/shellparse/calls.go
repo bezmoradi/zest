@@ -109,6 +109,7 @@ type walker struct {
 	refed     bool
 	changed   map[string]bool
 	calling   int
+	inBody    int
 	functions *domain.Definitions
 	aliases   *domain.Definitions
 	unused    map[*syntax.FuncDecl]bool
@@ -599,10 +600,12 @@ func (w *walker) simple(cmd syntax.Command, stdin domain.Origin) {
 		if c.Name != nil && !w.unused[c] {
 			w.define(w.functions, c.Name.Value, w.written(c.Body))
 		}
+		w.inBody++
 		w.apart(func() {
 			w.certain = w.everyTemp()
 			w.stmt(c.Body, stdin)
 		})
+		w.inBody--
 	case *syntax.TimeClause:
 		w.stmt(c.Stmt, stdin)
 	case *syntax.CoprocClause:
@@ -800,15 +803,18 @@ func (w *walker) define(known *domain.Definitions, name, text string) {
 func (w *walker) declare(c *syntax.DeclClause) {
 	assigns, refers, hides := slices.Concat(c.Assigns, c.Args), false, false
 	exports := c.Variant != nil && c.Variant.Value == exportCommand
-	keeps := c.Variant != nil && slices.Contains(keepsVariable, c.Variant.Value)
+	plain := !slices.ContainsFunc(assigns, func(a *syntax.Assign) bool { return a.Name == nil })
+	known := c.Variant != nil && !w.runsShellText(c.Variant.Value)
+	declares := plain && known && w.script.DeclaresLocals(c.Variant.Value)
+	local := plain && c.Variant != nil && (c.Variant.Value == localCommand || declares && w.inBody > 0)
+	keeps := known && (slices.Contains(keepsVariable, c.Variant.Value) || declares)
 	changeAll(w.values, assigns)
-	local := c.Variant != nil && c.Variant.Value == localCommand && !slices.ContainsFunc(assigns, func(a *syntax.Assign) bool { return a.Name == nil })
 	for _, a := range assigns {
 		if a.Naked && a.Name != nil && c.Variant != nil && c.Variant.Value == readonlyCommand && !strings.Contains(w.certain, marked(a.Name.Value)) {
 			w.spoil(a.Name.Value)
 		}
 		if local {
-			w.assignLocal(a)
+			w.assignLocal(a, declares && w.inBody > 0)
 			continue
 		}
 		w.assign(a, keeps)
@@ -1085,6 +1091,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		Listed:      listed,
 		Functions:   w.functions,
 		Depth:       w.depth,
+		Shell:       w.script.Shell,
 		LastStaysIn: w.lastStaysIn,
 		KeepsTraps:  w.keepsTraps,
 		Globs:       w.globs,
@@ -1203,8 +1210,10 @@ func (w *walker) visit(body string, stdin domain.Origin) {
 	traps := w.traps
 	w.traps = nil
 	w.calling++
+	w.inBody++
 	w.within(body, func(file *syntax.File) { w.maybe(func() { w.stmts(file.Stmts, stdin) }) })
 	w.calling--
+	w.inBody--
 	left := departure{place: w.place, traps: w.traps}
 	w.visited[key], w.traps = left, traps
 	for _, set := range left.traps {

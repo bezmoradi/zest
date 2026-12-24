@@ -26,6 +26,7 @@ const (
 	loneDash        = "-"
 	shownPerStep    = 8
 	checkLetters    = "-enuvx"
+	gitShell        = "sh"
 )
 
 type wrapper struct {
@@ -50,6 +51,7 @@ var (
 	shellTells      = []string{"--version", "--help"}
 	foreignShells   = []string{"fish", "csh", "tcsh"}
 	lastStageStays  = []string{"zsh", "ksh"}
+	declaringShells = map[string][]string{"local": {"", "bash", "dash", "sh", "zsh"}, "declare": {"", "bash", "zsh"}, "typeset": {"", "bash", "zsh"}}
 	shellLongValues = []string{"--rcfile", "--init-file", "--emulate"}
 	shellLongTexts  = []string{"--command", "--init-command"}
 	lineOptions     = options{short: table(map[option][]byte{optFlag: []byte("t"), optValue: []byte("dnOsuc"), optScript: []byte("C")})}
@@ -220,6 +222,10 @@ func (c Call) script(words ...string) Script {
 	}
 	s.Text, s.Written = strings.Join(texts, " "), strings.Join(written, " ")
 	return s
+}
+
+func (c Context) DeclaresLocals(command string) bool {
+	return slices.Contains(declaringShells[command], c.Shell)
 }
 
 func (c Call) replaces(text string) Call {
@@ -569,6 +575,7 @@ func readShell(name string, args []string) shellRun {
 
 func (u *unwrapper) shell(name string, call Call) {
 	args := call.Words[1:]
+	call.Shell = name
 	call.KeepsTraps = call.KeepsTraps || KeepsTraps(args)
 	call.LastStaysIn = call.LastStaysIn || slices.Contains(lastStageStays, name) || slices.Contains(args, lastStageOption)
 	call.Globs = call.Globs.With(globSettingsNamed(shellSettingWords(args))).With(GlobSettings{Recursive: name == "zsh"})
@@ -639,6 +646,7 @@ func (u *unwrapper) git(call Call, start int) bool {
 		}
 	}
 	at++
+	call.Shell = gitShell
 	sub, rest := wordAt(call.Words, at), call.from(at+1).Words
 	switch sub {
 	case "bisect":
