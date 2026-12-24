@@ -87,7 +87,6 @@ func (c extensionCheck) verdict(entry configs.Extension, d agentdomain.Extension
 			return refuse("output_filter names the tool %s, of the source %s, which it doesn't declare; it declares %s", tool, source, strings.Join(d.Sources, ", "))
 		}
 	}
-	grants := d.Doors
 	if !c.install {
 		if missing := permission.UngrantedDoors(d.Doors, entry.Grants); len(missing) > 0 {
 			return refuse("asks for the door `%s`, which isn't granted. Run zest extension pin %s to review it", missing[0], entry.Name)
@@ -95,12 +94,11 @@ func (c extensionCheck) verdict(entry configs.Extension, d agentdomain.Extension
 		for _, g := range permission.UngrantedDoors(entry.Grants, d.Doors) {
 			v.warnings = append(v.warnings, fmt.Sprintf("extension %s: grants %s, which its module doesn't declare, so the extension doesn't get it", entry.Name, g))
 		}
-		grants = entry.Grants
 	}
-	if problem := c.envProblem(grants); problem != "" {
+	if problem := c.envProblem(d.Doors); problem != "" {
 		return refuse("%s", problem)
 	}
-	problem, rootDependent := c.folderProblem(grants)
+	problem, rootDependent := c.folderProblem(d.Doors)
 	switch {
 	case problem == "":
 	case rootDependent:
@@ -124,9 +122,9 @@ func (c extensionCheck) filterSource(tool string) (string, bool) {
 	return "", false
 }
 
-func (c extensionCheck) envProblem(grants []permission.Door) string {
+func (c extensionCheck) envProblem(doors []permission.Door) string {
 	refused := keyVariables(c.cfg)
-	for _, g := range grants {
+	for _, g := range doors {
 		if g.Kind != permission.DoorEnv {
 			continue
 		}
@@ -147,9 +145,9 @@ type grantFolder struct {
 	fromRoot bool
 }
 
-func (c extensionCheck) folders(grants []permission.Door) []grantFolder {
+func (c extensionCheck) folders(doors []permission.Door) []grantFolder {
 	var out []grantFolder
-	for _, g := range grants {
+	for _, g := range doors {
 		if !g.Files() {
 			continue
 		}
@@ -162,10 +160,10 @@ func (c extensionCheck) folders(grants []permission.Door) []grantFolder {
 	return out
 }
 
-func (c extensionCheck) folderProblem(grants []permission.Door) (string, bool) {
-	folders := c.folders(grants)
+func (c extensionCheck) folderProblem(doors []permission.Door) (string, bool) {
+	folders := c.folders(doors)
 	own := slices.Concat(zestFolders(c.cfg.Paths), []string{filepath.Dir(c.cfg.Paths.UserConfig())}, hiddenSystemFolders)
-	state := slices.ContainsFunc(grants, func(d permission.Door) bool { return d.Kind == permission.DoorState })
+	state := slices.ContainsFunc(doors, func(d permission.Door) bool { return d.Kind == permission.DoorState })
 	for _, f := range folders {
 		if i := slices.IndexFunc(own, func(dir string) bool { return contain.Within(contain.RealOrGiven(dir), f.path) }); i >= 0 {
 			return c.where(f.fromRoot, fmt.Sprintf("grants %s, which is or lies inside %s, a folder no extension may reach", f.door, own[i])), f.fromRoot

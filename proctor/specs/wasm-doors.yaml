@@ -192,7 +192,7 @@ tables:
     rows:
       - [ext-99-fake-day]
   - id: ext-97
-    name: a hand-written grant of a variable Zest keeps from the programs it starts, of a folder in /proc, /sys or /dev, or of /state beside the state door, refuses the entry before anything is sent, naming the grant
+    name: a door the module declares and a hand-written grant allows refuses the entry before anything is sent, naming the grant, when it is a variable Zest keeps from the programs it starts, a folder in /proc, /sys or /dev, or /state beside the state door
     steps:
       - id: mark
         do: anthropic.received
@@ -201,7 +201,7 @@ tables:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-97-${row.key}-${run.id}", t, "wasm:${row.module}", pin, "grants = ${row.grants}\noutput_filter = { tools = [\"bash\"] }"] }
+        with: { command: wx-cfg, args: ["ext-97-${row.key}-${run.id}", t, "wasm:${row.module}", pin, "grants = ${row.grants}\ncommand_check = { tools = [\"bash\"] }"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: start
         do: zest.run
@@ -215,13 +215,13 @@ tables:
         expect: { equal: { $.count: 0 } }
     columns: [case, key, module, grants, message]
     rows:
-      - [ext-97-key, key, filter, "[\"env:ANTHROPIC_API_KEY\"]", "extension t: grants env:ANTHROPIC_API_KEY, a variable Zest keeps from every program it starts"]
-      - [ext-97-other-key, other-key, filter, "[\"env:OPENAI_API_KEY\"]", "extension t: grants env:OPENAI_API_KEY, a variable Zest keeps from every program it starts"]
-      - [ext-97-zest, zest, filter, "[\"env:ZEST_HOME\"]", "extension t: grants env:ZEST_HOME, a variable Zest keeps from every program it starts"]
-      - [ext-97-otel, otel, filter, "[\"env:OTEL_EXPORTER_OTLP_TRACES_HEADERS\"]", "extension t: grants env:OTEL_EXPORTER_OTLP_TRACES_HEADERS, a variable Zest keeps from every program it starts"]
-      - [ext-97-proc, proc, filter, "[\"files.read:/proc\"]", "extension t: grants files.read:/proc, which is or lies inside /proc, a folder no extension may reach"]
-      - [ext-97-sys, sys, filter, "[\"files.read:/sys/kernel\"]", "extension t: grants files.read:/sys/kernel, which is or lies inside /sys, a folder no extension may reach"]
-      - [ext-97-state, state, grants-state, "[\"state\", \"files.read:{project}\", \"files.read:/state\"]", "extension t: grants files.read:/state with state, but its folder would collide with the state folder at /state"]
+      - [ext-97-key, key, declares-key, "[\"env:ANTHROPIC_API_KEY\"]", "extension t: grants env:ANTHROPIC_API_KEY, a variable Zest keeps from every program it starts"]
+      - [ext-97-other-key, other-key, declares-other-key, "[\"env:OPENAI_API_KEY\"]", "extension t: grants env:OPENAI_API_KEY, a variable Zest keeps from every program it starts"]
+      - [ext-97-zest, zest, declares-zest, "[\"env:ZEST_HOME\"]", "extension t: grants env:ZEST_HOME, a variable Zest keeps from every program it starts"]
+      - [ext-97-otel, otel, declares-otel, "[\"env:OTEL_EXPORTER_OTLP_TRACES_HEADERS\"]", "extension t: grants env:OTEL_EXPORTER_OTLP_TRACES_HEADERS, a variable Zest keeps from every program it starts"]
+      - [ext-97-proc, proc, declares-proc, "[\"files.read:/proc\"]", "extension t: grants files.read:/proc, which is or lies inside /proc, a folder no extension may reach"]
+      - [ext-97-sys, sys, declares-sys, "[\"files.read:/sys/kernel\"]", "extension t: grants files.read:/sys/kernel, which is or lies inside /sys, a folder no extension may reach"]
+      - [ext-97-state, state, declares-in-state, "[\"state\", \"files.read:{project}\", \"files.read:/state\"]", "extension t: grants files.read:/state with state, but its folder would collide with the state folder at /state"]
   - id: ext-97-home
     name: a files grant of the home folder loads, since Zest's folders inside it are hidden rather than refused
     steps:
@@ -236,14 +236,14 @@ tables:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-97-home-${run.id}", t, "wasm:filter", pin, "grants = [\"files.read:~\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        with: { command: wx-cfg, args: ["ext-97-home-${run.id}", t, "wasm:declares-home", pin, "grants = [\"files.read:~\"]\ncommand_check = { tools = [\"bash\"] }"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: start
         do: zest.run
         with: { command: wx-print, args: ["ext-97-home-${run.id}", project, "Say hello from home ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Home ${run.id}.\n" }
-          contains: { $.stderr_text: "extension t: grants files.read:~, which its module doesn't declare" }
+          excludes: { $.stderr_text: ["extension t:", "unavailable"] }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -252,6 +252,38 @@ tables:
     columns: [case]
     rows:
       - [ext-97-home-loads]
+  - id: r5e-01
+    name: "a grant that would refuse the entry if the module declared it opens nothing when the module doesn't: Zest starts and warns about each such grant"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Leftover ${row.key} ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["r5e-01-${row.key}-${run.id}", t, "wasm:filter", pin, "grants = [${row.grants}]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.run
+        with: { command: wx-print, args: ["r5e-01-${row.key}-${run.id}", project, "Leftover ${row.key} ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Leftover ${row.key} ${run.id}.\n" }
+          contains: { $.stderr_text: ["extension t: grants ${row.first}, which its module doesn't declare, so the extension doesn't get it\n", "extension t: grants ${row.last}, which its module doesn't declare, so the extension doesn't get it\n"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+    columns: [case, key, grants, first, last]
+    rows:
+      - [r5e-01-key, key, "\"env:ANTHROPIC_API_KEY\", \"clock\"", "env:ANTHROPIC_API_KEY", "clock"]
+      - [r5e-01-overlap, overlap, "\"files.read:~/a\", \"files.read:~/a/b\"", "files.read:~/a", "files.read:~/a/b"]
+      - [r5e-01-own-folder, own-folder, "\"files.read:/proc\", \"state\"", "files.read:/proc", "state"]
   - id: r4e-02
     name: "a grant the module doesn't declare opens nothing: the extension sees no variable, the fake clock, the fixed random bytes and no state folder, and the start warns that it doesn't get that door"
     steps:

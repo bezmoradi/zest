@@ -103,7 +103,7 @@ A door string names what the extension may reach. `<folder>` is `{project}` (the
 
 `net.listen` takes only a literal IP address or `*`, since a name could lead to an address you didn't see.
 
-Refused at every load even when granted: a `files` folder that is or lies inside Zest's config or state folder, the key file's folder, the `--config` file's folder, `/proc`, `/sys` or `/dev`; for an extension with `state`, a `files` folder that is `/state`, inside it, or `/`; two `files` grants on one folder or one inside the other, such as `files.read:{project}` with `files.write:{project}` (`files.write` reads too, so declare one); and `env:` of a variable Zest keeps from the programs it starts. When the refusal depends on where the session runs, such as `files.write:~` with `files.read:{project}` in a project under your home folder, the extension is unavailable for that session with a warning naming the grants and the folder, and Zest starts; the same entry works in a session started elsewhere.
+Refused at every load when the module declares it, even when granted: a `files` folder that is or lies inside Zest's config or state folder, the key file's folder, the `--config` file's folder, `/proc`, `/sys` or `/dev`; for an extension with `state`, a `files` folder that is `/state`, inside it, or `/`; two `files` doors on one folder or one inside the other, such as `files.read:{project}` with `files.write:{project}` (`files.write` reads too, so declare one); and `env:` of a variable Zest keeps from the programs it starts. When the refusal depends on where the session runs, such as `files.write:~` with `files.read:{project}` in a project under your home folder, the extension is unavailable for that session with a warning naming the grants and the folder, and Zest starts; the same entry works in a session started elsewhere.
 
 ### What the doors give
 
@@ -149,7 +149,7 @@ Zest loads every extension that is on, in this order, each step only after the o
 2. Zest's own reading of the module's bytes against the shape rules and limits below.
 3. Compiling, at most 10 seconds, one module at a time. Zest gives up on a module that takes longer and goes on with the next one; that compile goes on in the background until it ends, since it can't be stopped.
 4. `describe`, in the closed environment, with 512 MiB of memory, 10 seconds and an answer of at most 4 MiB.
-5. The answer's checks: revisions, resources, kinds, tools and doors; every `zest` import belongs to a declared door; every declared door is granted; the module's starting memory fits its `memory_mib`; the grants' folders and variables.
+5. The answer's checks: revisions, resources, kinds, tools and doors; every `zest` import belongs to a declared door; every declared door is granted; the module's starting memory fits its `memory_mib`; the folders and variables of the declared doors.
 
 A wrong entry or module refuses the start with exit code 2, naming the extension and the problem, before anything is sent. The message ends with how to go on without it: `zest extension off <name>`, or `--clean` for one start (`zest acp` has no `--clean`, so there it names only the first). When the entry is in the file `--config` names, it also says to add that `--config` to the `zest extension` command. A module whose bytes changed says so with both hashes and its modification time:
 
