@@ -1006,25 +1006,3 @@ func within(path, folder string) bool {
 func BuiltinAsk() []Entry {
 	return slices.Clone(builtinAsk)
 }
-
-func AutopilotAlwaysAsks() []string {
-	out := autopilotHolds()
-	for i, text := range out {
-		out[i] = strings.TrimPrefix(strings.TrimPrefix(text, autopilotAsks), asks)
-	}
-	return out
-}
-
-func autopilotHolds() []string {
-	fixed := []string{
-		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks, HoldDeleteIgnored, HoldMoveIgnored, HoldDeleteRepository, HoldDeleteUnchecked, HoldIgnoreUnread,
-		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitProgram, HoldGitUnread,
-		HoldWriteSettings, HoldWriteUnnamed, HoldMayWriteHome, HoldEditSettings, HoldWriteGit, HoldMayWriteGit, HoldChangeGit, HoldChangeGitUnchecked, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldMayWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldTerraform, HoldCluster, HoldGitHub, HoldCloudDelete, HoldAddOn, HoldDisk,
-		HoldUnreadCommand, HoldStdinScript, HoldStdinProgram, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, HoldExhausted, HoldFolders, AsksReviewer, AsksRepeat,
-	}
-	out := make([]string, 0, len(builtinAsk)+len(fixed))
-	for _, e := range builtinAsk {
-		out = append(out, autopilotAsks+strings.Join(e.Words, " ")+alwaysAsks)
-	}
-	return append(out, fixed...)
-}

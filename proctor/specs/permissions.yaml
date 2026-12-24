@@ -272,7 +272,7 @@ scenarios:
           equal: { $.count: 2 }
 
   - id: pm-05-ui-permissions-panel
-    name: in the UI, /permissions shows autopilot off, that commands run on this computer, the allow, deny and ask entries each with the config file it comes from, the built-in ask entries as built-in, an always-allowed MCP tool whose fingerprint changed as changed, will ask again, and what autopilot always asks for, works during a run, and changes no file
+    name: in the UI, /permissions shows autopilot off, that commands run on this computer, the allow, deny and ask entries each with the config file it comes from, the built-in ask entries as built-in, an always-allowed MCP tool whose fingerprint changed as changed, will ask again, and where the list of what autopilot still asks for is, works during a run, and changes no file
     steps:
       - id: state
         do: zest.run
@@ -330,7 +330,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Permissions.*Autopilot.*off.*Commands run.*on this computer.*allow.*\{ prefix = \["ls"\] \}.*from.*pm05-${run.id}/config\.toml.*deny.*\{ prefix = \["rm"\] \}.*ask.*\{ prefix = \["sudo"\] \}.*from built-in.*\{ prefix = \["docker"\] \}.*mcp.*fake__echo.*changed, will ask again.*autopilot(?:\x1b\[[0-9;:]*m|[ ])+git push always asks.*' }
+          matches: { $.stdout_text: '(?s).*Permissions.*Autopilot.*off.*Commands run.*on this computer.*allow.*\{ prefix = \["ls"\] \}.*from.*pm05-${run.id}/config\.toml.*deny.*\{ prefix = \["rm"\] \}.*ask.*\{ prefix = \["sudo"\] \}.*from built-in.*\{ prefix = \["docker"\] \}.*mcp.*fake__echo.*changed, will ask again.*autopilot(?:\x1b\[[0-9;:]*m|[ ])+still asks for what is on this list: https://github\.com/bezmoradi/zest/blob/v[0-9.]+/docs/reference/commands\.md#autopilot.*' }
       - id: answered
         do: zest.output
         on: zest
@@ -688,7 +688,7 @@ scenarios:
           equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [\n]\ndeny = [\n]\nask = [\n]\n" }
 
   - id: pm-08-ui-permissions-rows
-    name: in the UI at 80 columns, /permissions names su and zest extension among the built-in ask entries, lists the session row after the MCP tools as commands.md orders them, and gives each autopilot row its reason once, without repeating autopilot asks, the crash-repeat row included
+    name: in the UI at 80 columns, /permissions names su and zest extension among the built-in ask entries, lists the session row after the MCP tools as commands.md orders them, and ends with one autopilot row that says where the list of what autopilot still asks for is, not with that list
     steps:
       - id: server
         do: zest.start
@@ -723,8 +723,8 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "{ prefix = [\"su\"] } · from built-in" }
           matches:
-            $.stdout_text: '(?s).*\n *ask +\{ prefix = \["git", "push"\] \} · from built-in *\n *ask +\{ prefix = \["zest", "extension"\] \} · from built-in *\n *\n *mcp +none *\n *\n *extension +none *\n *\n *session +none *\n *\n *autopilot +sudo always asks *\n.*\n *autopilot +zest extension always asks *\n *autopilot +it deletes outside the project *\n.*\n *autopilot +it repeats an action whose outcome is unknown *\n *Add\s+or\s+remove\s+a\s+rule\s+in\s+the\s+panel\s+below\s+or\s+with\s+zest\s+permissions\s+add\s+and\s+remove;\s+a\s+change\s+made\s+to\s+the\s+config\s+file\s+by\s+hand\s+applies\s+after\s+/reload\. *\n.*'
-          excludes: { $.stdout_text: ["autopilot asks:", "autopilot     asks:"] }
+            $.stdout_text: '(?s).*\n *ask +\{ prefix = \["git", "push"\] \} · from built-in *\n *ask +\{ prefix = \["zest", "extension"\] \} · from built-in *\n *\n *mcp +none *\n *\n *extension +none *\n *\n *session +none *\n *\n *autopilot +still asks for what is on this list:\s+https://github\.com/bezmoradi/zest/blob/v[0-9.]+/docs/reference/[a-z\s]+\.md#autopilot *\n *Add\s+or\s+remove\s+a\s+rule\s+in\s+the\s+panel\s+below\s+or\s+with\s+zest\s+permissions\s+add\s+and\s+remove;\s+a\s+change\s+made\s+to\s+the\s+config\s+file\s+by\s+hand\s+applies\s+after\s+/reload\. *\n.*'
+          excludes: { $.stdout_text: ["always asks", "it deletes outside the project"] }
 
   - id: pm-09-ui-home-root-status-and-offer
     name: in the UI at 120 columns, wide enough for the Shift+Tab hint, with the session root at the home folder, the status line says autopilot off without offering Shift+Tab, which can't turn it on there, and the first start's allowlist notice says /allowlist-defaults offers the three entries, not that they already run

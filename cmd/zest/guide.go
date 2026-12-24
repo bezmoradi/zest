@@ -17,7 +17,7 @@ import (
 const (
 	guideName        = "zest"
 	guideDescription = "A guide to Zest, the coding agent you run in: its commands, settings and keys. Load it when the user asks what Zest can do, or how to use it or set it up."
-	guideDocs        = "https://github.com/bezmoradi/zest/blob/%s/docs/README.md"
+	docsAddress      = "https://github.com/bezmoradi/zest/blob/" + VERSION + "/docs/"
 	guideIntro       = "You run inside Zest %s, a minimalist coding agent for the terminal. This guide is made from Zest's own help, so it fits this version. " +
 		"Answer the user's question from it in a few words, with the exact command, key or setting. The user types the commands of the session and presses the keys; you can't. " +
 		"When the guide doesn't answer the question, say so and name the documentation, %s: don't guess.\n"
@@ -31,7 +31,7 @@ func builtInGuide() instructions.BuiltIn {
 
 func guideText() (string, error) {
 	var b strings.Builder
-	fmt.Fprintf(&b, guideIntro, zestVersion, fmt.Sprintf(guideDocs, VERSION))
+	fmt.Fprintf(&b, guideIntro, zestVersion, docsAddress+"README.md")
 	b.WriteString("\n## Commands in the session\n\n")
 	for _, row := range tui.CommandHelp() {
 		fmt.Fprintf(&b, "- `%s`: %s\n", row[0], row[1])
