@@ -85,7 +85,7 @@ func ReviewStart(change ReviewChange, reviewers []ReviewerPrompt) string {
 	for i, r := range reviewers {
 		names[i] = r.Name
 	}
-	return "/review starts " + CountOf(len(reviewers), "reviewer", "reviewers") + " on " + change.What() + ": " + listed(names)
+	return "/review starts " + CountOf(len(reviewers), "reviewer", "reviewers") + " on " + change.What() + ": " + conversation.JoinAnd(names)
 }
 
 func RecentPrompts(prompts []string, maxBytes int) (kept []string, left int) {

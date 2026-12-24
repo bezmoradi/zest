@@ -4,10 +4,10 @@ import (
 	"cmp"
 	"io"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 type serverStop struct {
@@ -128,8 +128,7 @@ func stoppingServers(names []string) string {
 	if len(names) == 1 {
 		return "stopping the MCP server " + names[0] + "; press Ctrl+C to end it at once"
 	}
-	last := len(names) - 1
-	return "stopping the MCP servers " + strings.Join(names[:last], ", ") + " and " + names[last] + "; press Ctrl+C to end them at once"
+	return "stopping the MCP servers " + conversation.JoinAnd(names) + "; press Ctrl+C to end them at once"
 }
 
 type loggedNotices struct {

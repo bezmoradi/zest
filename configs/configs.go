@@ -1,6 +1,7 @@
 package configs
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -381,21 +384,7 @@ func knownList(name string, names []string) string {
 			return fmt.Sprintf("; names are case-sensitive: did you mean %q?", n)
 		}
 	}
-	return "; it has " + quotedList(names)
-}
-
-func quotedList(items []string) string {
-	quoted := make([]string, len(items))
-	for i, s := range items {
-		quoted[i] = fmt.Sprintf("%q", s)
-	}
-	switch len(quoted) {
-	case 0:
-		return "none"
-	case 1:
-		return quoted[0]
-	}
-	return strings.Join(quoted[:len(quoted)-1], ", ") + " and " + quoted[len(quoted)-1]
+	return "; it has " + cmp.Or(conversation.JoinAnd(goQuoted(names)), "none")
 }
 
 func setString(dst *string, v string) {
