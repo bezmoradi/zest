@@ -18,7 +18,7 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-var committedLine = regexp.MustCompile(`^[0-9a-f]+ ([0-9a-f]{40,64}) [^\t]*\tcommit(?: \([a-z]+\))?: `)
+var committedLine = regexp.MustCompile(`^[0-9a-f]+ ([0-9a-f]{40,64}) [^\t]*\t(?:commit(?: \([a-z-]+\))?|cherry-pick|revert): `)
 
 type Commits struct {
 	Env []string

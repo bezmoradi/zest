@@ -4,6 +4,11 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- While a switch to another provider waits for `/new`, an effort or `max_retries` saved in the Advanced row of `/settings` for the provider in use applies to the open session as saved; before, the session took the other provider's value.
+- Under autopilot, changing the files of a search that starts at `.git` or at a file in it, as in `sed -i … $(rg -l old .git)` or `find .git/refs … -exec sed -i …`, asks first ([commands.md](docs/reference/commands.md#commands-that-always-ask)); before, only a search through a folder that holds `.git` did. `find … -maxdepth 0` no longer asks for what lies deeper.
+- After a commit that ends a conflicted cherry-pick, and after `git cherry-pick` and `git revert`, Zest names the added files whose names suggest secrets too.
+- When saving a setting takes long, Zest no longer says that another process holds the config file when none may; it says that it waits when one does.
+- `zest config set`, `zest config unset` and `/settings` also warn when `explore.model` isn't a model of the provider in the config file; before, only `zest config check` said it.
 - An editor's [permission request](docs/reference/acp.md) for an edit that creates a file is titled `Apply this edit?`, as in the terminal; before, it said `Write this file?`.
 - The welcome screen shows a spending limit with cents, such as `$0.50`, as `/settings` does; before, it showed `$0.5`.
 - File and image sizes read KiB and MiB everywhere, such as `[image 1: shot.png, 84.2 KiB]`; before, some said KB and MB for the same units.

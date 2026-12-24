@@ -143,7 +143,7 @@ func (s Spot) listsMatches(words []string) bool {
 
 func grepFiles(args []string) (fileList, bool) {
 	given := grepOptions.joinedArguments(args)
-	if !given.has(optLists) || !given.has(optRecurses) {
+	if !given.has(optLists) {
 		return fileList{}, false
 	}
 	starts := given.operands
@@ -151,10 +151,15 @@ func grepFiles(args []string) (fileList, bool) {
 		starts = starts[min(1, len(starts)):]
 	}
 	bare := len(starts) == 0
-	if bare {
+	var expr []string
+	switch {
+	case !given.has(optRecurses) && bare:
+		return fileList{}, false
+	case !given.has(optRecurses):
+		expr = append(expr, findDepth, "0")
+	case bare:
 		starts = []string{"."}
 	}
-	var expr []string
 	for _, name := range named(given.values(optSkipsFolder)) {
 		expr = append(expr, "-type", "d", "-name", strings.TrimSuffix(name, "/"), "-prune", "-o")
 	}
@@ -174,7 +179,7 @@ func ripgrepFiles(args []string) (fileList, bool) {
 	typed := slices.ContainsFunc(args, func(arg string) bool {
 		return slices.ContainsFunc(ripgrepTypes, func(option string) bool { return strings.HasPrefix(arg, option) && !strings.HasPrefix(arg, "--type-") })
 	})
-	if !hidden || typed || !given.has(optLists) {
+	if typed || !given.has(optLists) {
 		return fileList{}, false
 	}
 	starts := given.operands
@@ -184,6 +189,12 @@ func ripgrepFiles(args []string) (fileList, bool) {
 	bare := len(starts) == 0
 	if bare {
 		starts = []string{"."}
+	}
+	if !hidden {
+		starts = slices.DeleteFunc(slices.Clone(starts), func(start string) bool { return gitFolderIn(inputQuotes.Replace(Written(start))) == "" })
+		if len(starts) == 0 {
+			return fileList{}, false
+		}
 	}
 	var skipped, only []string
 	for _, glob := range named(given.values(optGlob)) {

@@ -465,12 +465,12 @@ func (p gitProbe) walk(top, at string, isStart, isFolder bool) findWalk {
 }
 
 func (p gitProbe) spares(git string, isFolder bool) bool {
-	depth := p.walk(p.start, p.start, true, true).depth
+	itself := p.walk(p.start, p.start, true, true)
 	for _, base := range basesOf(p.start) {
 		folder := base + git
 		top := folder[:strings.LastIndexByte(folder, '/')]
 		for _, probe := range gitProbes {
-			if depth > 0 && 1+strings.Count(git+probe, "/") > depth {
+			if itself.tooDeep(1 + strings.Count(git+probe, "/")) {
 				continue
 			}
 			w := p.walk(top, folder+probe, false, probe == "" && isFolder)
@@ -502,13 +502,13 @@ func (f findCommand) judged(effort *Effort, start string, isFolder bool) (itself
 	itself = walk(start, nil)
 	return itself, func(rel string, entry fs.DirEntry) (walks []findWalk, pruned bool) {
 		below := 1 + strings.Count(rel, "/")
-		if itself.depth > 0 && below > itself.depth {
+		if itself.tooDeep(below) {
 			return nil, true
 		}
 		pruned = true
 		for _, base := range bases {
 			w := walk(base+rel, entry)
-			pruned = pruned && (w.pruned && !f.depthFirst || below == itself.depth)
+			pruned = pruned && (w.pruned && !f.depthFirst || itself.tooDeep(below+1))
 			walks = append(walks, w)
 		}
 		return walks, pruned
@@ -559,7 +559,7 @@ type findWalk struct {
 	entry    fs.DirEntry
 	deletes  bool
 	pruned   bool
-	depth    int
+	levels   int
 
 	deletesFolder bool
 	reached       []removal
@@ -655,7 +655,7 @@ func (w *findWalk) one(reach verdict) verdict {
 	switch {
 	case word == findDepth:
 		if depth, err := strconv.Atoi(wordAt(w.words, at+1)); err == nil {
-			w.depth = max(w.depth, depth)
+			w.levels = max(w.levels, 1+depth)
 		}
 		return surely
 	case slices.Contains(findSettings, word):
@@ -778,10 +778,14 @@ func (w *findWalk) matches(test, pattern string) verdict {
 		return maybe
 	case strings.Contains(pattern, `\`):
 		return maybe
-	case w.isStart, w.depth == 1, byName && !w.nameInGit(pattern), !byName && !pathInGit(pattern, w.start):
+	case w.isStart, w.tooDeep(2), byName && !w.nameInGit(pattern), !byName && !pathInGit(pattern, w.start):
 		return never
 	}
 	return maybe
+}
+
+func (w *findWalk) tooDeep(below int) bool {
+	return w.levels > 0 && below >= w.levels
 }
 
 func (w *findWalk) nameInGit(pattern string) bool {

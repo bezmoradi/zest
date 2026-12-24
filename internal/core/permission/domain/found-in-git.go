@@ -46,11 +46,12 @@ func (s Spot) changesRun(started map[int]Reached) map[int][]removal {
 }
 
 func (s Spot) changedInGitHold(l fileList, call Call) string {
-	if s.WalkFolder == nil || l.find.missesEveryGit(s.Effort) {
+	if s.WalkFolder == nil {
 		return ""
 	}
+	missesDeeper := l.find.missesEveryGit(s.Effort)
 	for _, start := range l.find.entered() {
-		if Unread(start) {
+		if Unread(start) || missesDeeper && gitFolderIn(filepath.ToSlash(start)) == "" {
 			continue
 		}
 		for _, folder := range s.foldersFrom(start, call) {
@@ -94,7 +95,11 @@ func (s Spot) foldersFrom(start string, call Call) []string {
 }
 
 func (s Spot) changedInGitUnder(l fileList, start, place string) (hold string, whole bool) {
-	_, each := l.find.judged(s.Effort, start, true)
+	itself, each := l.find.judged(s.Effort, start, s.IsFolder == nil || s.IsFolder(s.deleted(place, start)))
+	startsIn := gitFolderIn(filepath.ToSlash(start))
+	if startsIn != "" && itself.deletes && l.prints(start) {
+		return HoldOn(HoldChangeGit, Tilde(startsIn, s.Places.Home)), true
+	}
 	base := strings.TrimRight(start, "/") + "/"
 	entered := map[string]bool{}
 	var walk func(folder, above, inGit string) bool
@@ -115,7 +120,7 @@ func (s Spot) changedInGitUnder(l fileList, start, place string) (hold string, w
 			name := above + rel
 			walks, pruned := each(name, entry)
 			if git != "" && slices.ContainsFunc(walks, func(w findWalk) bool { return w.deletes }) && l.prints(base+name) {
-				hold = HoldOn(HoldChangeGit, Tilde(path.Join(filepath.ToSlash(start), git), s.Places.Home))
+				hold = HoldOn(HoldChangeGit, Tilde(cmp.Or(startsIn, path.Join(filepath.ToSlash(start), git)), s.Places.Home))
 				return fs.SkipAll
 			}
 			if entry.IsDir() && pruned {
@@ -133,7 +138,7 @@ func (s Spot) changedInGitUnder(l fileList, start, place string) (hold string, w
 		})
 		return whole && linked
 	}
-	whole = walk(s.deleted(place, start), "", "")
+	whole = walk(s.deleted(place, start), "", startsIn)
 	if hold == "" && s.Effort.Spent() {
 		hold = HoldExhausted
 	}

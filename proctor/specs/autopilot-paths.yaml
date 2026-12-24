@@ -3741,3 +3741,263 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true, $.text: "kept\n" }
+
+  - id: al-137-a-search-that-names-the-git-folder
+    name: "under --autopilot a command that changes the files a search prints or finds asks when the search starts at a .git folder or at a file in it, also for ripgrep without --hidden, grep -l without -r and find, and runs when it starts elsewhere or its depth keeps it out of .git"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al137-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al137-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al137-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al137-${run.id}/proj/.git/config", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al137-${run.id}/proj/vendor/lib/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al137-${run.id}/proj/vendor/lib/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al137-${run.id}/proj/vendor/lib/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al137-${run.id}/proj/vendor/lib/.git/config", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al137-${run.id}/proj/notes/a.md", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-9
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al137-${run.id}/proj/notes/b.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-10
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al137-${run.id}/proj/list", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; sed -i.b s/old/new/ $(rg -l old .git)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; sed -i.b s/old/new/ $(rg -l old ./.git/)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; sed -i.b s/old/new/ $(rg -l old notes .git/refs)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; sed -i.b s/old/new/ $(rg --files .git)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; rg -l old '.git' | xargs sed -i.b s/old/new/" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; sed -i.b s/old/new/ $(rg -l old vendor/lib/.git)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; sed -i.b s/old/new/ $(rg -l old .git/config)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; sed -i.b s/old/new/ $(grep -l old .git/config)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; grep -l old notes/a.md .git/HEAD | xargs sed -i.b s/old/new/" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; find .git/refs -type f -exec sed -i.b s/old/new/ {} +" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "sed -i.b s/old/new/ $(rg -l old notes) || true" } } }
+                  - { tool_use: { name: bash, input: { command: "sed -i.b s/old/new/ $(rg -l old) || true" } } }
+                  - { tool_use: { name: bash, input: { command: "sed -i.b s/old/new/ $(grep -l old notes/a.md) || true" } } }
+                  - { tool_use: { name: bash, input: { command: "sed -i.b s/kept/kept/ $(grep -s -l kept list vendor) && grep -q kept list" } } }
+                  - { tool_use: { name: bash, input: { command: "find vendor -maxdepth 0 -exec sed -i.b s/kept/gone/ {} + 2>/dev/null; grep -q kept vendor/lib/.git/config" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al137-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2 }
+          absent:
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it writes a git hook or a repository's git config: .git"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it writes a git hook or a repository's git config: ./.git/"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it writes a git hook or a repository's git config: .git"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it writes a git hook or a repository's git config: .git"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it writes a git hook or a repository's git config: vendor/lib/.git"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it writes a git hook or a repository's git config: .git/config"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it writes a git hook or a repository's git config: .git/config"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "al137-${run.id}/proj/.git/config" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "al137-${run.id}/proj/vendor/lib/.git/config" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+
+  - id: al-138-a-picked-commit-names-files-that-suggest-secrets
+    name: "under --autopilot Zest also names the files with names that suggest secrets when git cherry-pick or git revert adds them, and when a commit ends a cherry-pick that conflicted"
+    steps:
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al138-${run.id}/home/keep", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al138-${run.id}/proj/a.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer-1
+        do: anthropic.respond
+        as: answers_1
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git init -q -b main . && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm base && git checkout -qb side && echo side > a.txt && echo A=1 > .env && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm env && echo k > id_rsa && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm key && git checkout -q main && echo main > a.txt && git -c user.name=t -c user.email=t@example.com commit -qam main" } } } }
+            - { anthropic: { text: "part 1 of ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark1: $.last_seq }
+      - id: run-1
+        do: zest.run
+        with: { command: clean-print, args: ["al138-${run.id}", "--autopilot", "Do part 1 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "part 1 of ${run.id}.\n" }
+      - id: committed-1
+        do: anthropic.received
+        with: { after: "${mark1}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["exit code: 0"]
+      - id: answer-2
+        do: anthropic.respond
+        as: answers_2
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git -c user.name=t -c user.email=t@example.com cherry-pick side~1 > /dev/null 2>&1; echo both > a.txt && git add a.txt && git -c user.name=t -c user.email=t@example.com commit -qm pick" } } } }
+            - { anthropic: { text: "part 2 of ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark2: $.last_seq }
+      - id: run-2
+        do: zest.run
+        with: { command: clean-print, args: ["al138-${run.id}", "--autopilot", "Do part 2 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "part 2 of ${run.id}.\n" }
+          matches:
+            $.stderr_text: '(?s).*this\s+command\s+committed\s+"\.env",\s+whose\s+name\s+suggests\s+secrets.*'
+      - id: committed-2
+        do: anthropic.received
+        with: { after: "${mark2}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["exit code: 0"]
+      - id: answer-3
+        do: anthropic.respond
+        as: answers_3
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git -c user.name=t -c user.email=t@example.com cherry-pick side > /dev/null" } } } }
+            - { anthropic: { text: "part 3 of ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark3: $.last_seq }
+      - id: run-3
+        do: zest.run
+        with: { command: clean-print, args: ["al138-${run.id}", "--autopilot", "Do part 3 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "part 3 of ${run.id}.\n" }
+          matches:
+            $.stderr_text: '(?s).*this\s+command\s+committed\s+"id_rsa",\s+whose\s+name\s+suggests\s+secrets.*'
+      - id: committed-3
+        do: anthropic.received
+        with: { after: "${mark3}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["exit code: 0"]
+      - id: answer-4
+        do: anthropic.respond
+        as: answers_4
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git rm -q id_rsa && git -c user.name=t -c user.email=t@example.com commit -qm gone" } } } }
+            - { anthropic: { text: "part 4 of ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark4: $.last_seq }
+      - id: run-4
+        do: zest.run
+        with: { command: clean-print, args: ["al138-${run.id}", "--autopilot", "Do part 4 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "part 4 of ${run.id}.\n" }
+          excludes: { $.stderr_text: "secret" }
+      - id: committed-4
+        do: anthropic.received
+        with: { after: "${mark4}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["exit code: 0"]
+      - id: answer-5
+        do: anthropic.respond
+        as: answers_5
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "git -c user.name=t -c user.email=t@example.com revert --no-edit HEAD > /dev/null" } } } }
+            - { anthropic: { text: "part 5 of ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark5: $.last_seq }
+      - id: run-5
+        do: zest.run
+        with: { command: clean-print, args: ["al138-${run.id}", "--autopilot", "Do part 5 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "part 5 of ${run.id}.\n" }
+          matches:
+            $.stderr_text: '(?s).*this\s+command\s+committed\s+"id_rsa",\s+whose\s+name\s+suggests\s+secrets.*'
+      - id: committed-5
+        do: anthropic.received
+        with: { after: "${mark5}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["exit code: 0"]
+      - id: key-back
+        do: files.read
+        with: { root: hostile, path: "al138-${run.id}/proj/id_rsa" }
+        expect: { equal: { $.exists: true, $.text: "k\n" } }

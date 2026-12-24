@@ -11,6 +11,7 @@ type Values struct {
 	held      map[string]Origin
 	changed   map[string]bool
 	workTrees []string
+	inTrees   map[string]bool
 	under     *Values
 }
 
@@ -43,7 +44,11 @@ func (v *Values) Change(name string) {
 
 func (v *Values) Assign(name, value string) {
 	v.Change(name)
-	if name == workTreeVariable && value != "" && !slices.Contains(v.workTrees, value) {
+	if name == workTreeVariable && value != "" && !v.inTrees[value] {
+		if v.inTrees == nil {
+			v.inTrees = map[string]bool{}
+		}
+		v.inTrees[value] = true
 		v.workTrees = append(v.workTrees, value)
 	}
 }
