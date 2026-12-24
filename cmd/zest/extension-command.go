@@ -692,7 +692,7 @@ func (m *extensionManager) pin(name, copyFrom string, answers scriptAnswers) err
 	if err != nil || pinned {
 		return err
 	}
-	if err := m.confirm(plan.heading, plan.loaded.Description.Doors, plan.entry.Grants, answers, true); err != nil {
+	if err := m.confirm(plan.heading, plan.loaded.Description.Doors, plan.entry.Grants, answers, plan.loaded.SHA256 != plan.entry.SHA256); err != nil {
 		return err
 	}
 	return m.finishPin(plan)
@@ -720,7 +720,8 @@ func (m *extensionManager) planPin(name, copyFrom string) (pinPlan, bool, error)
 	if err != nil {
 		return pinPlan{}, false, m.failed(err)
 	}
-	if loaded.SHA256 == entry.SHA256 {
+	sameBuild := loaded.SHA256 == entry.SHA256
+	if sameBuild && len(permission.UngrantedDoors(loaded.Description.Doors, entry.Grants)) == 0 {
 		_, err := fmt.Fprintf(m.stdout, "%s is already pinned to %s; nothing was written.\n", name, entry.SHA256)
 		return pinPlan{}, true, err
 	}
@@ -728,6 +729,9 @@ func (m *extensionManager) planPin(name, copyFrom string) (pinPlan, bool, error)
 	updated.SHA256, updated.Grants = loaded.SHA256, loaded.Description.Doors
 	if err := m.installCheck(cfg, updated, loaded.Description); err != nil {
 		return pinPlan{}, false, err
+	}
+	if sameBuild {
+		return pinPlan{entry: entry, updated: updated, loaded: loaded, source: source, copyFrom: copyFrom, heading: name + " asks for:"}, false, nil
 	}
 	heading := fmt.Sprintf("%s has a new build:\n  pinned     %s\n  now        %s\n  module     %s, modified %s\n%s asks for:", name, entry.SHA256, loaded.SHA256, m.sanitizer.Reveal(source), loaded.ModTime.Local().Format(modTimeShown), name)
 	return pinPlan{entry: entry, updated: updated, loaded: loaded, source: source, copyFrom: copyFrom, heading: heading}, false, nil

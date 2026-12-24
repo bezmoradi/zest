@@ -1859,3 +1859,43 @@ scenarios:
         do: files.read
         with: { root: state, path: "wx/r5e-03-${run.id}/config.toml" }
         expect: { contains: { $.text: "grants = [\"clock\", \"exec\"]\n" } }
+  - id: r5e-04-pin-reviews-an-ungranted-door
+    name: "zest extension pin asks about a door that the pinned build declares and its entry doesn't grant, as the refusal at the start says it does; without a terminal it needs that door's --grant and no --yes, writes the door, and then says the build is already pinned"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["r5e-04-${run.id}", x, "wasm:exec-state", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check
+        do: zest.run
+        with: { command: wx-check, args: ["r5e-04-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "asks for the door `state`, which isn't granted. Run zest extension pin x to review it" }
+      - id: pin-bare
+        do: zest.run
+        with: { command: wx, args: ["r5e-04-${run.id}", pin, x] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["--grant 'exec' --grant 'state'", "nothing was written\n"] }
+          excludes: { $.stderr_text: "--yes" }
+      - id: pin
+        do: zest.run
+        with: { command: wx, args: ["r5e-04-${run.id}", pin, x, --grant, exec, --grant, state] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["Pinned extension x to ", "  doors      exec, state\n"] }
+      - id: written
+        do: files.read
+        with: { root: state, path: "wx/r5e-04-${run.id}/config.toml" }
+        expect: { contains: { $.text: "grants = [\"exec\", \"state\"]\n" } }
+      - id: again
+        do: zest.run
+        with: { command: wx, args: ["r5e-04-${run.id}", pin, x] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "x is already pinned to " }
+      - id: kept
+        do: files.read
+        with: { root: state, path: "wx/r5e-04-${run.id}/config.toml" }
+        expect: { contains: { $.text: "grants = [\"exec\", \"state\"]\n" } }
