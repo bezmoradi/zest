@@ -380,9 +380,9 @@ func HideKeys(text string, keys []string) string {
 
 func HideAsShown(text string, hide, sanitize func(string) string) string {
 	hidden := hide(text)
-	shown := sanitize(hidden)
-	if shownHidden := hide(shown); shownHidden != shown {
-		return shownHidden
+	unmarked := strings.ReplaceAll(hidden, HiddenKey, "")
+	if splitKeyShows := strings.Contains(hide(sanitize(unmarked)), HiddenKey); splitKeyShows {
+		return hide(sanitize(hidden))
 	}
 	return hidden
 }

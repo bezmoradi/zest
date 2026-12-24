@@ -630,7 +630,7 @@ scenarios:
           equal:
             $.count: 3
             "$.entries[2].body.messages[-1].content[0].content": "the tool run of the extension x failed (exit_code: it exited with code 3), so it has no result"
-          contains: { "$.entries[1].body.messages[-1].content[0].content": "aaaa [Zest's AP…), so it has no result" }
+          contains: { "$.entries[1].body.messages[-1].content[0].content": "aaaa …), so it has no result" }
           excludes: { "$.entries[1].body.messages[-1].content[0].content": proctor }
       - id: saved
         do: files.read
