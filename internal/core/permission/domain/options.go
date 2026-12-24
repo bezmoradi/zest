@@ -52,9 +52,14 @@ const (
 	optGlob
 	optHidden
 	optUnrestricted
+	optKeeps
+	optScreen
+	optStoredName
+	optSuffix
+	optUnpacks
 )
 
-var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optRecords, optCode, optEach, optAssign, optMethod, optField, optBody, optUnset, optPattern, optPatternFile, optSkipsFolder, optSkipsFile, optOnlyFiles, optGlob}
+var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optRecords, optCode, optEach, optAssign, optMethod, optField, optBody, optUnset, optPattern, optPatternFile, optSkipsFolder, optSkipsFile, optOnlyFiles, optGlob, optSuffix}
 
 type options struct {
 	short map[byte]option

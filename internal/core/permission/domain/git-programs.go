@@ -28,7 +28,7 @@ var (
 		"ls-remote":     {options: []string{"--upload-pack"}},
 		"pull":          {options: []string{"--upload-pack"}},
 	}
-	gitChecksPatch   = []string{"--cached", "--check", "--numstat", "--stat", "--summary"}
+	gitChecksPatch   = []string{"--check", "--numstat", "--stat", "--summary"}
 	gitOutputLetters = []string{"archive", "format-patch"}
 
 	gitProgramKeys = []string{
@@ -59,7 +59,7 @@ func gitOutputs(sub string, given gitWords) []string {
 	if slices.Contains(gitOutputLetters, sub) {
 		names = append(names, "-o")
 	}
-	if sub == "apply" && given.has("--unsafe-paths") && !given.has(gitChecksPatch...) {
+	if sub == "apply" && given.has("--unsafe-paths") && !onlyChecksPatch(given) {
 		names = append(names, gitFolderOption)
 	}
 	var out []string
@@ -67,6 +67,10 @@ func gitOutputs(sub string, given gitWords) []string {
 		out = append(out, option.value)
 	}
 	return out
+}
+
+func onlyChecksPatch(given gitWords) bool {
+	return given.keeps("--cached") || !given.has("--apply") && slices.ContainsFunc(gitChecksPatch, func(check string) bool { return given.keeps(check) })
 }
 
 func gitSettingHold(option gitOption) string {

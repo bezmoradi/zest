@@ -129,6 +129,9 @@ var (
 	unzipOptions = options{
 		short: table(map[option][]byte{optValue: []byte("P"), optFolder: []byte("d"), optCheck: []byte("Zclptvz")}),
 	}
+	unzipWrites = options{
+		short: table(map[option][]byte{optValue: []byte("P"), optFolder: []byte("d")}),
+	}
 	patchOptions = options{
 		short: table(map[option][]byte{optValue: []byte("BDFVYgipxz"), optFolder: []byte("d"), optTarget: []byte("o"), optRecords: []byte("r"), optCheck: []byte("C")}),
 		long: table(map[option][]string{
@@ -291,11 +294,20 @@ func writtenPaths(name string, args []string) []writtenPath {
 	if slices.Contains(tarPrograms, name) {
 		args = tarOptions.withDashes(args)
 	}
+	readings := writerReadings[name]
+	if name == "unzip" && slices.ContainsFunc(args, takesBackLetter) {
+		readings = []options{unzipWrites}
+	}
 	var paths []writtenPath
-	for _, reading := range writerReadings[name] {
+	for _, reading := range readings {
 		paths = append(paths, writtenBy(name, reading.joinedArguments(args))...)
 	}
 	return paths
+}
+
+func takesBackLetter(arg string) bool {
+	letters, option := strings.CutPrefix(opening(arg), "-")
+	return option && letters != "-" && strings.Contains(letters, "-")
 }
 
 func writtenBy(name string, given arguments) []writtenPath {

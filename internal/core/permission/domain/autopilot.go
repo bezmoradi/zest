@@ -80,7 +80,7 @@ var (
 	gitCreates          = []string{"-b", "-B", "--orphan"}
 	gitReadsWords       = []string{"push", "reset", "clean", "restore", "stash", "branch"}
 	gitConfigValueFlags = []string{"--blob", "--type", "--default", "--comment", "--value", "--url", "-t"}
-	gitConfigReads      = []string{"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "-l", "--list", "--blob"}
+	gitConfigReads      = []string{"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "-l", "--list"}
 	gitConfigWrites     = []string{"--add", "--replace-all", "--unset", "--unset-all", "--rename-section", "--remove-section", "-e", "--edit"}
 	gitConfigVerbs      = map[string]bool{"get": false, "list": false, "set": true, "unset": true, "edit": true, "rename-section": true, "remove-section": true}
 	gitSetupConfig      = []string{"-c", "--config", "--template"}
@@ -249,6 +249,7 @@ func (s Spot) commandHold(name string, call Call) string {
 	words, args := call.Words, call.Words[1:]
 	fed := call.Args.Kind != InputNone
 	files, rewrites := rewritten(name, args)
+	packer, packs := compressors[name]
 	switch {
 	case call.Read && slices.ContainsFunc(call.ownText(), Unread):
 		return call.script(call.ownText()...).Hold()
@@ -278,7 +279,7 @@ func (s Spot) commandHold(name string, call Call) string {
 		return cloudHold(name, call)
 	case publishers[name] != nil:
 		return publishHold(name, call)
-	case strings.HasPrefix(name, "mkfs"):
+	case formatsDisk(name):
 		return HoldOn(HoldDisk, call.shown(words))
 	case name == "dd":
 		if hold := s.writesHold(slices.Values(ddTargets(args)), call); hold != "" {
@@ -317,6 +318,8 @@ func (s Spot) commandHold(name string, call Call) string {
 			return hold
 		}
 		return s.contentsHold(name, args, call)
+	case packs:
+		return s.compressorHold(packer, args, call)
 	case rewrites:
 		return s.writesHold(slices.Values(files), call)
 	case slices.Contains(shells, name):
@@ -599,7 +602,7 @@ func (s Spot) gitHold(args []string, call Call) string {
 			return HoldOn(HoldGitReset, subject)
 		}
 	case "clean":
-		if !given.has("-n", "--dry-run") {
+		if !given.keeps("-n", "--dry-run") {
 			return HoldOn(HoldGitClean, subject)
 		}
 	case "checkout":
@@ -607,7 +610,7 @@ func (s Spot) gitHold(args []string, call Call) string {
 		if addsWords {
 			named -= len(args) - len(written) - 1
 		}
-		if given.paths || given.has(gitDiscards...) || !given.has(gitCreates...) && (named > 1 || slices.ContainsFunc(given.operands, neverBranch)) {
+		if given.paths || given.has(gitDiscards...) || !given.keeps(gitCreates...) && (named > 1 || slices.ContainsFunc(given.operands, neverBranch)) {
 			return HoldOn(HoldGitDiscard, subject)
 		}
 	case "switch":
@@ -663,7 +666,7 @@ func literalEnds(text string) []string {
 
 func (s Spot) gitConfigHold(args []string, subject string, call Call, unread func(word string) string) string {
 	var file, unclear string
-	var global, reads, writes bool
+	var global, blob, reads, writes bool
 	doubt := func(word string) {
 		if unclear == "" {
 			unclear = word
@@ -675,6 +678,10 @@ func (s Spot) gitConfigHold(args []string, subject string, call Call, unread fun
 		switch {
 		case shortened(a, "--global"):
 			global = true
+		case shortened(a, gitNegation+"file"):
+			file = ""
+		case shortened(a, gitNegation+"blob"):
+			blob = false
 		case a == "-f" || shortened(a, "--file"):
 			_, value, attached := cutValue(a, opening(a))
 			if !attached {
@@ -685,11 +692,11 @@ func (s Spot) gitConfigHold(args []string, subject string, call Call, unread fun
 				doubt(value)
 			}
 			file = value
+		case a == "--blob":
+			blob = true
+			i++
 		case slices.Contains(gitConfigReads, a):
 			reads = true
-			if a == "--blob" {
-				i++
-			}
 		case slices.ContainsFunc(gitConfigWrites, func(long string) bool { return a == long || shortened(a, long) }):
 			writes = true
 		case slices.Contains(gitConfigValueFlags, a):
@@ -702,6 +709,7 @@ func (s Spot) gitConfigHold(args []string, subject string, call Call, unread fun
 			ops = append(ops, a)
 		}
 	}
+	reads = reads || blob
 	settled := reads || wordAt(args, 0) == wordAt(ops, 0)
 	if len(ops) > 0 {
 		if verbWrites, ok := gitConfigVerbs[ops[0]]; ok {

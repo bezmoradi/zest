@@ -24,6 +24,8 @@ type gitWords struct {
 	paths    bool
 }
 
+const gitNegation = "--no-"
+
 var (
 	gitOwnValues = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--list-cmds", "--attr-source"}
 	gitSyntaxes  = map[string]gitSyntax{
@@ -143,6 +145,21 @@ func (o gitOption) is(names ...string) bool {
 
 func (g gitWords) has(names ...string) bool {
 	return slices.ContainsFunc(g.options, func(o gitOption) bool { return o.is(names...) })
+}
+
+func (g gitWords) keeps(names ...string) bool {
+	kept := false
+	for _, o := range g.options {
+		kept = o.is(names...) || kept && !o.takesBack(names)
+	}
+	return kept
+}
+
+func (o gitOption) takesBack(names []string) bool {
+	return slices.ContainsFunc(names, func(name string) bool {
+		long, ok := strings.CutPrefix(name, "--")
+		return ok && shortened(o.name, gitNegation+long)
+	})
 }
 
 func (g gitWords) given(names ...string) []gitOption {
