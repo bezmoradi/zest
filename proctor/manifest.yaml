@@ -249,3 +249,5 @@ specifications:
     path: specs/append-only.yaml
   - id: approval-keys
     path: specs/approval-keys.yaml
+  - id: undo-everyday
+    path: specs/undo-everyday.yaml
