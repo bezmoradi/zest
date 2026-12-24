@@ -774,8 +774,8 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: oa-12-editor-discards-broken-text
-    name: with OpenAI, when a stream breaks after some text, an editor gets an empty agent_message that takes back the text it was shown
+  - id: oa-12-editor-keeps-broken-text
+    name: with OpenAI, when a stream breaks after some text, an editor keeps the text it was shown, marked (interrupted)
     steps:
       - id: state
         do: zest.run
@@ -833,8 +833,11 @@ scenarios:
             $.exit_code: 0
           any:
             $.stdout_json.messages:
-              - { params.update.sessionUpdate: agent_message_chunk }
-              - { params.update.sessionUpdate: agent_message, params.update.content: [] }
+              - { params.update.sessionUpdate: agent_message_chunk, params.update.content.text: "Some words that break off partway for ${run.id}." }
+              - { params.update.sessionUpdate: agent_message_chunk, params.update.content.text: "\n\n(interrupted)" }
+          none:
+            $.stdout_json.messages:
+              - { params.update.sessionUpdate: agent_message }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }

@@ -301,7 +301,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: hook-signs
         do: zest.run
-        with: { command: fixture, args: ["write", "project/gs51-${run.id}/.git/hooks/pre-commit-signs", "#!/bin/sh\nif : </dev/tty; then sleep 60; fi\necho \"gs51: no terminal for the passphrase\" >&2\nexit 1\n"] }
+        with: { command: fixture, args: ["write", "project/gs51-${run.id}/.git/hooks/pre-commit-signs", "#!/bin/sh\nif (: </dev/tty) 2>/dev/null; then sleep 60; fi\necho \"gs51: no terminal for the passphrase\" >&2\nexit 1\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: hook-signs-runs

@@ -4051,7 +4051,7 @@ scenarios:
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
 
   - id: img-068-typed-before-the-first-prompt-stopped
-    name: "Ctrl+C while Zest scales the images of the prompt it was started with keeps what you had typed before the session opened, on a line of its own after that prompt"
+    name: "Ctrl+C while Zest scales the images of the prompt it was started with keeps what you had typed before the session opened, an empty line below that prompt"
     steps:
       - id: fixture
         do: zest.run
@@ -4124,7 +4124,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› compare h/1.png h/2.png h/3.png h/4.png h/5.png h/6.png h/7.png h/8.png\n  and say why\n", "cursor-row=  and say why\n"]}, "excludes": {"$.stdout_text": ["reading the image"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› compare h/1.png h/2.png h/3.png h/4.png h/5.png h/6.png h/7.png h/8.png\n\n  and say why\n", "cursor-row=  and say why\n"]}, "excludes": {"$.stdout_text": ["reading the image"]}}
 
   - id: img-069-taken-back-attaches-nothing-more
     name: "a repeated prompt that Up takes back from the queue still attaches nothing for a path in the text pasted into it the first time"

@@ -195,6 +195,15 @@ scenarios:
   - id: uis-03-resume-id
     name: zest --resume <id> opens the UI on that session with a sanitized summary and its own system prompt, recording its approval policy only when it differs from the last one recorded, and a different --model switches the resumed session to that model from the next request
     steps:
+      - id: recent
+        do: zest.run
+        with: { command: fixture, args: [age, "zest-home/sessions/fui-resume.jsonl", "0"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { opened: { from: $.stdout_text, capture: '^(20[^\n]+)' } }
+      - id: recent-set
+        do: files.read
+        with: { root: state, path: "sessions/fui-resume.jsonl" }
+        expect: { contains: { $.text: '"time":"${opened}"' } }
       - id: before
         do: files.read
         with: { root: state, path: sessions/fui-resume.jsonl }
@@ -330,6 +339,24 @@ scenarios:
   - id: uis-04-sessions-and-resume
     name: /sessions lists this folder's sessions, /resume <id> closes the current journal and switches to the other session, /resume of a missing or invalid ID names it once and points to /sessions, and /help lists both commands
     steps:
+      - id: recent-1
+        do: zest.run
+        with: { command: fixture, args: [age, "zest-home/sessions/fui-switch-a.jsonl", "0"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { opened_1: { from: $.stdout_text, capture: '^(20[^\n]+)' } }
+      - id: recent-1-set
+        do: files.read
+        with: { root: state, path: "sessions/fui-switch-a.jsonl" }
+        expect: { contains: { $.text: '"time":"${opened_1}"' } }
+      - id: recent-2
+        do: zest.run
+        with: { command: fixture, args: [age, "zest-home/sessions/fui-switch-b.jsonl", "0"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { opened_2: { from: $.stdout_text, capture: '^(20[^\n]+)' } }
+      - id: recent-2-set
+        do: files.read
+        with: { root: state, path: "sessions/fui-switch-b.jsonl" }
+        expect: { contains: { $.text: '"time":"${opened_2}"' } }
       - id: answer
         do: anthropic.respond
         as: answers

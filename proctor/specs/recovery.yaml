@@ -43,6 +43,15 @@ tables:
   - id: s15f-lifecycle
     name: each lifecycle state of a crashed call gets the result SES-05 names, nothing runs, and resuming twice adds no second recovery record or result
     steps:
+      - id: recent
+        do: zest.run
+        with: { command: fixture, args: [age, "zest-home/sessions/${row.session}.jsonl", "0"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { opened: { from: $.stdout_text, capture: '^(20[^\n]+)' } }
+      - id: recent-set
+        do: files.read
+        with: { root: state, path: "sessions/${row.session}.jsonl" }
+        expect: { contains: { $.text: '"time":"${opened}"' } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -170,6 +179,15 @@ scenarios:
   - id: s15a-assistant-turn-only
     name: resuming a session whose last record is an assistant turn with two calls gives each call not run (interrupted), runs neither, and the follow-up carries one result per call
     steps:
+      - id: recent
+        do: zest.run
+        with: { command: fixture, args: [age, "zest-home/sessions/f15a-assistant.jsonl", "0"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { opened: { from: $.stdout_text, capture: '^(20[^\n]+)' } }
+      - id: recent-set
+        do: files.read
+        with: { root: state, path: "sessions/f15a-assistant.jsonl" }
+        expect: { contains: { $.text: '"time":"${opened}"' } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -425,6 +443,15 @@ scenarios:
   - id: s15e-torn-last-line
     name: an incomplete last line is dropped, reported and cut from the file, so the session resumes from the complete lines before it and stays readable for the next resume
     steps:
+      - id: recent
+        do: zest.run
+        with: { command: fixture, args: [age, "zest-home/sessions/f15e-torn.jsonl", "0"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { opened: { from: $.stdout_text, capture: '^(20[^\n]+)' } }
+      - id: recent-set
+        do: files.read
+        with: { root: state, path: "sessions/f15e-torn.jsonl" }
+        expect: { contains: { $.text: '"time":"${opened}"' } }
       - id: answer
         do: anthropic.respond
         as: answers

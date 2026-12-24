@@ -279,6 +279,15 @@ scenarios:
   - id: s31-schema-v2
     name: a session fixture in journal schema version 3 resumes with its header's model, system prompt and tools, and its history
     steps:
+      - id: recent
+        do: zest.run
+        with: { command: fixture, args: [age, "zest-home/sessions/f31-v3.jsonl", "0"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { opened: { from: $.stdout_text, capture: '^(20[^\n]+)' } }
+      - id: recent-set
+        do: files.read
+        with: { root: state, path: "sessions/f31-v3.jsonl" }
+        expect: { contains: { $.text: '"time":"${opened}"' } }
       - id: answer
         do: anthropic.respond
         as: answers

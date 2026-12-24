@@ -244,7 +244,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/sh05-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm).*^sh05-recent +[0-9-]+ [0-9:]+ UTC +Opus 5\.5 +/nonexistent/sh05 +\(from an older Zest: it can.t be continued\)$.*' }
+          matches: { $.stdout_text: '(?sm).*^sh05-recent +[0-9-]+ [0-9:]+ UTC +Opus 5\.5 +[0-9.]+ [KM]iB +/nonexistent/sh05 +\(from an older Zest: it can.t be continued\)$.*' }
           excludes: { $.stdout_text: damaged }
       - id: resume
         do: zest.run
@@ -603,7 +603,7 @@ scenarios:
       - id: answer
         do: anthropic.respond
         as: answers
-        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "echo made > made-sh30.txt; seq 1 7000" } } } }, { anthropic: { tool_use: { name: "bash", input: { command: "seq 1 7000; echo ready > ready-sh30.txt; sleep 30" } } } }] }
+        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "echo made > made-sh30.txt; seq 1 4000" } } } }, { anthropic: { tool_use: { name: "bash", input: { command: "seq 1 7000; echo ready > ready-sh30.txt; sleep 30" } } } }] }
         expect:
           equal: { $.active: true }
         save: { mark: $.last_seq }

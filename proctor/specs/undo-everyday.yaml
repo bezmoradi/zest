@@ -1117,13 +1117,13 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "echo changed > un108-${run.id}/a.txt"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo changed > a.txt"} } } }
             - { anthropic: { text: "Changed for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print-env, args: ["GIT_DIR=${git}", "GIT_INDEX_FILE=${git}/index", "--autopilot", "Change for ${run.id}"] }
+        with: { command: print-env-in, args: ["un108-${run.id}", "GIT_DIR=${git}", "GIT_INDEX_FILE=${git}/index", "--autopilot", "Change for ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Changed for ${run.id}.\n" }
           excludes: { $.stderr_text: ["snapshot", "can't be undone"] }
