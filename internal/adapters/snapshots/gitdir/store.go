@@ -522,10 +522,12 @@ func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 			return unseen, err
 		}
 		fresh := len(unseen.special) > 0
-		for _, rel := range ge.refusedPaths() {
-			if !slices.Contains(r.refused, rel) {
-				r.refuse(rel)
-				fresh = true
+		for _, shown := range ge.refusedPaths() {
+			for _, rel := range unseen.named(shown, r.refused) {
+				if !slices.Contains(r.refused, rel) {
+					r.refuse(rel)
+					fresh = true
+				}
 			}
 		}
 		for _, folder := range unseen.folders {
