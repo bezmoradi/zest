@@ -92,7 +92,7 @@ func (w *walker) assigns(a *syntax.Assign) {
 
 func (w *walker) way(name string) []string {
 	ways := w.given.Of(w.effort, name)
-	if len(ways) == 0 {
+	if len(ways) == 0 || name == workingFolder && w.place.AfterCd {
 		return nil
 	}
 	w.ways = max(w.ways, len(ways))
@@ -246,39 +246,52 @@ func (w *walker) readGiven(args []string) {
 			names = append(names, arg)
 		}
 	}
-	text, known := w.hereString()
-	if !known || len(names) == 0 {
+	line, known := w.lines.next()
+	if !known {
 		return
 	}
-	line, _, _ := strings.Cut(text, "\n")
-	if len(names) == 1 {
-		w.holds(names[0], strings.TrimSpace(line))
-		return
+	separators := usualSeparators
+	if own := w.way(fieldSeparators); len(own) == 1 && !domain.Unread(own[0]) {
+		separators = own[0]
 	}
-	words := strings.Fields(line)
-	for i, name := range names {
-		switch {
-		case i >= len(words):
-			w.holds(name, "")
-		case i+1 == len(names):
-			w.holds(name, strings.Join(words[i:], " "))
-		default:
-			w.holds(name, words[i])
+	blanks := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(usualSeparators, r) {
+			return r
 		}
+		return -1
+	}, separators)
+	line = strings.Trim(line, blanks)
+	for i, name := range names {
+		value := line
+		if at := strings.IndexAny(line, separators); at >= 0 && i+1 < len(names) {
+			value, line = line[:at], strings.TrimLeft(line[at+1:], blanks)
+		} else {
+			line = ""
+		}
+		w.holds(name, value)
 	}
 }
 
-func (w *walker) hereString() (string, bool) {
-	if w.current.stmt == nil {
+func linesIn(input domain.Origin) unreadLines {
+	return unreadLines{rest: strings.TrimSuffix(input.Text, "\n") + "\n", known: input.Text != ""}
+}
+
+func (l *unreadLines) next() (string, bool) {
+	if !l.known || l.rest == "" {
 		return "", false
 	}
-	for _, r := range slices.Backward(w.current.stmt.Redirs) {
-		if r.Op == syntax.WordHdoc && r.N == nil {
-			text := w.value(r.Word)
-			return text, !domain.Unread(text)
+	line, rest, _ := strings.Cut(l.rest, "\n")
+	l.rest = rest
+	return line, true
+}
+
+func (w *walker) eachLine(read func()) {
+	for start := w.lines; ; start = w.lines {
+		read()
+		if !w.script.WrittenOut || w.lines.rest == "" || len(w.lines.rest) >= len(start.rest) {
+			return
 		}
 	}
-	return "", false
 }
 
 func (w *walker) setsArguments(words []string) {

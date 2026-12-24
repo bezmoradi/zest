@@ -70,7 +70,7 @@ var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("
 
 var (
 	tempFolders         = []string{"/tmp", "/private/tmp"}
-	fileWriters         = []string{"tee", "cp", "mv", "install", "ln", "rsync", "truncate", "sed", "perl", "ruby", "curl", "wget", "tar", "bsdtar", "unzip", "sort", "touch", "patch"}
+	fileWriters         = []string{"tee", "cp", "mv", "install", "link", "ln", "rsync", "truncate", "sed", "perl", "ruby", "curl", "wget", "tar", "bsdtar", "unzip", "sort", "touch", "patch"}
 	downloaders         = []string{"curl", "wget"}
 	publishers          = map[string][]string{"npm": {"publish"}, "pnpm": {"publish"}, "yarn": {"publish"}, "cargo": {"publish"}, "docker": {"push"}}
 	quietDevices        = []string{"/dev/null", "/dev/stdout", "/dev/stderr"}

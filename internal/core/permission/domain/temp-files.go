@@ -188,7 +188,7 @@ func (t TempFile) Deep() bool {
 }
 
 func MakesLinks(words []string) bool {
-	return ProgramKey(words[0]) == "ln"
+	return slices.Contains([]string{linkProgram, linkOnly}, ProgramKey(words[0]))
 }
 
 func (t TempFile) Reaches(rest string) (TempFile, bool) {

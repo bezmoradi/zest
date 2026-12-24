@@ -59,7 +59,7 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 	links := contain.NewResolver()
 	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder, Exists: contain.Exists, ReadText: readText}
 	home, homeSet := c.home()
-	w := newWalker(effort, script, home, homeSet)
+	w := newWalker(effort, script, filepath.Clean(sessionRoot), home, homeSet)
 	w.wholeTemps = domain.UnsplitTempPlace(c.env["TMPDIR"])
 	w.walk(file)
 	out.Unreadable, out.TooDeep = w.garbled, w.tooDeep
@@ -341,7 +341,7 @@ var (
 	networkFirst   = []string{"curl", "wget", "ssh", "scp", "sftp", "ftp", "rsync", "nc", "ncat", "netcat", "telnet", "socat", "http", "https", "aria2c"}
 	networkSecond  = map[string][]string{"git": {"push", "fetch", "pull", "clone", "ls-remote", "submodule"}, "npm": {"install", "i", "ci", "add", "update", "publish"}, "pnpm": {"install", "i", "add", "update", "publish"}, "yarn": {"install", "add", "upgrade", "publish"}, "pip": {"install", "download"}, "pip3": {"install", "download"}, "go": {"get", "install"}, "cargo": {"install", "fetch", "publish"}, "brew": {"install", "upgrade", "update"}, "apt": {"install", "update", "upgrade"}, "apt-get": {"install", "update", "upgrade"}, "docker": {"pull", "push", "login"}, "gem": {"install"}, "bundle": {"install"}, "uv": {"pip", "add", "sync"}}
 	deleteFirst    = []string{"rm", "rmdir", "unlink", "shred"}
-	writeFirst     = []string{"cp", "mv", "tee", "touch", "mkdir", "ln", "install"}
+	writeFirst     = []string{"cp", "mv", "tee", "touch", "mkdir", "ln", "link", "install"}
 	projectFirst   = []string{"make", "gmake", "just", "pytest", "tox", "nox", "rake", "gradle", "mvn", "npx", "bun", "deno"}
 	projectSecond  = map[string][]string{"npm": {"test", "run", "start", "exec", "t"}, "pnpm": {"test", "run", "start", "exec", "t"}, "yarn": {"test", "run", "start", "exec"}, "go": {"test", "run", "generate"}, "cargo": {"run", "test", "build", "bench"}, "python": {"-m"}, "python3": {"-m"}}
 	devicesAllowed = []string{"/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty"}

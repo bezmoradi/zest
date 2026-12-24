@@ -140,7 +140,7 @@ var (
 		}),
 	}
 	tarPrograms    = []string{"bsdtar", "tar"}
-	copiers        = []string{"cp", "install", "ln", "mv", "rsync"}
+	copiers        = []string{"cp", "install", "link", "ln", "mv", "rsync"}
 	screenNames    = []string{"-", "%"}
 	inPlaceValues  = map[string]string{"perl": "CDEFIMVemx", "ruby": "CEFIKTWerx", "sed": "ef"}
 	writerReadings = map[string][]options{
@@ -148,6 +148,7 @@ var (
 		"cp":       {copyOptions, moveOptions},
 		"curl":     {curlOptions},
 		"install":  {installOptions, installSuffixOptions},
+		"link":     {{}},
 		"ln":       {moveOptions},
 		"mv":       {moveOptions},
 		"patch":    {patchOptions},
