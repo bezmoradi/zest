@@ -48,7 +48,7 @@ func (r *Runner) Review(ctx context.Context, req domain.ReviewRequest) domain.Re
 	if err != nil {
 		return domain.ReviewEnd{Refused: err.Error()}
 	}
-	defer r.setActiveRun("")
+	defer r.endActiveRun()
 	r.mu.Lock()
 	req.Focus = domain.HideKeysInProse(req.Focus, r.cfg.HiddenKeys)
 	req.Prompts = append(append(slices.Clone(r.cfg.EarlierPrompts), req.Prompts...), r.typed...)

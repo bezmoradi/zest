@@ -151,7 +151,7 @@ func (r *Runner) Compact(ctx context.Context, focus string) domain.RunEnd {
 	if err != nil {
 		return refusedEnd(err)
 	}
-	defer r.setActiveRun("")
+	defer r.endActiveRun()
 	end := rn.compact(domain.HideKeysInProse(focus, r.cfg.HiddenKeys))
 	end.ExitCode = domain.ExitCodeFor(end)
 	return end

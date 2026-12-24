@@ -19,7 +19,7 @@ type tracedTransport struct {
 func (t *tracedTransport) Connect(ctx context.Context) (sdk.Connection, error) {
 	conn, err := t.inner.Connect(ctx)
 	if err != nil {
-		t.tracer.Trace("mcp_error", "server", t.server, "error", "connecting: "+tracedError{err: err, private: t.private}.Error())
+		t.tracer.Trace("mcp_error", "server", t.server, "error", "connecting: "+tracedText(err, t.private))
 		return nil, err
 	}
 	return &tracedConn{inner: conn, server: t.server, private: t.private, tracer: t.tracer}, nil
@@ -50,7 +50,7 @@ func (c *tracedConn) Close() error { return c.inner.Close() }
 
 func (c *tracedConn) note(direction string, msg jsonrpc.Message, err error) {
 	if err != nil {
-		c.tracer.Trace("mcp_error", "server", c.server, "direction", direction, "error", tracedError{err: err, private: c.private}.Error())
+		c.tracer.Trace("mcp_error", "server", c.server, "direction", direction, "error", tracedText(err, c.private))
 		return
 	}
 	data, encErr := jsonrpc.EncodeMessage(msg)

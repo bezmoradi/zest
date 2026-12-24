@@ -154,14 +154,11 @@ func (s *sess) replayResult(e session.Entry, requested map[string]toolCallUpdate
 		result = e.Recovery.Result
 	}
 	text := toolContent{Type: "content", Content: textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Sanitize(result.Content)}}
-	u := toolCallUpdate{ToolCallID: e.CallID}
-	if earlier, ok := requested[e.CallID]; ok {
-		u = earlier
-		u.Content = append(onlyDiffs(earlier.Content), text)
-	} else {
+	u, ok := requested[e.CallID]
+	if !ok {
 		u = s.describe(e.CallID, s.neverRequested(calls[e.CallID]))
-		u.Content = append(onlyDiffs(u.Content), text)
 	}
+	u.Content = append(onlyDiffs(u.Content), text)
 	u.SessionUpdate, u.Status = "tool_call_update", resultStatus(result)
 	s.sendNow(u)
 }

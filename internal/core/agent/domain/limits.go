@@ -138,7 +138,7 @@ func (b *Budget) Describe(kind LimitKind) string {
 }
 
 func (b *Budget) WakeRefusal() string {
-	why := ""
+	var why string
 	switch kind := b.beforeWake(); kind {
 	case LimitNone:
 		return ""

@@ -709,7 +709,7 @@ func (w *findWalk) kind(kinds string) verdict {
 	if w.entry == nil || Unread(kinds) {
 		return maybe
 	}
-	letter := ""
+	var letter string
 	switch w.entry.Type() {
 	case 0:
 		letter = "f"

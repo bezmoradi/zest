@@ -55,7 +55,7 @@ func sendsRequests(cmd *cobra.Command) bool {
 	return slices.Contains([]string{"zest", "zest acp", "zest config check", "zest mcp list", "zest mcp login", "zest update"}, cmd.CommandPath())
 }
 
-func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) (*cobra.Command, error) {
+func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) *cobra.Command {
 	var opts options
 	root := &cobra.Command{
 		Use:           "zest [flags] [prompt]",
@@ -161,7 +161,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	root.AddCommand(newACPCommand(stdin, stdout, stderr, exitCode, kills, load, sources))
 	root.SetHelpCommand(newHelpCommand())
 	root.SetFlagErrorFunc(flagError)
-	return root, nil
+	return root
 }
 
 func flagError(_ *cobra.Command, err error) error {

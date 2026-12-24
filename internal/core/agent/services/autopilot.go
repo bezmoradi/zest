@@ -15,13 +15,11 @@ func (r *Runner) StoreAutopilot(on bool) {
 	r.autopilot = on
 }
 
-func (r *Runner) setActiveRun(id string) {
+func (r *Runner) endActiveRun() {
 	r.mu.Lock()
-	r.activeRun = id
-	var unheard []string
-	if id == "" {
-		unheard, r.steers = r.steers, nil
-	}
+	r.activeRun = ""
+	unheard := r.steers
+	r.steers = nil
 	r.mu.Unlock()
 	if r.parent == nil {
 		return

@@ -23,7 +23,7 @@ func (r *Runner) Wake(ctx context.Context) domain.RunEnd {
 	rn.noChannel = r.denials
 	news := r.deps.Watch.Take()
 	if len(news) == 0 {
-		r.setActiveRun("")
+		r.endActiveRun()
 		return refusedEnd(errNothingToWake)
 	}
 	return r.runClaimed(rn, func(rn *run) domain.RunEnd {
