@@ -259,7 +259,7 @@ func (a *Adapter) traceRequest(scope domain.TraceScope, attempt int, body []byte
 	if a.tracer == nil {
 		return
 	}
-	a.trace(scope, "request", "attempt", attempt, "body", jsontext.Value(body))
+	a.trace(scope, "request", "attempt", attempt, "body", jsontext.Value(a.hideKeys(string(body))))
 }
 
 type nopLogger struct{}

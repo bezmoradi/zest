@@ -35,6 +35,12 @@ func (m *keyMemory) hideIn(text string) (string, bool) {
 	return agentdomain.HideKeys(text, m.keys), m.read
 }
 
+func (m *keyMemory) inProse() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return agentdomain.KeysInProse(m.keys)
+}
+
 type rememberedKeys struct {
 	keyports.KeyStore
 }
