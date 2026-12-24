@@ -379,6 +379,10 @@ scenarios:
         do: zest.run
         with: { command: read-fixture, args: [files, "rd-${run.id}-sp"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: big-folder
+        do: zest.run
+        with: { command: read-fixture, args: [big-folder, "rd-${run.id}-sp"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: fixture-check
         do: files.read
         with: { root: project, path: "rd-${run.id}-sp/proj/big/f510" }
@@ -446,6 +450,11 @@ scenarios:
           contains:
             "$.entries[1].body.messages[2].content[0].content": "looks binary"
             "$.entries[2].body.messages[4].content[0].content": "named pipe"
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/rd-${run.id}-sp", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rd-07-image
     name: an image file, told apart by its content, comes back to the model as an image block inside the tool result, beside a line naming it, and a resumed session sends it again from the journal

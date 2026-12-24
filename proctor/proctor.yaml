@@ -3206,7 +3206,7 @@ drivers:
               case $d in '' | /* | .. | ../* | */.. | */../*) echo "read-fixture: $d must stay under the project folder" >&2; exit 2;; esac
               case $op in
               files)
-              mkdir -p "$d/proj/src" "$d/proj/dir/sub" "$d/proj/big" "$d/out"
+              mkdir -p "$d/proj/src" "$d/proj/dir/sub" "$d/out"
               printf 'alpha\nbeta\ngamma\n' >"$d/proj/src/main.txt"
               awk 'BEGIN { for (i = 1; i <= 3000; i++) print "line " i }' >"$d/proj/many.txt"
               awk 'BEGIN { s = sprintf("%100s", ""); gsub(/ /, "w", s); for (i = 1; i <= 1000; i++) print s }' >"$d/proj/wide.txt"
@@ -3218,8 +3218,6 @@ drivers:
               printf 'not really a certificate\n' >"$d/proj/deploy.pem"
               printf 'a\n' >"$d/proj/dir/a.txt"
               printf 'b\n' >"$d/proj/dir/b.txt"
-              i=1
-              while [ "$i" -le 510 ]; do : >"$d/proj/big/f$(printf '%03d' "$i")"; i=$((i + 1)); done
               printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC' | base64 -d >"$d/proj/dot.png"
               printf 'outside notes\n' >"$d/out/notes.txt"
               ln -s ../out/notes.txt "$d/proj/out-link.txt"
@@ -3229,12 +3227,17 @@ drivers:
               cd "$d"
               printf '%s' "$(pwd -P)"
               ;;
+              big-folder)
+              mkdir -p "$d/proj/big"
+              i=1
+              while [ "$i" -le 510 ]; do : >"$d/proj/big/f$(printf '%03d' "$i")"; i=$((i + 1)); done
+              ;;
               skill)
               mkdir -p "$d/proj/.agents/skills/rd-notes"
               printf '%s\n' '---' 'name: rd-notes' "description: Notes for $d." '---' "Body of rd-notes for $d." >"$d/proj/.agents/skills/rd-notes/SKILL.md"
               ;;
               search)
-              mkdir -p "$d/proj/src/deep" "$d/proj/.git" "$d/proj/big" "$d/out"
+              mkdir -p "$d/proj/src/deep" "$d/proj/.git" "$d/out"
               printf 'alpha\nbeta\ngamma\n' >"$d/proj/src/main.txt"
               printf 'Beta two\nnothing\nbeta three\n' >"$d/proj/src/deep/notes.md"
               printf 'beta in git\n' >"$d/proj/.git/config"
@@ -3242,8 +3245,6 @@ drivers:
               printf 'beta\000bin\n' >"$d/proj/bin.dat"
               awk 'BEGIN { for (i = 1; i <= 3000; i++) print "line " i }' >"$d/proj/many.txt"
               awk 'BEGIN { s = sprintf("%400s", ""); gsub(/ /, "x", s); print "beta" s }' >"$d/proj/wide.txt"
-              i=1
-              while [ "$i" -le 510 ]; do : >"$d/proj/big/f$(printf '%03d' "$i")"; i=$((i + 1)); done
               printf 'beta outside\n' >"$d/out/notes.txt"
               cd "$d"
               printf '%s' "$(pwd -P)"

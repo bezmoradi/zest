@@ -168,6 +168,10 @@ scenarios:
         do: zest.run
         with: { command: read-fixture, args: [search, "sr-${run.id}-caps"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: big-folder
+        do: zest.run
+        with: { command: read-fixture, args: [big-folder, "sr-${run.id}-caps"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: fixture-check
         do: files.read
         with: { root: project, path: "sr-${run.id}-caps/proj/big/f510" }
@@ -219,6 +223,11 @@ scenarios:
             "$.entries[6].body.messages[12].content[0].content": "search refused: missing does not exist"
             "$.entries[7].body.messages[14].content[0].content": 'invalid input for search, so nothing ran: "name" can''t hold {a,b}: search once for each name'
             "$.entries[8].body.messages[16].content[0].content": 'invalid input for search, so nothing ran: "name" is not a valid file name pattern (syntax error in pattern): it takes *, ? and [...], and a [ needs its ]'
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/sr-${run.id}-caps", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: sr-03-outside
     name: a search outside the project asks first, so with no approval channel it is not run; --autopilot approves it, and its results show absolute paths
@@ -501,6 +510,11 @@ scenarios:
           equal:
             $.count: 2
             "$.entries[1].body.messages[2].content[0].content": "zz/needle.txt:1: needle\n\n[1 match in 1 file]"
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/sr-${run.id}-wide", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: sr-08-case-and-either
     name: an ignore-case search finds a word spelled with the long s or the Kelvin sign, which Go's ignore-case matching takes as s and k; an either-or pattern finds each alternative, with ignore-case only where the pattern asks for it; a pattern with plain text after \w+ finds it; a pattern with the replacement character U+FFFD finds a byte that isn't valid UTF-8, as Go's matching reads it
