@@ -2797,6 +2797,11 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✗ error: conflict (HTTP 409): Conflict err85.\n", "/retry sends the same request again\n", "cursor-row=› "] }
           excludes: { $.stdout_text: "invalid request" }
+      - id: anthropic-retry-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["err85a-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: anthropic-retry
         do: zest.run
         with: { command: tmux, args: ["type", "err85a-${run.id}", "/retry"] }
@@ -2855,6 +2860,11 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✗ error: conflict (HTTP 409): Conflict err85.\n", "/retry sends the same request again\n", "cursor-row=› "] }
           excludes: { $.stdout_text: "invalid request" }
+      - id: openai-retry-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["err85o-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: openai-retry
         do: zest.run
         with: { command: tmux, args: ["type", "err85o-${run.id}", "/retry"] }

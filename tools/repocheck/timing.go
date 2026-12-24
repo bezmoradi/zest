@@ -16,11 +16,13 @@ const (
 	approvalText = "Run this command?"
 	idleText     = "busy=no"
 	busyText     = "busy=yes"
+	refusedText  = "a run is in progress"
 	pasteGuard   = 600 * time.Millisecond
 )
 
 var (
-	waitsForNoRun = regexp.MustCompile(`^(/(exit|quit|new|clear|compact|undo|fork|resume|review|reload|model|effort|export|status|sessions|context|settings|theme|help|permissions)\b| *(exit|quit) *$)`)
+	waitsForNoRun = regexp.MustCompile(`^(/[a-z-]+( |$)| *(exit|quit) *$)`)
+	worksInARun   = regexp.MustCompile(`^/(queue)\b`)
 	startsWork    = regexp.MustCompile(`^/(compact|review|undo|fork)\b`)
 )
 
@@ -31,6 +33,7 @@ const (
 	prompted
 	working
 	knownBusy
+	asked
 )
 
 type specStep struct {
@@ -77,6 +80,11 @@ func (s specStep) names(kind, text string) bool {
 	return false
 }
 
+func (s specStep) namesAny(kind string) bool {
+	_, named := s.Expect[kind]["$.stdout_text"]
+	return named
+}
+
 func checkTiming(root string) ([]string, error) {
 	var problems []string
 	for _, suite := range []string{"proctor", "proctor-docker", "proctor-macos"} {
@@ -110,7 +118,7 @@ func timingProblems(path string) ([]string, error) {
 	var problems []string
 	for _, scenario := range append(file.Tables, file.Scenarios...) {
 		for _, step := range commandsBeforeTheEnd(scenario.Steps) {
-			problems = append(problems, fmt.Sprintf("%s: %s: step %s types a command or Ctrl+D while the run before it may still be working or saving its undo snapshot: first wait, with eventually, for a tmux-screen that contains %q", path, scenario.ID, step, idleText))
+			problems = append(problems, fmt.Sprintf("%s: %s: step %s types a command or Ctrl+D while the run before it may still be working or saving its undo snapshot: first wait, with eventually, for a tmux-screen that contains %q, or %q if the scenario wants the run to go on", path, scenario.ID, step, idleText, busyText))
 		}
 		for _, step := range scenario.Steps {
 			if step.looksOnce() {
@@ -151,12 +159,16 @@ func commandsBeforeTheEnd(steps []specStep) []string {
 
 func (s specStep) shows(before paneState) paneState {
 	switch {
-	case s.names("contains", runningText), s.names("contains", busyText), s.names("contains", approvalText):
+	case s.names("contains", approvalText):
+		return asked
+	case s.names("contains", runningText), s.names("contains", busyText), s.names("contains", refusedText):
 		return knownBusy
 	case s.Eventually.Kind == 0:
 		return before
 	case s.names("contains", idleText), before != working && s.names("excludes", runningText):
 		return idle
+	case before == knownBusy && s.namesAny("contains"):
+		return working
 	default:
 		return before
 	}
@@ -174,11 +186,11 @@ func (s specStep) sends(before paneState) (after paneState, refused bool) {
 		return idle, false
 	case op == "keys" && last == "C-d":
 		return before, unknown
-	case op == "keys" && last == "C-c" && before == knownBusy:
+	case op == "keys" && last == "C-c" && before == knownBusy, before == asked && (op == "keys" || op == "type"):
 		return working, false
 	case op != "type" || len(text) < 2:
 		return before, false
-	case before == knownBusy:
+	case before == knownBusy, worksInARun.MatchString(text):
 		return before, false
 	case startsWork.MatchString(text):
 		return working, unknown
@@ -192,7 +204,7 @@ func (s specStep) sends(before paneState) (after paneState, refused bool) {
 }
 
 func (s specStep) looksOnce() bool {
-	return s.With.Command == "tmux-screen" && s.Wait > 0 && s.Eventually.Kind == 0 && s.Consistently.Kind == 0
+	return strings.HasPrefix(s.With.Command, "tmux-") && s.With.Command != "tmux-server" && s.Wait > 0 && s.Eventually.Kind == 0 && s.Consistently.Kind == 0
 }
 
 func entersInsideAPaste(steps []specStep) []string {
@@ -203,7 +215,7 @@ func entersInsideAPaste(steps []specStep) []string {
 			continue
 		}
 		op, pane, last := step.With.Args[0], step.With.Args[1], step.With.Args[len(step.With.Args)-1]
-		if op == "keys" && last == "Enter" && pasted[pane] && step.Wait > 0 && step.Wait < pasteGuard {
+		if op == "keys" && last == "Enter" && pasted[pane] && step.Wait < pasteGuard {
 			found = append(found, step.ID)
 		}
 		pasted[pane] = strings.HasPrefix(op, "paste")

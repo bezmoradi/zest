@@ -468,6 +468,11 @@ scenarios:
         wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: key-82-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: key-82
         do: zest.run
         wait: 300ms
@@ -565,6 +570,11 @@ scenarios:
         wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: key-101-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: key-101
         do: zest.run
         wait: 300ms

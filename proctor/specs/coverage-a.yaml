@@ -620,6 +620,11 @@ scenarios:
         do: files.read
         with: { root: project, path: "ta10-${run.id}/a.txt" }
         expect: { equal: { $.text: "old\n" } }
+      - id: redo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: redo
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/redo"] }

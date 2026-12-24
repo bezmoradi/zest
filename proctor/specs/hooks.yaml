@@ -2426,6 +2426,11 @@ scenarios:
         expect:
           equal: { $.exists: true }
           contains: { $.text: ["[[hooks]]\nevent = \"turn_end\"\ncommand = [\"echo\", \"hk32\"]\n"] }
+      - id: again-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["h32-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: again
         do: zest.run
         with: { command: tmux, args: [type, "h32-${run.id}", /hooks] }
@@ -2700,15 +2705,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Answered hk38 for ${run.id}." }
+          contains: { $.stdout_text: ["busy=yes\n", "Answered hk38 for ${run.id}."] }
           matches: { $.stdout_text: '(?s).*\n[•·]{3} running the turn_end hook sh -c ''sleep 8''\n    hk38-${run.id} [0-9]+s ·\s+Ctrl\+C\s+to\s+stop\n.*' }
-      - id: status-idle
-        do: zest.run
-        with: { command: tmux-screen, args: ["hk38-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "busy=no\n" }
       - id: status
         do: zest.run
         with: { command: tmux, args: [type, "hk38-${run.id}", "/status"] }

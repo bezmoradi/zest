@@ -3230,6 +3230,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: hooks-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["st20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: hooks
         do: zest.run
         with: { command: tmux, args: ["type", "st20-${run.id}", "/hooks"] }

@@ -479,6 +479,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["First e187 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: menu-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: menu
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/extensions"] }

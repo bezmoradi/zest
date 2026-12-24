@@ -220,6 +220,11 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Changed sg04-${run.id}.", "› Ask Zest to do something"] }
           excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["sg04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "sg04-${run.id}", "/undo"] }
@@ -344,6 +349,11 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Changed sg05-${run.id}.", "› Ask Zest to do something"] }
           excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["sg05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "sg05-${run.id}", "/undo"] }
@@ -472,6 +482,11 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Changed sg06-${run.id}.", "› Ask Zest to do something"] }
           excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["sg06-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "sg06-${run.id}", "/undo"] }

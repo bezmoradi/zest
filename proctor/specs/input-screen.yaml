@@ -1288,6 +1288,11 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: several-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: several
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /re] }
@@ -2428,6 +2433,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Quiet done ${run.id}\..*\n / for commands.*' }
+      - id: verbose-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: verbose
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/verbosity verbose"] }
@@ -3085,6 +3095,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n✎ quiet.txt\n\n◆ Quiet edit ${run.id}.\n" }
+      - id: normal-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: normal
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/verbosity normal"] }

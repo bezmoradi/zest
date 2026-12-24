@@ -785,6 +785,11 @@ scenarios:
         with: { root: "state", path: "keys/sh41-${run.id}/sessions" }
         expect:
           equal: { $.exists: false }
+      - id: retry-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: retry
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/retry"] }

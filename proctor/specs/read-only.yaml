@@ -296,6 +296,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Normal for ${run.id}\..*\n / for commands.*' }
+      - id: on-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: on
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/read-only on"] }
@@ -356,6 +361,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Reading for ${run.id}\..*\n / for commands.*' }
+      - id: off-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: off
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/read-only off"] }
@@ -656,6 +666,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Started for ${run.id}\..*\n / for commands.*' }
+      - id: on-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: on
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/read-only on"] }
@@ -698,6 +713,11 @@ scenarios:
           length: { "$.entries[2].body.tools": 14 }
           matches:
             "$.entries[3].body.messages[6].content[0].content": '(?s)^bg1 is still running after [0-9]+ s\.\n\ntick-0-${run.id}\n.*'
+      - id: shells-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: shells
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/shells"] }
@@ -1000,6 +1020,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Started for ${run.id}\..*\n / for commands.*' }
+      - id: on-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: on
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/read-only on"] }

@@ -682,6 +682,11 @@ scenarios:
         with: { root: project, path: "sg46-${run.id}/grant-${run.id}" }
         expect:
           equal: { $.exists: true }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["sg46-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "sg46-${run.id}", "/undo"] }

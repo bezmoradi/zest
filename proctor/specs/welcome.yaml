@@ -496,6 +496,7 @@ scenarios:
           excludes: { $.stdout_text: [proctor-pasted-key, "*********", "•"] }
       - id: key-enter
         do: zest.run
+        wait: 700ms
         with: { command: tmux, args: [keys, "w6-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: stored
@@ -1150,6 +1151,7 @@ scenarios:
         do: zest.run
         wait: 500ms
         with: { command: tmux-history, args: ["w13-${run.id}"] }
+        consistently: { for: 1s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n? API key\n" }
@@ -1306,6 +1308,7 @@ scenarios:
         do: zest.run
         wait: 500ms
         with: { command: tmux-history, args: ["w15-${run.id}"] }
+        consistently: { for: 1s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s)\n*Welcome to Zest\n\n✓ Provider Anthropic \(kept\)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5\.6 \(kept\)\n(?:[^W]|W[^e])*' }
@@ -1371,6 +1374,7 @@ scenarios:
         do: zest.run
         wait: 500ms
         with: { command: tmux-history, args: ["w16-${run.id}"] }
+        consistently: { for: 1s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n? API key" }
