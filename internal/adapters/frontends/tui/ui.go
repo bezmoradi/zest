@@ -105,7 +105,7 @@ type Config struct {
 	Theme         Theme
 	Themes        Themes
 	Reload        func() (Reloaded, error)
-	SaveModel     func(id string) error
+	SaveModel     func(ctx context.Context, id string) error
 	Models        []ModelChoice
 	ModelName     func(id string) string
 	Settings      Settings

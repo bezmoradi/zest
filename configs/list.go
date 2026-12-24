@@ -2,6 +2,7 @@ package configs
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -70,7 +71,7 @@ func ParsePattern(text string) (permission.Entry, error) {
 	return entry, nil
 }
 
-func AddListEntry(src Sources, key, value string) (ListChange, error) {
+func AddListEntry(ctx context.Context, src Sources, key, value string) (ListChange, error) {
 	if err := checkListKey(src, key, addCommand); err != nil {
 		return ListChange{}, err
 	}
@@ -80,7 +81,7 @@ func AddListEntry(src Sources, key, value string) (ListChange, error) {
 	}
 	change := ListChange{Entry: label}
 	var asked []permission.Entry
-	path, wrote, err := editList(src, key, func(data []byte, old User, blank bool) ([]byte, error) {
+	path, wrote, err := editList(ctx, src, key, func(data []byte, old User, blank bool) ([]byte, error) {
 		if slices.Contains(listLabels(key, old), label) || (name != "" && slices.Contains(entryNames(key, old), name)) {
 			return nil, &ValueError{Problem: fmt.Sprintf("%s already holds %s; nothing was written", key, label)}
 		}
@@ -104,13 +105,13 @@ func AddListEntry(src Sources, key, value string) (ListChange, error) {
 	return change, err
 }
 
-func RemoveListEntry(src Sources, key, which string) (ListChange, error) {
+func RemoveListEntry(ctx context.Context, src Sources, key, which string) (ListChange, error) {
 	if err := checkListKey(src, key, removeCommand); err != nil {
 		return ListChange{}, err
 	}
 	var change ListChange
 	at := -1
-	path, wrote, err := editList(src, key, func(data []byte, old User, _ bool) ([]byte, error) {
+	path, wrote, err := editList(ctx, src, key, func(data []byte, old User, _ bool) ([]byte, error) {
 		labels := listLabels(key, old)
 		i, err := findEntry(key, which, old, labels)
 		if err != nil {
@@ -446,7 +447,7 @@ func containsAll(list, items []string) bool {
 	return true
 }
 
-func editList(src Sources, key string, change func(data []byte, old User, blank bool) ([]byte, error), check func(old, updated User) bool) (_ string, _ bool, err error) {
+func editList(ctx context.Context, src Sources, key string, change func(data []byte, old User, blank bool) ([]byte, error), check func(old, updated User) bool) (_ string, _ bool, err error) {
 	paths, err := Locate(src)
 	if err != nil {
 		return "", false, err
@@ -456,7 +457,7 @@ func editList(src Sources, key string, change func(data []byte, old User, blank 
 	if err != nil {
 		return path, false, err
 	}
-	unlock, err := lockFile(target)
+	unlock, err := lockFile(ctx, target)
 	if err != nil {
 		return path, false, err
 	}

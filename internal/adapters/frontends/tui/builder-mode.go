@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 )
@@ -26,11 +27,8 @@ func (m *model) applyBuilder(value string, save bool) error {
 		m.commitChoice(when, span{shown, m.th.plain}, span{sessionLine(when), m.th.muted})
 		return nil
 	}
-	if err := m.cfg.Settings.SaveBuilder(on); err != nil {
-		m.commitWarning(shown + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
-		return nil
-	}
-	m.commitChoice(when, span{shown, m.th.plain}, span{savedLine(when), m.th.muted})
+	settings := m.cfg.Settings
+	m.saveChoice(when, []span{{shown, m.th.plain}}, func(ctx context.Context) error { return settings.SaveBuilder(ctx, on) })
 	return nil
 }
 

@@ -102,8 +102,8 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 		Short: "Remove one key from the config file, so its default applies",
 		Long:  "zest config unset removes one key that zest config set takes from the config\nfile, keeping every other byte, so its default applies again. A key that isn't\nset leaves the file as it is. The new file must pass the same checks as\nloading, and without provider.name explore.model must be a model of the default\nprovider, or nothing is written.",
 		Args:  exactArgs(1, "zest config unset takes a key, such as zest config unset model.id"),
-		RunE: func(_ *cobra.Command, args []string) error {
-			return unsetConfig(stdout, exitCode, sources(), args[0])
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return unsetConfig(cmd.Context(), stdout, exitCode, sources(), args[0])
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -111,8 +111,8 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 		Short: "Add one entry to a list in the config file",
 		Long:  "zest config add adds one entry to a list key, keeping every other byte of the\nfile. permissions.allow, permissions.deny and permissions.ask take a command,\nsuch as 'npm test', or 'npm *' for every npm command. hooks, tools,\npermissions.allow_mcp_tools and mcp.servers take one TOML inline table, such as\n'{event = \"turn_end\", command = [\"make\", \"check\"]}'; an mcp.servers entry\nalso holds the server's name = \"…\". The new file must pass the same checks as\nloading, or nothing is written. telemetry.headers holds secrets: edit it by\nhand.",
 		Args:  exactArgs(2, "zest config add takes a list key and an entry, such as zest config add permissions.allow 'npm test'"),
-		RunE: func(_ *cobra.Command, args []string) error {
-			return addConfig(stdout, stderr, exitCode, sources(), args[0], args[1])
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return addConfig(cmd.Context(), stdout, stderr, exitCode, sources(), args[0], args[1])
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -120,16 +120,16 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 		Short: "Remove one entry from a list in the config file",
 		Long:  "zest config remove removes one entry from a list key, keeping every other byte\nof the file. Name the entry as zest config add takes it for the permissions\nlists, by its name for tools, permissions.allow_mcp_tools and mcp.servers, or\nby its number as zest config show lists it, counting from 1. The new file must\npass the same checks as loading, or nothing is written.",
 		Args:  exactArgs(2, "zest config remove takes a list key and an entry, such as zest config remove permissions.allow 'npm test' or zest config remove hooks 1"),
-		RunE: func(_ *cobra.Command, args []string) error {
-			return removeConfig(stdout, exitCode, sources(), args[0], args[1])
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return removeConfig(cmd.Context(), stdout, exitCode, sources(), args[0], args[1])
 		},
 	})
 	return cmd
 }
 
-func addConfig(stdout, stderr io.Writer, exitCode *int, src configs.Sources, key, value string) error {
+func addConfig(ctx context.Context, stdout, stderr io.Writer, exitCode *int, src configs.Sources, key, value string) error {
 	sanitizer := newSanitizer()
-	change, err := configs.AddListEntry(src, key, value)
+	change, err := configs.AddListEntry(ctx, src, key, value)
 	if err != nil {
 		*exitCode = configWriteExit(err)
 		return errors.New(sanitizer.Reveal(err.Error()))
@@ -143,9 +143,9 @@ func addConfig(stdout, stderr io.Writer, exitCode *int, src configs.Sources, key
 	return printNotice(stderr, "warning: "+sanitizer.Reveal(change.Warning))
 }
 
-func removeConfig(stdout io.Writer, exitCode *int, src configs.Sources, key, which string) error {
+func removeConfig(ctx context.Context, stdout io.Writer, exitCode *int, src configs.Sources, key, which string) error {
 	sanitizer := newSanitizer()
-	change, err := configs.RemoveListEntry(src, key, which)
+	change, err := configs.RemoveListEntry(ctx, src, key, which)
 	if err != nil {
 		*exitCode = configWriteExit(err)
 		return errors.New(sanitizer.Reveal(err.Error()))
@@ -165,9 +165,9 @@ func getConfig(stdout io.Writer, exitCode *int, src configs.Sources, key string)
 	return err
 }
 
-func unsetConfig(stdout io.Writer, exitCode *int, src configs.Sources, key string) error {
+func unsetConfig(ctx context.Context, stdout io.Writer, exitCode *int, src configs.Sources, key string) error {
 	sanitizer := newSanitizer()
-	change, err := configs.UnsetValue(src, key)
+	change, err := configs.UnsetValue(ctx, src, key)
 	if err != nil {
 		*exitCode = configWriteExit(err)
 		return errors.New(sanitizer.Reveal(err.Error()))
@@ -201,7 +201,7 @@ func setConfig(ctx context.Context, stdout io.Writer, exitCode *int, src configs
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}
-	change, err := configs.SetValue(src, key, value)
+	change, err := configs.SetValue(ctx, src, key, value)
 	if err != nil {
 		*exitCode = configWriteExit(err)
 		return errors.New(sanitizer.Reveal(err.Error()))

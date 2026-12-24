@@ -39,30 +39,30 @@ const (
 type Settings interface {
 	File() string
 	Limit() (string, error)
-	SaveLimit(dollars string) (string, error)
+	SaveLimit(ctx context.Context, dollars string) error
 	ValidLimit(dollars string) bool
 	ParseLimit(dollars string) (int64, error)
-	SaveEffort(level string) error
-	SaveTheme(name string) error
-	SaveNotify(setting string) error
-	SaveVerbosity(level string) error
-	SaveProvider(name string) (bool, error)
+	SaveEffort(ctx context.Context, level string) error
+	SaveTheme(ctx context.Context, name string) error
+	SaveNotify(ctx context.Context, setting string) error
+	SaveVerbosity(ctx context.Context, level string) error
+	SaveProvider(ctx context.Context, name string) (bool, error)
 	Web() (bool, error)
-	SaveWeb(on bool) error
-	SaveBuilder(on bool) error
+	SaveWeb(ctx context.Context, on bool) error
+	SaveBuilder(ctx context.Context, on bool) error
 	SavedAutopilot() (bool, error)
-	SaveAutopilot(on bool) error
+	SaveAutopilot(ctx context.Context, on bool) error
 	StartAutopilot(on bool)
 	SavedReadOnly() (bool, error)
-	SaveReadOnly(on bool) error
+	SaveReadOnly(ctx context.Context, on bool) error
 	StartReadOnly(on bool)
 	ConfigKeys() ([]ConfigKey, error)
 	SetKey(ctx context.Context, key, value string) (string, error)
-	UnsetKey(key string) (bool, error)
+	UnsetKey(ctx context.Context, key string) (bool, error)
 	UseKey(key string) (InUse, error)
 	ListEntries(key string) ([]string, error)
-	AddEntry(key, value string) (added, warning string, err error)
-	RemoveEntry(key, which string) (string, error)
+	AddEntry(ctx context.Context, key, value string) (added, warning string, err error)
+	RemoveEntry(ctx context.Context, key, which string) (string, error)
 }
 
 type KeyTiming int
@@ -602,11 +602,7 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 		m.panelDone()
 		return nil
 	case settingProvider:
-		if err := m.applyProvider(value); err != nil {
-			m.panel.problem = m.sanitize(err.Error())
-			return nil
-		}
-		m.panelDone()
+		m.saveProvider(value)
 		return nil
 	}
 	if err := m.chooseSetting(kind, value); err != nil {
@@ -814,11 +810,8 @@ func (m *model) applyModel(id string, save bool) error {
 		m.commitChoice(when, span{"model ", m.th.muted}, span{m.friendlyModel(id), m.th.plain}, span{sessionLine(when), m.th.muted})
 		return nil
 	}
-	if err := m.cfg.SaveModel(id); err != nil {
-		m.commitWarning("model " + m.friendlyModel(id) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
-		return nil
-	}
-	m.commitChoice(when, span{"model ", m.th.muted}, span{m.friendlyModel(id), m.th.plain}, span{savedLine(when), m.th.muted})
+	saveModel := m.cfg.SaveModel
+	m.saveChoice(when, []span{{"model ", m.th.muted}, {m.friendlyModel(id), m.th.plain}}, func(ctx context.Context) error { return saveModel(ctx, id) })
 	return nil
 }
 
@@ -849,11 +842,8 @@ func (m *model) applyEffort(level string, save bool) error {
 		m.commitChoice(when, span{m.reveal(shown), m.th.plain}, span{sessionLine(when), m.th.muted})
 		return nil
 	}
-	if err := m.cfg.Settings.SaveEffort(level); err != nil {
-		m.commitWarning(m.reveal(shown) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
-		return nil
-	}
-	m.commitChoice(when, span{m.reveal(shown), m.th.plain}, span{savedLine(when), m.th.muted})
+	settings := m.cfg.Settings
+	m.saveChoice(when, []span{{m.reveal(shown), m.th.plain}}, func(ctx context.Context) error { return settings.SaveEffort(ctx, level) })
 	return nil
 }
 
@@ -890,26 +880,6 @@ func (m *model) enterLimit(text string) {
 }
 
 func (m *model) applyLimit(text string, save bool) error {
-	if !save {
-		return m.sessionLimit(text)
-	}
-	saved, err := m.cfg.Settings.SaveLimit(text)
-	if err != nil {
-		return err
-	}
-	micro, err := m.cfg.Settings.ParseLimit(saved)
-	if err != nil {
-		return err
-	}
-	if m.session.Limits != nil {
-		m.session.Limits.SetRunCostLimit(micro)
-	}
-	m.cfg.MaxRunCostMicroUSD = micro
-	m.commitDone([]span{{limitChosen(micro), m.th.plain}, {" from the next request, and " + savedForNew, m.th.muted}})
-	return nil
-}
-
-func (m *model) sessionLimit(text string) error {
 	micro, err := m.cfg.Settings.ParseLimit(text)
 	if err != nil {
 		return err
@@ -919,7 +889,13 @@ func (m *model) sessionLimit(text string) error {
 	}
 	m.session.Limits.SetRunCostLimit(micro)
 	m.cfg.MaxRunCostMicroUSD = micro
-	m.commitDone([]span{{limitChosen(micro), m.th.plain}, {" from the next request" + thisSession, m.th.muted}})
+	when := " from the next request"
+	if !save {
+		m.commitDone([]span{{limitChosen(micro), m.th.plain}, {sessionLine(when), m.th.muted}})
+		return nil
+	}
+	settings := m.cfg.Settings
+	m.saveChoice(when, []span{{limitChosen(micro), m.th.plain}}, func(ctx context.Context) error { return settings.SaveLimit(ctx, text) })
 	return nil
 }
 
@@ -961,16 +937,30 @@ func (m *model) switchProvider(to *ProviderSwitch) {
 	delete(m.sessionOnly, settingEffort)
 }
 
-func (m *model) applyProvider(name string) error {
-	dropped, err := m.cfg.Settings.SaveProvider(name)
-	if err != nil {
+func (m *model) saveProvider(name string) {
+	p, settings := m.panel, m.cfg.Settings
+	dropped := false
+	m.saveInPanel(panelSaving, func(ctx context.Context) (err error) {
+		dropped, err = settings.SaveProvider(ctx, name)
 		return err
+	}, func() {
+		m.panelLeft(p)
+		m.providerSaved(name, dropped)
+	})
+}
+
+func (m *model) panelLeft(p *settingsPanel) {
+	if m.panel == p {
+		m.panelDone()
 	}
+}
+
+func (m *model) providerSaved(name string, dropped bool) {
 	label := m.providerLabel(name)
 	if name == m.cfg.Provider {
 		m.providerNext = ""
-		m.commitInfo([]span{{"provider ", m.th.muted}, {label, m.th.plain}, {alreadyInUse + ", and is " + savedForNew, m.th.muted}})
-		return nil
+		m.commitInfo([]span{{"provider ", m.th.muted}, {label, m.th.plain}, {savedLine(alreadyInUse), m.th.muted}})
+		return
 	}
 	m.providerNext = name
 	tail := " " + fromNextNew + ", and " + savedForNew
@@ -978,7 +968,6 @@ func (m *model) applyProvider(name string) error {
 		tail += "; model.id is removed, so " + label + "'s default model is used"
 	}
 	m.commitDone([]span{{"provider " + label, m.th.plain}, {tail, m.th.muted}})
-	return nil
 }
 
 func (m *model) webRow() string {
@@ -1013,12 +1002,8 @@ func (m *model) applyWeb(on bool) error {
 	if err != nil {
 		return err
 	}
-	shown := "web search " + onOff(on)
-	if err := m.cfg.Settings.SaveWeb(on); err != nil {
-		m.commitWarning(shown + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
-		return nil
-	}
-	m.commitChoice(when, span{shown, m.th.plain}, span{savedLine(when), m.th.muted})
+	settings := m.cfg.Settings
+	m.saveChoice(when, []span{{"web search " + onOff(on), m.th.plain}}, func(ctx context.Context) error { return settings.SaveWeb(ctx, on) })
 	if !reaches && when != alreadyInUse {
 		m.commitNotice(agentdomain.WebStaysOffNotice)
 	}
@@ -1042,11 +1027,8 @@ func (m *model) applyTheme(name string, save bool) error {
 		m.commitChoice(when, span{"theme " + m.reveal(name), m.th.plain}, span{sessionLine(when), m.th.muted})
 		return nil
 	}
-	if err := m.cfg.Settings.SaveTheme(name); err != nil {
-		m.commitWarning("theme " + m.reveal(name) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
-		return nil
-	}
-	m.commitChoice(when, span{"theme " + m.reveal(name), m.th.plain}, span{savedLine(when), m.th.muted})
+	settings := m.cfg.Settings
+	m.saveChoice(when, []span{{"theme " + m.reveal(name), m.th.plain}}, func(ctx context.Context) error { return settings.SaveTheme(ctx, name) })
 	return nil
 }
 

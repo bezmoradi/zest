@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -340,7 +341,7 @@ func (r *reloader) extensionsEdited() error {
 	return nil
 }
 
-func (r *reloader) saveModel(id string) error {
+func (r *reloader) saveModel(ctx context.Context, id string) error {
 	fresh, err := loadConfig(r.configFile)
 	if err != nil {
 		return err
@@ -351,9 +352,11 @@ func (r *reloader) saveModel(id string) error {
 	if fresh.Provider != running {
 		return fmt.Errorf("provider.name is now %s, %s, so a model of %s isn't saved as model.id", providerWirings[fresh.Provider].label, fromNextNew, providerWirings[running].label)
 	}
-	if _, err := configs.SetValue(configSources(r.configFile), modelKey, id); err != nil {
+	if _, err := configs.SetValue(ctx, configSources(r.configFile), modelKey, id); err != nil {
 		return err
 	}
+	r.sessions.mu.Lock()
+	defer r.sessions.mu.Unlock()
 	r.fileModel = id
 	return nil
 }

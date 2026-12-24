@@ -1,6 +1,9 @@
 package tui
 
-import "errors"
+import (
+	"context"
+	"errors"
+)
 
 const (
 	VerbosityMinimal = "minimal"
@@ -46,10 +49,7 @@ func (m *model) applyVerbosity(level string, save bool) error {
 		m.commitChoice(when, span{shown, m.th.plain}, span{sessionLine(when), m.th.muted})
 		return nil
 	}
-	if err := m.cfg.Settings.SaveVerbosity(level); err != nil {
-		m.commitWarning(shown + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
-		return nil
-	}
-	m.commitChoice(when, span{shown, m.th.plain}, span{savedLine(when), m.th.muted})
+	settings := m.cfg.Settings
+	m.saveChoice(when, []span{{shown, m.th.plain}}, func(ctx context.Context) error { return settings.SaveVerbosity(ctx, level) })
 	return nil
 }

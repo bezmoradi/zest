@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -49,11 +50,14 @@ func (m *model) savedMode(kind settingKind) (bool, error) {
 	return m.cfg.Settings.SavedReadOnly()
 }
 
-func (m *model) saveMode(kind settingKind, on bool) error {
-	if kind == settingAutopilot {
-		return m.cfg.Settings.SaveAutopilot(on)
+func (m *model) modeSaver(kind settingKind, on bool) func(ctx context.Context) error {
+	settings := m.cfg.Settings
+	return func(ctx context.Context) error {
+		if kind == settingAutopilot {
+			return settings.SaveAutopilot(ctx, on)
+		}
+		return settings.SaveReadOnly(ctx, on)
 	}
-	return m.cfg.Settings.SaveReadOnly(on)
 }
 
 func (m *model) startMode(kind settingKind, on bool) {
@@ -133,32 +137,46 @@ func (m *model) applyMode(kind settingKind, value string, write modeWrite) error
 	if err := m.switchMode(kind, on); err != nil {
 		return err
 	}
+	if m.startWith == nil {
+		m.startWith = map[settingKind]bool{}
+	}
+	m.startWith[kind] = on
 	if tightens(kind, on) || write == modeAsSaved {
 		m.startMode(kind, on)
 	}
-	shown := modeNames[kind] + ": " + value
-	tail := sessionLine(when)
 	switch write {
+	case modeSessionOnly:
+		m.modeChosen(kind, on, when, sessionLine(when))
 	case modeAsSaved:
-		tail = savedLine(alreadyInUse)
+		tail := savedLine(alreadyInUse)
 		if when != alreadyInUse {
 			tail = ", as " + savedForNew
 		}
+		m.modeChosen(kind, on, when, tail)
 	case modeSave:
-		if err := m.saveMode(kind, on); err != nil {
-			m.commitWarning(shown + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
-			return nil
-		}
-		tail = savedLine(when)
+		m.save(m.modeSaver(kind, on), func(err error) {
+			if err != nil {
+				m.commitWarning(modeNames[kind] + ": " + value + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
+				return
+			}
+			if m.startWith[kind] == on {
+				m.startMode(kind, on)
+			}
+			m.modeChosen(kind, on, when, savedLine(when))
+		})
 	}
+	return nil
+}
+
+func (m *model) modeChosen(kind settingKind, on bool, when, tail string) {
+	shown := modeNames[kind] + ": " + onOff(on)
 	switch {
 	case when == alreadyInUse:
 	case kind == settingAutopilot && on:
 		m.commitWarning(shown + tail + ". " + permission.AutopilotOnEffect)
-		return nil
+		return
 	case kind == settingReadOnly && on:
 		tail += m.runningShellsNote()
 	}
 	m.commitChoice(when, span{shown, m.th.plain}, span{tail, m.th.muted})
-	return nil
 }

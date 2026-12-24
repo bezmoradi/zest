@@ -2,6 +2,7 @@ package configs
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -132,7 +133,7 @@ func updateArray(path string, u arrayUpdate) (_ User, err error) {
 	if err != nil {
 		return User{}, err
 	}
-	unlock, err := lockFile(target)
+	unlock, err := lockFile(context.Background(), target)
 	if err != nil {
 		return User{}, err
 	}
@@ -204,7 +205,7 @@ func resolveTarget(path string) (string, error) {
 	return target, nil
 }
 
-func lockFile(target string) (func() error, error) {
+func lockFile(ctx context.Context, target string) (func() error, error) {
 	name := target + ".lock"
 	f, err := os.OpenFile(name, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0o600)
 	if err != nil {
@@ -228,7 +229,11 @@ func lockFile(target string) (func() error, error) {
 		if time.Now().After(deadline) {
 			return nil, errors.Join(fmt.Errorf("%s is locked by another process, probably another Zest writing to it, and was still locked after %s (lock file %s)", target, lockWait, name), closeLock(f, name))
 		}
-		time.Sleep(lockPoll)
+		select {
+		case <-ctx.Done():
+			return nil, errors.Join(fmt.Errorf("%s is locked by another process, and Zest stopped waiting for it: %w", target, ctx.Err()), closeLock(f, name))
+		case <-time.After(lockPoll):
+		}
 	}
 }
 

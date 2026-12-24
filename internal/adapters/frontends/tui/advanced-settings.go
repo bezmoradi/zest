@@ -19,15 +19,6 @@ const (
 	keyChecking     = "checking that it works · Esc to stop"
 )
 
-type keySavedMsg struct {
-	panel   *settingsPanel
-	key     string
-	note    string
-	literal string
-	stopped bool
-	err     error
-}
-
 type ConfigKey struct {
 	Key     string
 	Value   string
@@ -100,24 +91,41 @@ func (m *model) saveKey(value string) tea.Cmd {
 	}
 	if key == readOnlyKey && value != "true" && m.readOnly {
 		m.panel = nil
-		return m.askLeave(func() tea.Cmd { return m.writeKey(p, value) })
+		return m.askLeave(func() tea.Cmd {
+			m.writeKey(p, value)
+			return nil
+		})
 	}
-	return m.writeKey(p, value)
+	m.writeKey(p, value)
+	return nil
 }
 
-func (m *model) writeKey(p *settingsPanel, value string) tea.Cmd {
-	key := p.key
-	if value != keyDefault && value != "" {
-		return m.setKey(p, value)
+func (m *model) writeKey(p *settingsPanel, value string) {
+	m.panel = p
+	key, settings := p.key, m.cfg.Settings
+	if value == keyDefault || value == "" {
+		wrote := false
+		m.saveInPanel(panelSaving, func(ctx context.Context) (err error) {
+			wrote, err = settings.UnsetKey(ctx, key)
+			return err
+		}, func() {
+			m.panelLeft(p)
+			m.keyUnset(key, wrote)
+		})
+		return
 	}
-	wrote, err := m.cfg.Settings.UnsetKey(key)
-	if err != nil {
-		m.keyFailed(p, err)
-		return nil
-	}
-	if m.panel == p {
-		m.panelDone()
-	}
+	literal := ""
+	m.saveInPanel(keyChecking, func(ctx context.Context) (err error) {
+		literal, err = settings.SetKey(ctx, key, value)
+		return err
+	}, func() {
+		m.panelLeft(p)
+		m.commitDone([]span{{key + " = " + m.reveal(literal), m.th.plain}, {", saved in the config file", m.th.muted}})
+		m.useKey(key)
+	})
+}
+
+func (m *model) keyUnset(key string, wrote bool) {
 	if wrote {
 		m.commitDone([]span{{key, m.th.plain}, {" removed from the config file, so its default applies", m.th.muted}})
 	} else {
@@ -126,43 +134,6 @@ func (m *model) writeKey(p *settingsPanel, value string) tea.Cmd {
 	if wrote || key == autopilotKey || key == readOnlyKey {
 		m.useKey(key)
 	}
-	return nil
-}
-
-func (m *model) keyFailed(p *settingsPanel, err error) {
-	if m.panel != p {
-		m.commitFailure(err, "")
-		return
-	}
-	p.problem = m.sanitize(err.Error())
-}
-
-func (m *model) setKey(p *settingsPanel, value string) tea.Cmd {
-	key := p.key
-	ctx, stop := context.WithCancel(m.parent)
-	note, settings := p.note, m.cfg.Settings
-	p.stopSaving, p.problem, p.note = stop, "", keyChecking
-	return func() tea.Msg {
-		literal, err := settings.SetKey(ctx, key, value)
-		return keySavedMsg{panel: p, key: key, note: note, literal: literal, stopped: ctx.Err() != nil, err: err}
-	}
-}
-
-func (m *model) onKeySaved(msg keySavedMsg) {
-	p := msg.panel
-	p.stopSaving()
-	p.stopSaving, p.note = nil, msg.note
-	if msg.err != nil {
-		if !msg.stopped {
-			m.keyFailed(p, msg.err)
-		}
-		return
-	}
-	if m.panel == p {
-		m.panelDone()
-	}
-	m.commitDone([]span{{msg.key + " = " + m.reveal(msg.literal), m.th.plain}, {", saved in the config file", m.th.muted}})
-	m.useKey(msg.key)
 }
 
 func (m *model) advancedKey(stroke string) (tea.Cmd, bool) {

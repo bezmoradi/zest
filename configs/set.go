@@ -2,6 +2,7 @@ package configs
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -176,7 +177,7 @@ const (
 	unsetCommand = "unset"
 )
 
-func SetValue(src Sources, key, value string) (Change, error) {
+func SetValue(ctx context.Context, src Sources, key, value string) (Change, error) {
 	if err := checkKey(src, key, setCommand); err != nil {
 		return Change{}, err
 	}
@@ -184,14 +185,14 @@ func SetValue(src Sources, key, value string) (Change, error) {
 	if err != nil {
 		return Change{}, err
 	}
-	return edit(src, key, &literal, want)
+	return edit(ctx, src, key, &literal, want)
 }
 
-func UnsetValue(src Sources, key string) (Change, error) {
+func UnsetValue(ctx context.Context, src Sources, key string) (Change, error) {
 	if err := checkKey(src, key, unsetCommand); err != nil {
 		return Change{}, err
 	}
-	return edit(src, key, nil, nil)
+	return edit(ctx, src, key, nil, nil)
 }
 
 func GetValue(src Sources, key string) (Setting, error) {
@@ -358,7 +359,7 @@ func parseValue(key, value string) (string, any, error) {
 	return Quote(value), value, nil
 }
 
-func edit(src Sources, key string, literal *string, want any) (_ Change, err error) {
+func edit(ctx context.Context, src Sources, key string, literal *string, want any) (_ Change, err error) {
 	paths, err := Locate(src)
 	if err != nil {
 		return Change{}, err
@@ -372,7 +373,7 @@ func edit(src Sources, key string, literal *string, want any) (_ Change, err err
 	if err != nil {
 		return Change{}, err
 	}
-	unlock, err := lockFile(target)
+	unlock, err := lockFile(ctx, target)
 	if err != nil {
 		return Change{}, err
 	}

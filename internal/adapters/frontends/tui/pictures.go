@@ -120,6 +120,9 @@ func (m *model) forgetPictures() {
 }
 
 func (m *model) hold(msg tea.Msg) (tea.Cmd, bool) {
+	if m.panelBusy() && !m.quitting && m.pictures == 0 {
+		return nil, m.holdForPanel(msg)
+	}
 	if m.pictures == 0 || m.quitting || m.quitAfterRun {
 		return nil, false
 	}
@@ -144,13 +147,29 @@ func (m *model) hold(msg tea.Msg) (tea.Cmd, bool) {
 	default:
 		return nil, false
 	}
+	m.keepHeld(msg)
+	return nil, true
+}
+
+func (m *model) keepHeld(msg tea.Msg) {
 	at := len(m.held)
 	if m.replaying {
 		at = m.reheld
 		m.reheld++
 	}
 	m.held = slices.Insert(m.held, at, heldMsg{msg: msg, at: m.arrived})
-	return nil, true
+}
+
+func (m *model) holdForPanel(msg tea.Msg) bool {
+	if m.approval != nil || !typedByUser(msg) {
+		return false
+	}
+	if k, ok := msg.(tea.KeyPressMsg); ok && (k.Keystroke() == "esc" || k.Keystroke() == "ctrl+c") {
+		m.held = slices.DeleteFunc(m.held, func(h heldMsg) bool { return typedByUser(h.msg) })
+		return false
+	}
+	m.keepHeld(msg)
+	return true
 }
 
 func typedByUser(msg tea.Msg) bool {
@@ -166,7 +185,7 @@ func (m *model) releaseHeld() tea.Cmd {
 	m.replaying = true
 	defer func() { m.replaying = false }()
 	for m.pictures == 0 {
-		next := slices.IndexFunc(m.held, func(h heldMsg) bool { return m.approval == nil || !typedByUser(h.msg) })
+		next := slices.IndexFunc(m.held, func(h heldMsg) bool { return !typedByUser(h.msg) || (m.approval == nil && !m.panelBusy()) })
 		if next < 0 {
 			break
 		}

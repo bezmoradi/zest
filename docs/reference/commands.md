@@ -274,6 +274,8 @@ A run never changes its rules in the middle of a call. The rules for a call are 
 
 Autopilot turned off, or read-only mode turned on, in `/settings` also holds for the sessions opened later when you keep it for this session only, or when saving fails: until you choose otherwise in `/settings`, no new session starts with looser rules than you chose. Autopilot turned on for this session only ends with the session.
 
+Saving never holds up the screen. While another process, such as a second Zest, holds the lock of the config file, Zest waits up to 10 seconds in the background, says so after a second and goes on: the choice already holds in the open session, and what you save next is written after it. When the file can't be written, a warning says that the choice couldn't be saved and why. A provider, a rule or a key of `Advanced` is saved before it applies, so its panel stays open until then; Esc stops the wait and nothing is written. Leaving Zest waits for what is still being saved; Ctrl+C stops that wait.
+
 ### Messages
 
 A one-line message from Zest starts with a mark that says how it went, so it reads the same without colors: `✓` in the success color when something you asked for finished and changed something, such as `✓ conversation compacted; the full history stays saved` or `✓ exported the conversation to notes.md`; `✗` in the error color when it failed or was typed wrong, such as a usage line or an unknown command; `!` in the warning color when it worked only in part or needs your attention, such as a setting applied but not saved; and no mark, in grey, when nothing happened and nothing is wrong, such as `nothing to export yet: this session has no prompt` or a choice that is already in use.
