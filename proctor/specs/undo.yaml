@@ -3585,7 +3585,8 @@ scenarios:
         with:
           route: messages
           answers:
-            - { delay: 2s, anthropic: { text: "Answered un32 ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'ran\\n' > ran.txt" } } } }
+            - { anthropic: { text: "Answered un32 ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: server
@@ -3633,7 +3634,7 @@ scenarios:
           matches: { $.text: '(?s).* level=INFO msg="files of a session with no journal deleted" session=20261201-000000-0dead000\n.* level=INFO msg="files of a session with no journal deleted" session=20261201-000001-0dead001\n.*' }
       - id: other-process
         do: zest.run
-        with: { command: ext-print, args: ["un32-${run.id}", "Answer for ${run.id}"], env: { ZEST_HOME: "${state}/keys/un32-${run.id}" } }
+        with: { command: ext-print, args: ["un32-${run.id}", "--autopilot", "Answer for ${run.id}"], env: { ZEST_HOME: "${state}/keys/un32-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Answered un32 ${run.id}." }
@@ -3692,7 +3693,7 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, $.unmatched: 0 }
+          equal: { $.count: 2, $.unmatched: 0 }
 
   - id: un-33-refused-prompt-no-snapshots
     name: with OpenAI, a --print prompt that fits the 272,000-token window on its own, here 1,040,000 characters from stdin and seven images, but not with the system prompt and tool definitions, is refused by the runner before anything is sent, and the session it opened leaves no snapshot folder, journal or lock file behind

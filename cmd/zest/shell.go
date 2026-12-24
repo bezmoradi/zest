@@ -121,14 +121,27 @@ func (s shell) backgroundShells() executionports.BackgroundShells {
 	return s.background
 }
 
-func (s shell) stopBackground() error {
+func (s shell) stopBackground() (int, error) {
 	if s.background == nil {
-		return nil
+		return 0, nil
+	}
+	running := 0
+	for _, b := range s.background.List() {
+		if b.Running {
+			running++
+		}
 	}
 	if err := s.background.StopAll(); err != nil {
-		return fmt.Errorf("stopping the background shells: %w", err)
+		return 0, fmt.Errorf("stopping the background shells: %w", err)
 	}
-	return nil
+	return running, nil
+}
+
+func stoppedShells(n int) string {
+	if n == 1 {
+		return "stopped 1 background shell"
+	}
+	return fmt.Sprintf("stopped %d background shells", n)
 }
 
 func unusableShell(err error) error {
@@ -215,10 +228,13 @@ func bashConfig(cfg configs.Config, root string, sh shell, sanitizer contracts.S
 	}
 }
 
-func stopAllBackground(shells []shell) error {
+func stopAllBackground(shells []shell) (int, error) {
+	total := 0
 	var errs []error
 	for _, sh := range shells {
-		errs = append(errs, sh.stopBackground())
+		stopped, err := sh.stopBackground()
+		total += stopped
+		errs = append(errs, err)
 	}
-	return errors.Join(errs...)
+	return total, errors.Join(errs...)
 }

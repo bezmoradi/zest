@@ -287,6 +287,7 @@ type uiSettings struct {
 	path     string
 	provider string
 	chosen   func(name string)
+	limited  func(microUSD int64)
 }
 
 func (s uiSettings) File() string {
@@ -306,6 +307,11 @@ func (s uiSettings) SaveLimit(dollars string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	saved, err := configs.ParseRunCost(change.Literal)
+	if err != nil {
+		return "", err
+	}
+	s.limited(saved)
 	return change.Literal, nil
 }
 

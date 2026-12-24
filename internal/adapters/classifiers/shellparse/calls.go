@@ -64,6 +64,11 @@ type statement struct {
 	stdin domain.Origin
 }
 
+type feeding struct {
+	stage *syntax.Stmt
+	from  [][]string
+}
+
 type printing struct {
 	node  syntax.Node
 	stdin domain.Origin
@@ -80,6 +85,7 @@ type walker struct {
 	writes    []domain.Write
 	traps     []trap
 	current   statement
+	fed       feeding
 	depth     int
 	tooDeep   bool
 	garbled   bool
@@ -618,9 +624,11 @@ func (w *walker) loopValue(loop syntax.Loop) {
 }
 
 func (w *walker) pipeline(stages []*syntax.Stmt, stdin domain.Origin) {
-	refed := w.refed
-	defer func() { w.refed = refed }()
+	refed, fed := w.refed, w.fed
+	defer func() { w.refed, w.fed = refed, fed }()
+	var from [][]string
 	for i, stage := range stages {
+		w.fed = feeding{stage: stage, from: from}
 		w.refed = refed || i > 0
 		if i == len(stages)-1 && w.lastStaysIn {
 			w.maybe(func() { w.stmt(stage, stdin) })
@@ -628,7 +636,23 @@ func (w *walker) pipeline(stages []*syntax.Stmt, stdin domain.Origin) {
 		}
 		w.apart(func() { w.stmt(stage, stdin) })
 		stdin = w.piped(stage, stdin)
+		from = w.printedInto(stage, from)
 	}
+}
+
+func (w *walker) printedInto(stage *syntax.Stmt, from [][]string) [][]string {
+	call, ok := stage.Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Args) == 0 {
+		return nil
+	}
+	return append(slices.Clone(from), w.words(call))
+}
+
+func (w *walker) upstream() [][]string {
+	if w.fed.stage == nil || w.current.stmt != w.fed.stage {
+		return nil
+	}
+	return w.fed.from
 }
 
 func (w *walker) define(known *domain.Definitions, name, text string) {
@@ -892,6 +916,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		Downloaded:  downloaded,
 		Files:       files,
 		Scripts:     scripts,
+		Upstream:    w.upstream(),
 		Read:        own[0] == "eval" || own[0] == "trap",
 	})
 	w.runsHere(own, origins[len(words)-len(own):], stdin)

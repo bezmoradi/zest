@@ -191,6 +191,7 @@ type model struct {
 	undoPlan  *session.UndoPlan
 	undoing   string
 	stopUndo  context.CancelFunc
+	putting   *puttingBack
 	picking   bool
 	picked    int
 	live      *liveText
@@ -211,6 +212,8 @@ type model struct {
 	quitting     bool
 	quitAfterRun bool
 	exitCode     int
+
+	quitAfterUndo bool
 
 	printed    []func() string
 	blankAbove bool
@@ -820,6 +823,12 @@ func (m *model) onRunDone() tea.Cmd {
 func (m *model) onContextDone() tea.Cmd {
 	if m.quitting {
 		return nil
+	}
+	if m.putting != nil {
+		m.quitAfterUndo = true
+		m.putting.stop()
+		m.stopUndo, m.undoing = nil, hintStopping
+		return m.setHint(m.undoing, false)
 	}
 	if m.run == nil {
 		m.stopOpening()

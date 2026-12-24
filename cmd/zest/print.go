@@ -245,7 +245,11 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitError, err
 	}
 	defer func() {
-		if serr := shell.stopBackground(); serr != nil {
+		stopped, serr := shell.stopBackground()
+		if stopped > 0 {
+			serr = printNotice(stderr, stoppedShells(stopped))
+		}
+		if serr != nil {
 			err = errors.Join(err, serr)
 			if code == agentdomain.ExitSuccess {
 				code = agentdomain.ExitError

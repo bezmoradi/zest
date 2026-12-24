@@ -142,6 +142,7 @@ type UI struct {
 	done      chan struct{}
 	approvals atomic.Uint64
 	forced    atomic.Bool
+	forcing   chan struct{}
 	last      string
 }
 
@@ -149,7 +150,7 @@ func New(cfg Config) *UI {
 	if cfg.Kill == nil {
 		cfg.Kill = func() {}
 	}
-	return &UI{cfg: cfg, done: make(chan struct{})}
+	return &UI{cfg: cfg, done: make(chan struct{}), forcing: make(chan struct{})}
 }
 
 func (u *UI) Sink() agentports.EventSink {
@@ -225,14 +226,17 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		runErr = errors.Join(runErr, leftErr)
 	}
 	runErr = errors.Join(runErr, m.unicode.putBack(u.cfg.Out))
-	close(watchDone)
-	close(u.done)
-
 	if fm, ok := final.(*model); ok {
 		m = fm
 	}
-	m.late = append(m.late, left...)
 	code := m.exitCode
+	if m.putting != nil {
+		code = agentdomain.ExitInterrupted
+		m.putting.finish(u.forcing)
+	}
+	close(watchDone)
+	close(u.done)
+	m.late = append(m.late, left...)
 	if m.run != nil {
 		m.run.cancel()
 		code = agentdomain.ExitInterrupted
@@ -282,7 +286,9 @@ func (u *UI) ForceQuit() {
 	p := u.program
 	u.typed.release()
 	u.mu.Unlock()
-	u.forced.Store(true)
+	if !u.forced.Swap(true) {
+		close(u.forcing)
+	}
 	if p != nil {
 		p.Kill()
 	}

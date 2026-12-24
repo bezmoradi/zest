@@ -136,11 +136,21 @@ func findOption(word string) (letters, value string, ok bool) {
 func (s Spot) findHold(call Call) string {
 	f := readFind(call.Words[1:])
 	started := s.startedBy(f.expr)
-	f.runs = s.removalsRun(started)
-	if hold := s.foundDeletesHold(f, call); hold != "" {
+	if hold := s.findDeletesHold(f, started, call); hold != "" {
 		return hold
 	}
-	return s.foundWritesHold(f.starts, started, call)
+	if hold := s.foundWritesHold(f.starts, started, call); hold != "" {
+		return hold
+	}
+	if f.runs = s.changesRun(started); len(f.runs) == 0 {
+		return ""
+	}
+	return s.changedInGitHold(fileList{find: f}, call)
+}
+
+func (s Spot) findDeletesHold(f findCommand, started map[int]Reached, call Call) string {
+	f.runs = s.removalsRun(started)
+	return s.foundDeletesHold(f, call)
 }
 
 func (s Spot) foundDeletesHold(f findCommand, call Call) string {
@@ -634,10 +644,7 @@ func (w *findWalk) one(reach verdict) verdict {
 		w.deletes = w.deletes || reach != never && (w.isStart || !w.isFolder)
 		return maybe
 	case "-regex":
-		if ending, ok := strings.CutPrefix(w.value(), `.*\.`); ok && plainEnding(ending) {
-			return w.matches("-name", "*."+ending)
-		}
-		return maybe
+		return w.endsIn(w.value())
 	}
 	at := w.next - 1
 	if word == "-size" && w.entry != nil && slices.Contains(noSize, wordAt(w.words, at+1)) {
@@ -667,6 +674,27 @@ func (w *findWalk) one(reach verdict) verdict {
 		}
 	}
 	return maybe
+}
+
+func (w *findWalk) endsIn(pattern string) verdict {
+	ending, ok := strings.CutPrefix(pattern, `.*\.`)
+	if ok && plainEnding(ending) {
+		return w.matches("-name", "*."+ending)
+	}
+	ending = strings.ReplaceAll(strings.TrimSuffix(ending, "$"), `\`, "")
+	inside, grouped := strings.CutPrefix(ending, "(")
+	inside, closed := strings.CutSuffix(inside, ")")
+	if !ok || !grouped || !closed {
+		return maybe
+	}
+	value := never
+	for choice := range strings.SplitSeq(inside, "|") {
+		if !plainEnding(choice) {
+			return maybe
+		}
+		value = max(value, min(maybe, w.matches("-name", "*."+choice)))
+	}
+	return value
 }
 
 func (w *findWalk) value() string {

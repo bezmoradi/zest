@@ -53,6 +53,7 @@ type Call struct {
 	Downloaded []string
 	Files      []string
 	Scripts    []string
+	Upstream   [][]string
 	Args       Origin
 	Wrapper    []string
 	OneByOne   bool

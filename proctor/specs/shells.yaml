@@ -5658,3 +5658,172 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["resumed session"] }
           excludes: { $.stdout_text: ["the journal is closed", "(interrupted)", "Saw the end"] }
+
+  - id: bg-70-result-says-it-stopped-the-leftover
+    name: a command whose server is still running when it ends gets a result that says Zest stopped that process and how to keep one running; a command whose own child ended before it, and one that leaves nothing, get no such line; the bash tool says so in its description
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "nohup sh -c 'touch bg70-${run.id}-up; exec sleep 60' >/dev/null 2>&1 & until [ -e bg70-${run.id}-up ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; echo server-up" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sh -c 'exit 0' & wait; echo child-ended" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo nothing-left" } } } }
+            - { anthropic: { text: "Told for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Start a server that ends with its command for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Told for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstopped: a process this command started was still running when the command ended, so Zest stopped it and it isn't running now; start one that has to keep running with background true\nstdout:\nserver-up\nstderr: empty"
+            "$.entries[2].body.messages[4].content[0].content": "exit code: 0\nstdout:\nchild-ended\nstderr: empty"
+            "$.entries[3].body.messages[6].content[0].content": "exit code: 0\nstdout:\nnothing-left\nstderr: empty"
+          contains:
+            "$.entries[0].body.tools[0].description": "A process the command leaves running, such as with & or nohup, is stopped when the command ends."
+
+  - id: bg-71-ui-says-how-many-it-stopped
+    name: "in the terminal UI, /fork says how many background shells it stopped, 2 here, and leaving Zest says how many it stopped, 1 here, above the line that continues the session"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "sleep 90 # bg71-one-${run.id}", background: true } } }, { tool_use: { name: bash, input: { command: "sleep 90 # bg71-two-${run.id}", background: true } } }] } }
+            - { anthropic: { text: "Two run for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 90 # bg71-three-${run.id}", background: true } } } }
+            - { anthropic: { text: "One runs for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/bg71-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "bg71-${run.id}/keep.txt" }
+        expect: { equal: { $.type: file, $.text: "keep\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "bg71-${run.id}", "120", "45", "bg71-${run.id}", "bg71-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg71-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=\u203a Ask Zest to do something\n"] }
+      - id: first-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg71-${run.id}", "Start two for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg71-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: two-run
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg71-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Two run for ${run.id}.", " \u00b7 2 shells \u00b7 ", "ran without asking: 2 commands (autopilot)\n", "cursor-row=\u203a Ask Zest to do something\n"] }
+      - id: fork-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "bg71-${run.id}", "/fork 1"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fork-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg71-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: forked
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg71-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\u2713 forked session ", "\n! stopped 2 background shells\n", "cursor-row=\u203a Start two for ${run.id}\n"] }
+          excludes: { $.stdout_text: [" \u00b7 2 shells \u00b7 "] }
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg71-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-runs
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg71-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["One runs for ${run.id}.", " \u00b7 1 shell \u00b7 ", "ran without asking: 1 command (autopilot)\n", "cursor-row=\u203a Ask Zest to do something\n"] }
+      - id: leave
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg71-${run.id}", "C-d"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: left
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg71-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nzest: stopped 1 background shell\nContinue: zest --resume .*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: bg-72-print-says-how-many-it-stopped
+    name: --print says on stderr how many background shells it stopped as it ends, and says nothing when the only one had already ended
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 90 # bg72-${run.id}", background: true } } } }
+            - { anthropic: { text: "Left one for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo bg72-ended-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 20 } } } }
+            - { anthropic: { text: "None left for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: one
+        do: zest.run
+        with: { command: print-auto, args: ["Leave one running for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Left one for ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: stopped 1 background shell\n" }
+      - id: none
+        do: zest.run
+        with: { command: print-auto, args: ["Let it end for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "None left for ${run.id}.\n" }
+          excludes: { $.stderr_text: "zest: stopped " }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }

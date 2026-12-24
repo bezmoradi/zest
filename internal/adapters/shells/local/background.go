@@ -146,7 +146,7 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell, out *outputPipe) {
 	if left {
 		stopErr = b.runner.stopGroup(s.pgid, &s.termAt)
 	}
-	finishErr := b.runner.finished(s.pgid)
+	_, finishErr := b.runner.finished(s.pgid)
 	end := "ended"
 	var exit domain.ShellExit
 	if state := cmd.ProcessState; state != nil {

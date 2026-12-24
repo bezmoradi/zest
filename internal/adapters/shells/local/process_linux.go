@@ -63,41 +63,44 @@ func bootTime() (time.Time, error) {
 }
 
 type adoptee struct {
-	pid  int
-	pgrp int
+	pid    int
+	pgrp   int
+	zombie bool
 }
 
-func killAdopted(reap, sessionEnds bool) error {
+func killAdopted(reap, sessionEnds bool) (bool, error) {
 	if reap {
 		if err := reapOrphanZombies(); err != nil {
-			return err
+			return false, err
 		}
 	}
 	own := unix.Getpgrp()
 	deadline := time.Now().Add(killWait)
 	var errs []error
+	stopped := false
 	for {
 		found, err := adopted(sessionEnds)
 		if err != nil {
-			return errors.Join(append(errs, err)...)
+			return stopped, errors.Join(append(errs, err)...)
 		}
 		if len(found) == 0 {
-			return errors.Join(errs...)
+			return stopped, errors.Join(errs...)
 		}
 		for _, p := range found {
+			stopped = stopped || !p.zombie
 			if p.pgrp > 1 && p.pgrp != own {
 				errs = append(errs, kill(-p.pgrp))
 			}
 			errs = append(errs, kill(p.pid))
 		}
 		if !reap {
-			return errors.Join(errs...)
+			return stopped, errors.Join(errs...)
 		}
 		for _, p := range found {
 			errs = append(errs, reapProcess(p.pid, deadline))
 		}
 		if time.Now().After(deadline) {
-			return errors.Join(errs...)
+			return stopped, errors.Join(errs...)
 		}
 	}
 }
@@ -148,7 +151,7 @@ func adopted(sessionEnds bool) ([]adoptee, error) {
 		if !leftover(pgrp, sid, sessionEnds) {
 			continue
 		}
-		found = append(found, adoptee{pid: pid, pgrp: pgrp})
+		found = append(found, adoptee{pid: pid, pgrp: pgrp, zombie: fields[0] == "Z"})
 	}
 	return found, nil
 }

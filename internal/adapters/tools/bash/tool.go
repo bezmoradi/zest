@@ -34,6 +34,8 @@ const (
 		"Leave its output alone: redirected to a file, it can't be read with shell_output, and reading the file needs approval each time."
 	backgroundRefused = "background commands aren't available in this session: run the command without background"
 	timeoutAdvice     = "; run a long command with background true and read it with shell_output"
+	leftoversStopped  = "stopped: a process this command started was still running when the command ended, so Zest stopped it and it isn't running now"
+	leftoversAdvice   = "; start one that has to keep running with background true"
 	readAdvice        = " To look at a file or list a folder, use the read tool instead of cat, head, tail, sed -n or ls, one call per file or line range."
 	editAdvice        = " To change or create a file, use the edit tool instead of sed -i, echo > or cat <<EOF."
 	searchAdvice      = " To find files or text in files, use the search tool instead of grep, rg or find."
@@ -102,7 +104,8 @@ func (t *Tool) description() string {
 		"Stdin is empty, so commands can't be interactive. "+
 		"The result gives the exit code, stdout and stderr; a nonzero exit code is a normal result. "+
 		"Each of stdout and stderr over %s keeps only its head and tail. "+
-		"A command still running after %s is stopped.",
+		"A command still running after %s is stopped. "+
+		"A process the command leaves running, such as with & or nohup, is stopped when the command ends.",
 		shell, byteSize(t.cfg.MaxOutputBytes/4*2), domain.FormatDuration(t.cfg.Timeout))
 	text += readAdvice
 	if t.cfg.EditTool {
@@ -297,6 +300,12 @@ func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutH
 		out.TimedOutAfter, out.TimeoutSetting = timeout, timeoutSetting
 		out.IsError = true
 		fmt.Fprintf(&b, "timed out: the command was stopped after %s%s\n", domain.FormatDuration(timeout), timeoutHint)
+	case res.StoppedLeftovers:
+		b.WriteString(leftoversStopped)
+		if c.Background != nil {
+			b.WriteString(leftoversAdvice)
+		}
+		b.WriteString("\n")
 	}
 	lead := b.String()
 	out.Hidden = c.writeStream(&b, "stdout", res.Stdout) + c.writeStream(&b, "stderr", res.Stderr)

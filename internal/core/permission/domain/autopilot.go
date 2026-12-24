@@ -282,7 +282,10 @@ func (s Spot) commandHold(name string, call Call) string {
 				return hold
 			}
 		}
-		return s.writesHold(writeTargets(name, args), call)
+		if hold := s.writesHold(writeTargets(name, args), call); hold != "" || !fed {
+			return hold
+		}
+		return s.fedChangesHold(name, args, call)
 	case slices.Contains(shells, name):
 		run := readShell(name, args)
 		if run.idle != runsProgram {
@@ -977,7 +980,7 @@ func autopilotHolds() []string {
 	fixed := []string{
 		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks, HoldDeleteIgnored, HoldDeleteRepository, HoldDeleteUnchecked, HoldIgnoreUnread,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitProgram, HoldGitUnread,
-		HoldWriteSettings, HoldWriteUnnamed, HoldMayWriteHome, HoldEditSettings, HoldWriteGit, HoldMayWriteGit, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldMayWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldTerraform, HoldCluster, HoldGitHub, HoldCloudDelete, HoldAddOn, HoldDisk,
+		HoldWriteSettings, HoldWriteUnnamed, HoldMayWriteHome, HoldEditSettings, HoldWriteGit, HoldMayWriteGit, HoldChangeGit, HoldChangeGitUnchecked, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldMayWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldTerraform, HoldCluster, HoldGitHub, HoldCloudDelete, HoldAddOn, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldStdinProgram, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, HoldExhausted, HoldFolders, AsksReviewer, AsksRepeat,
 	}
 	out := make([]string, 0, len(builtinAsk)+len(fixed))

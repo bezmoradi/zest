@@ -642,3 +642,219 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["this session · $9 per run, this session only, the saved value can't be read:"] }
+
+  - id: rl-12-saved-limit-keeps-outside-edits
+    name: "saving a spending limit in /settings applies it alone: a model.id and an agent.max_turns changed in the config file from outside before that are still reported by the next /reload, without the limit, which already applies, and /new uses the model"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl12-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-opus-5-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/rl12-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[model]\nid = \"claude-opus-5-5\"\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "rl12-${run.id}", "100", "45", "rl12-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=\u203a Ask Zest to do something\n"] }
+      - id: edited
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl12-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-haiku-5-5\"\n\n[agent]\nmax_turns = 7\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edited-written
+        do: files.read
+        with: { root: state, path: "keys/rl12-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[model]\nid = \"claude-haiku-5-5\"\n\n[agent]\nmax_turns = 7\n" } }
+      - id: settings-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl12-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl12-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\u203a Autopilot        off\n", "  Spending limit   "] }
+      - id: limit-row
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl12-${run.id}", "Up", "Up", "Up", "Up", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-limit
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl12-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\u203a Spending limit   "] }
+      - id: limit-open
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl12-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Spending limit per run in US dollars"] }
+      - id: limit-clear
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl12-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl12-${run.id}", "5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl12-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\u203a save as the default for new sessions\n"] }
+      - id: save
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl12-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\u2713 spending limit $5 per run from the next request, and saved for new sessions\n"] }
+      - id: close
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl12-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl12-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=\u203a Ask Zest to do something\n"] }
+      - id: reload-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl12-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reported
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl12-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n\u2713 config reloaded\n", "\n  applies from the next request: agent.max_turns\n", "\n  waits for /new: model.id\n"] }
+          excludes: { $.stdout_text: ["nothing changed"] }
+      - id: status-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl12-${run.id}", "/status"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: in-force
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl12-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["this session \u00b7 $5 per run\n"] }
+      - id: new-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl12-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-session
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl12-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\u2713 new session ", "\n  model Haiku 5.5\n"] }
+      - id: reload-again-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl12-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-again-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: nothing
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl12-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["config reloaded: nothing changed\n"] }
+      - id: ask-type
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl12-${run.id}", "Ask the new model for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Answered for ${run.id}."] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.model": claude-haiku-5-5 }

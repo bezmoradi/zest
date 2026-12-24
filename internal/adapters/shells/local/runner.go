@@ -35,6 +35,7 @@ const (
 	maxVersionBytes = 256
 	defaultGrace    = 2 * time.Second
 	pollInterval    = 20 * time.Millisecond
+	settleTime      = 100 * time.Millisecond
 )
 
 type Config struct {
@@ -80,7 +81,9 @@ func (r *Runner) KillActive() error {
 	for pgid := range r.live {
 		names[pgid] = fmt.Sprintf("process group %d", pgid)
 	}
-	return errors.Join(procgroup.KillEach(names), killAdopted(false, true))
+	killErr := procgroup.KillEach(names)
+	_, adoptedErr := killAdopted(false, true)
+	return errors.Join(killErr, adoptedErr)
 }
 
 func (r *Runner) start(cmd *exec.Cmd, inBackground bool) error {
@@ -109,7 +112,7 @@ func (r *Runner) leftBehind(pgid int) (bool, error) {
 	return alive, err
 }
 
-func (r *Runner) finished(pid int) error {
+func (r *Runner) finished(pid int) (bool, error) {
 	procMu.Lock()
 	defer procMu.Unlock()
 	delete(r.live, pid)
@@ -237,7 +240,7 @@ func (r *Runner) shellVersion(ctx context.Context, path string) (string, error) 
 		return "", fmt.Errorf("get version of shell %s: %w", path, err)
 	}
 	err := cmd.Wait()
-	if ferr := r.finished(cmd.Process.Pid); ferr != nil {
+	if _, ferr := r.finished(cmd.Process.Pid); ferr != nil {
 		return "", errors.Join(fmt.Errorf("get version of shell %s: %w", path, ferr), err)
 	}
 	if out.tooLong {
@@ -347,10 +350,14 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	left, leftErr := r.leftBehind(pgid)
 	outErr := waitOutputs(drainDeadline(&termAt), stdoutPipe, stderrPipe)
 	duration := time.Since(started)
+	if left && termAt.Load() == 0 {
+		left, leftErr = outlives(pgid)
+	}
 	if left {
 		leftErr = r.stopGroup(pgid, &termAt)
 	}
-	cleanupErr := errors.Join(leftErr, r.finished(pgid))
+	stoppedAdopted, finishErr := r.finished(pgid)
+	cleanupErr := errors.Join(leftErr, finishErr)
 	if !cancelled.Load() {
 		gateErr = errors.Join(stoppedFirst, gateErr)
 	}
@@ -382,6 +389,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 			result.TimedOut = true
 		}
 	}
+	result.StoppedLeftovers = (left || stoppedAdopted) && !cancelled.Load()
 	if plan.marker != "" {
 		if err := domain.StartFailure(result, plan.marker); err != nil {
 			return domain.RunResult{}, errors.Join(err, cleanupErr)
@@ -488,6 +496,15 @@ func (r *Runner) stopGroup(pgid int, termAt *atomic.Int64) error {
 		return fmt.Errorf("killing what the command left in process group %d: %w", pgid, err)
 	}
 	return nil
+}
+
+func outlives(pgid int) (bool, error) {
+	for deadline := time.Now().Add(settleTime); ; time.Sleep(pollInterval) {
+		alive, err := procgroup.Alive(pgid)
+		if err != nil || !alive || time.Now().After(deadline) {
+			return alive, err
+		}
+	}
 }
 
 func drainDeadline(termAt *atomic.Int64) time.Time {

@@ -247,6 +247,9 @@ func (r *Runner) UndoSince(ctx context.Context, t time.Time) (session.UndoneSinc
 		cant, blocked := errors.AsType[*session.CantUndoError](err)
 		_, nothing := errors.AsType[*session.NothingToUndoError](err)
 		if err != nil && !blocked && !nothing {
+			if ctx.Err() != nil {
+				return done, session.ErrUndoStopped
+			}
 			return done, err
 		}
 		if blocked && !cant.Target.At.Before(t) {

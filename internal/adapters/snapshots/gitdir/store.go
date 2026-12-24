@@ -198,6 +198,9 @@ func (r *Repo) forgetIndex() {
 
 func (r *Repo) leaveOut(g *git) error {
 	r.shut = r.stillShut()
+	if err := r.keepRefused(); err != nil {
+		return err
+	}
 	return r.writeExclude(g.gitDir)
 }
 
@@ -215,10 +218,6 @@ func (r *Repo) writeExclude(gitDir string) error {
 				continue
 			}
 			seen[rel] = true
-			if strings.ContainsAny(rel, "\n\r") {
-				r.off = fmt.Errorf("the project holds Zest's own folder %q, whose name has a line break, so git can't leave it out of snapshots; Zest takes no snapshots in this session", own)
-				return r.off
-			}
 			patterns = append(patterns, '/')
 			patterns = append(patterns, excludePattern(filepath.ToSlash(rel))...)
 			patterns = append(patterns, '\n')
@@ -242,13 +241,19 @@ func (r *Repo) writeExclude(gitDir string) error {
 	return nil
 }
 
+const anyControlCharacter = "[[:cntrl:]]"
+
 func excludePattern(rel string) []byte {
 	out := make([]byte, 0, len(rel))
 	for i := range len(rel) {
-		if strings.IndexByte("\\*?[]!# ", rel[i]) >= 0 {
-			out = append(out, '\\')
+		switch c := rel[i]; {
+		case c == '\n' || c == '\r':
+			out = append(out, anyControlCharacter...)
+		case strings.IndexByte("\\*?[]!# ", c) >= 0:
+			out = append(out, '\\', c)
+		default:
+			out = append(out, c)
 		}
-		out = append(out, rel[i])
 	}
 	return out
 }
@@ -479,7 +484,16 @@ func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 	var firstGone time.Time
 	for {
 		started := time.Now()
-		_, messages, err := g.output(ctx, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--no-warn-embedded-repo", "--", ".")
+		adding, done := r.stopAtSilentRepository(ctx, g.path)
+		_, messages, err := g.output(adding, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--no-warn-embedded-repo", "--", ".")
+		done()
+		if silent, ok := errors.AsType[*silentRepositoryError](err); ok && ctx.Err() == nil {
+			r.refuse(silent.path)
+			if err := errors.Join(removeLock(g.gitDir), removePartialPacks(g.gitDir), r.writeExclude(g.gitDir)); err != nil {
+				return unreadable{}, err
+			}
+			continue
+		}
 		ge, failed := errors.AsType[*gitError](err)
 		if !failed && err != nil {
 			return unreadable{}, err
@@ -592,6 +606,41 @@ func (r *Repo) refuse(rel string) {
 	r.refusing.Lock()
 	defer r.refusing.Unlock()
 	r.refused = append(r.refused, rel)
+}
+
+func (r *Repo) keepRefused() error {
+	r.refusing.Lock()
+	defer r.refusing.Unlock()
+	still := make([]string, 0, len(r.refused))
+	for _, rel := range r.refused {
+		refused, err := r.stillRefused(rel)
+		if err != nil {
+			return err
+		}
+		if refused {
+			still = append(still, rel)
+		}
+	}
+	r.refused = still
+	return nil
+}
+
+func (r *Repo) stillRefused(rel string) (bool, error) {
+	info, err := lstatIn(r.root, rel)
+	if errors.Is(err, fs.ErrPermission) {
+		return true, nil
+	}
+	if err != nil || info == nil {
+		return false, err
+	}
+	if !info.IsDir() {
+		return true, nil
+	}
+	git, err := lstatIn(r.root, rel+"/"+gitFolder)
+	if errors.Is(err, fs.ErrPermission) {
+		return true, nil
+	}
+	return git != nil, err
 }
 
 func (r *Repo) LeftOut() []string {

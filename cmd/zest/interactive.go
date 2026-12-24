@@ -139,7 +139,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	sessions.isolateOptions = opts.isolateOptions
 	defer sessions.releaseFirst()
 	defer func() {
-		if serr := sessions.stopBackground(); serr != nil {
+		if _, serr := sessions.stopBackground(); serr != nil {
 			err = errors.Join(err, serr)
 			if code == agentdomain.ExitSuccess {
 				code = agentdomain.ExitError
@@ -359,6 +359,18 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	})
 	if err != nil {
 		return code, err
+	}
+	stopped, err := sessions.stopBackground()
+	if err != nil {
+		if code == agentdomain.ExitSuccess {
+			code = agentdomain.ExitError
+		}
+		return code, err
+	}
+	if stopped > 0 {
+		if err := printNotice(stderr, stoppedShells(stopped)); err != nil {
+			return agentdomain.ExitError, err
+		}
 	}
 	if err := continueLine(out, store, ui.LastSession(), opts.resumeFlag(cfg)); err != nil {
 		if err := printNotice(stderr, "warning: "+sanitizer.Sanitize(err.Error())); err != nil {
@@ -738,8 +750,12 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		return tui.Session{}, err
 	}
 	s.savedOutput.set(folder, started.Header.SessionID)
-	if err := s.stopBackground(); err != nil {
+	stopped, err := s.stopBackground()
+	if err != nil {
 		return tui.Session{}, err
+	}
+	if stopped > 0 {
+		notices = append([]string{stoppedShells(stopped)}, notices...)
 	}
 	if err := startTrace(s.trace, started.Header.SessionID, started.Info.Model, started.Header.Provider, started.Header.Root); err != nil {
 		return tui.Session{}, err
@@ -798,17 +814,17 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	}, nil
 }
 
-func (s *uiSessions) stopBackground() error {
+func (s *uiSessions) stopBackground() (int, error) {
 	s.mu.Lock()
 	shells := slices.AppendSeq(slices.Clone(s.retired), maps.Values(s.shells))
 	retired := s.retired
 	s.retired = nil
 	s.mu.Unlock()
-	err := stopAllBackground(shells)
+	stopped, err := stopAllBackground(shells)
 	for _, sh := range retired {
 		sh.release()
 	}
-	return err
+	return stopped, err
 }
 
 func (s *uiSessions) retireShells() {

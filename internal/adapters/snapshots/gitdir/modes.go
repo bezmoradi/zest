@@ -104,15 +104,6 @@ func (m pathModes) closed(name string) bool {
 	return false
 }
 
-func (m pathModes) inNested(name string) bool {
-	for folder := range foldersAbove(name) {
-		if m[folder].nested {
-			return true
-		}
-	}
-	return false
-}
-
 func plainMode(name string) fs.FileMode {
 	if domain.IsFolder(name) {
 		return plainFolderMode

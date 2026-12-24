@@ -5,6 +5,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 ## Unreleased
 
 - Ctrl+Z always gives the terminal back before your shell goes on; before, Zest could take it again in the instant before it stopped, and a shell that doesn't repair that, such as `ash` or `dash`, showed its prompt in the wrong column.
+- When a command leaves a process running, such as a server started with `&` or `nohup`, its result now tells the model that Zest stopped that process; before, the model could report a dead server as running ([commands.md](docs/reference/commands.md#exit-codes)).
+- Leaving Zest, `/fork`, `/new`, `/resume` and the end of `--print` say how many background shells they stopped, such as `stopped 1 background shell` ([background-shells.md](docs/reference/background-shells.md)).
 - News of a watched background command that a limit held starts its turn as soon as you raise that limit in `/settings` or with `/reload`, unless it came during a turn that you stopped or that failed ([background-shells.md](docs/reference/background-shells.md)).
 - News of a watched background command that comes while `/model` saves its choice starts its turn; before, it could wait for your next message, with the wrong reason. News that comes while a `/resume` or `/fork` you then stop is opening waits for your next message.
 - A watched background command that ends while the `/resume` or `/fork` list is open starts its turn once you close the list; before, the turn ran behind the list, and picking a session broke it off.
@@ -21,6 +23,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - With autopilot on, a write asks when its path starts in a settings folder and Zest can't read the rest, such as `echo x > ~/.ssh/$X`; before, it ran ([commands.md](docs/reference/commands.md#autopilot)).
 - With autopilot on, a write to your settings or a git hook asks also when `curl -o` or `--output-dir`, `wget -O` or `-P`, `tar` unpacking with `-C`, or `sort -o` does the writing, such as `curl -o ~/.zshrc …`; before, it ran ([commands.md](docs/reference/commands.md#autopilot)).
 - With autopilot on, a `find` that writes what it finds, such as `find ~/.config -name '*.toml' -exec sed -i … {} +`, asks when it starts in your settings, in a repository's git hooks or at your home folder; before, it ran ([commands.md](docs/reference/commands.md#autopilot)).
+- With autopilot on, a command that changes the files a `find` or a recursive `grep` lists asks when it can reach a `.git` folder, such as `find . -type f -exec sed -i … {} +` or `grep -rl old . | xargs sed -i …`; before, it ran and could break the repository. One that keeps out of `.git`, such as `find . -name '*.go' …` or `grep -rl --exclude-dir=.git …`, runs as before ([commands.md](docs/reference/commands.md#autopilot)).
 - With autopilot on, a command that deletes the temporary file or folder it made itself with `mktemp`, in a `trap` or right away, runs without asking, unless the same command moved something into it; before, `rm -f "$tmp"` always asked ([commands.md](docs/reference/commands.md#autopilot)).
 - With autopilot on, a command after `env -`, which starts it with an empty environment as `env -i` does, also with more options after the dash, or after zsh's `noglob`, `nocorrect`, `repeat` or `-`, is judged as the command it is, and `permissions.deny` covers it; before, `env - rm -rf ../x` ran without asking ([commands.md](docs/reference/commands.md#autopilot)).
 - With autopilot on, a write to a settings file such as `~/.zshrc` asks also after the command sets `HOME`, as in `export HOME="$HOME"; echo x >> ~/.zshrc`, and the reason says that it may write there; before, it ran.
@@ -40,9 +43,11 @@ What changed for Zest's users in each release, newest first. Each release starts
 - While *Always allow this command?* doesn't fit its window, its key line says that n and Esc go back; before, it said that they deny.
 - PgDn, PgUp and Space in an approval prompt move by what its window shows less one line; before, in a short window they skipped lines, and `y` could approve lines that were never on screen ([commands.md](docs/reference/commands.md#at-an-approval-prompt)).
 - `/undo` shows the date of the task, not only the time.
+- Closing the window during `/undo` or `/fork <n> undo` stops it as Ctrl+C stops `/undo`: Zest finishes the files it is writing, notes in the session what went back, and leaves no temporary files; the next `/undo` takes back the rest. Before, it was cut off without a word ([commands.md](docs/reference/commands.md#undo)).
 - Ctrl+C in the Ctrl+O view stops the run, or quits on the second press with an empty input; before, it did nothing.
 - Each row of the `/resume` picker shows the start of the session's first message.
 - The advice for an edit of a file a package manager shares between projects no longer says to change it with a command, which would change it for all of them.
+- After you save a spending limit in `/settings`, `/reload` still reports and applies what else changed in the config file, such as a new `model.id`; before, it could say `nothing changed`, and `/new` kept the old model.
 - `/theme` and `/reload` ask the terminal for its background again, so a switch between light and dark takes effect without a restart.
 - Starting Zest in your home folder says at once that reads and searches ask there and that autopilot and `/undo` are off.
 - While a task waits for the session's first undo snapshot, as in a very large project, the line above the input says `taking the first undo snapshot`, and Ctrl+C ends the wait at once; before, only the time moved, and a stop waited for the snapshot too.
@@ -89,6 +94,14 @@ What changed for Zest's users in each release, newest first. Each release starts
 - On a narrow screen, the count of files under a large `/undo` keeps to one row.
 - A session's stale snapshot locks are cleared also when the path of Zest's own folder holds a `[`.
 - After an undo, the note to the model says that files undo doesn't cover were left as they are, instead of that the model's edits are still in them.
+- When a task writes a new file into a folder that already held files and makes that folder a git repository, `/undo` names the new file under Not covered; before, the file stayed without a word ([commands.md](docs/reference/commands.md#undo)).
+- A new git repository without a commit, which `/undo` leaves out, is covered again once its `.git` is gone; before, `/undo` left that folder out for the rest of the session without saying so ([commands.md](docs/reference/commands.md#limits-of-undo)).
+- A folder you can't open whose name holds a line break no longer keeps another folder out of what `/undo` covers, and one of Zest's own folders with such a name in the project no longer turns `/undo` off.
+- `/undo` no longer fails at its first try when a folder with files was replaced by a link to itself while a new git repository without a commit, or a file you can't read, is in the project.
+- When `/undo overwrite` can't put back the mode of a folder inside one you closed, it says why and what to do; before, it only listed the folder as still not as before.
+- When an undo can't keep, put back or record a file, the reason `/undo` shows is whole: before, it could leave out what Zest was doing or a second cause. A folder that something else replaced while the undo worked is no longer named as one to delete yourself.
+- The result of an `/undo` that can't use the folder of an earlier, stopped one says that it may have kept files there, since that folder can be empty.
+- A git repository inside the project in which git never answers, such as one whose settings include a named pipe, no longer holds up the first task until Ctrl+C: Zest leaves it out of the undo snapshots and says so ([commands.md](docs/reference/commands.md#undo)).
 - A long list in `/undo` names a file that is alone in its folder instead of counting it as `* (1 paths)`.
 - `/undo` leaves alone a file you edited and then closed, such as with `chmod 000`, takes back one the task changed and closed, and never gives a file you closed before the task an older content; before, it could overwrite your edit or leave the task's change without a word.
 - `/undo` brings back very large deletions, such as 30,000 files, shows how many files are done, and stops on Ctrl+C; the next `/undo` takes back the rest. Before, it stopped after 20 seconds.
