@@ -52,6 +52,7 @@ guest door-tool-net -tags zestnet -ldflags "-X main.variant=door-tool -X main.do
 guest door-tool-exec -tags zestexec -ldflags "-X main.variant=door-tool -X main.doors=exec"
 guest door-tool-exec-1s -tags zestexec -ldflags "-X main.variant=door-tool -X main.doors=exec -X main.seconds=1"
 guest door-tool-exec-5s -tags zestexec -ldflags "-X main.variant=door-tool -X main.doors=exec -X main.seconds=5"
+guest door-tool-misuse -tags zestexec,zesthttp -ldflags "-X main.variant=door-tool -X main.doors=exec,http:127.0.0.1"
 guest door-tool-senders -tags zestexec,zestnet -ldflags "-X main.variant=door-tool -X main.doors=exec,net.listen:127.0.0.1"
 guest door-tool-all -tags zestexec,zestnet,zestmodel,zestuser -ldflags "-X main.variant=door-tool -X main.doors=exec,files.write:{project},net.connect:127.0.0.1,net.listen:127.0.0.1,model,user"
 guest door-http-env -tags zesthttp -ldflags "-X main.variant=door-runner -X main.doors=http:127.0.0.1,env:GITHUB_TOKEN"

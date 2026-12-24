@@ -15,6 +15,7 @@ const maxCheckMessage = 500
 var (
 	doorFuncs  = map[string]func(unsafe.Pointer, uint32) uint32{}
 	doorResult func(uint32) []byte
+	misuses    = map[string]func(){}
 )
 
 func callDoor(door, request string) string {
@@ -54,6 +55,10 @@ func runDoors(lines []string) []string {
 				answer = fileDoor(request)
 				continue
 			}
+			if door == "misuse" {
+				answer = misuse(request)
+				continue
+			}
 			filled, err := withFiles(remembered(request))
 			if err != nil {
 				answer = "file-error:" + err.Error()
@@ -65,6 +70,15 @@ func runDoors(lines []string) []string {
 		out = append(out, answer)
 	}
 	return out
+}
+
+func misuse(kind string) string {
+	call, ok := misuses[kind]
+	if !ok {
+		return "no-misuse:" + kind
+	}
+	call()
+	return "misused:" + kind
 }
 
 func doorFilter(text string) string {

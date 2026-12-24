@@ -1,3 +1,45 @@
+tables:
+  - id: r4e-09
+    name: "an extension that calls a zest function wrongly fails with the reason trap and what it did wrong, Zest goes on, and the model's next request is sent"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "misuse ${row.misuse}" } } } }
+            - { anthropic: { text: "Went on after ${row.misuse} ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["r4e-09-${row.misuse}-${run.id}", x, "wasm:door-tool-misuse", pin, "grants = [\"exec\", \"http:127.0.0.1\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["r4e-09-${row.misuse}-${run.id}", project, --autopilot, "Misuse ${row.misuse} for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          any:
+            $.stdout_json.records:
+              - { type: extension_run, extension: x, reason: trap }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "the tool run of the extension x failed (trap: it crashed: ${row.message}), so it has no result"
+    columns: [case, misuse, message]
+    rows:
+      - [r4e-09-result-without-call, result-without-call, "zest.result was called with no response pending"]
+      - [r4e-09-result-twice, result-twice, "zest.result was called with no response pending"]
+      - [r4e-09-short-result, short-result, "zest.result was given a buffer shorter than the pending response"]
+      - [r4e-09-result-outside, result-outside, "zest.result was given a buffer outside the extension's memory"]
+      - [r4e-09-exec-outside, exec-outside, "zest.exec was given a request outside the extension's memory"]
+      - [r4e-09-http-outside, http-outside, "zest.http was given a request outside the extension's memory"]
 scenarios:
   - id: ext-180-timer-pauses-for-prompt
     name: "an extension whose request timeout is 1 s and whose exec asks, through a permissions.ask rule, still finishes when the user answers the command's prompt after 3 s, since the request's timer stops while a prompt is open"
