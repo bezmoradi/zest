@@ -159,7 +159,11 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 	secret := ""
 	if server.ClientID != "" {
 		if secret, err = clientSecret(ctx, stdin); err != nil {
-			if _, usage := errors.AsType[usageError](err); !usage {
+			_, usage := errors.AsType[usageError](err)
+			switch {
+			case errors.Is(err, errKeyInterrupted):
+				*exitCode = agentdomain.ExitInterrupted
+			case !usage:
 				*exitCode = agentdomain.ExitError
 			}
 			return err

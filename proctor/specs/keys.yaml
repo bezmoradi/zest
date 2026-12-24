@@ -2145,3 +2145,78 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "a [Zest's API key, hidden] word\n" }
+
+  - id: r4q-13-ctrl-c-at-the-client-secret
+    name: "Ctrl+C at zest mcp login's question for the client secret exits 130, saves no sign-in and shows nothing of what was typed"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/r4q13-${run.id}/config.toml", "schema_version = 1\n[mcp.servers.app]\nurl = \"http://127.0.0.1:9/mcp\"\nclient_id = \"app\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-jobs, "s-${run.id}", "200", "40", "r4q13-${run.id}", version] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*cursor-row=shell>\\n.*\\nzest v.*" } }
+      - id: run
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "zest mcp login app"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=Client secret (input is hidden; press Enter if the client has none):\n"] }
+      - id: half
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "r4q-half"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ctrl-c
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=shell>\n", "nothing was stored"] }
+      - id: code
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "echo \"code=$?\""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: code-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: interrupted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\ncode=130\n"] }
+          excludes: { $.stdout_text: ["r4q-half"] }
+      - id: no-tokens
+        do: files.read
+        with: { root: state, path: "keys/r4q13-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.exists: false } }
