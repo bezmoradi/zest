@@ -146,7 +146,7 @@ func (s Spot) changedInGitUnder(l fileList, start, place string) (hold string, w
 }
 
 func (s Spot) linkedFolder(l fileList, link string, entry fs.DirEntry) (real string, leads bool) {
-	if !l.find.links || entry.Type() != fs.ModeSymlink || s.RealPath == nil || s.IsFolder == nil || rebuiltFolder(entry.Name()) || !s.Effort.Spend(matchSteps) {
+	if !l.find.links || entry.Type() != fs.ModeSymlink || s.onDisk == nil || s.IsFolder == nil || rebuiltFolder(entry.Name()) || !s.Effort.Spend(matchSteps) {
 		return "", false
 	}
 	real, leads = s.RealPath(link)

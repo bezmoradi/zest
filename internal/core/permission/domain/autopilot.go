@@ -95,7 +95,6 @@ type Spot struct {
 	RealRoot string
 	Places   Places
 	Effort   *Effort
-	RealPath func(path string) (string, bool)
 	IsFolder func(path string) bool
 	Exists   func(path string) bool
 	ReadText func(path string) (text string, ok bool)
@@ -105,6 +104,9 @@ type Spot struct {
 	WalkFolder FolderWalk
 
 	countsRebuilt bool
+
+	onDisk func(path string) (string, bool)
+	made   *madePlaces
 
 	unnamed map[placedWord]bool
 	scripts map[string]Survey
@@ -117,7 +119,7 @@ type placedWord struct {
 }
 
 func NewSpot(root string, places Places, seen Classification, stopped <-chan struct{}) Spot {
-	return Spot{Root: root, RealRoot: seen.RealRoot, Places: places, RealPath: seen.RealPath, IsFolder: seen.IsFolder, Exists: seen.Exists, ReadText: seen.ReadText, Ignored: seen.Ignored, Expand: seen.Expand, WalkFolder: seen.WalkFolder, Effort: NewEffort(stopped), unnamed: map[placedWord]bool{}, lists: map[string]string{}}
+	return Spot{Root: root, RealRoot: seen.RealRoot, Places: places, onDisk: seen.RealPath, made: &madePlaces{folders: map[string]bool{}, gone: map[string]bool{}}, IsFolder: seen.IsFolder, Exists: seen.Exists, ReadText: seen.ReadText, Ignored: seen.Ignored, Expand: seen.Expand, WalkFolder: seen.WalkFolder, Effort: NewEffort(stopped), unnamed: map[placedWord]bool{}, lists: map[string]string{}}
 }
 
 func HoldOn(hold, subject string) string {
@@ -304,6 +306,7 @@ func (s Spot) commandHold(name string, call Call) string {
 				return hold
 			}
 		}
+		s = s.replacingLinks(name, args, call)
 		hold := s.writesHold(writeTargets(name, args), call)
 		if matched, ok := s.withMatches(name, args, call); hold != "" && ok {
 			return s.writesHold(writeTargets(name, matched), call)
@@ -452,7 +455,7 @@ func entersFolder(written string) bool {
 }
 
 func (s Spot) deleted(abs, written string) string {
-	if s.RealPath == nil {
+	if s.onDisk == nil {
 		return abs
 	}
 	if entersFolder(written) {
@@ -824,7 +827,7 @@ func (s Spot) WriteHold(w Write) string {
 		}
 		w.Path, settings = path, HoldMayWriteHome
 	}
-	if !s.Effort.Spend(w.steps()) {
+	if !s.Effort.Spend(w.steps(w.Path)) {
 		return HoldExhausted
 	}
 	candidates := s.writtenAt(w, w.Path)
@@ -857,21 +860,22 @@ func (s Spot) WriteHold(w Write) string {
 	return ""
 }
 
-func (w Write) steps() int {
-	return (pathSteps + len(w.Path)/pathBytesPerStep) * (1 + len(w.Folders))
-}
-
 func (s Spot) writtenAt(w Write, path string) []string {
 	return s.withReal(w.paths(s.Root, path))
 }
 
 func (s Spot) withReal(paths []string) []string {
-	if s.RealPath == nil {
+	if s.onDisk == nil {
 		return paths
 	}
 	for _, path := range paths {
 		if real, ok := s.RealPath(path); ok && real != path {
 			paths = append(paths, real)
+		}
+	}
+	for _, path := range paths {
+		if target, linked := s.hardLinked(path); linked {
+			paths = append(paths, target)
 		}
 	}
 	return paths
@@ -893,7 +897,7 @@ func (s Spot) unreadWriteHold(w Write) string {
 	if start == "" && (!w.AfterCd || runsProcess(w.Path)) {
 		return ""
 	}
-	if !s.Effort.Spend(w.steps()) {
+	if !s.Effort.Spend(w.steps(w.Path)) {
 		return HoldExhausted
 	}
 	folder, name := filepath.Split(start)
@@ -920,7 +924,7 @@ func (s Spot) unreadWriteHold(w Write) string {
 
 func (s Spot) spellings(path string) []string {
 	out := []string{path}
-	if path == "" || s.RealPath == nil {
+	if path == "" || s.onDisk == nil {
 		return out
 	}
 	if real, ok := s.RealPath(path); ok && real != path {

@@ -333,7 +333,7 @@ func (w *walker) inPlace(s *syntax.Stmt, stdin domain.Origin) {
 			}
 		}
 		if writesFile(r) {
-			w.writes = append(w.writes, domain.Write{Path: w.value(r.Word), Place: w.place, Globs: w.globs, Listed: w.reachable()})
+			w.writes = append(w.writes, domain.Write{Path: w.value(r.Word), After: len(w.calls), Place: w.place, Globs: w.globs, Listed: w.reachable()})
 		}
 		input, redirects := w.redirected(r, stdin)
 		switch {

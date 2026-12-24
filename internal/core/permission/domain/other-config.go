@@ -116,7 +116,7 @@ func changesConfig(args []string) (changes, certain bool) {
 }
 
 func (s Spot) real(file string) string {
-	if s.RealPath == nil {
+	if s.onDisk == nil {
 		return file
 	}
 	if real, ok := s.RealPath(file); ok {

@@ -210,7 +210,7 @@ func (s Spot) tempHold(temp TempFile, call Call) (string, bool) {
 }
 
 func (s Spot) copiesLink(source, below string, call Call) bool {
-	if Unread(source) || strings.ContainsAny(source, GlobChars) || call.AfterCd && !filepath.IsAbs(source) || s.RealPath == nil {
+	if Unread(source) || strings.ContainsAny(source, GlobChars) || call.AfterCd && !filepath.IsAbs(source) || s.onDisk == nil {
 		return true
 	}
 	top := s.absolute(source)

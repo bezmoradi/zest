@@ -68,6 +68,7 @@ type Write struct {
 	Place
 
 	Path    string
+	After   int
 	Globs   GlobSettings
 	Listed  []Listed
 	Implied bool
