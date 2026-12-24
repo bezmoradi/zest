@@ -38,6 +38,7 @@ type ExtensionEntry struct {
 	Down   string
 	Kinds  string
 	Doors  string
+	Unused string
 	Module string
 	Copy   bool
 	Hash   string
@@ -244,13 +245,18 @@ func (m *model) extensionsReport(list ExtensionList) report {
 		if e.File != "" {
 			hash = append(hash, span{separator + m.sanitize(e.File), th.warning})
 		}
-		groups = append(groups, []reportRow{
+		rows := []reportRow{
 			{cols: []span{{m.reveal(e.Name), th.accentRegular}}, value: m.extensionState(e)},
 			{cols: []span{{"kinds", th.muted}}, value: []span{{m.reveal(e.Kinds), th.plain}}},
 			{cols: []span{{"doors", th.muted}}, value: []span{{m.reveal(e.Doors), th.plain}}},
-			{cols: []span{{"module", th.muted}}, value: []span{{shortPath(module, m.home), th.plain}}},
-			{cols: []span{{"sha256", th.muted}}, value: hash},
-		})
+		}
+		if e.Unused != "" {
+			rows = append(rows, reportRow{cols: []span{{"unused", th.muted}}, value: []span{{m.reveal(e.Unused), th.warning}}})
+		}
+		groups = append(groups, append(rows,
+			reportRow{cols: []span{{"module", th.muted}}, value: []span{{shortPath(module, m.home), th.plain}}},
+			reportRow{cols: []span{{"sha256", th.muted}}, value: hash},
+		))
 	}
 	return report{heading: extensionsTitle, groups: append(groups, file), closing: extensionsAbout}
 }

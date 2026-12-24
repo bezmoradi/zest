@@ -5,11 +5,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 )
 
 const (
 	mib          = 1 << 20
-	answer       = `{"abi":1,"describe":{"built_revision":0,"min_revision":0,"resources":{"memory_mib":64,"timeout_seconds":30,"max_input_bytes":1048576},"kinds":{"command_check":{}},"doors":[]}}`
+	answer       = `{"abi":1,"describe":{"built_revision":0,"min_revision":0,"resources":{"memory_mib":64,"timeout_seconds":30,"max_input_bytes":1048576},"kinds":{"command_check":{}},"doors":[%s]}}`
 	answerOffset = 16
 	allOnes      = 0xffffffff
 	filePerm     = 0o600
@@ -44,6 +46,7 @@ type module struct {
 	leftOnStack  bool
 	trapsAtStart bool
 	cutTo        int
+	doors        []string
 	pages        uint32
 	markers      []string
 	reactor      bool
@@ -156,9 +159,14 @@ func (m module) build() []byte {
 		})))
 	}
 	b.Write(section(10, vector(len(bodies), func(i int) []byte { return bodies[i] })))
+	quoted := make([]string, len(m.doors))
+	for i, door := range m.doors {
+		quoted[i] = strconv.Quote(door)
+	}
+	described := fmt.Sprintf(answer, strings.Join(quoted, ","))
 	data := make([]byte, answerOffset)
-	copy(data, slices(le32(answerOffset), le32(uint32(len(answer)))))
-	data = append(data, answer...)
+	copy(data, slices(le32(answerOffset), le32(uint32(len(described)))))
+	data = append(data, described...)
 	b.Write(section(11, vector(1+m.dataSegs, func(i int) []byte {
 		if i == 0 {
 			return slices([]byte{0x00, 0x41, 0x00, opEnd}, uleb(uint64(len(data))), data)
@@ -270,6 +278,17 @@ func slices(parts ...[]byte) []byte {
 	return out
 }
 
+var declaring = map[string][]string{
+	"key":       {"env:ANTHROPIC_API_KEY"},
+	"other-key": {"env:OPENAI_API_KEY"},
+	"zest":      {"env:ZEST_HOME"},
+	"otel":      {"env:OTEL_EXPORTER_OTLP_TRACES_HEADERS"},
+	"proc":      {"files.read:/proc"},
+	"sys":       {"files.read:/sys/kernel"},
+	"in-state":  {"state", "files.read:{project}", "files.read:/state"},
+	"home":      {"files.read:~"},
+}
+
 func variants() map[string]module {
 	v := map[string]module{}
 	set := func(n string, change func(*module)) {
@@ -325,6 +344,9 @@ func variants() map[string]module {
 	set("cut-section", func(m *module) { m.cutTo = 100 })
 	set("cut-header", func(m *module) { m.cutTo = 6 })
 	set("trailing-byte", func(m *module) { m.trailing = []byte{0x00} })
+	for n, doors := range declaring {
+		set("declares-"+n, func(m *module) { m.doors = doors })
+	}
 	return v
 }
 

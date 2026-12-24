@@ -1726,7 +1726,7 @@ scenarios:
         with: { root: state, path: "wx/ext-08c-good-${run.id}/config.toml" }
         expect: { contains: { $.text: "name = \"fine\"\n" } }
   - id: ext-08-check-warning
-    name: zest config check passes an [[extensions]] entry that grants a door its module no longer declares, with the warning a session start gives
+    name: zest config check passes an [[extensions]] entry that grants a door its module doesn't declare, with the warning a session start gives
     steps:
       - id: config
         do: zest.run
@@ -1737,7 +1737,7 @@ scenarios:
         with: { command: wx-check, args: ["ext-08c-warn-${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
-          contains: { $.stdout_text: ["/ext-08c-warn-${run.id}/config.toml is valid.\n", "\nwarning: extension extra: grants clock, which it no longer declares, so it doesn't get it\n"] }
+          contains: { $.stdout_text: ["/ext-08c-warn-${run.id}/config.toml is valid.\n", "\nwarning: extension extra: grants clock, which its module doesn't declare, so the extension doesn't get it\n"] }
       - id: unchanged
         do: files.read
         with: { root: state, path: "wx/ext-08c-warn-${run.id}/config.toml" }
@@ -1791,3 +1791,111 @@ scenarios:
         do: files.read
         with: { root: state, path: "wx/r4e-08-${run.id}/config.toml" }
         expect: { equal: { $.exists: false } }
+  - id: r5e-02-list-shows-the-doors-it-gets
+    name: "zest extension list shows under doors only what the module declares and the entry grants, names a grant the module doesn't declare under unused, shows the grants of an entry that is off as written, and says why a module that is on doesn't load"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["r5e-02-${run.id}", some, "wasm:door-exec", pin, "grants = [\"clock\", \"exec\", \"state\"]\noutput_filter = { tools = [\"bash\"] }\n\n[[extensions]]\n@wasm:filter@\ngrants = [\"clock\"]\noutput_filter = { tools = [\"bash\"] }\n\n[[extensions]]\n@wasm:exec@\ngrants = [\"exec\"]\noutput_filter = { tools = [\"bash\"] }\n\n[[extensions]]\n@wasm:keep@\nenabled = false\ngrants = [\"clock\"]\noutput_filter = { tools = [\"bash\"] }\n\n[[extensions]]\n@wasm:traps@\ngrants = [\"clock\"]\ncommand_check = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: wx, args: ["r5e-02-${run.id}", list] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains:
+            $.stdout_text:
+              - "some  on\n  kinds   output_filter (bash)\n  doors   exec\n  unused  clock, state (granted, but not declared by the module)\n  module  "
+              - "filter  on\n  kinds   output_filter (bash)\n  doors   none\n  unused  clock (granted, but not declared by the module)\n  module  "
+              - "exec  on\n  kinds   output_filter (bash)\n  doors   exec\n  module  "
+              - "keep  off\n  kinds   output_filter (bash)\n  doors   clock\n  module  "
+              - "traps  on\n  kinds   command_check (bash)\n  doors   clock\n  module  "
+              - ", didn't answer describe: it crashed: unreachable\n"
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/r5e-02-${run.id}/config.toml" }
+        expect: { contains: { $.text: "grants = [\"clock\", \"exec\", \"state\"]\n" } }
+  - id: r5e-03-panel-shows-the-doors-it-gets
+    name: "/extensions shows under doors only what the module declares and the entry grants, and names a grant the module doesn't declare under unused"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["r5e-03-${run.id}", x, "wasm:door-exec", pin, "grants = [\"clock\", \"exec\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "100", "40", "r5e-03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "›" }
+      - id: type
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n    doors        exec\n    unused       clock (granted, but not declared by the module)\n    module " }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/r5e-03-${run.id}/config.toml" }
+        expect: { contains: { $.text: "grants = [\"clock\", \"exec\"]\n" } }
+  - id: r5e-04-pin-reviews-an-ungranted-door
+    name: "zest extension pin asks about a door that the pinned build declares and its entry doesn't grant, as the refusal at the start says it does; without a terminal it needs that door's --grant and no --yes, writes the door, and then says the build is already pinned"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["r5e-04-${run.id}", x, "wasm:exec-state", pin, "grants = [\"exec\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check
+        do: zest.run
+        with: { command: wx-check, args: ["r5e-04-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "asks for the door `state`, which isn't granted. Run zest extension pin x to review it" }
+      - id: pin-bare
+        do: zest.run
+        with: { command: wx, args: ["r5e-04-${run.id}", pin, x] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["--grant 'exec' --grant 'state'", "nothing was written\n"] }
+          excludes: { $.stderr_text: "--yes" }
+      - id: pin
+        do: zest.run
+        with: { command: wx, args: ["r5e-04-${run.id}", pin, x, --grant, exec, --grant, state] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: ["Pinned extension x to ", "  doors      exec, state\n"] }
+      - id: written
+        do: files.read
+        with: { root: state, path: "wx/r5e-04-${run.id}/config.toml" }
+        expect: { contains: { $.text: "grants = [\"exec\", \"state\"]\n" } }
+      - id: again
+        do: zest.run
+        with: { command: wx, args: ["r5e-04-${run.id}", pin, x] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "x is already pinned to " }
+      - id: kept
+        do: files.read
+        with: { root: state, path: "wx/r5e-04-${run.id}/config.toml" }
+        expect: { contains: { $.text: "grants = [\"exec\", \"state\"]\n" } }
