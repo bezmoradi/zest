@@ -1360,6 +1360,97 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
 
+  - id: r4q-10-line-prompt-shows-the-call
+    name: "the line prompt of zest --print shows an edit inside the project as a diff, one outside it as its old and new text, and a command's network use and outside write as a note, and offers no always allow for any of them"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/r4q10-${run.id}.txt", "far old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: hostile, path: "r4q10-${run.id}.txt" }
+        expect: { equal: { $.text: "far old\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "r4q10-${run.id}.txt", old_text: "", new_text: "near\n" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "../hostile/r4q10-${run.id}.txt", old_text: "far old", new_text: "far new" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "curl -s http://127.0.0.1:9 > /tmp/r4q10-${run.id}" } } } }
+            - { anthropic: { text: "All declined for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Show three for ${run.id}"], env: { ZEST_HOME: "${state}/r4q10-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: inside
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\n  file: +/[^\r\n]*/project/r4q10-${run.id}\.txt\r\n  where: +inside the project\r\n  diff[^\r\n]*:\r\n.*\n +\+near\r\n.*Allow\? \[y\]es once / \[n\]o or Enter: ' }
+      - id: deny-1
+        do: zest.stdin
+        on: tty
+        wait: 1s
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: outside
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Allow\? \[y\]es once / \[n\]o or Enter: .*\n  file: +/[^\r\n]*/hostile/r4q10-${run.id}\.txt\r\n  where: +outside the project\r\n  old text:\r\n    far old\r\n  new text:\r\n    far new\r\n.*Allow\? \[y\]es once / \[n\]o or Enter: ' }
+      - id: deny-2
+        do: zest.stdin
+        on: tty
+        wait: 1s
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: command
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Allow\? \[y\]es once / \[n\]o or Enter: .*Allow\? \[y\]es once / \[n\]o or Enter: .*\n    curl -s http://127\.0\.0\.1:9 > /tmp/r4q10-${run.id}\r\n  note: +uses the network · writes outside the project\r\n.*Allow\? \[y\]es once / \[n\]o or Enter: ' }
+      - id: deny-3
+        do: zest.stdin
+        on: tty
+        wait: 1s
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["All declined for ${run.id}.", "zest-exit=0"] }
+          excludes: { $.stdout_text: "[a]lways" }
+      - id: near-not-written
+        do: files.read
+        with: { root: project, path: "r4q10-${run.id}.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: far-kept
+        do: files.read
+        with: { root: hostile, path: "r4q10-${run.id}.txt" }
+        expect: { equal: { $.text: "far old\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+
 tables:
   - id: prt-04-piped-input-refused
     name: with a prompt argument, input on stdin over 1 MiB or not UTF-8 is a usage error, exit code 2, and sends nothing to the model
