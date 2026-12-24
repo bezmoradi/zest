@@ -420,6 +420,64 @@ scenarios:
               - "warning: permissions.allow entry 4, { prefix = [\"find\", \".\"] }:"
           excludes: { $.stdout_text: "entry 1," }
 
+  - id: r4p-04-check-warns-about-open-prefixes
+    name: "zest config check warns about each allowlist prefix that leaves a program that deletes, writes or sends files with nothing but its options, not about one that names more, an exact entry or a program that only reads, and such an entry still lets its commands run without asking"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/r4p04-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"rm\"] },\n  { prefix = [\"curl\", \"-s\"] },\n  { prefix = [\"rm\", \"-f\", \"build\"] },\n  [\"cp\", \"-r\"],\n  { prefix = [\"cat\"] },\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/r4p04-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "prefix = [\"rm\"]" } }
+      - id: check
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/r4p04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "r4p04-${run.id}/config.toml is valid"
+              - "warning: permissions.allow entry 1, { prefix = [\"rm\"] }: it lets every such command run without asking, whatever file it deletes, writes or sends, outside the project too; add the words you mean to allow, such as a file\n"
+              - "warning: permissions.allow entry 2, { prefix = [\"curl\", \"-s\"] }: it lets every such command run"
+          excludes: { $.stdout_text: ["entry 3,", "entry 4,", "entry 5,"] }
+      - id: victim
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r4p04-${run.id}.txt", "gone soon\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: victim-there
+        do: files.read
+        with: { root: project, path: "r4p04-${run.id}.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "rm r4p04-${run.id}.txt" } } } }
+            - { anthropic: { text: "Removed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Remove it for ${run.id}"], env: { ZEST_HOME: "${state}/cfg/r4p04-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Removed for ${run.id}.\n" } }
+      - id: victim-gone
+        do: files.read
+        with: { root: project, path: "r4p04-${run.id}.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
   - id: cfg-10-check-invalid
     name: zest config check on an invalid file says what is wrong, naming the file and the key, and exits 2; with no file it says the built-in defaults are in use
     steps:

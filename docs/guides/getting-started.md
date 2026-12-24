@@ -62,7 +62,7 @@ It finds files and text in them with the `search` tool, which also runs without 
 
 ## The allowlist
 
-The allowlist is a list of commands in your config file that run without asking. To add one, press `a` at its prompt: Zest offers the exact command as an entry; `p` turns it into a prefix entry and drops one word from the end each time you press it again, never down to a prefix such as `git` that would also cover a [command that always asks](../reference/commands.md#commands-that-always-ask), such as `git push`, `y` adds the entry shown and runs the command, and `n` goes back. `/allowlist-defaults` offers `ls` (any arguments), `pwd` and `git status --porcelain`, and asks before adding them; read the caveat below about `git` first.
+The allowlist is a list of commands in your config file that run without asking. To add one, press `a` at its prompt: Zest offers the exact command as an entry; `p` turns it into a prefix entry and drops one word from the end each time you press it again, never down to a prefix such as `git` that would also cover a [command that always asks](../reference/commands.md#commands-that-always-ask), such as `git push`, or to one that names only a program that can delete, write or send any file, such as `rm`; `y` adds the entry shown and runs the command, and `n` goes back. `/allowlist-defaults` offers `ls` (any arguments), `pwd` and `git status --porcelain`, and asks before adding them; read the caveat below about `git` first.
 
 You can also edit the file by hand (`zest config path` shows where it is):
 

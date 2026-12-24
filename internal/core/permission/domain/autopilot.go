@@ -354,7 +354,7 @@ func operands(args []string) []string {
 }
 
 func deletesOnly(name string, args []string) bool {
-	return name == "rm" || name == "rmdir" || name == "unlink" || name == "shred" && shredRemoves(args)
+	return slices.Contains(deleters, name) && (name != "shred" || shredRemoves(args))
 }
 
 func (s Spot) deletes(paths []string, call Call, sparesGit func(start string) bool) string {
