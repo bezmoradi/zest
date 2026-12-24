@@ -45,7 +45,7 @@ failed=()
 version=${tag#v}
 if ! notes=$(git show "$tag:CHANGELOG.md" 2>/dev/null); then
 	failed+=("$tag holds no CHANGELOG.md, so its changes are unknown")
-elif printf '%s\n' "$notes" | awk -v h="## $version (" 'index($0, h) == 1 { on = 1; next } on && /^## / { exit } on { print }' | grep -q '^- \*\*Breaking:\*\*'; then
+elif grep -q '^- \*\*Breaking:\*\*' <<<"$(awk -v h="## $version (" 'index($0, h) == 1 { on = 1; next } on && /^## / { exit } on { print }' <<<"$notes")"; then
 	failed+=("CHANGELOG.md lists a breaking change under $version")
 fi
 
