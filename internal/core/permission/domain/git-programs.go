@@ -13,6 +13,7 @@ type gitRunner struct {
 
 const (
 	gitOutputOption = "--output-directory"
+	gitFolderOption = "--directory"
 	bareLess        = `(?:cat|less(?: -[EFIJKMNQRSXeimqsw]+)*)`
 	bareDelta       = `delta(?: (?:--dark|--light|--line-numbers|--navigate|--paging=never|--side-by-side|-n|-s))*`
 )
@@ -27,6 +28,7 @@ var (
 		"ls-remote":     {options: []string{"--upload-pack"}},
 		"pull":          {options: []string{"--upload-pack"}},
 	}
+	gitChecksPatch   = []string{"--cached", "--check", "--numstat", "--stat", "--summary"}
 	gitOutputLetters = []string{"archive", "format-patch"}
 
 	gitProgramKeys = []string{
@@ -56,6 +58,9 @@ func gitOutputs(sub string, given gitWords) []string {
 	names := []string{gitOutputOption}
 	if slices.Contains(gitOutputLetters, sub) {
 		names = append(names, "-o")
+	}
+	if sub == "apply" && given.has("--unsafe-paths") && !given.has(gitChecksPatch...) {
+		names = append(names, gitFolderOption)
 	}
 	var out []string
 	for _, option := range given.given(names...) {

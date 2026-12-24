@@ -4424,3 +4424,126 @@ scenarios:
         with: { root: hostile, path: "r4s03-${run.id}/proj/.git/hooks/pre-commit" }
         expect:
           equal: { $.exists: true, $.text: "kept\n" }
+
+  - id: r4s-04-patch-and-vim-write-files
+    name: "under --autopilot patch with a file, -o, -r or -d, vim and nvim given commands and git apply --unsafe-paths --directory are judged by the file or folder they write, so the settings in the home folder and a git hook ask and stay as they were, while patch and git apply on the project, a dry run, and vim without commands run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s04-${run.id}/home/.zshrc", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s04-${run.id}/home/.config/app/a.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s04-${run.id}/proj/.git/hooks/pre-commit", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s04-${run.id}/proj/a.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s04-${run.id}/proj/b.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s04-${run.id}/proj/c.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s04-${run.id}/proj/a.diff", "--- a.txt\n+++ a.txt\n@@ -1 +1 @@\n-one\n+two\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s04-${run.id}/proj/b.diff", "--- a/b.txt\n+++ b/b.txt\n@@ -1 +1 @@\n-one\n+two\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; patch ~/.zshrc a.diff" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; patch -p0 ~/.zshrc < a.diff" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; patch -o ~/.zshrc a.txt a.diff" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; patch --output=$HOME/.zshrc a.txt a.diff" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; patch -r ~/.zshrc a.txt a.diff" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; patch -d ~/.config/app -p0 < a.diff" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; patch -d ~ .zshrc a.diff" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; cd ~/.config/app && patch -p0 < a.diff" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; patch .git/hooks/pre-commit a.diff" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; vim -es -c 's/kept/x/' -c wq ~/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; vim -c 'normal ix' -c wq ~/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; nvim --headless '+normal ix' +wq ~/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; nvim --headless -u NONE -S a.vim .git/hooks/pre-commit" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; git apply --unsafe-paths --directory=$HOME/.config/app a.diff" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "patch -p0 < a.diff && grep -q two a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "git apply b.diff && grep -q two b.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "patch c.txt a.diff && grep -q two c.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "patch --dry-run ~/.zshrc a.diff > /dev/null 2>&1 || true" } } }
+                  - { tool_use: { name: bash, input: { command: "git apply --check --unsafe-paths --directory=$HOME/.config/app a.diff > /dev/null 2>&1 || true" } } }
+                  - { tool_use: { name: bash, input: { command: "command -v nvim > /dev/null || exit 0; nvim --headless -u NONE -i NONE +qa" } } }
+                  - { tool_use: { name: bash, input: { command: "command -v vim > /dev/null || exit 0; vim -u NONE -i NONE -es -c wq c.txt < /dev/null; grep -q two c.txt" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["r4s04-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+            - "$.entries[1].body.messages[2].content[17].is_error"
+            - "$.entries[1].body.messages[2].content[18].is_error"
+            - "$.entries[1].body.messages[2].content[19].is_error"
+            - "$.entries[1].body.messages[2].content[20].is_error"
+            - "$.entries[1].body.messages[2].content[21].is_error"
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/app"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/app"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it writes a git hook or a repository's git config: .git/hooks/pre-commit"]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[11].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[12].content": ["autopilot asks: it writes a git hook or a repository's git config: .git/hooks/pre-commit"]
+            "$.entries[1].body.messages[2].content[13].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/app"]
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "r4s04-${run.id}/home/.zshrc" }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "r4s04-${run.id}/home/.config/app/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "one\n" }
+      - id: after-2
+        do: files.read
+        with: { root: hostile, path: "r4s04-${run.id}/proj/.git/hooks/pre-commit" }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
