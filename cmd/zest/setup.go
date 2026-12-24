@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -294,8 +295,11 @@ func (s uiSettings) File() string {
 }
 
 func (s uiSettings) Problem() error {
-	_, err := loadConfig(s.src.File)
-	return err
+	cfg, err := loadConfig(s.src.File)
+	if err != nil {
+		return err
+	}
+	return checkExploreModel(cfg)
 }
 
 func (s uiSettings) Limit() (string, error) {
@@ -484,7 +488,7 @@ func (s uiSettings) SaveProvider(ctx context.Context, name string) (bool, error)
 	}
 	switched := cfg
 	switched.Provider = name
-	if err := startableAfter(providerKey, true, switched); err != nil {
+	if err := cmp.Or(startableAfter(providerKey, true, switched)); err != nil {
 		return false, fmt.Errorf("%w; nothing was written", err)
 	}
 	facts, err := wiring.decode(cfg.User.Providers[name], os.Getenv)

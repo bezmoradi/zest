@@ -1819,6 +1819,41 @@ scenarios:
         with: {"root": "state", "path": "keys/cs80-${run.id}/config.toml"}
         expect: {"equal": {"$.text": "schema_version = 2\n"}}
 
+  - id: cs-106-an-explore-model-of-another-provider-is-named
+    name: "after zest config set changes the provider while another key is wrong, correcting that key warns that explore.model isn't a model of the new provider, as zest config check then says"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: broken
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/cs106-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = -4\n\n[explore]\nmodel = \"claude-haiku-4-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "openai"], env: { ZEST_HOME: "${state}/keys/cs106-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: "agent.max_turns must be a whole number" }
+      - id: turns
+        do: zest.run
+        with: { command: config-set, args: ["agent.max_turns", "5"], env: { ZEST_HOME: "${state}/keys/cs106-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Set agent.max_turns = 5 in ", $.stderr_text: ["something else in the config file is still wrong, and Zest doesn't start until you correct it: ", "explore.model \"claude-haiku-4-5\" isn't a model of the openai provider"] }
+      - id: unset
+        do: zest.run
+        with: { command: config-unset, args: ["explore.model"], env: { ZEST_HOME: "${state}/keys/cs106-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "Removed explore.model from " }
+      - id: file
+        do: files.read
+        with: { root: state, path: "keys/cs106-${run.id}/config.toml" }
+        expect: { contains: { $.text: ["max_turns = 5", "name = \"openai\""] }, excludes: { $.text: "haiku" } }
+
 tables:
   - id: cs-03-set-refuses-invalid-values
     name: zest config set refuses a value the loader would refuse, or one that isn't of the key's type, with exit 2 and the loader's message, and leaves the file as it was

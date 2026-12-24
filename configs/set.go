@@ -2,6 +2,7 @@ package configs
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -463,9 +464,11 @@ func holds(src Sources, paths Paths, path string, data []byte, parts []string, w
 		}
 	}
 	if src.Startable != nil {
-		if err := src.Startable(strings.Join(parts, "."), wasLoadable, cfg); err != nil {
-			return nil, &ValueError{Problem: err.Error()}
+		unfit, refused := src.Startable(strings.Join(parts, "."), wasLoadable, cfg)
+		if refused != nil {
+			return nil, &ValueError{Problem: refused.Error()}
 		}
+		problem = cmp.Or(problem, unfit)
 	}
 	got, ok := lookup(doc, parts)
 	if want == nil && !ok {

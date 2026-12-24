@@ -237,14 +237,17 @@ func valueWorks(ctx context.Context, paths configs.Paths, key, value string) err
 	return nil
 }
 
-func startableAfter(changed string, wasLoadable bool, cfg configs.Config) error {
-	if changed == exploreModelKey {
-		return checkExploreModel(cfg)
+func startableAfter(changed string, wasLoadable bool, cfg configs.Config) (stillWrong, refused error) {
+	problem := checkExploreModel(cfg)
+	switch {
+	case problem == nil:
+		return nil, nil
+	case changed == exploreModelKey:
+		return nil, problem
+	case changed != providerKey || !wasLoadable:
+		return problem, nil
 	}
-	if changed != providerKey || !wasLoadable || checkExploreModel(cfg) == nil {
-		return nil
-	}
-	return fmt.Errorf("explore.model %q isn't a model of the %s provider, so unset explore.model first", cfg.ExploreModel, cfg.Provider)
+	return nil, fmt.Errorf("explore.model %q isn't a model of the %s provider, so unset explore.model first", cfg.ExploreModel, cfg.Provider)
 }
 
 func configWriteExit(err error) int {
