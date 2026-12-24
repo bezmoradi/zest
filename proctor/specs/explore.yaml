@@ -145,6 +145,69 @@ scenarios:
             "$.entries[6].body.messages[2].content[0].content": [beta-secret, outside notes]
           matches: { "$.entries[3].body.messages[4].content[0].content": 'read refused: [^\n]*/out/notes\.txt is outside the project, and the explore helper reads only inside it' }
 
+  - id: r4p-06-helper-refused-saved-output
+    name: "an explore helper's read or search of the session's saved full output is refused because it is in Zest's own folders, which is why the helper can't have it, and never as a call that needed approval"
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [files, "r4p06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "r4p06-${run.id}/proj/src/main.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"r4p06 line \" i }'" } } } }
+            - { anthropic: { text: "Output saved for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["r4p06-${run.id}", --autopilot, "Make a long output for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.invalid: [] } }
+      - id: saved
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+        save: { full: { from: "$.entries[1].body.messages[2].content[0].content", capture: 'The full output is saved in (/[^\n;]+); read it' } }
+      - id: answer-helper
+        do: anthropic.respond
+        as: helper_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "What does the saved output of ${run.id} say?" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: "${full}" } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "line 7", path: "${full}" } } } }
+            - { anthropic: { text: "I can't read it for ${run.id}." } }
+            - { anthropic: { text: "Helper refused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_helper: $.last_seq }
+      - id: ask-helper
+        do: zest.run
+        with: { command: read-jsonl, args: ["r4p06-${run.id}", --continue, "Ask a helper for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark_helper}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[2].body.messages[2].content[0].is_error": true
+            "$.entries[3].body.messages[4].content[0].is_error": true
+          contains:
+            "$.entries[2].body.messages[2].content[0].content": "is in Zest's own config and state folders"
+            "$.entries[3].body.messages[4].content[0].content": "is in Zest's own config and state folders"
+          excludes:
+            "$.entries[2].body.messages[2].content[0].content": "needed approval"
+            "$.entries[3].body.messages[4].content[0].content": ["needed approval", "r4p06 line 7"]
+
   - id: ex-03-spending-limit
     name: the helper's tokens count toward the run's spending limit, so a helper reply that crosses it stops the helper with a summary that the main conversation gets, and the run then ends at the limit
     steps:

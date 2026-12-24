@@ -215,7 +215,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 	}
-	if workspace, err = withExplore(ctx, workspace, cfg, root, sanitizer, saved); err != nil {
+	if workspace, err = withExplore(ctx, workspace, cfg, root, sanitizer); err != nil {
 		return agentdomain.ExitError, err
 	}
 	if workspace, err = withShells(workspace, cfg, shell, sanitizer); err != nil {

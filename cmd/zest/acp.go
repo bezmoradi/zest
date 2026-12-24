@@ -428,7 +428,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 			return acpWorkspace{}, err
 		}
 	}
-	if ws, err = withExplore(ctx, ws, cfg, root, h.sanitizer, saved); err != nil {
+	if ws, err = withExplore(ctx, ws, cfg, root, h.sanitizer); err != nil {
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
