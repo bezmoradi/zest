@@ -3286,6 +3286,11 @@ drivers:
               awk 'BEGIN { for (i = 1; i <= 1000; i++) printf "line-%d-of-a-long-text-that-a-terminal-without-paste-marks-sends\r", i; printf "END" }' >"$d/lines.txt"
               echo ready
               ;;
+              open-marks)
+              mkdir -p "$d"
+              awk -v end="$d" 'BEGIN { for (i = 1; i <= 6000; i++) printf "**word%d ", i; printf "\n\nFinished %s-end.", end }' >"$d/answer.md"
+              cat "$d/answer.md"
+              ;;
               search-fold)
               mkdir -p "$d/proj"
               printf 'te\305\277t here\n' >"$d/proj/longs.txt"

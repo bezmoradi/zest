@@ -853,6 +853,57 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Write a long answer for ${run.id}" }
 
+  - id: r4v-02-many-unclosed-marks
+    name: a paragraph of 6,000 words that each open a strong span and never close it is shown to the end of the answer within seconds, with its asterisks as text
+    steps:
+      - id: text
+        do: zest.run
+        with: { command: read-fixture, args: [open-marks, "r4v02-${run.id}-marks"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Finished r4v02-${run.id}-marks-end." }
+        save: { answer: $.stdout_text }
+      - id: text-file
+        do: files.read
+        with: { root: project, path: "r4v02-${run.id}-marks/answer.md" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "${answer}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Open many marks for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: shown-to-the-end
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["**word6000", "Finished r4v02-${run.id}-marks-end."] }
+      - id: one-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Open many marks for ${run.id}" }
+
   - id: md-028-long-answer-in-scrollback
     name: while a streamed answer is taller than the room above the input, its finished paragraphs go into the terminal's scrollback as they complete, so its start can be scrolled to before the answer ends, and the finished answer reads once, spaced as usual
     steps:
