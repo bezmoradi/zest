@@ -100,7 +100,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    /compact \[<focus>\] {7}Summarize the conversation so\n {29}far to free context\n    /retry {19}Send the request whose answer\n {29}was discarded again\n.*\n\n  Keys\n    Enter {6}Send; during a run, steer it: the model reads\n {15}it at its next step\n    Alt\+Enter  During a run, queue the prompt until the run\n {15}ends, as /queue does\n    Ctrl\+J {5}New line; Enter after a \\ at the end of a\n {15}line also adds one\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    /compact {13}Summarize the conversation so far\n {25}to free context\n    /retry {15}Send the request whose answer was\n {25}discarded again\n.*\n\n  Keys\n    Enter {6}Send; during a run, steer it: the model reads\n {15}it at its next step\n    Alt\+Enter  During a run, queue the prompt until the run\n {15}ends, as /queue does\n    Ctrl\+J {5}New line; Enter after a \\ at the end of a\n {15}line also adds one\n.*' }
           excludes: { $.stdout_text: [free co…, answer…, queue…] }
       - id: words-whole
         do: zest.run
@@ -375,8 +375,8 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n", "\n    /model [claude-fable-5-2|claude-haiku-5-5|claude-opus-5-5|claude-opus-5-6|claude-sonnet-5-5|\n    claude-sonnet-5-6]\n                             Switch the model for this session or as the default\n", "\n    /effort [low|medium|high|xhigh|max]\n                             Change the effort level for this session or as the default\n", "\n    /theme [calm|default|high-contrast]\n                             Switch the theme for this session or as the default\n", "\n    /verbosity [minimal|normal|verbose]\n                             How much", "\n    /undo [yes|overwrite]    Show what undoing", "\n    /fork [<n> [undo|keep]]  Start a new session"] }
-          matches: { $.stdout_text: '(?s).*\n\n  Commands\n    /help {20}Show this list\n    /new {21}Start a new session\n(?:    (?:[ /][^\n]+|claude-sonnet-5-6\])\n){34}    /exit {20}Quit, as exit and quit alone do\n    /quit {20}Quit, as /exit does\n\n  Keys\n    Enter {6}Send; during a run, steer it: the model reads it at its next step\n    Alt\+Enter  During a run, queue the prompt until the run ends, as /queue does\n    Ctrl\+J {5}New line; Enter after a \\ at the end of a line also adds one\n(?:    [^\n]+\n){2}    @ {10}List the project''s files: Tab fills in the path, Esc closes\n(?:    [^\n]+\n){2}    Ctrl\+D {5}Quit when the input is empty\n.*' }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n", "\n    /help                Show this list\n", "\n    /new                 Start a new session\n", "\n    /model               Switch the model for this session or as the default\n", "\n    /queue               During a run, hold a message until the run ends, as Alt+Enter does\n", "\n    /exit                Quit, as exit and quit alone do\n", "\n    /quit                Quit, as /exit does\n\n  Keys\n    Enter      Send; during a run, steer it: the model reads it at its next step\n    Alt+Enter  During a run, queue the prompt until the run ends, as /queue does\n    Ctrl+J     New line; Enter after a \\ at the end of a line also adds one\n", "\n    @          List the project's files: Tab fills in the path, Esc closes\n", "\n    Ctrl+D     Quit when the input is empty\n", "\n    /          List the commands: Up and Down select, Tab completes, Esc closes; a space after one"] }
+          matches: { $.stdout_text: '(?s:.*)\n\n  Commands\n    /help {16}\S.*\n    /new {17}\S.*\n    /clear {15}\S.*\n    /sessions {12}\S.*\n    /resume {14}\S.*\n    /model {15}\S.*\n    /effort {14}\S.*\n    /status {14}\S.*\n    /context {13}\S.*\n    /skills {14}\S.*\n    /hooks {15}\S.*\n    /extensions {10}\S.*\n    /permissions {9}\S.*\n    /shells {14}\S.*\n    /notes {15}\S.*\n    /queue {15}\S.*\n    /compact {13}\S.*\n    /retry {15}\S.*\n    /review {14}\S.*\n    /undo {16}\S.*\n    /fork {16}\S.*\n    /export {14}\S.*\n    /autopilot {11}\S.*\n    /read-only {11}\S.*\n    /allowlist-defaults {2}\S.*\n    /theme {15}\S.*\n    /verbosity {11}\S.*\n    /settings {12}\S.*\n    /update {14}\S.*\n    /reload {14}\S.*\n    /exit {16}\S.*\n    /quit {16}\S.*\n\n  Keys\n(?s:.*)' }
       - id: unknown
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/zz${run.id}"] }
@@ -4659,3 +4659,45 @@ tables:
       - [scr-016-home, home, start-under-home, zest, "~/sl-${run.id}-home/zest"]
       - [scr-016-home-four, home-four, start-under-home, code/zest, "~/sl-${run.id}-home-four/code/zest"]
       - [scr-016-home-deep, home-deep, start-under-home, code/zest/docs, …/code/zest/docs]
+
+  - id: r4u-15-help-names-commands-alone
+    name: "/help shows each command's name without its arguments, with every description in one column, on the command's own line in a wide window and wrapped under itself in a narrow one"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "${row.key}-${run.id}", "${row.columns}", "60"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["${row.key}-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: help
+        do: zest.run
+        with: { command: tmux, args: [type, "${row.key}-${run.id}", "/help"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "${row.key}-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-history, args: ["${row.key}-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n    /allowlist-defaults  Offer ls", "\n    /theme               Switch the theme", "\n    /verbosity           How much of each tool", "\n    /shells              The background shells", "\n    /resume              Switch to a saved", "\n    /undo                Show what undoing", "\n    /fork                Start a new session", "\n    /export              Save the conversation", "${row.model}"] }
+          excludes: { $.stdout_text: ["/model [", "/effort [", "/theme [", "/verbosity [", "/queue <", "/shells [", "/fork [", "/undo [", "/resume [", "/export ["] }
+    columns: [case, key, columns, model]
+    rows:
+      - [r4u-15-narrow, hn, "60", "\n    /model               Switch the model for this session\n                         or as the default\n"]
+      - [r4u-15-medium, hm, "100", "\n    /model               Switch the model for this session or as the default\n"]
+      - [r4u-15-wide, hw, "140", "\n    /model               Switch the model for this session or as the default\n"]

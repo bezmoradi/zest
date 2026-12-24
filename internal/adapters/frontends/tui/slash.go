@@ -206,7 +206,7 @@ func keyHelp(newLine string) [][2]string {
 		{"Alt+Enter", "During a run, queue the prompt until the run ends, as /queue does"},
 		{newLine, newLineAbout},
 		{"Up, Down", "Earlier prompts; Up also takes back a queued prompt"},
-		{"/", "List the commands: Up and Down select, Tab completes, Esc closes"},
+		{"/", "List the commands: Up and Down select, Tab completes, Esc closes; a space after one shows what it takes"},
 		{"@", "List the project's files: Tab fills in the path, Esc closes"},
 		{"Esc", "Close a list or panel; never stops a run"},
 		{"Ctrl+C", "Stop the run, clear the input, or quit"},
@@ -280,42 +280,18 @@ func (m *model) commandUsage(name, rest string) string {
 	return "usage: " + name + rest
 }
 
-func wrapChoices(key string, width int) []string {
-	width = max(width, 1)
-	if cellWidth(key) <= width {
-		return []string{key}
-	}
-	var lines []string
-	line := ""
-	for piece := range strings.SplitAfterSeq(key, "|") {
-		if line != "" && cellWidth(line+piece) > width {
-			lines = append(lines, line)
-			line = ""
-		}
-		line += piece
-	}
-	lines = append(lines, line)
-	for i, l := range lines {
-		lines[i] = fit(l, width)
-	}
-	return lines
-}
-
 func (m *model) commitHelp() {
-	if err := m.refreshThemeNames(); err != nil {
-		m.commitFailure(err, "")
-	}
 	commands := make([]reportRow, 0, len(slashCommands))
 	for _, c := range slashCommands {
-		commands = append(commands, m.helpRow(m.commandKey(c), c.about))
+		commands = append(commands, m.helpRow(c.name(), c.about))
 	}
 	keys := make([]reportRow, 0, len(m.keyRows()))
 	for _, k := range m.keyRows() {
 		keys = append(keys, m.helpRow(k[0], k[1]))
 	}
 	m.commitReport(
-		report{heading: "Commands", groups: [][]reportRow{commands}, keyCap: commandColumnCap},
-		report{heading: "Keys", groups: [][]reportRow{keys}, keyCap: commandColumnCap},
+		report{heading: "Commands", groups: [][]reportRow{commands}},
+		report{heading: "Keys", groups: [][]reportRow{keys}},
 	)
 }
 
