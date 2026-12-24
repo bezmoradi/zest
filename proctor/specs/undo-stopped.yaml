@@ -6843,3 +6843,115 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+  - id: un-94-folder-replaced-by-a-file-during-an-undo
+    name: "when something puts a file in the place of a folder that an /undo has just emptied, the undo leaves that file alone, still removes the task's other files, and reports no error about the folder"
+    steps:
+      - id: write-one
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/un94-${run.id}/one.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: swap
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/un94-${run.id}.tools/swap.pl", "use Fcntl qw(:flock); my ($k, $here) = @ARGV; open my $lock, \"<\", $k or die; for (1..3000) { my @in = glob \"n/{*,.z*}\"; last if -d \"n\" && !@in; select undef, undef, undef, 0.002 } flock $lock, LOCK_EX or die; rmdir \"n\" or die; open my $file, \">\", \"n\" or die; print $file \"mine\\n\"; close $file; open my $done, \">\", \"$here/swapped\" or die;"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-stand-in
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/un94-${run.id}.tools/git", "#!/bin/sh\nhere=$(dirname \"$0\")\nPATH=$(printf %s \"$PATH\" | cut -d: -f2-)\ncase \" $* \" in\n*\" diff-tree \"*)\n\tif [ -e \"$here/swap\" ]; then\n\t\trm \"$here/swap\"\n\t\tmkdir -p -m 700 \"$GIT_DIR/kept\"\n\t\tperl \"$here/swap.pl\" \"$GIT_DIR/kept\" \"$here\" </dev/null >/dev/null 2>&1 &\n\tfi\n\t;;\nesac\nexec git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-stand-in-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/un94-${run.id}.tools/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "mkdir n z && echo x > n/x && cd z && seq 1 1500 | xargs touch" } } } }
+            - { anthropic: { text: "Done 1 for un94-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-with-tools", "un94-${run.id}", "100", "60", "un94-${run.id}", "un94-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["un94-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-task-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "un94-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "un94-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["un94-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for un94-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: type-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "un94-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "un94-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["un94-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*UTC\n\n    Remove  +.*' } }
+      - id: arm
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/un94-${run.id}.tools/swap", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-yes
+        do: zest.run
+        with: { command: tmux, args: ["type", "un94-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-yes
+        do: zest.run
+        with: { command: tmux, args: ["keys", "un94-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["un94-${run.id}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n  back as before: .*' }, excludes: { $.stdout_text: ["reading the folder", "delete it yourself", "still not as before"] } }
+      - id: swapped
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/un94-${run.id}.tools/swapped", "600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read-n
+        do: files.read
+        with: { root: project, path: "un94-${run.id}/n" }
+        expect: { equal: { $.type: file, $.text: "mine\n" } }
+      - id: tree
+        do: zest.run
+        with: { command: tree-text, args: ["un94-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./n = mine \n./one.txt = one \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: removed-1
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/un94-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: removed-2
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/un94-${run.id}.tools", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
