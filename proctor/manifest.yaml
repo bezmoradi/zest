@@ -259,3 +259,5 @@ specifications:
     path: specs/sessions-everyday.yaml
   - id: journeys-everyday
     path: specs/journeys-everyday.yaml
+  - id: coverage-b
+    path: specs/coverage-b.yaml
