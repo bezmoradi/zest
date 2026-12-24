@@ -3,57 +3,29 @@ package gitdir
 import (
 	"errors"
 	"io/fs"
-	"runtime"
 	"strconv"
 	"syscall"
-	"unsafe"
-)
+	"time"
 
-const (
-	statxOnAmd64      uintptr = 332
-	statxElsewhere    uintptr = 291
-	statxNoFollow     uintptr = 0x100
-	statxBirth                = 0x800
-	statxBeforeBirth          = 76
-	statxAfterBirth           = 160
-	fromCurrentFolder         = -100
+	"golang.org/x/sys/unix"
 )
-
-type statxResult struct {
-	told        uint32
-	_           [statxBeforeBirth]byte
-	bornSeconds int64
-	bornNanos   uint32
-	_           uint32
-	_           [statxAfterBirth]byte
-}
 
 func bornAt(fs.FileInfo) int64 {
 	return 0
 }
 
 func bornOf(path string, _ fs.FileInfo) (int64, error) {
-	name, err := syscall.BytePtrFromString(path)
-	if err != nil {
-		return 0, &fs.PathError{Op: "statx", Path: path, Err: err}
-	}
-	call := statxElsewhere
-	if runtime.GOARCH == "amd64" {
-		call = statxOnAmd64
-	}
-	from := fromCurrentFolder
-	var found statxResult
-	_, _, failed := syscall.Syscall6(call, uintptr(from), uintptr(unsafe.Pointer(name)), statxNoFollow, statxBirth, uintptr(unsafe.Pointer(&found)), 0)
+	var found unix.Statx_t
+	err := unix.Statx(unix.AT_FDCWD, path, unix.AT_SYMLINK_NOFOLLOW, unix.STATX_BTIME, &found)
 	switch {
-	case errors.Is(failed, syscall.ENOSYS) || errors.Is(failed, syscall.EPERM):
+	case errors.Is(err, unix.ENOSYS) || errors.Is(err, unix.EPERM):
 		return 0, nil
-	case failed != 0:
-		return 0, &fs.PathError{Op: "statx", Path: path, Err: failed}
-	case found.told&statxBirth == 0:
+	case err != nil:
+		return 0, &fs.PathError{Op: "statx", Path: path, Err: err}
+	case found.Mask&unix.STATX_BTIME == 0:
 		return 0, nil
 	}
-	born := syscall.Timespec{Sec: found.bornSeconds, Nsec: int64(found.bornNanos)}
-	return born.Nano(), nil
+	return time.Unix(found.Btime.Sec, int64(found.Btime.Nsec)).UnixNano(), nil
 }
 
 func markOf(path string, info fs.FileInfo) (string, error) {

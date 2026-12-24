@@ -140,6 +140,7 @@ deps:
     canUse: [x-sys]
   snapshots:
     mayDependOn: [session-domain, session-ports]
+    canUse: [x-sys]
   releases:
     mayDependOn: [releases-domain, releases-ports]
   prompters:
