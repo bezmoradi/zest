@@ -280,7 +280,11 @@ func validateTools(raw jsontext.Value) ([]domain.ExtensionTool, error) {
 		if err := validateSchema(*t.Name, t.InputSchema); err != nil {
 			return nil, err
 		}
-		tools = append(tools, domain.ExtensionTool{Name: *t.Name, Description: *t.Description, InputSchema: bytes.Clone(t.InputSchema)})
+		schema := t.InputSchema.Clone()
+		if err := schema.Compact(jsontext.PreserveRawStrings(false)); err != nil {
+			return nil, fmt.Errorf("describe's tool %s has an input_schema Zest can't read: %w", *t.Name, err)
+		}
+		tools = append(tools, domain.ExtensionTool{Name: *t.Name, Description: *t.Description, InputSchema: schema})
 	}
 	return tools, nil
 }
