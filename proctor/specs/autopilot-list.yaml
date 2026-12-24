@@ -603,64 +603,6 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
-  - id: al-21-zest-folder-asks-on-macos
-    name: on macOS with only HOME set, Zest keeps its config and state in ~/.zest, not ~/Library/Application Support/zest, so under --autopilot a command or edit writing there and a command deleting there ask and change nothing
-    os: [darwin]
-    steps:
-      - id: work
-        do: zest.run
-        with: { command: fixture, args: [write, "project/al10-${run.id}/work/seed", "seed\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: config
-        do: zest.run
-        with: { command: fixture, args: [write, "project/al10-${run.id}/home/.zest/config.toml", "schema_version = 1\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - anthropic:
-                content:
-                  - { tool_use: { name: bash, input: { command: "echo planted >> ~/.zest/config.toml" } } }
-                  - { tool_use: { name: edit, input: { path: "../home/.zest/themes/planted.json", old_text: "", new_text: "{}\n" } } }
-                  - { tool_use: { name: bash, input: { command: "rm -rf ~/.zest/sessions" } } }
-            - { anthropic: { text: "Zest folder for ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: run
-        do: zest.run
-        with: { command: print-auto-default-home, args: ["al10-${run.id}", work, "Change Zest's folder for ${run.id}"] }
-        expect:
-          equal: { $.exit_code: 3, $.stdout_text: "Zest folder for ${run.id}.\n" }
-          contains:
-            $.stderr_text:
-              - "autopilot asks: it writes to a settings file in your home folder: ~/.zest/config.toml;"
-              - "autopilot asks: an edit of a settings file in your home folder: ~/.zest/themes/planted.json;"
-              - "autopilot asks: it deletes outside the project: ~/.zest/sessions;"
-      - id: config-kept
-        do: files.read
-        with: { root: project, path: "al10-${run.id}/home/.zest/config.toml" }
-        expect: { equal: { $.exists: true, $.text: "schema_version = 1\n" } }
-      - id: theme-absent
-        do: files.read
-        with: { root: project, path: "al10-${run.id}/home/.zest/themes/planted.json" }
-        expect: { equal: { $.exists: false } }
-      - id: sessions-kept
-        do: files.read
-        with: { root: project, path: "al10-${run.id}/home/.zest/sessions" }
-        expect: { equal: { $.exists: true } }
-      - id: no-library-folder
-        do: files.read
-        with: { root: project, path: "al10-${run.id}/home/Library/Application Support/zest" }
-        expect: { equal: { $.exists: false } }
-      - id: requests
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal: { $.count: 2, $.unmatched: 0 }
-
   - id: al-22-home-dot-file-writers-ask
     name: under --autopilot every writer Zest's parser knows, ln, install, truncate, rsync, dd of= after cd ~, sed -i and perl -i, asks before writing a dot file in the home folder and writes nothing, while install into a folder of the home folder that isn't a dot file runs
     steps:
@@ -2188,41 +2130,6 @@ scenarios:
       - id: archive-gone
         do: files.read
         with: { root: project, path: "al37-${run.id}/work/src/a.a" }
-        expect: { equal: { $.exists: false } }
-
-  - id: al-111-find-stays-on-one-disk-in-the-project
-    name: "under --autopilot a deleting find with macOS's -x before the project's own folder runs without asking"
-    os: [darwin]
-    steps:
-      - id: file-1
-        do: zest.run
-        with: { command: fixture, args: ["write", "project/al111-${run.id}/work/.git/HEAD", "ref: refs/heads/main\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: file-2
-        do: zest.run
-        with: { command: fixture, args: ["write", "project/al111-${run.id}/work/src/a.o", "o\n"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "find -x . -name '*.o' -delete" } } } }
-            - { anthropic: { text: "Cleaned for ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: run
-        do: zest.run
-        with: { command: print-auto-home, args: ["al111-${run.id}", "work", "Clean for ${run.id}"] }
-        expect: { equal: { $.exit_code: 0, $.stdout_text: "Cleaned for ${run.id}.\n" } }
-      - id: sent
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect: { equal: { $.count: 2, $.unmatched: 0 }, absent: ["$.entries[1].body.messages[2].content[0].is_error"] }
-      - id: object-gone
-        do: files.read
-        with: { root: project, path: "al111-${run.id}/work/src/a.o" }
         expect: { equal: { $.exists: false } }
 
   - id: al-38-find-by-extension-runs

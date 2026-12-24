@@ -27,7 +27,7 @@ jobs:
           LABEL: ${{ github.event.label.name }}
           SENDER: ${{ github.event.sender.login }}
           OWNER: bezmoradi
-          GUARDED: '^(\.github/|scripts/|tools/|proctor/|proctor-docker/|Makefile$|\.golangci\.yml$|\.go-arch-lint\.yml$|\.gitleaks\.toml$|\.gitattributes$|\.gitmodules$|\.lfsconfig$|CODEOWNERS$|docs/CODEOWNERS$)|(^|/)(\.markdownlint(-cli2)?\.(ya?ml|jsonc?|cjs|mjs)|(_typos|typos|\.typos)\.toml|lychee\.toml|\.shellcheckrc|\.gitleaksignore|\.lycheeignore)$'
+          GUARDED: '^(\.github/|scripts/|tools/|proctor/|proctor-docker/|proctor-macos/|Makefile$|\.golangci\.yml$|\.go-arch-lint\.yml$|\.gitleaks\.toml$|\.gitattributes$|\.gitmodules$|\.lfsconfig$|CODEOWNERS$|docs/CODEOWNERS$)|(^|/)(\.markdownlint(-cli2)?\.(ya?ml|jsonc?|cjs|mjs)|(_typos|typos|\.typos)\.toml|lychee\.toml|\.shellcheckrc|\.gitleaksignore|\.lycheeignore)$'
         run: |
           set -euo pipefail
           gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files" > "$RUNNER_TEMP/files.json"

@@ -14,6 +14,12 @@ shared=${PROCTOR_SHARED_DIR:?PROCTOR_SHARED_DIR is not set}
 name=${PROCTOR_INSTANCE_NAME:?PROCTOR_INSTANCE_NAME is not set}
 index=${PROCTOR_INSTANCE:?PROCTOR_INSTANCE is not set}
 checkout=$(cd "${PROCTOR_CHECKOUT:?PROCTOR_CHECKOUT is not set}" && pwd -P)
+suite=${ZEST_SUITE_DIR:-$here/..}
+case ${ZEST_MACOS_SUITE:-} in
+1) first_port=38480 ;;
+'') first_port=38400 ;;
+*) fail "ZEST_MACOS_SUITE is '$ZEST_MACOS_SUITE'; it must be 1 or unset" ;;
+esac
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"; }
 
 [ "${ZEST_PROCTOR_TOPOLOGY:-loopback}" = loopback ] || fail "ZEST_PROCTOR_TOPOLOGY is '$ZEST_PROCTOR_TOPOLOGY'; it must be loopback or container"
@@ -65,9 +71,9 @@ start_sim() {
 	kill -0 "$pid" 2>/dev/null || fail "$label exited, yet something else answers on $probe"
 }
 
-port=$((38400 + (index - 1) * 10))
+port=$((first_port + (index - 1) * 10))
 endpoint="http://127.0.0.1:$port"
-start_sim "the Anthropic simulator" anthropic-sim "$endpoint/__proctor/routes" http --file "$here/../environments/sims/anthropic.yaml" --addr "127.0.0.1:$port"
+start_sim "the Anthropic simulator" anthropic-sim "$endpoint/__proctor/routes" http --file "$suite/environments/sims/anthropic.yaml" --addr "127.0.0.1:$port"
 printf 'ANTHROPIC_BASE_URL=%s/decoy\n' "$endpoint" >"$home/run/hostile/.env"
 releases_port=$((port + 1))
 releases="http://127.0.0.1:$releases_port"
@@ -76,18 +82,24 @@ otel_port=$((port + 2))
 otel="http://127.0.0.1:$otel_port"
 start_sim "the OpenTelemetry receiver" otel-sim "$otel/__proctor/stats" otel --addr "127.0.0.1:$otel_port"
 
+values="ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest")"
+main_suite_bindings=
+if [ -z "${ZEST_MACOS_SUITE:-}" ]; then
+	values="$values, HTTPS_PROXY: $(q "$endpoint"), HTTP_PROXY: $(q "$endpoint"), NO_PROXY: 127.0.0.1"
+	main_suite_bindings="  telemetry:
+    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest"), OTEL_EXPORTER_OTLP_ENDPOINT: $(q "$otel") }
+  releases:
+    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest") }
+  github: { endpoint: $(q "$releases") }
+  otel: { endpoint: $(q "$otel") }"
+fi
 cat >"$home/binding.yaml.part" <<YAML
 environment: $(q "$name")
 drivers:
   zest:
-    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), HTTPS_PROXY: $(q "$endpoint"), HTTP_PROXY: $(q "$endpoint"), NO_PROXY: 127.0.0.1, ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest") }
-  telemetry:
-    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest"), OTEL_EXPORTER_OTLP_ENDPOINT: $(q "$otel") }
-  releases:
-    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest") }
+    values: { $values }
   anthropic: { endpoint: $(q "$endpoint") }
-  github: { endpoint: $(q "$releases") }
-  otel: { endpoint: $(q "$otel") }
+$main_suite_bindings
   files:
     roots: { project: $(q "$home/run/project"), state: $(q "$home/run/zest-home"), hostile: $(q "$home/run/hostile") }
 programs:

@@ -2,6 +2,7 @@
 paths:
   - "proctor/**"
   - "proctor-docker/**"
+  - "proctor-macos/**"
   - ".github/workflows/proctor.yml"
 ---
 
@@ -9,7 +10,7 @@ paths:
 
 Proctor is Zest's only automated test. Specs are an agreement: when one fails, fix Zest, never the spec, unless the requirement itself changed. Never loosen an assertion, a timeout or a route to make a run pass.
 
-- There are two suites. `proctor/` is the main one, authoritative in CI. `proctor-docker/` holds only the specs that need Docker (the isolation family), since Proctor refuses an authoritative run whose Zest container can reach a Docker socket (MODE-06); it runs non-authoritatively in a VM in CI. A spec that needs Docker goes in `proctor-docker/`; every other spec goes in `proctor/`.
+- There are three suites. `proctor/` is the main one, authoritative in CI. `proctor-docker/` holds only the specs that need Docker (the isolation family), since Proctor refuses an authoritative run whose Zest container can reach a Docker socket (MODE-06); it runs non-authoritatively in a VM in CI. A spec that needs Docker goes in `proctor-docker/`; a scenario that only macOS can show goes in `proctor-macos/`, since an authoritative run on Linux must run every scenario of its suite, and only a run on a Mac by hand covers it; every other spec goes in `proctor/`.
 - A driver declares at most 200 commands, so the commands that install, update or fetch a release are in the `releases` driver, those that run Zest with telemetry on are in `telemetry`, and every other one is in `zest`. A new `cli` driver needs a binding in `up.sh` and in `ci-up.sh`.
 - Zest runs as a `cli` driver with a `container` binding in CI and on loopback locally. On loopback on macOS the simulator speaks http; in containers it speaks https with its own test CA, which Zest trusts through `SSL_CERT_FILE`.
 - Every run uses a dummy key with key source `env`, `ANTHROPIC_BASE_URL` and `OPENAI_BASE_URL` pointing at the simulator, and a fresh `ZEST_HOME`. Never a real key. The policy's `defaults` give both addresses to every command, so a new command can't reach a real API. A command that unsets one, to test Zest without it, sets `HTTPS_PROXY` to the simulator or a closed local port, so nothing it sends leaves the machine.
@@ -20,7 +21,7 @@ Proctor is Zest's only automated test. Specs are an agreement: when one fails, f
 - A `respond` step or a route file can break a stream (`stream: {pause, stop_after, error | drop}`) and send tool input as text. Since Proctor 0.20, a `respond` step's `anthropic` answer takes thinking, redacted thinking and compaction blocks and `usage.iterations`; use those. Keep a hand-written SSE body only for what the simulator can't express, such as cache usage fields (`pricing.yaml`) or a deliberately broken or future-API stream (`streams.yaml`, `stops.yaml`); those skip the simulator's validator, so review them carefully.
 - `/model`, `/effort` and `/theme` save to the config file. A tmux spec that uses them starts Zest with `start-home` and a folder of its own, or later scenarios in the same instance inherit the change.
 - The simulator sends each stream event in one piece. To check Zest reading a stream split across reads, run it through `proctor/tools/splitproxy` (the `split-print-auto` command), which hands every response body to Zest in writes of 1 to 7 bytes and writes their count to a summary file the spec reads. `zest-split-proxy --archive cut|stall -- PROGRAM ARGS` (the `update-broken` command) stands before the release source instead and breaks or holds an archive's download halfway, which the simulator can't. `zest-split-proxy --stand-in KIND -- PROGRAM ARGS` (the `broken-network` command) is a proxy that refuses, fails, says nothing (`http-silent`, `socks-silent`, and `http-silent-aside`, which leaves the API reachable) or isn't one, one that fails only the first tunnel and opens the next to a server that says nothing (`http-fails-once`), a proxy that drops a request on a tunnel another request opened (`http-crossed-tunnels`), or an API that sends the key back after its answer. A silent proxy can hold a run for 90 seconds, so the command may take 170; give every other step that uses it `timeout: 60s`.
-- Three undo scenarios prove their fix on one kind of disk only, and pass anywhere without it: `us-08` needs a disk that keeps letter case, so read its result from CI's Linux run; `us-09` and `us-14` need one that takes two spellings for one name, so read theirs from the run on a Mac.
+- Two undo scenarios prove their fix on one kind of disk only, and pass anywhere without it: `us-08` needs a disk that keeps letter case, so read its result from CI's Linux run; `us-09` needs one that takes two spellings for one name, so read its from the run on a Mac.
 - JSONL output is checked line by line by `proctor/tools/jsonlcheck` against `proctor/schemas/jsonl-v1.strict.schema.json`, and each `usage` record's `run_cost_usd` against the sum so far; keep that schema generated together with `docs/reference/jsonl.schema.json`.
 - Proctor starts every command in a session of its own, without a controlling terminal, also when `proctor run` starts from one; a spec without `--autopilot` relies on that, since it expects no approval channel. That needs Proctor 0.15.1 or later; `requires.proctor` is `0.24`. Proctor's terminal mode (`terminal: true` commands with `cli.screen`, since 0.17) could replace `script(1)` and tmux; the specs don't use it yet, and its screen keeps no colors, so color checks need tmux.
 - The GitHub simulator serves a stand-in release v999.0.0 for `zest update` from `proctor/environments/sims/github/v999.0.0/`, made by `proctor/env/release-archives.sh`: its `zest` is a script that prints `zest v999.0.0`. To change those files, run the script on that folder again and commit what it writes, never edit them by hand.
@@ -30,6 +31,7 @@ Proctor is Zest's only automated test. Specs are an agreement: when one fails, f
 ```text
 proctor validate                                   check the main suite
 proctor validate -c proctor-docker/proctor.yaml    check the Docker suite
+proctor validate -c proctor-macos/proctor.yaml     check the Mac suite
 make proctor                                       build and run locally
 proctor diff --base origin/main --working-tree     see what a change does to the specs
 ```

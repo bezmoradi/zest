@@ -19,8 +19,9 @@ make check        gofmt, go vet, golangci-lint, the comment, tag, architecture a
 make vuln         govulncheck on every Go module
 make cross-build  build and vet for every release target
 make audit        file hygiene, workflow lint, shellcheck, Markdown, spelling, links and the secret scan; needs Docker and typos
-make proctor      build, then run the main Proctor suite on this machine
-make proctor-docker  run the Docker suite (the isolation specs) in containers; needs Docker
+make proctor      build, then run the main Proctor suite
+make proctor-macos  run the Mac-only suite
+make proctor-docker  run the Docker suite (the isolation specs); needs Docker
 ```
 
 Run `make check` before every commit, and `make audit` before one that touches workflows, shell scripts, Markdown or anything key-shaped; CI runs all of them.

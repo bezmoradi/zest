@@ -17,7 +17,7 @@ WASM_ENV := GOWORK=off GOOS=wasip1 GOARCH=wasm
 WASM_TOOL := GOWORK=off go run -exec "env GOOS=wasip1 GOARCH=wasm"
 CROSS_TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-.PHONY: build run lint comments arch-check tags wasm-gates pins changelog instructions size fix fix-check tidy-check vuln check cross-build files workflows shell markdown spelling links secrets audit proctor proctor-docker
+.PHONY: build run lint comments arch-check tags wasm-gates pins suite-systems changelog instructions size fix fix-check tidy-check vuln check cross-build files workflows shell markdown spelling links secrets audit proctor proctor-macos proctor-docker
 
 build:
 	@go build -ldflags "-X main.stamp=$$(git describe --tags --match 'v[0-9]*' --dirty 2>/dev/null)" -o zest ./cmd/zest
@@ -48,6 +48,9 @@ wasm-gates:
 
 pins:
 	@go run -C tools/repocheck . pins "$(CURDIR)"
+
+suite-systems:
+	@found=$$(grep -rnE '^ +os: ' proctor/specs | grep -v linux || true); if [ -n "$$found" ]; then printf '%s\n' "$$found"; echo 'suite-systems: CI runs the main suite on Linux and must run every scenario in it; move these to proctor-macos/'; exit 1; fi
 
 changelog:
 	@go run -C tools/repocheck . changelog "$(CURDIR)"
@@ -82,7 +85,7 @@ check:
 	@unformatted="$$(git ls-files -co --exclude-standard -z '*.go' | xargs -0 gofmt -l)"; if [ -n "$$unformatted" ]; then printf '%s\n' "$$unformatted"; echo 'check: run gofmt -w .'; exit 1; fi
 	@for m in $(GO_MODULES); do (cd "$$m" && GOWORK=off go vet ./...) || { echo "check: go vet failed in $$m"; exit 1; }; done
 	@for m in $(WASM_GUEST_MODULES); do (cd "$$m" && $(WASM_ENV) go vet ./...) || { echo "check: go vet failed in $$m for wasip1"; exit 1; }; done
-	@$(MAKE) --no-print-directory lint arch-check wasm-gates pins fix-check tidy-check changelog instructions size
+	@$(MAKE) --no-print-directory lint arch-check wasm-gates pins suite-systems fix-check tidy-check changelog instructions size
 
 cross-build:
 	@for t in $(CROSS_TARGETS); do \
@@ -124,6 +127,9 @@ audit: files workflows shell markdown spelling links secrets
 
 proctor: build
 	@proctor run --config proctor/proctor.yaml --instances 4 $(PROCTOR_FLAGS)
+
+proctor-macos:
+	@proctor run --config proctor-macos/proctor.yaml
 
 proctor-docker:
 	@proctor run --config proctor-docker/proctor.yaml

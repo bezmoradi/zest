@@ -3310,52 +3310,6 @@ scenarios:
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
 
-  - id: un-29-path-git-refuses
-    name: a task that writes a file whose path git refuses to store, such as one under a folder git reads as .git, still gets its snapshots, so --print reports no snapshot failure but says the snapshots leave that path out, and the journal's snapshot_after holds a snapshot
-    os: [darwin]
-    steps:
-      - id: state
-        do: zest.run
-        with: { command: fixture, args: [path, zest-home, "-"] }
-        expect: { equal: { $.exit_code: 0 } }
-        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
-      - id: answer
-        do: anthropic.respond
-        as: answers
-        with:
-          route: messages
-          answers:
-            - anthropic:
-                content:
-                  - { tool_use: { name: bash, input: { command: "mkdir -p \"x/.g‌it\" && printf 'c\\n' > \"x/.g‌it/description\" && printf 'made\\n' > made.txt" } } }
-            - { anthropic: { text: "Made un29 ${run.id}." } }
-        expect: { equal: { $.active: true } }
-        save: { mark: $.last_seq }
-      - id: run
-        do: zest.run
-        with: { command: ext-print, args: ["un29-${run.id}", "--autopilot", "--output=jsonl", "Make for ${run.id}"], env: { ZEST_HOME: "${state}/un29-${run.id}" } }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Made un29 ${run.id}.", $.stderr_text: "\nzest: the undo snapshots leave out \"x/.g\\u200cit/description\", which git refuses to store, so /undo can't take back changes there\n" }
-          excludes: { $.stdout_text: "snapshot", $.stderr_text: ["couldn't take a snapshot", "takes no snapshots"] }
-        save: { sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' } }
-      - id: made
-        do: files.read
-        with: { root: hostile, path: "un29-${run.id}/made.txt" }
-        expect: { equal: { $.type: file, $.text: "made\n" } }
-      - id: journal
-        do: files.read
-        with: { root: state, path: "un29-${run.id}/sessions/${sid}.jsonl" }
-        expect:
-          equal: { $.exists: true }
-          matches: { $.text: '(?s).*\n\{"seq":[0-9]+,[^\n]*"type":"snapshot_before",[^\n]*"snapshot":"[0-9a-f]{40}"[^\n]*\}\n.*\n\{"seq":[0-9]+,[^\n]*"type":"snapshot_after",[^\n]*"snapshot":"[0-9a-f]{40}"[^\n]*\}\n.*' }
-          excludes: { $.text: "invalid path" }
-      - id: requests
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: messages } }
-        expect:
-          equal: { $.count: 2, $.unmatched: 0 }
-
   - id: un-58-short-name-of-a-git-folder
     name: a task that writes a file whose path git refuses to store, here one under git~1, the short name Windows gives .git, still gets its snapshots, so --print reports no snapshot failure but says the snapshots leave that path out, and the journal's snapshot_after holds a snapshot
     steps:
