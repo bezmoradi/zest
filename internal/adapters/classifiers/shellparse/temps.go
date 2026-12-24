@@ -227,7 +227,7 @@ func (w *walker) outlives(signals []string) string {
 	return certain
 }
 
-func (w *walker) assignLocal(a *syntax.Assign) {
+func (w *walker) assignLocal(a *syntax.Assign, declares bool) {
 	w.substitutions(a)
 	name := a.Name.Value
 	w.forget(name)
@@ -235,7 +235,7 @@ func (w *walker) assignLocal(a *syntax.Assign) {
 		w.locals[name] = true
 		w.learned = w.learned || len(w.temps) > 0
 	}
-	if !a.Naked {
+	if !a.Naked && !w.setsTemp(a, declares) {
 		w.spoil(name)
 	}
 	w.gives(a, false)

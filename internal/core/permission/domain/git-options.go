@@ -31,13 +31,15 @@ var (
 		"branch":       {values: "u", long: []string{"--format", "--points-at", "--set-upstream-to", "--sort"}},
 		"checkout":     {values: "bB", long: []string{"--conflict", "--orphan"}},
 		"clean":        {values: "e", long: []string{"--exclude"}},
-		"clone":        {values: "bcjou", long: []string{"--branch", "--config", "--depth", "--jobs", "--origin", "--reference", "--separate-git-dir", "--template", "--upload-pack"}},
+		"clone":        {values: "bcjou", long: []string{"--branch", "--bundle-uri", "--config", "--depth", "--filter", "--jobs", "--origin", "--ref-format", "--reference", "--reference-if-able", "--revision", "--separate-git-dir", "--server-option", "--shallow-exclude", "--shallow-since", "--template", "--upload-pack", "--upstream-remote-name"}},
 		"difftool":     {values: "tx", attached: "GOSU", long: []string{"--extcmd", "--tool"}},
 		"format-patch": {values: "ov", attached: "BCGMOSUl"},
 		"grep":         {values: "ABCefm", attached: "O"},
 		"rebase":       {values: "CXsx", attached: "Sr", long: []string{"--exec", "--onto", "--strategy", "--strategy-option", "--whitespace"}},
 		"restore":      {values: "s", long: []string{"--conflict", "--source"}},
+		"submodule":    {values: "b", long: []string{"--branch", "--depth", "--name", "--ref-format", "--reference"}},
 		"switch":       {values: "cC", long: []string{"--conflict", "--create", "--force-create", "--orphan"}},
+		"worktree":     {values: "bB", long: []string{"--reason"}},
 	}
 )
 

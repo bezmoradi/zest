@@ -266,6 +266,9 @@ func (s Spot) commandHold(name string, call Call) string {
 		if hold := releaseHold(call); hold != "" {
 			return hold
 		}
+		if hold := s.gitHubCloneHold(call); hold != "" {
+			return hold
+		}
 		return cloudHold(name, call)
 	case cloudTools[name].judge != nil:
 		return cloudHold(name, call)
@@ -569,6 +572,9 @@ func (s Spot) gitHold(args []string, call Call) string {
 		return HoldOn(HoldGitProgram, subject)
 	}
 	if hold := s.writesHold(slices.Values(gitOutputs(sub, given)), call); hold != "" {
+		return hold
+	}
+	if hold := s.checkedOutHold(sub, options, given, call); hold != "" {
 		return hold
 	}
 	switch sub {

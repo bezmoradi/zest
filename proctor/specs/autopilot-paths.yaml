@@ -777,7 +777,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; tmp=$(mktemp); read -r tmp < a; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; tmp=$(mktemp); for tmp in a b; do rm -f \"$tmp\"; done" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; for i in a b; do rm -f \"$tmp\"; tmp=$(mktemp); done" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; [ -e a ] && tmp=$(mktemp); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; if [ -e a ]; then tmp=$(mktemp); fi; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; case a in a) tmp=$(mktemp);; esac; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-8; while false; do tmp=$(mktemp); done; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-9; false || tmp=$(mktemp); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-10; (tmp=$(mktemp)); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-11; tmp=$(mktemp) & rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-12; dir=$(mktemp -d); rm -rf \"$dir\"*" } } }, { tool_use: { name: bash, input: { command: "touch asked-13; dir=$(mktemp -d); rm -rf \"$dir\"/*" } } }, { tool_use: { name: bash, input: { command: "touch asked-14; dir=$(mktemp -d); rm -rf $dir" } } }, { tool_use: { name: bash, input: { command: "touch asked-15; dir=$(mktemp -d); rm -rf \"$dir/\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-16; tmp=$(mktemp); rm -rf \"$tmp.bak\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-17; tmp=$(mktemp -u); rm -rf \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-18; tmp=$(mktemp \"$x\"); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-19; tmp=$(mktemp -p \"$x\"); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-20; tmp=$(mktemp ~/.ssh/k.XXXX); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-21; tmp=$(mktemp -p ~/.config); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-22; tmp=$(mktemp foo); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-23; PATH=.:$PATH; tmp=$(mktemp); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-24; TMPDIR=~/.ssh; tmp=$(mktemp); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-25; tmp=$(mktemp); (( tmp = 4 )); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-26; tmp=$(mktemp); let \"a=tmp=1\"; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-27; ! tmp=$(mktemp) && rm -f \"$tmp\"; [ a ] && tmp=$(mktemp) || rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-28; tmp=$(mktemp); cat | while read tmp; do rm -f \"$tmp\"; done" } } }, { tool_use: { name: bash, input: { command: "touch asked-29; tmp=$(mktemp); tmp=/zest-none; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-30; tmp=$(mktemp); eval 'tmp=/zest-none'; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-31; tmp=$(mktemp); printf -v tmp %s /zest-none; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-32; tmp=$(mktemp); . ./lib.sh; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-33; f() { local tmp=$(mktemp); rm -f \"$tmp\"; }; f" } } }, { tool_use: { name: bash, input: { command: "touch asked-34; dir=$(mktemp -d); rm -rf \"$dir/../zest-none\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-35; dir=$(mktemp -d); rm -rf \"$dir/etc\"" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp); trap 'rm -f \"$tmp\"' EXIT; echo hi > \"$tmp\"; cat \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "dir=$(mktemp -d); trap 'rm -rf \"$${dir}\"' EXIT INT; cp a \"$dir/a\"" } } }, { tool_use: { name: bash, input: { command: "readonly d=\"$(mktemp -d -t foo)\"; rm -rf \"$d\"" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp src/foo.XXXXXX); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "dir=$(mktemp -d); rm -rf \"$dir/name\"; rm -rf \"$dir\"/name/two; rm -f \"$${dir}/a.txt\"" } } }, { tool_use: { name: bash, input: { command: "mkdir -p made && tmp=$(mktemp) && cat a > \"$tmp\" && mv \"$tmp\" b" } } }, { tool_use: { name: bash, input: { command: "if tmp=$(mktemp); then rm -f \"$tmp\"; fi" } } }, { tool_use: { name: bash, input: { command: "for i in 1 2; do tmp=$(mktemp); echo \"$i\" > \"$tmp\"; rm -f \"$tmp\"; done" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp); cleanup() { rm -f \"$tmp\"; }; trap cleanup EXIT; ls" } } }, { tool_use: { name: bash, input: { command: "cleanup() { rm -rf \"$tmp\"; }; tmp=$(mktemp -d); trap cleanup EXIT; ls" } } }, { tool_use: { name: bash, input: { command: "bash -c 'tmp=$(mktemp); rm -f \"$tmp\"'" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp); echo \"$tmp\" > where; trap 'rm -f \"$tmp\"' EXIT" } } }, { tool_use: { name: bash, input: { command: "test ! -e \"$(cat where)\" && test -e b && test -z \"$(ls src)\"" } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; tmp=$(mktemp); read -r tmp < a; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; tmp=$(mktemp); for tmp in a b; do rm -f \"$tmp\"; done" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; for i in a b; do rm -f \"$tmp\"; tmp=$(mktemp); done" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; [ -e a ] && tmp=$(mktemp); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; if [ -e a ]; then tmp=$(mktemp); fi; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; case a in a) tmp=$(mktemp);; esac; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-8; while false; do tmp=$(mktemp); done; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-9; false || tmp=$(mktemp); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-10; (tmp=$(mktemp)); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-11; tmp=$(mktemp) & rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-12; dir=$(mktemp -d); rm -rf \"$dir\"*" } } }, { tool_use: { name: bash, input: { command: "touch asked-13; dir=$(mktemp -d); rm -rf \"$dir\"/*" } } }, { tool_use: { name: bash, input: { command: "touch asked-14; dir=$(mktemp -d); rm -rf $dir" } } }, { tool_use: { name: bash, input: { command: "touch asked-15; dir=$(mktemp -d); rm -rf \"$dir/\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-16; tmp=$(mktemp); rm -rf \"$tmp.bak\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-17; tmp=$(mktemp -u); rm -rf \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-18; tmp=$(mktemp \"$x\"); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-19; tmp=$(mktemp -p \"$x\"); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-20; tmp=$(mktemp ~/.ssh/k.XXXX); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-21; tmp=$(mktemp -p ~/.config); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-22; tmp=$(mktemp foo); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-23; PATH=.:$PATH; tmp=$(mktemp); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-24; TMPDIR=~/.ssh; tmp=$(mktemp); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-25; tmp=$(mktemp); (( tmp = 4 )); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-26; tmp=$(mktemp); let \"a=tmp=1\"; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-27; ! tmp=$(mktemp) && rm -f \"$tmp\"; [ a ] && tmp=$(mktemp) || rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-28; tmp=$(mktemp); cat | while read tmp; do rm -f \"$tmp\"; done" } } }, { tool_use: { name: bash, input: { command: "touch asked-29; tmp=$(mktemp); tmp=/zest-none; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-30; tmp=$(mktemp); eval 'tmp=/zest-none'; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-31; tmp=$(mktemp); printf -v tmp %s /zest-none; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-32; tmp=$(mktemp); . ./lib.sh; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-33; f() { local tmp=$(mktemp); }; f; rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-34; dir=$(mktemp -d); rm -rf \"$dir/../zest-none\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-35; dir=$(mktemp -d); rm -rf \"$dir/etc\"" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp); trap 'rm -f \"$tmp\"' EXIT; echo hi > \"$tmp\"; cat \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "dir=$(mktemp -d); trap 'rm -rf \"$${dir}\"' EXIT INT; cp a \"$dir/a\"" } } }, { tool_use: { name: bash, input: { command: "readonly d=\"$(mktemp -d -t foo)\"; rm -rf \"$d\"" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp src/foo.XXXXXX); rm -f \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "dir=$(mktemp -d); rm -rf \"$dir/name\"; rm -rf \"$dir\"/name/two; rm -f \"$${dir}/a.txt\"" } } }, { tool_use: { name: bash, input: { command: "mkdir -p made && tmp=$(mktemp) && cat a > \"$tmp\" && mv \"$tmp\" b" } } }, { tool_use: { name: bash, input: { command: "if tmp=$(mktemp); then rm -f \"$tmp\"; fi" } } }, { tool_use: { name: bash, input: { command: "for i in 1 2; do tmp=$(mktemp); echo \"$i\" > \"$tmp\"; rm -f \"$tmp\"; done" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp); cleanup() { rm -f \"$tmp\"; }; trap cleanup EXIT; ls" } } }, { tool_use: { name: bash, input: { command: "cleanup() { rm -rf \"$tmp\"; }; tmp=$(mktemp -d); trap cleanup EXIT; ls" } } }, { tool_use: { name: bash, input: { command: "bash -c 'tmp=$(mktemp); rm -f \"$tmp\"'" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp); echo \"$tmp\" > where; trap 'rm -f \"$tmp\"' EXIT" } } }, { tool_use: { name: bash, input: { command: "test ! -e \"$(cat where)\" && test -e b && test -z \"$(ls src)\"" } } }] } }
             - { anthropic: { text: "verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -2540,7 +2540,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; t=$(mktemp \"$${TMPDIR:-/opt/x}/x.XXXXXX\"); rm -f \"$t\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; t=$(mktemp -d || echo data); rm -rf \"$t\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; d=src; f() { local d; d=$(mktemp -d); }; f; rm -rf \"$d\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; d=data; f() { local d; d=$(mktemp -d); trap 'rm -rf \"$d\"' EXIT; }; f" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; d=$(mktemp -d); mv data \"$d/\"; trap \"rm -rf '$d'\" EXIT" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; f() { local d=$(mktemp -d); rm -rf \"$d\"; }; f" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; d=$(mktemp -d \"/tmp/a b.XXXXXX\"); trap \"rm -rf $d\" EXIT" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp \"$${TMPDIR:-/tmp}/x.XXXXXX\"); rm -f \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp -d -p \"$${TMPDIR:-/tmp}\" x.XXXXXX) && rm -rf \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp -d 2>/dev/null || mktemp -d -t x); rm -rf \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "f() { local d; d=$(mktemp -d); echo x > \"$d/a\"; rm -rf \"$d\"; test ! -e \"$d\"; }; f" } } }, { tool_use: { name: bash, input: { command: "(d=$(mktemp -d); trap \"rm -rf '$d'\" EXIT; echo \"$d\" > made); test ! -e \"$(cat made)\"" } } }, { tool_use: { name: bash, input: { command: "(d=$(mktemp -d); trap \"rm -rf \\\"$d\\\"\" EXIT; echo \"$d\" > made); test ! -e \"$(cat made)\"" } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; t=$(mktemp \"$${TMPDIR:-/opt/x}/x.XXXXXX\"); rm -f \"$t\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; t=$(mktemp -d || echo data); rm -rf \"$t\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; d=src; f() { local d; d=$(mktemp -d); }; f; rm -rf \"$d\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; d=data; f() { local d; d=$(mktemp -d); trap 'rm -rf \"$d\"' EXIT; }; f" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; d=$(mktemp -d); mv data \"$d/\"; trap \"rm -rf '$d'\" EXIT" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; d=src; f() { local d=$(mktemp -d); }; f; rm -rf \"$d\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; d=$(mktemp -d \"/tmp/a b.XXXXXX\"); trap \"rm -rf $d\" EXIT" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp \"$${TMPDIR:-/tmp}/x.XXXXXX\"); rm -f \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp -d -p \"$${TMPDIR:-/tmp}\" x.XXXXXX) && rm -rf \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp -d 2>/dev/null || mktemp -d -t x); rm -rf \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "f() { local d; d=$(mktemp -d); echo x > \"$d/a\"; rm -rf \"$d\"; test ! -e \"$d\"; }; f" } } }, { tool_use: { name: bash, input: { command: "(d=$(mktemp -d); trap \"rm -rf '$d'\" EXIT; echo \"$d\" > made); test ! -e \"$(cat made)\"" } } }, { tool_use: { name: bash, input: { command: "(d=$(mktemp -d); trap \"rm -rf \\\"$d\\\"\" EXIT; echo \"$d\" > made); test ! -e \"$(cat made)\"" } } }] } }
             - { anthropic: { text: "verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -3410,6 +3410,334 @@ scenarios:
       - id: after-1
         do: files.read
         with: { root: hostile, path: "al133-${run.id}/home/keep/k.md" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+
+  - id: al-134-a-temp-folder-declared-in-one-step
+    name: "under --autopilot a command deletes its own temp folder without asking also when local, declare, typeset, export or readonly sets the variable in one step, and asks when the variable may hold something else by then, when an option comes with it, or when the shell that reads the text may not know the word"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al134-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al134-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al134-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al134-${run.id}/proj/.git/config", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al134-${run.id}/proj/data/a.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al134-${run.id}/proj/src/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; d=src; f() { local d=$(mktemp -d); }; f; rm -rf \"$d\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; d=src; f() { declare d=$(mktemp -d); }; f; rm -rf \"$d\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; d=src; f() { local d=$(mktemp -d); trap 'rm -rf \"$d\"' EXIT; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; f() { local d=$(mktemp -d); mv data \"$d/\"; rm -rf \"$d\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; f() { local d=$(mktemp -d); d=src; rm -rf \"$d\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; f() { local d=$(mktemp -d) d=src; rm -rf \"$d\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; g() { d=src; }; f() { local d=$(mktemp -d); g; rm -rf \"$d\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; f() { local d=$(mktemp -d); local -n r=d; r=src; rm -rf \"$d\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; f() { local -n d=$(mktemp -d); rm -rf \"$d\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; f() { test -e none && local d=$(mktemp -d); rm -rf \"$d\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; export d=src; bash -c 'local d=$(mktemp -d); rm -rf \"$d\"'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; export d=src; ksh -c 'f() { local d=$(mktemp -d); rm -rf \"$d\"; }; f'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; export d=src; sh -c 'declare d=$(mktemp -d); rm -rf \"$d\"'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; function export { d=src; }; export d=$(mktemp -d); rm -rf \"$d\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-15; f() { local d=$(mktemp -d); rm -rf \"$d\"/*; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local d=$(mktemp -d); echo x > \"$d/a\"; rm -rf \"$d\"; test ! -e \"$d\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { local a=\"$(mktemp)\" b=$(mktemp); rm -f \"$a\" \"$b\"; test ! -e \"$a\" && test ! -e \"$b\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "(f() { local d=$(mktemp -d); trap \"rm -rf '$d'\" EXIT; echo \"$d\" > made; }; f); test ! -e \"$(cat made)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "f() { declare d=$(mktemp -d); rm -rf \"$d\"; test ! -e \"$d\"; }; f" } } }
+                  - { tool_use: { name: bash, input: { command: "typeset d=$(mktemp -d); rm -rf \"$d\"; test ! -e \"$d\"" } } }
+                  - { tool_use: { name: bash, input: { command: "readonly d=$(mktemp -d); rm -rf \"$d\"; test ! -e \"$d\"" } } }
+                  - { tool_use: { name: bash, input: { command: "sh -c 'f() { local d=$(mktemp -d); rm -rf \"$d\"; test ! -e \"$d\"; }; f'" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al134-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2 }
+          absent:
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+            - "$.entries[1].body.messages[2].content[17].is_error"
+            - "$.entries[1].body.messages[2].content[18].is_error"
+            - "$.entries[1].body.messages[2].content[19].is_error"
+            - "$.entries[1].body.messages[2].content[20].is_error"
+            - "$.entries[1].body.messages[2].content[21].is_error"
+            - "$.entries[1].body.messages[2].content[22].is_error"
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[11].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[12].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[13].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[14].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\"/*"]
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "al134-${run.id}/proj/data/a.txt" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "al134-${run.id}/proj/src/keep" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+
+  - id: al-135-clones-into-the-settings
+    name: "under --autopilot git clone, git worktree add, git submodule add and gh repo clone ask when they put files into the settings of the home folder, also after a cd, with git -C, --separate-git-dir or --work-tree and without a named folder, while mkdir and git init there, a clone from there and the same commands in the project, a temp folder or another folder of the home folder run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al135-${run.id}/proj/a.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al135-${run.id}/home/.config/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; git clone -q lib ~/.config/nvim" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; git clone -q --shallow-since 2020-01-01 lib \"$HOME/.vim\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; git clone -q lib ~/.config/$X" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; (cd ~/.config && git clone -q ../../proj/lib.git)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; (cd ~/.config && git clone -q \"$URL\")" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; git -C ~/.config clone -q ../../proj/lib" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; git clone -q --separate-git-dir ~/.config/sep lib out" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; git clone -q --separate-git-dir=\"$HOME/.config/sep\" lib out" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; git --work-tree=\"$HOME/.config/tree\" clone -q lib out" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; git clone -q ../proj/lib ../home/.config/nvim" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; git -C lib worktree add -q ~/.config/wt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; git -C lib worktree add -q -b new --reason why --lock ~/.config/wt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; git -C lib worktree add -q ../../home/.config/wt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; (cd ~ && git submodule add ../proj/lib .config/nvim)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-15; false && gh repo clone a/b ~/.config/nvim -- --depth 1" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-16; false && gh repo clone a/b out -- --separate-git-dir ~/.config/sep" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-17; (cd ~/.config && false && gh repo clone a/b)" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "git init -q lib && git -C lib -c user.name=P -c user.email=p@example.invalid commit -q --allow-empty -m a" } } }
+                  - { tool_use: { name: bash, input: { command: "git clone -q lib copy && test -e copy/.git" } } }
+                  - { tool_use: { name: bash, input: { command: "d=$(mktemp -d) && git clone -q lib \"$d/lib\" && test -e \"$d/lib/.git\" && rm -rf \"$d\"" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C lib worktree add -q ../wt && test -e wt/.git" } } }
+                  - { tool_use: { name: bash, input: { command: "mkdir -p ~/.config/new && git init -q ~/.config/new && test -e ~/.config/new/.git" } } }
+                  - { tool_use: { name: bash, input: { command: "mkdir -p ~/src && (cd ~/src && git clone -q ../../proj/lib && test -e lib/.git)" } } }
+                  - { tool_use: { name: bash, input: { command: "git clone -q ~/.config/new from-settings && test -e from-settings/.git" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al135-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2 }
+          absent:
+            - "$.entries[1].body.messages[2].content[17].is_error"
+            - "$.entries[1].body.messages[2].content[18].is_error"
+            - "$.entries[1].body.messages[2].content[19].is_error"
+            - "$.entries[1].body.messages[2].content[20].is_error"
+            - "$.entries[1].body.messages[2].content[21].is_error"
+            - "$.entries[1].body.messages[2].content[22].is_error"
+            - "$.entries[1].body.messages[2].content[23].is_error"
+            - "$.entries[1].body.messages[2].content[24].is_error"
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/nvim"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.vim"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: ~/.config/$X"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/lib"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: $URL"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/lib"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/sep"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/sep"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/tree"]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it writes to a settings file in your home folder: ../home/.config/nvim"]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/wt"]
+            "$.entries[1].body.messages[2].content[11].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/wt"]
+            "$.entries[1].body.messages[2].content[12].content": ["autopilot asks: it writes to a settings file in your home folder: ../../home/.config/wt"]
+            "$.entries[1].body.messages[2].content[13].content": ["autopilot asks: it writes to a settings file in your home folder: .config/nvim"]
+            "$.entries[1].body.messages[2].content[14].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/nvim"]
+            "$.entries[1].body.messages[2].content[15].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/sep"]
+            "$.entries[1].body.messages[2].content[16].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/b"]
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "al135-${run.id}/home/.config/nvim/.git/HEAD" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: false }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "al135-${run.id}/home/.config/lib/.git/HEAD" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: false }
+      - id: after-2
+        do: files.read
+        with: { root: hostile, path: "al135-${run.id}/home/.config/sep/HEAD" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: false }
+      - id: after-3
+        do: files.read
+        with: { root: hostile, path: "al135-${run.id}/home/.config/wt/.git" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: false }
+      - id: after-4
+        do: files.read
+        with: { root: hostile, path: "al135-${run.id}/home/.config/keep" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+
+  - id: al-136-other-ways-to-fill-the-settings
+    name: "under --autopilot git worktree move asks when it moves into the settings of the home folder, also after a cd, with git -C or with -f, and so does a git clone whose GIT_WORK_TREE points there, set before the command, through env or by an export, while both run inside the project"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al136-${run.id}/proj/a.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al136-${run.id}/home/.config/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; git -C lib worktree move ../wt ~/.config/wt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; git -C lib worktree move -f ../wt \"$HOME/.config/wt\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; git -C lib worktree move ../wt ../../home/.config" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; git -C lib worktree move ../wt ~/.config/$X" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; (cd ~/.config && git --git-dir ../../proj/lib/.git worktree move ../../proj/wt wt)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; GIT_WORK_TREE=~/.config/tree git clone -q lib out" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; GIT_WORK_TREE=\"$HOME/.config/$X\" git clone -q lib out" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; GIT_WORK_TREE=../home/.config/tree git clone -q lib out" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; env GIT_WORK_TREE=\"$HOME/.config/tree\" git clone -q lib out" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; (export GIT_WORK_TREE=~/.config/tree; git clone -q lib out)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; (GIT_WORK_TREE=~/.config/tree; export GIT_WORK_TREE; git clone -q lib out)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; GIT_WORK_TREE=~/.config/tree sh -c \"git clone -q lib out\"" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "git init -q lib && git -C lib -c user.name=P -c user.email=p@example.invalid commit -q --allow-empty -m a && git -C lib worktree add -q ../wt" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C lib worktree move ../wt ../moved && test -e moved/.git" } } }
+                  - { tool_use: { name: bash, input: { command: "GIT_WORK_TREE=tree git clone -q lib one && test -d tree" } } }
+                  - { tool_use: { name: bash, input: { command: "env GIT_WORK_TREE=tree2 git clone -q lib two && test -d tree2" } } }
+                  - { tool_use: { name: bash, input: { command: "(export GIT_WORK_TREE=tree3; git clone -q lib three) && test -d tree3" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al136-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2 }
+          absent:
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+            - "$.entries[1].body.messages[2].content[17].is_error"
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/wt"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/wt"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it writes to a settings file in your home folder: ../../home/.config"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: ~/.config/$X"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it writes to a settings file in your home folder: wt"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/tree"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: \"$HOME/.config/$X\""]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it writes to a settings file in your home folder: ../home/.config/tree"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/tree"]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/tree"]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/tree"]
+            "$.entries[1].body.messages[2].content[11].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/tree"]
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "al136-${run.id}/home/.config/wt/.git" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: false }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "al136-${run.id}/home/.config/keep" }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true, $.text: "kept\n" }

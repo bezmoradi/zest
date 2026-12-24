@@ -109,6 +109,7 @@ type walker struct {
 	refed     bool
 	changed   map[string]bool
 	calling   int
+	inBody    int
 	functions *domain.Definitions
 	aliases   *domain.Definitions
 	unused    map[*syntax.FuncDecl]bool
@@ -599,10 +600,12 @@ func (w *walker) simple(cmd syntax.Command, stdin domain.Origin) {
 		if c.Name != nil && !w.unused[c] {
 			w.define(w.functions, c.Name.Value, w.written(c.Body))
 		}
+		w.inBody++
 		w.apart(func() {
 			w.certain = w.everyTemp()
 			w.stmt(c.Body, stdin)
 		})
+		w.inBody--
 	case *syntax.TimeClause:
 		w.stmt(c.Stmt, stdin)
 	case *syntax.CoprocClause:
@@ -800,15 +803,18 @@ func (w *walker) define(known *domain.Definitions, name, text string) {
 func (w *walker) declare(c *syntax.DeclClause) {
 	assigns, refers, hides := slices.Concat(c.Assigns, c.Args), false, false
 	exports := c.Variant != nil && c.Variant.Value == exportCommand
-	keeps := c.Variant != nil && slices.Contains(keepsVariable, c.Variant.Value)
-	changeAll(w.values, assigns)
-	local := c.Variant != nil && c.Variant.Value == localCommand && !slices.ContainsFunc(assigns, func(a *syntax.Assign) bool { return a.Name == nil })
+	plain := !slices.ContainsFunc(assigns, func(a *syntax.Assign) bool { return a.Name == nil })
+	known := c.Variant != nil && !w.runsShellText(c.Variant.Value)
+	declares := plain && known && w.script.DeclaresLocals(c.Variant.Value)
+	local := plain && c.Variant != nil && (c.Variant.Value == localCommand || declares && w.inBody > 0)
+	keeps := known && (slices.Contains(keepsVariable, c.Variant.Value) || declares)
+	w.assignAll(w.values, assigns)
 	for _, a := range assigns {
 		if a.Naked && a.Name != nil && c.Variant != nil && c.Variant.Value == readonlyCommand && !strings.Contains(w.certain, marked(a.Name.Value)) {
 			w.spoil(a.Name.Value)
 		}
 		if local {
-			w.assignLocal(a)
+			w.assignLocal(a, declares && w.inBody > 0)
 			continue
 		}
 		w.assign(a, keeps)
@@ -981,6 +987,7 @@ func (w *walker) resets(name string) {
 func (w *walker) assigned(word string, origin domain.Origin) {
 	if name, assigns := domain.AssignedName(word); assigns {
 		w.sets(name)
+		w.values.Assign(name, domain.AssignedValue(word))
 		w.changeTo(name, origin)
 	}
 }
@@ -1007,10 +1014,14 @@ func (w *walker) computedText(word *syntax.Word) {
 	}
 }
 
-func changeAll(values *domain.Values, assigns []*syntax.Assign) {
+func (w *walker) assignAll(values *domain.Values, assigns []*syntax.Assign) {
 	for _, a := range assigns {
 		if a.Name != nil && !a.Naked {
-			values.Change(a.Name.Value)
+			value := ""
+			if a.Value != nil {
+				value = w.value(a.Value)
+			}
+			values.Assign(a.Name.Value, value)
 		}
 	}
 }
@@ -1031,7 +1042,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		w.substitutions(arg)
 	}
 	if len(c.Args) == 0 {
-		changeAll(w.values, c.Assigns)
+		w.assignAll(w.values, c.Assigns)
 		return
 	}
 	stdin = stdin.Or(w.values.Of(domain.OpenFile(standardIn)))
@@ -1075,7 +1086,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		if !w.runsShellText(own[0]) {
 			values = values.Over()
 		}
-		changeAll(values, c.Assigns)
+		w.assignAll(values, c.Assigns)
 	}
 	w.calls = append(w.calls, domain.Call{
 		Place:       w.place,
@@ -1085,6 +1096,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		Listed:      listed,
 		Functions:   w.functions,
 		Depth:       w.depth,
+		Shell:       w.script.Shell,
 		LastStaysIn: w.lastStaysIn,
 		KeepsTraps:  w.keepsTraps,
 		Globs:       w.globs,
@@ -1203,8 +1215,10 @@ func (w *walker) visit(body string, stdin domain.Origin) {
 	traps := w.traps
 	w.traps = nil
 	w.calling++
+	w.inBody++
 	w.within(body, func(file *syntax.File) { w.maybe(func() { w.stmts(file.Stmts, stdin) }) })
 	w.calling--
+	w.inBody--
 	left := departure{place: w.place, traps: w.traps}
 	w.visited[key], w.traps = left, traps
 	for _, set := range left.traps {

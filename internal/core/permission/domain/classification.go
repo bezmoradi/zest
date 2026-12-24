@@ -40,6 +40,7 @@ type Context struct {
 	Listed      []Listed
 	Functions   *Definitions
 	Depth       int
+	Shell       string
 	LastStaysIn bool
 	KeepsTraps  bool
 	Globs       GlobSettings
