@@ -19,15 +19,6 @@ const (
 	keyChecking     = "checking that it works · Esc to stop"
 )
 
-type keySavedMsg struct {
-	panel   *settingsPanel
-	key     string
-	note    string
-	literal string
-	stopped bool
-	err     error
-}
-
 type ConfigKey struct {
 	Key     string
 	Value   string
@@ -61,7 +52,7 @@ func (m *model) openAdvanced(key string) {
 		p.choices = append(p.choices, settingChoice{value: k.Key, cols: []string{k.Key, m.keyShown(k)}})
 	}
 	p.pick = max(pickOf(p.choices, key), 0)
-	p.note = "a change is saved in the config file, then reloaded as /reload does"
+	p.note = "a change is saved in the config file and applies at once; when a key has to wait, Zest says until when"
 	p.editing = true
 }
 
@@ -94,55 +85,54 @@ func (m *model) openKey(key string) {
 func (m *model) saveKey(value string) tea.Cmd {
 	p := m.panel
 	key := p.key
-	if value != keyDefault && value != "" {
-		return m.setKey(key, value)
-	}
-	wrote, err := m.cfg.Settings.UnsetKey(key)
-	if err != nil {
-		p.problem = m.sanitize(err.Error())
+	if m.run != nil && slices.Contains(betweenRuns, key) {
+		p.problem = keyDuringRun
 		return nil
 	}
-	if !wrote {
-		m.commitInfo([]span{{key + " isn't set in the config file, so nothing was written", m.th.muted}})
-		m.panelDone()
-		return nil
+	if key == readOnlyKey && value != "true" && m.readOnly {
+		m.panel = nil
+		return m.askLeave(func() tea.Cmd {
+			m.writeKey(p, value)
+			return nil
+		})
 	}
-	m.panelDone()
-	m.keyWritten([]span{{key, m.th.plain}, {" removed from the config file, so its default applies", m.th.muted}})
+	m.writeKey(p, value)
 	return nil
 }
 
-func (m *model) setKey(key, value string) tea.Cmd {
-	p := m.panel
-	ctx, stop := context.WithCancel(m.parent)
-	note, settings := p.note, m.cfg.Settings
-	p.stopSaving, p.problem, p.note = stop, "", keyChecking
-	return func() tea.Msg {
-		literal, err := settings.SetKey(ctx, key, value)
-		return keySavedMsg{panel: p, key: key, note: note, literal: literal, stopped: ctx.Err() != nil, err: err}
-	}
-}
-
-func (m *model) onKeySaved(msg keySavedMsg) {
-	p := msg.panel
-	p.stopSaving()
-	p.stopSaving, p.note = nil, msg.note
-	if msg.err != nil {
-		if !msg.stopped {
-			p.problem = m.sanitize(msg.err.Error())
-		}
+func (m *model) writeKey(p *settingsPanel, value string) {
+	m.panel = p
+	key, settings := p.key, m.cfg.Settings
+	if value == keyDefault || value == "" {
+		wrote := false
+		m.saveInPanel(panelSaving, func(ctx context.Context) (err error) {
+			wrote, err = settings.UnsetKey(ctx, key)
+			return err
+		}, func() {
+			m.panelLeft(p)
+			m.keyUnset(key, wrote)
+		})
 		return
 	}
-	if m.panel == p {
-		m.panelDone()
-	}
-	m.keyWritten([]span{{msg.key + " = " + m.reveal(msg.literal), m.th.plain}, {", saved in the config file", m.th.muted}})
+	literal := ""
+	m.saveInPanel(keyChecking, func(ctx context.Context) (err error) {
+		literal, err = settings.SetKey(ctx, key, value)
+		return err
+	}, func() {
+		m.panelLeft(p)
+		m.commitDone([]span{{key + " = " + m.reveal(literal), m.th.plain}, {", saved in the config file", m.th.muted}})
+		m.useKey(key, literal)
+	})
 }
 
-func (m *model) keyWritten(line []span) {
-	m.commitDone(line)
-	if m.cfg.Reload != nil {
-		m.reloadCommand(nil)
+func (m *model) keyUnset(key string, wrote bool) {
+	if wrote {
+		m.commitDone([]span{{key, m.th.plain}, {" removed from the config file, so its default applies", m.th.muted}})
+	} else {
+		m.commitInfo([]span{{key + " isn't set in the config file, so nothing was written", m.th.muted}})
+	}
+	if wrote || key == autopilotKey || key == readOnlyKey {
+		m.useKey(key, "false")
 	}
 }
 

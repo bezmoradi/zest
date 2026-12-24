@@ -17,6 +17,7 @@ var imageLabels = regexp.MustCompile(`\[image (\d{1,9}): .+?, [\d.]+ (?:B|KB|MB)
 
 type pastPrompt struct {
 	text      string
+	message   bool
 	chips     []pastedText
 	unlabeled []pastedText
 	paths     []string

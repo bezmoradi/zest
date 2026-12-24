@@ -276,7 +276,6 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}, agentservices.SessionConfig{
 		ZestVersion:           zestVersion,
 		ResendInterruptedOnce: true,
-		Autopilot:             opts.auto,
 		HiddenKeys:            secrets,
 		WaysOn:                agentdomain.PrintWays,
 	})

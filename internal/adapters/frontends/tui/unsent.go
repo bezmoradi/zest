@@ -184,7 +184,7 @@ func (m *model) waitingTexts() []draft {
 	var texts []draft
 	for _, q := range slices.Concat(m.steering, m.queued) {
 		texts = append(texts, draft{
-			text: q.shown, chips: slices.Concat(q.pastes, q.att.chips), named: q.att.byPath, paths: agentdomain.PromptImagePaths(q.shown),
+			text: m.asMessage(q.shown), chips: slices.Concat(q.pastes, q.att.chips), named: q.att.byPath, paths: agentdomain.PromptImagePaths(q.shown),
 		})
 	}
 	return slices.Concat(texts, m.drafts, m.inputDrafts())

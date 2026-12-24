@@ -31,7 +31,7 @@ type attemptResult struct {
 func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.OnText) (domain.Response, error) {
 	vs := readView(req.Messages)
 	withoutIt := a.compactionOff.Load()
-	auto := !withoutIt && (!a.autoOff || vs.holds)
+	auto := !withoutIt && (!a.tuning.Load().AutoCompactOff || vs.holds)
 	resp, code, err := a.sendCode(ctx, req, a.streamOptions(req, auto, vs.onDemand), a.streamBetas(auto, vs.onDemand), onText)
 	var pe *domain.ProviderError
 	if err != nil && auto && !vs.onDemand && errors.As(err, &pe) && compactionRejected(pe, code) {
@@ -114,7 +114,7 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 			r.retry = false
 			r.err.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
 		}
-		if !r.retry || attempt >= a.retries {
+		if !r.retry || attempt >= a.tuning.Load().MaxRetries {
 			a.trace(req.Trace, "request_failed", "attempt", attempt+1, "status", r.err.Status, "request_id", r.err.RequestID, "first_byte_ms", r.firstByte.Milliseconds(), "duration_ms", r.took.Milliseconds(), "error", r.err.Message)
 			return domain.Response{}, r.errorCode, r.err
 		}

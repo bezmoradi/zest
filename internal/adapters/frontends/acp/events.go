@@ -173,7 +173,7 @@ func (s *sess) describe(callID string, action permission.Action) toolCallUpdate 
 		u.Kind, u.Title = "execute", action.Tool+" "+reveal(action.Shell.ID)
 		u.RawInput = map[string]string{"id": reveal(action.Shell.ID)}
 	case permission.ActionEdit:
-		e := action.Edit
+		e := s.withoutKeys(action.Edit)
 		u.Kind, u.Title = "edit", "Edit "+reveal(e.Path)
 		if e.Create {
 			u.Title = "Write " + reveal(e.Path)
@@ -253,6 +253,13 @@ func mcpArguments(raw string) any {
 		return v
 	}
 	return raw
+}
+
+func (s *sess) withoutKeys(e permission.EditChange) permission.EditChange {
+	for _, text := range []*string{&e.OldText, &e.NewText, &e.Diff} {
+		*text = agentdomain.HideKeysInProse(*text, s.a.cfg.HiddenKeys)
+	}
+	return e
 }
 
 func editDiff(e permission.EditChange) diffContent {

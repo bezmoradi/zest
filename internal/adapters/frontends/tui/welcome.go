@@ -19,6 +19,7 @@ import (
 const (
 	welcomeTitle    = "Welcome to Zest"
 	welcomeChecking = "checking"
+	welcomeSaving   = "saving in the config file"
 	welcomeRefused  = "%s refused this key"
 	welcomeKeyHint  = "Paste your %s API key and press Enter; Ctrl+C quits without storing it."
 	welcomeLabel    = 8
@@ -65,8 +66,8 @@ type WelcomeConfig struct {
 	Theme        Theme
 	Providers    []WelcomeProvider
 	Provider     string
-	SaveProvider func(name string) error
-	SaveModel    func(id string) error
+	SaveProvider func(ctx context.Context, name string) error
+	SaveModel    func(ctx context.Context, id string) error
 	Closing      string
 }
 
@@ -84,6 +85,11 @@ type keyCheckedMsg struct {
 	err   error
 }
 
+type welcomeSavedMsg struct {
+	then func() tea.Cmd
+	err  error
+}
+
 type welcome struct {
 	narrowWidth   int
 	unicode       unicodeMode
@@ -97,6 +103,8 @@ type welcome struct {
 	providerLine  string
 	field         lineField
 	checking      bool
+	saving        bool
+	behind        []tea.Msg
 	keyLine       string
 	keyNote       string
 	modelLine     string
@@ -210,6 +218,12 @@ func (w *welcome) Init() tea.Cmd {
 }
 
 func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if w.saving && typedByUser(msg) {
+		if k, ok := msg.(tea.KeyPressMsg); !ok || k.Keystroke() != "ctrl+c" {
+			w.behind = append(w.behind, msg)
+			return w, nil
+		}
+	}
 	switch msg := msg.(type) {
 	case tea.ModeReportMsg:
 		w.unicode.note(msg)
@@ -254,6 +268,8 @@ func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			w.field.insert(msg.Content)
 			w.edited()
 		}
+	case welcomeSavedMsg:
+		return w, w.saved(msg)
 	case keyCheckedMsg:
 		return w, w.checked(msg)
 	}
@@ -293,18 +309,48 @@ func (w *welcome) providerKey(k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+func (w *welcome) save(work func(ctx context.Context) error, then func() tea.Cmd) tea.Cmd {
+	w.saving, w.problem = true, ""
+	ctx := w.checks
+	return func() tea.Msg { return welcomeSavedMsg{then: then, err: work(ctx)} }
+}
+
+func (w *welcome) saved(msg welcomeSavedMsg) tea.Cmd {
+	w.saving = false
+	if msg.err != nil {
+		w.problem, w.behind = w.cfg.Sanitizer.Sanitize(msg.err.Error()), nil
+		return nil
+	}
+	cmds := []tea.Cmd{msg.then()}
+	behind := w.behind
+	w.behind = nil
+	for _, typed := range behind {
+		_, cmd := w.Update(typed)
+		cmds = append(cmds, cmd)
+	}
+	return tea.Batch(cmds...)
+}
+
+func (w *welcome) listHint() string {
+	if w.saving {
+		return w.th.muted.Render(welcomeSaving)
+	}
+	return w.th.muted.Render(firstFitting(welcomeListKeys, w.width-welcomeLabel-3))
+}
+
 func (w *welcome) chooseProvider() tea.Cmd {
 	picked := w.cfg.Providers[w.pick]
-	w.providerLine = w.reveal(picked.Label)
 	if picked.Name == w.savedProvider {
-		w.providerLine += " (kept)"
-	} else {
-		if err := w.cfg.SaveProvider(picked.Name); err != nil {
-			w.problem = w.cfg.Sanitizer.Sanitize(err.Error())
-			return nil
-		}
-		w.savedProvider, w.switched = picked.Name, true
+		return w.providerChosen(w.reveal(picked.Label) + " (kept)")
 	}
+	return w.save(func(ctx context.Context) error { return w.cfg.SaveProvider(ctx, picked.Name) }, func() tea.Cmd {
+		w.savedProvider, w.switched = picked.Name, true
+		return w.providerChosen(w.reveal(picked.Label))
+	})
+}
+
+func (w *welcome) providerChosen(line string) tea.Cmd {
+	w.providerLine = line
 	w.chosen, w.problem = w.pick, ""
 	w.keyLine, w.keyNote = "", ""
 	w.field.set("")
@@ -410,13 +456,10 @@ func (w *welcome) modelKey(k tea.KeyPressMsg) tea.Cmd {
 			w.modelLine = w.reveal(picked.Name) + " (kept)"
 			return w.finish()
 		}
-		if err := w.cfg.SaveModel(picked.ID); err != nil {
-			w.problem = w.cfg.Sanitizer.Sanitize(err.Error())
-			return nil
-		}
-		w.problem = ""
-		w.modelLine = w.reveal(picked.Name)
-		return w.finish()
+		return w.save(func(ctx context.Context) error { return w.cfg.SaveModel(ctx, picked.ID) }, func() tea.Cmd {
+			w.modelLine = w.reveal(picked.Name)
+			return w.finish()
+		})
 	default:
 		if s := k.Keystroke(); len(s) == 1 && s[0] >= '1' && int(s[0]-'1') < len(p.Models) {
 			w.choice = int(s[0] - '1')
@@ -457,7 +500,7 @@ func (w *welcome) lines() []string {
 	lines := []string{spans(span{welcomeTitle, th.strong}), ""}
 	switch w.step {
 	case stepProvider:
-		lines = append(lines, w.row(span{"? ", th.accent}, "Provider", th.muted.Render(firstFitting(welcomeListKeys, w.width-welcomeLabel-3))))
+		lines = append(lines, w.row(span{"? ", th.accent}, "Provider", w.listHint()))
 		lines = append(lines, w.providerRows()...)
 	case stepKey:
 		lines = append(lines, w.providerRow())
@@ -475,7 +518,7 @@ func (w *welcome) lines() []string {
 	case stepModel:
 		lines = append(lines, w.providerRow())
 		lines = append(lines, w.keyRows()...)
-		lines = append(lines, w.row(span{"? ", th.accent}, "Model", th.muted.Render(firstFitting(welcomeListKeys, w.width-welcomeLabel-3))))
+		lines = append(lines, w.row(span{"? ", th.accent}, "Model", w.listHint()))
 		lines = append(lines, w.modelRows()...)
 	case stepDone:
 		lines = append(lines, w.providerRow())

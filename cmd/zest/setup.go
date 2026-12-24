@@ -103,11 +103,11 @@ func runWelcome(ctx context.Context, cfg configs.Config, src configs.Sources, in
 		Theme:     theme,
 		Providers: providers,
 		Provider:  cfg.Provider,
-		SaveProvider: func(name string) error {
-			return saveWelcomeProvider(src, name)
+		SaveProvider: func(ctx context.Context, name string) error {
+			return saveWelcomeProvider(ctx, src, name)
 		},
-		SaveModel: func(id string) error {
-			_, err := configs.SetValue(src, modelKey, id)
+		SaveModel: func(ctx context.Context, id string) error {
+			_, err := configs.SetValue(ctx, src, modelKey, id)
 			return err
 		},
 		Closing: closing,
@@ -156,8 +156,8 @@ func welcomeProviders(ctx context.Context, cfg configs.Config, src configs.Sourc
 	return providers, nil
 }
 
-func saveWelcomeProvider(src configs.Sources, name string) error {
-	if _, err := configs.SetValue(src, providerKey, name); err != nil {
+func saveWelcomeProvider(ctx context.Context, src configs.Sources, name string) error {
+	if _, err := configs.SetValue(ctx, src, providerKey, name); err != nil {
 		return err
 	}
 	cfg, err := configs.Load(src)
@@ -167,7 +167,7 @@ func saveWelcomeProvider(src configs.Sources, name string) error {
 	if cfg.User.Model == "" || modelOfProvider(name, cfg.User.Model) {
 		return nil
 	}
-	_, err = configs.UnsetValue(src, modelKey)
+	_, err = configs.UnsetValue(ctx, src, modelKey)
 	return err
 }
 
@@ -286,12 +286,16 @@ type uiSettings struct {
 	src      configs.Sources
 	path     string
 	provider string
-	chosen   func(name string)
-	saved    func(change func(cfg *configs.Config))
+	sessions *uiSessions
 }
 
 func (s uiSettings) File() string {
 	return s.path
+}
+
+func (s uiSettings) Problem() error {
+	_, err := loadConfig(s.src.File)
+	return err
 }
 
 func (s uiSettings) Limit() (string, error) {
@@ -302,17 +306,17 @@ func (s uiSettings) Limit() (string, error) {
 	return configs.FormatUSD(cfg.MaxRunCostMicroUSD), nil
 }
 
-func (s uiSettings) SaveLimit(dollars string) (string, error) {
-	change, err := configs.SetValue(s.src, costKey, dollars)
+func (s uiSettings) SaveLimit(ctx context.Context, dollars string) error {
+	change, err := configs.SetValue(ctx, s.src, costKey, dollars)
 	if err != nil {
-		return "", err
+		return err
 	}
 	saved, err := configs.ParseRunCost(change.Literal)
 	if err != nil {
-		return "", err
+		return err
 	}
-	s.saved(func(cfg *configs.Config) { cfg.MaxRunCostMicroUSD = saved })
-	return change.Literal, nil
+	s.sessions.useSaved(func(cfg *configs.Config) { cfg.MaxRunCostMicroUSD = saved })
+	return nil
 }
 
 func (s uiSettings) ValidLimit(dollars string) bool {
@@ -323,33 +327,33 @@ func (s uiSettings) ParseLimit(dollars string) (int64, error) {
 	return configs.ParseRunCost(dollars)
 }
 
-func (s uiSettings) SaveEffort(level string) error {
+func (s uiSettings) SaveEffort(ctx context.Context, level string) error {
 	key := "provider." + s.provider + ".effort"
 	var err error
 	if level == "" {
-		_, err = configs.UnsetValue(s.src, key)
+		_, err = configs.UnsetValue(ctx, s.src, key)
 	} else {
-		_, err = configs.SetValue(s.src, key, level)
+		_, err = configs.SetValue(ctx, s.src, key, level)
 	}
 	if err != nil {
 		return err
 	}
-	s.saved(func(cfg *configs.Config) { cfg.Effort = level })
+	s.sessions.useSaved(func(cfg *configs.Config) { cfg.Effort = level })
 	return nil
 }
 
-func (s uiSettings) SaveTheme(name string) error {
-	_, err := configs.SetValue(s.src, themeKey, name)
+func (s uiSettings) SaveTheme(ctx context.Context, name string) error {
+	_, err := configs.SetValue(ctx, s.src, themeKey, name)
 	return err
 }
 
-func (s uiSettings) SaveVerbosity(level string) error {
-	_, err := configs.SetValue(s.src, "ui.verbosity", level)
+func (s uiSettings) SaveVerbosity(ctx context.Context, level string) error {
+	_, err := configs.SetValue(ctx, s.src, "ui.verbosity", level)
 	return err
 }
 
-func (s uiSettings) SaveNotify(setting string) error {
-	_, err := configs.SetValue(s.src, notifyKey, setting)
+func (s uiSettings) SaveNotify(ctx context.Context, setting string) error {
+	_, err := configs.SetValue(ctx, s.src, notifyKey, setting)
 	return err
 }
 
@@ -361,11 +365,11 @@ func (s uiSettings) Web() (bool, error) {
 	return cfg.Web, nil
 }
 
-func (s uiSettings) SaveBuilder(on bool) error {
-	if _, err := configs.SetValue(s.src, configs.BuilderKey, strconv.FormatBool(on)); err != nil {
+func (s uiSettings) SaveBuilder(ctx context.Context, on bool) error {
+	if _, err := configs.SetValue(ctx, s.src, configs.BuilderKey, strconv.FormatBool(on)); err != nil {
 		return err
 	}
-	s.saved(func(cfg *configs.Config) { cfg.Builder = on })
+	s.sessions.useSaved(func(cfg *configs.Config) { cfg.Builder = on })
 	return nil
 }
 
@@ -377,9 +381,16 @@ func (s uiSettings) SavedAutopilot() (bool, error) {
 	return cfg.Autopilot, nil
 }
 
-func (s uiSettings) SaveAutopilot(on bool) error {
-	_, err := configs.SetValue(s.src, configs.AutopilotKey, strconv.FormatBool(on))
-	return err
+func (s uiSettings) SaveAutopilot(ctx context.Context, on bool) error {
+	if _, err := configs.SetValue(ctx, s.src, configs.AutopilotKey, strconv.FormatBool(on)); err != nil {
+		return err
+	}
+	s.sessions.useSaved(func(cfg *configs.Config) { cfg.Autopilot = on })
+	return nil
+}
+
+func (s uiSettings) StartAutopilot(on bool) {
+	s.sessions.startAutopilot(on)
 }
 
 func (s uiSettings) SavedReadOnly() (bool, error) {
@@ -390,9 +401,16 @@ func (s uiSettings) SavedReadOnly() (bool, error) {
 	return cfg.ReadOnly, nil
 }
 
-func (s uiSettings) SaveReadOnly(on bool) error {
-	_, err := configs.SetValue(s.src, configs.ReadOnlyKey, strconv.FormatBool(on))
-	return err
+func (s uiSettings) SaveReadOnly(ctx context.Context, on bool) error {
+	if _, err := configs.SetValue(ctx, s.src, configs.ReadOnlyKey, strconv.FormatBool(on)); err != nil {
+		return err
+	}
+	s.sessions.useSaved(func(cfg *configs.Config) { cfg.ReadOnly = on })
+	return nil
+}
+
+func (s uiSettings) StartReadOnly(on bool) {
+	s.sessions.startReadOnly(on)
 }
 
 func (s uiSettings) ConfigKeys() ([]tui.ConfigKey, error) {
@@ -423,47 +441,54 @@ func (s uiSettings) SetKey(ctx context.Context, key, value string) (string, erro
 	if err := valueWorks(ctx, paths, key, value); err != nil {
 		return "", err
 	}
-	change, err := configs.SetValue(s.src, key, value)
+	change, err := configs.SetValue(ctx, s.src, key, value)
 	if err != nil {
 		return "", err
 	}
 	return change.Literal, nil
 }
 
-func (s uiSettings) UnsetKey(key string) (bool, error) {
-	change, err := configs.UnsetValue(s.src, key)
+func (s uiSettings) UnsetKey(ctx context.Context, key string) (bool, error) {
+	change, err := configs.UnsetValue(ctx, s.src, key)
 	return change.Wrote, err
+}
+
+func (s uiSettings) UseKey(key string) (tui.InUse, error) {
+	return s.sessions.reload.useKey(key)
 }
 
 func (s uiSettings) ListEntries(key string) ([]string, error) {
 	return configs.ListEntries(s.src, key)
 }
 
-func (s uiSettings) AddEntry(key, value string) (string, string, error) {
-	change, err := configs.AddListEntry(s.src, key, value)
+func (s uiSettings) AddEntry(ctx context.Context, key, value string) (string, string, error) {
+	change, err := configs.AddListEntry(ctx, s.src, key, value)
 	return change.Entry, change.Warning, err
 }
 
-func (s uiSettings) RemoveEntry(key, which string) (string, error) {
-	change, err := configs.RemoveListEntry(s.src, key, which)
+func (s uiSettings) RemoveEntry(ctx context.Context, key, which string) (string, error) {
+	change, err := configs.RemoveListEntry(ctx, s.src, key, which)
 	return change.Entry, err
 }
 
-func (s uiSettings) SaveWeb(on bool) error {
-	_, err := configs.SetValue(s.src, webKey, strconv.FormatBool(on))
-	return err
+func (s uiSettings) SaveWeb(ctx context.Context, on bool) error {
+	if _, err := configs.SetValue(ctx, s.src, webKey, strconv.FormatBool(on)); err != nil {
+		return err
+	}
+	s.sessions.useSaved(func(cfg *configs.Config) { cfg.Web = on })
+	return nil
 }
 
-func (s uiSettings) SaveProvider(name string) (bool, error) {
+func (s uiSettings) SaveProvider(ctx context.Context, name string) (bool, error) {
 	cfg, err := loadConfig(s.src.File)
 	if err != nil {
 		return false, err
 	}
 	if name == cfg.Provider {
-		if _, err := configs.SetValue(s.src, providerKey, name); err != nil {
+		if _, err := configs.SetValue(ctx, s.src, providerKey, name); err != nil {
 			return false, err
 		}
-		s.chosen(name)
+		s.sessions.markProvider(name)
 		return false, nil
 	}
 	wiring, ok := providerWirings[name]
@@ -480,20 +505,20 @@ func (s uiSettings) SaveProvider(name string) (bool, error) {
 		return false, err
 	}
 	sources := keySources{configured: facts.KeySource, file: file.New(cfg.Paths.Config, wiring.keyFile), env: env.New(facts.APIKeyEnv), keychain: keychain.New(name, facts.APIKeyEnv)}
-	if _, err := keyservices.Select(context.Background(), facts.KeySource, sources.stores()); err != nil {
+	if _, err := keyservices.Select(ctx, facts.KeySource, sources.stores()); err != nil {
 		if errors.Is(err, keydomain.ErrKeyMissing) {
 			return false, missingProviderKey(name, cfg.User.Model, facts)
 		}
 		return false, fmt.Errorf("%w; nothing was written", err)
 	}
-	if _, err := configs.SetValue(s.src, providerKey, name); err != nil {
+	if _, err := configs.SetValue(ctx, s.src, providerKey, name); err != nil {
 		return false, err
 	}
-	s.chosen(name)
+	s.sessions.markProvider(name)
 	if cfg.User.Model == "" || modelOfProvider(name, cfg.User.Model) {
 		return false, nil
 	}
-	if _, err := configs.UnsetValue(s.src, modelKey); err != nil {
+	if _, err := configs.UnsetValue(ctx, s.src, modelKey); err != nil {
 		return false, err
 	}
 	return true, nil

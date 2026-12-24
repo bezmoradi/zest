@@ -56,21 +56,36 @@ func HideKeysInStop(s conversation.StopReason, keys []string) conversation.StopR
 
 func HideKeysInReply(r conversation.Response, keys []string) conversation.Response {
 	r.Stop = HideKeysInStop(r.Stop, keys)
-	r.Message.Blocks = slices.Clone(r.Message.Blocks)
-	for i := range r.Message.Blocks {
-		b := &r.Message.Blocks[i]
+	r.Message = hideKeysInMessage(r.Message, keys)
+	r.Web = slices.Clone(r.Web)
+	for i, call := range r.Web {
+		r.Web[i] = HideKeysInWebCall(call, keys)
+	}
+	return r
+}
+
+func HideKeysInRequest(r conversation.Request, keys []string) conversation.Request {
+	r.Messages = slices.Clone(r.Messages)
+	for i, m := range r.Messages {
+		if m.Role == conversation.RoleAssistant {
+			r.Messages[i] = hideKeysInMessage(m, keys)
+		}
+	}
+	return r
+}
+
+func hideKeysInMessage(m conversation.Message, keys []string) conversation.Message {
+	m.Blocks = slices.Clone(m.Blocks)
+	for i := range m.Blocks {
+		b := &m.Blocks[i]
 		if hidden := HideKeysInProse(b.Text, keys); hidden != b.Text {
 			b.Text, b.Provider = hidden, conversation.ProviderData{}
 		}
 		b.ToolCall.Input = hideKeysInJSON(b.ToolCall.Input, keys)
 		b.Provider.Raw = hideKeysInJSON(b.Provider.Raw, keys)
 	}
-	r.Message.Blocks = hideSplitKeys(r.Message.Blocks, keys)
-	r.Web = slices.Clone(r.Web)
-	for i, call := range r.Web {
-		r.Web[i] = HideKeysInWebCall(call, keys)
-	}
-	return r
+	m.Blocks = hideSplitKeys(m.Blocks, keys)
+	return m
 }
 
 func HideKeysInWebCall(c conversation.WebCall, keys []string) conversation.WebCall {

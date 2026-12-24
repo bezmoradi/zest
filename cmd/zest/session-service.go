@@ -102,11 +102,12 @@ func sessionSettings(cfg configs.Config, client conversationports.Provider, auto
 			MaxToolCalls:       cfg.MaxToolCalls,
 			MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
 		},
-		Runner:   runnerOf(iso),
-		Snapshot: snapshotSettings(cfg, autopilot, readOnly),
-		ReadOnly: readOnly,
-		Builder:  cfg.Builder,
-		Web:      cfg.Web,
+		Runner:    runnerOf(iso),
+		Snapshot:  snapshotSettings(cfg, autopilot, readOnly),
+		Autopilot: autopilot,
+		ReadOnly:  readOnly,
+		Builder:   cfg.Builder,
+		Web:       cfg.Web,
 	}
 }
 

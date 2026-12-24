@@ -20,6 +20,14 @@ func queueMessage(text string) (string, bool) {
 	return strings.TrimLeft(rest, inputBlanks), true
 }
 
+func (m *model) asMessage(text string) string {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" || !commandLine(trimmed) || m.skillCommand(trimmed) {
+		return text
+	}
+	return queueCommandName + " " + text
+}
+
 func (m *model) showQueueUsage() tea.Cmd {
 	m.emptyInput()
 	m.remember(queueCommandName)

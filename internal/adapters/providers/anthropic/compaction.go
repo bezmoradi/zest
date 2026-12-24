@@ -89,21 +89,21 @@ func readView(messages []domain.Message) viewStart {
 
 func (a *Adapter) trigger(model string) int {
 	p, _ := modelPriceFor(model)
-	if p.longOver > 0 && p.longOver < int64(a.compactAt) {
+	if p.longOver > 0 && p.longOver < int64(a.tuning.Load().CompactAt) {
 		return int(p.longOver)
 	}
-	return a.compactAt
+	return a.tuning.Load().CompactAt
 }
 
 func (a *Adapter) CompactionTrigger(model string) int64 {
-	if a.autoOff || a.compactionOff.Load() {
+	if a.tuning.Load().AutoCompactOff || a.compactionOff.Load() {
 		return 0
 	}
 	return int64(a.trigger(model))
 }
 
 func (a *Adapter) onDemandAt(req domain.Request, onDemand bool) int64 {
-	if a.autoOff || a.compactionOff.Load() {
+	if a.tuning.Load().AutoCompactOff || a.compactionOff.Load() {
 		return 0
 	}
 	var fits int64

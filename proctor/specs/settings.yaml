@@ -2084,7 +2084,7 @@ scenarios:
         expect: { equal: { $.text: "schema_version = 1\n\n[provider.openai]\napi_key_env = \"ST12_NO_KEY\"\n" } }
 
   - id: st-13-settings-web
-    name: /settings has a Web search row; choosing off saves web.enabled = false exactly as zest config set web.enabled false writes it, the row says it waits for a restart of Zest, and choosing on again says on is already in use
+    name: /settings has a Web search row; choosing off saves web.enabled = false exactly as zest config set web.enabled false writes it, the line says it applies from the next prompt and the row shows it, and choosing on again turns it back on
     steps:
       - id: state
         do: zest.run
@@ -2132,7 +2132,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Web search · ↑↓ to move · Enter to choose · Esc to go back", "  off\n› on\nweb search and page reads take effect after a restart of Zest\n"] }
+          contains: { $.stdout_text: ["Web search · ↑↓ to move · Enter to choose · Esc to go back", "  off\n› on\nweb search and page reads change from the next prompt\n"] }
       - id: pick
         do: zest.run
         with: { command: tmux, args: [keys, "st13-${run.id}", Up, Enter] }
@@ -2143,7 +2143,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ web search off after a restart of Zest, and saved for new sessions\n", "› Web search       off, after a restart of Zest\n"] }
+          contains: { $.stdout_text: ["✓ web search off from the next prompt, and saved for new sessions\n", "› Web search       off\n"] }
       - id: saved
         do: files.read
         with: { root: state, path: "keys/st13-${run.id}/config.toml" }
@@ -2168,8 +2168,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Web search       on\n"] }
-          matches: { $.stdout_text: '(?s).*\n  web search on is already in use, and is saved for new sessions\n.*' }
+          contains: { $.stdout_text: ["✓ web search on from the next prompt, and saved for new sessions\n", "› Web search       on\n"] }
       - id: saved-on
         do: files.read
         with: { root: state, path: "keys/st13-${run.id}/config.toml" }
@@ -2470,7 +2469,7 @@ scenarios:
           contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
 
   - id: st-16-settings-all-keys
-    name: the last row of /settings, Advanced, lists every key zest config set takes with its value; Enter on a number opens a field, a bad value shows the error zest config set prints and writes nothing, a good one is saved to config.toml and reloaded as /reload does, an empty field removes the key so its default applies, and a true or false key offers true, false and default
+    name: the last row of /settings, Advanced, lists every key zest config set takes with its value; Enter on a number opens a field, a bad value shows the error zest config set prints and writes nothing, a good one is saved to config.toml and says when it applies, an empty field removes the key so its default applies, and a true or false key offers true, false and default
     steps:
       - id: server
         do: zest.start
@@ -2514,7 +2513,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Advanced · ↑↓ to move · Enter to choose · Esc to go back", "› model.id   ", "\"claude-opus-5-6\"", "then reloaded as /reload does"] }
+          contains: { $.stdout_text: ["Advanced · ↑↓ to move · Enter to choose · Esc to go back", "› model.id   ", "\"claude-opus-5-6\"", "saved in the config file", "applies at once"] }
       - id: to-timeout
         do: zest.run
         with: { command: tmux, args: [repeat, "st16-${run.id}", "22", Down] }

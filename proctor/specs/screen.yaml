@@ -256,7 +256,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n▸ /allowlist-defaults {2}[A-Z][^\n]+\n  /autopilot {11}[A-Z][^\n]+\n  /clear {15}[A-Z][^\n]+\n  /compact {13}[A-Z][^\n]+\n  /context {13}[A-Z][^\n]+\n  /effort {14}[A-Z][^\n]+\n  /exit {16}[A-Z][^\n]+\n  /export {14}[A-Z][^\n]+\n  /extensions {10}[A-Z][^\n]+\n  /fork {16}[A-Z][^\n]+\n  /help {16}[A-Z][^\n]+\n  /hooks {15}[A-Z][^\n]+\n  /model {15}[A-Z][^\n]+\n  /new {17}[A-Z][^\n]+\n  /notes {15}[A-Z][^\n]+\n  /permissions {9}[A-Z][^\n]+\n  /queue {15}[A-Z][^\n]+\n  /quit {16}[A-Z][^\n]+\n  /read\-only {11}[A-Z][^\n]+\n  /reload {14}[A-Z][^\n]+\n  /resume {14}[A-Z][^\n]+\n  /retry {15}[A-Z][^\n]+\n  /review {14}[A-Z][^\n]+\n  /sessions {12}[A-Z][^\n]+\n  /settings {12}[A-Z][^\n]+\n  /shells {14}[A-Z][^\n]+\n  /skills {14}[A-Z][^\n]+\n  /status {14}[A-Z][^\n]+\n  /theme {15}[A-Z][^\n]+\n  /undo {16}[A-Z][^\n]+\n  /update {14}[A-Z][^\n]+\n  /verbosity {11}[A-Z][^\n]+\n─+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n▸ /allowlist-defaults {2}[A-Z][^\n]+\n  /autopilot {11}[A-Z][^\n]+\n  /clear {15}[A-Z][^\n]+\n  /compact {13}[A-Z][^\n]+\n  /context {13}[A-Z][^\n]+\n  /effort {14}[A-Z][^\n]+\n  /exit {16}[A-Z][^\n]+\n  /export {14}[A-Z][^\n]+\n  /extensions {10}[A-Z][^\n]+\n  /fork {16}[A-Z][^\n]+\n  /help {16}[A-Z][^\n]+\n  /hooks {15}[A-Z][^\n]+\n  /model {15}[A-Z][^\n]+\n  /new {17}[A-Z][^\n]+\n  /notes {15}[A-Z][^\n]+\n  /permissions {9}[A-Z][^\n]+\n  /queue {15}[A-Z][^\n]+\n  /quit {16}[A-Z][^\n]+\n  /read\-only {11}[A-Z][^\n]+\n  /reload {14}[A-Z][^\n]+\n  /resume {14}[A-Z][^\n]+\n  /retry {15}[A-Z][^\n]+\n  /review {14}[A-Z][^\n]+\n  /sessions {12}[A-Z][^\n]+\n  /settings {12}[A-Z][^\n]+\n  /shells {14}[A-Z][^\n]+\n  /skills {14}[A-Z][^\n]+\n  /status {14}[A-Z][^\n]+\n  /theme {15}[A-Z][^\n]+\n  /undo {16}[A-Z][^\n]+\n  /update {14}[A-Z][^\n]+\n  /verbosity {11}[A-Z][^\n]+\n  /zest {16}Skill: [^\n]+\n─+\n.*' }
           contains: { $.stdout_text: ["  /clear               Clear the screen; the session goes on, and /new starts a new one\n", "▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowlist\n", "  /autopilot           Run most commands and edits without asking, or ask again\n", "  /compact             Summarize the conversation so far to free context\n", "  /exit                Quit, as exit and quit alone do\n", "  /quit                Quit, as /exit does\n", "  /help                Show this list\n", "  /model               Switch the model for this session or as the default\n", "  /new                 Start a new session\n", "  /permissions         Why Zest asks: autopilot, the allow, deny and ask lists, MCP tools\n", "  /read-only           Offer only the tools that can't change anything, or all again\n", "  /review              Review uncommitted work, or else this branch, with several reviewers\n", "  /status              Session, model, tokens and cost\n", "  /update              Install the newest Zest release, if there is a newer one\n", "  /fork                Start a new session from an earlier prompt of this one\n", "  /hooks               The hooks your config file sets\n", "  /reload              Read config.toml and the theme again\n", "  /export              Save the conversation as Markdown, by default in Zest's exports/ folder\n", "  /resume              Switch to a saved session, or pick one from a list\n", "  /verbosity           How much of each tool call the conversation shows\n", "  /undo                Show what undoing the last task does; /undo yes undoes it\n"] }
       - id: filter
         do: zest.run
@@ -4252,6 +4252,167 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["› keep ${run.id}\n  next\n"] }
+
+  - id: scr-180-text-after-queue-is-always-a-message
+    name: "the text after /queue is a message for the model whatever it says: /queue quit and /queue /new go to the model with no run going and during one, and when a stopped run gives one back, or Up recalls it, it stands behind /queue, so Enter sends it and Zest doesn't close"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/scr180-${run.id}/keep.txt", "keep\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: project-there
+        do: files.read
+        with: {"root": "project", "path": "scr180-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "keep\n"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/scr180-${run.id}/config.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/scr180-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "schema_version = 1"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "One scr180 ${run.id}."}}, {"anthropic": {"text": "Two scr180 ${run.id} arriving slowly word by word", "stream": {"pause": "400ms"}}}, {"anthropic": {"text": "Three scr180 ${run.id}."}}, {"anthropic": {"text": "Four scr180 ${run.id} arriving slowly word by word", "stream": {"pause": "700ms"}}}, {"anthropic": {"text": "Five scr180 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "scr180-${run.id}", "160", "60", "scr180-${run.id}", "scr180-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["scr180-${run.id}"]}
+        eventually: {"within": "20s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: idle
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "scr180-${run.id}", "/queue quit"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: idle-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "scr180-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: idle-sent
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["scr180-${run.id}"]}
+        eventually: {"within": "15s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› quit\n", "One scr180 ${run.id}.", "cursor-row=› Ask Zest to do something\n", "exited=0\n"]}}
+      - id: up
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "scr180-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: recalled
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["scr180-${run.id}"]}
+        eventually: {"within": "15s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /queue quit\n"]}}
+      - id: clear
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "scr180-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["scr180-${run.id}"]}
+        eventually: {"within": "20s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: second
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "scr180-${run.id}", "Go on"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "scr180-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-runs
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["scr180-${run.id}"]}
+        eventually: {"within": "15s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Enter steers · /queue queues"]}}
+      - id: queue
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "scr180-${run.id}", "/queue /new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: queue-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "scr180-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: queued
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["scr180-${run.id}"]}
+        eventually: {"within": "3s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  queued: /new\n"]}}
+      - id: queue-sent
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["scr180-${run.id}"]}
+        eventually: {"within": "25s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› /new\n", "Three scr180 ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": "new session"}}
+      - id: fourth
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "scr180-${run.id}", "Once more"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fourth-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "scr180-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fourth-runs
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["scr180-${run.id}"]}
+        eventually: {"within": "15s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Enter steers · /queue queues"]}}
+      - id: queue-quit
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "scr180-${run.id}", "/queue quit"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: queue-quit-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "scr180-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: quit-queued
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["scr180-${run.id}"]}
+        eventually: {"within": "3s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  queued: quit\n"]}}
+      - id: stop
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "scr180-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: given-back
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["scr180-${run.id}"]}
+        eventually: {"within": "15s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /queue quit\n"]}}
+      - id: again
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "scr180-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: again-sent
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["scr180-${run.id}"]}
+        eventually: {"within": "15s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Five scr180 ${run.id}.", "cursor-row=› Ask Zest to do something\n", "exited=0\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 5, "$.entries[0].body.messages[0].content[0].text": "quit", "$.entries[2].body.messages[4].content[0].text": "/new"}}
 
 tables:
   - id: scr-016-status-folder

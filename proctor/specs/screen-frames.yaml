@@ -871,7 +871,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=  message 20 end\n", "  message 13 end\n"] }
+          contains: { $.stdout_text: ["cursor-row=  message 20 end\n", "  message 17 end\n\n  message 18 end\n\n  message 19 end\n\n  message 20 end\n"] }
           excludes: { $.stdout_text: ["queued:", "more waiting"] }
       - id: no-copy
         do: zest.run

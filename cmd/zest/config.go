@@ -13,8 +13,9 @@ import (
 const allowlistOfferNotice = "/allowlist-defaults offers ls, pwd and git status --porcelain for your allowlist, so they run without asking; git also runs programs the repository's .git/config names. It shows them and asks before adding them."
 
 type userConfig struct {
-	path string
-	mu   sync.Mutex
+	writing sync.Mutex
+	path    string
+	mu      sync.Mutex
 	allowLists
 	deny permission.Denylist
 	ask  permission.Asklist
@@ -39,14 +40,20 @@ func (u *userConfig) ExtensionTools() []permission.ExtensionAllowEntry {
 }
 
 func (u *userConfig) AllowExtensionTool(entry permission.ExtensionAllowEntry) (permission.EffectKind, error) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
+	u.writing.Lock()
+	defer u.writing.Unlock()
 	user, kind, err := configs.AddExtensionTool(u.path, entry)
 	if err != nil {
 		return 0, err
 	}
-	u.allowLists = listsOf(user)
+	u.useLists(user)
 	return kind, nil
+}
+
+func (u *userConfig) useLists(user configs.User) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.allowLists = listsOf(user)
 }
 
 func (u *userConfig) Denylist() permission.Denylist {
@@ -88,13 +95,13 @@ func (u *userConfig) MCPTools() []permission.MCPAllowEntry {
 }
 
 func (u *userConfig) AllowMCPTool(entry permission.MCPAllowEntry) (permission.EffectKind, error) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
+	u.writing.Lock()
+	defer u.writing.Unlock()
 	user, kind, err := configs.AddMCPTool(u.path, entry)
 	if err != nil {
 		return 0, err
 	}
-	u.allowLists = listsOf(user)
+	u.useLists(user)
 	return kind, nil
 }
 
@@ -109,13 +116,13 @@ func (u *userConfig) Path() string {
 }
 
 func (u *userConfig) Add(entries []permission.Entry) (int, error) {
-	u.mu.Lock()
-	defer u.mu.Unlock()
+	u.writing.Lock()
+	defer u.writing.Unlock()
 	user, added, err := configs.AddAllow(u.path, entries)
 	if err != nil {
 		return 0, err
 	}
-	u.allowLists = listsOf(user)
+	u.useLists(user)
 	return added, nil
 }
 

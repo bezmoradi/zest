@@ -176,7 +176,7 @@ func (m *model) onHistory(msg historyMsg) {
 	}
 	past := make([]pastPrompt, 0, len(loaded)+len(m.history))
 	for _, p := range loaded {
-		past = append(past, pastPrompt{text: p.Text, paths: p.Paths, places: p.Places})
+		past = append(past, pastPrompt{text: p.Text, message: true, paths: p.Paths, places: p.Places})
 	}
 	m.giveImages(past)
 	m.history = append(past, m.history...)
@@ -320,7 +320,11 @@ func (m *model) showPastPrompt(prompt pastPrompt, pos int, older bool, found sti
 	if len(prompt.unlabeled) == 0 {
 		paths = prompt.paths
 	}
-	m.setRecalled(m.withGone(prompt.text, prompt.unlabeled, found.gone), paths, prompt.unlabeled)
+	text := m.withGone(prompt.text, prompt.unlabeled, found.gone)
+	if prompt.message {
+		text = m.asMessage(text)
+	}
+	m.setRecalled(text, paths, prompt.unlabeled)
 	m.menuClosed = m.recalled
 	if older && m.input.LineCount() > 1 {
 		m.input.MoveToBegin()
@@ -358,7 +362,7 @@ func (m *model) takeBack() tea.Cmd {
 	return m.lookUpPictures([]pictureLookup{last.lookup()}, func(found []stillNamed) tea.Cmd {
 		m.queued = m.queued[:len(m.queued)-1]
 		m.pastes = nil
-		m.setRecalled(m.restoreQueued(last, "", found[0]), found[0].paths, last.att.byPath)
+		m.setRecalled(m.asMessage(m.restoreQueued(last, "", found[0])), found[0].paths, last.att.byPath)
 		return nil
 	})
 }
@@ -427,7 +431,7 @@ func (m *model) giveQueueBack(found []stillNamed) tea.Cmd {
 		back = "prompts are"
 	}
 	m.queued = nil
-	m.setRecalled(strings.Join(texts, betweenTexts), paths, named)
+	m.setRecalled(m.asMessage(strings.Join(texts, betweenTexts)), paths, named)
 	return m.setHint(fmt.Sprintf(hintReturned, back), true)
 }
 
@@ -447,9 +451,11 @@ func unixLineEndings(text string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
 }
 
+const typedPasteLines = 1000
+
 func (m *model) paste(text string) bool {
 	lines := pastedLines(text)
-	if m.fits(text) && lines <= m.cfg.Display.PasteChipLines && utf8.RuneCountInString(text) <= m.cfg.Display.PasteChipChars {
+	if m.fits(text) && lines <= min(m.cfg.Display.PasteChipLines, typedPasteLines) && utf8.RuneCountInString(text) <= m.cfg.Display.PasteChipChars {
 		return false
 	}
 	m.input.DeleteSelection()

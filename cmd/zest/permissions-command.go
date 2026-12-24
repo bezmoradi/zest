@@ -25,16 +25,16 @@ func newPermissionsCommand(stdout, stderr io.Writer, exitCode *int, sources func
 		Use:   "add <allow|deny|ask> <rule>",
 		Short: "Add a rule, such as zest permissions add allow 'npm *'",
 		Args:  permissionArgs("zest permissions add takes allow, deny or ask and a rule, such as zest permissions add allow 'npm *'"),
-		RunE: func(_ *cobra.Command, args []string) error {
-			return addConfig(stdout, stderr, exitCode, sources(), "permissions."+args[0], args[1])
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return addConfig(cmd.Context(), stdout, stderr, exitCode, sources(), "permissions."+args[0], args[1])
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
 		Use:   "remove <allow|deny|ask> <rule|number>",
 		Short: "Remove a rule, by the rule or its number in zest config show",
 		Args:  permissionArgs("zest permissions remove takes allow, deny or ask and a rule or its number, such as zest permissions remove allow 'npm *'"),
-		RunE: func(_ *cobra.Command, args []string) error {
-			return removeConfig(stdout, exitCode, sources(), "permissions."+args[0], args[1])
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return removeConfig(cmd.Context(), stdout, exitCode, sources(), "permissions."+args[0], args[1])
 		},
 	})
 	return cmd

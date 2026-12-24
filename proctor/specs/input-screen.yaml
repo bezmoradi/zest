@@ -8869,7 +8869,11 @@ scenarios:
         expect: {"equal": {"$.exists": true}}
       - id: text
         do: zest.run
-        with: {"command": "fixture", "args": ["lines", "project/ins96-${run.id}.txt", "9999"]}
+        with: {"command": "fixture", "args": ["lines", "project/ins96-${run.id}.txt", "999"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: end-text
+        do: zest.run
+        with: {"command": "fixture", "args": ["lines", "project/ins96-end-${run.id}.txt", "9"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: text-there
         do: files.read
@@ -8895,24 +8899,159 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
-      - id: paste
+      - id: paste-1
         do: zest.run
         with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins96-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-1
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "a"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-1
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDa\n"]}}
+      - id: paste-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins96-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "b"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDb\n"]}}
+      - id: paste-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins96-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-3
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDc\n"]}}
+      - id: paste-4
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins96-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-4
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "d"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-4
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDd\n"]}}
+      - id: paste-5
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins96-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-5
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "e"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-5
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDe\n"]}}
+      - id: paste-6
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins96-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-6
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "f"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-6
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDf\n"]}}
+      - id: paste-7
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins96-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-7
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "g"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-7
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDg\n"]}}
+      - id: paste-8
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins96-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-8
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "h"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-8
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDh\n"]}}
+      - id: paste-9
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins96-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-9
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "i"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-9
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDi\n"]}}
+      - id: paste-10
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins96-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-10
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "j"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-10
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDj\n"]}}
+      - id: paste
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins96-end-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "!"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: pasted
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END!\n"]}}
       - id: line
         do: zest.run
+        wait: 500ms
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-j"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: full
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END\n", "! the input is full at 10,000 lines: send it, or paste the rest"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END!\n", "! the input is full at 10,000 lines: send it, or paste the rest"]}}
       - id: more
         do: zest.run
         with: {"command": "tmux", "args": ["paste", "s-${run.id}", "x\ny"]}
@@ -8921,7 +9060,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END[pasted text, 2 lines]\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END![pasted text, 2 lines]\n"]}}
       - id: send
         do: zest.run
         wait: 900ms
@@ -8935,7 +9074,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.unmatched": 0, "$.count": 1}, "matches": {"$.entries[0].body.messages[0].content[0].text": "^(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){999}1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nENDx\\ny$"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}, "matches": {"$.entries[0].body.messages[0].content[0].text": "^(?:(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){99}1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nEND[a-j]){10}1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nEND!x\\ny$"}}
 
   - id: ins-97-draft-sent-in-a-fork-stays-gone
     name: "an unsent text that waits when you fork and that you send in the fork doesn't come back in the session you forked; until it is sent, that session keeps it"
@@ -9716,7 +9855,11 @@ scenarios:
         expect: {"equal": {"$.exists": true}}
       - id: text
         do: zest.run
-        with: {"command": "fixture", "args": ["lines", "project/ins104-${run.id}.txt", "9999"]}
+        with: {"command": "fixture", "args": ["lines", "project/ins104-${run.id}.txt", "999"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: end-text
+        do: zest.run
+        with: {"command": "fixture", "args": ["lines", "project/ins104-end-${run.id}.txt", "9"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: text-there
         do: files.read
@@ -9742,15 +9885,149 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
-      - id: paste
+      - id: paste-1
         do: zest.run
         with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins104-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-1
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "a"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-1
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDa\n"]}}
+      - id: paste-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins104-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "b"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDb\n"]}}
+      - id: paste-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins104-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-3
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-3
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDc\n"]}}
+      - id: paste-4
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins104-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-4
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "d"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-4
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDd\n"]}}
+      - id: paste-5
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins104-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-5
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "e"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-5
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDe\n"]}}
+      - id: paste-6
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins104-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-6
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "f"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-6
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDf\n"]}}
+      - id: paste-7
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins104-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-7
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "g"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-7
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDg\n"]}}
+      - id: paste-8
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins104-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-8
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "h"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-8
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDh\n"]}}
+      - id: paste-9
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins104-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-9
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "i"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-9
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDi\n"]}}
+      - id: paste-10
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins104-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark-10
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "j"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pasted-10
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  ENDj\n"]}}
+      - id: paste
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins104-end-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "!"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: pasted
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END!\n"]}}
       - id: more
         do: zest.run
         wait: 900ms
@@ -9760,7 +10037,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END[pasted text, 2 lines]\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END![pasted text, 2 lines]\n"]}}
       - id: later
         do: zest.run
         wait: 900ms
@@ -9770,7 +10047,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END[pasted text, 2 lines][pasted text, 3 lines]\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END![pasted text, 2 lines][pasted text, 3 lines]\n"]}}
       - id: one-line
         do: zest.run
         wait: 900ms
@@ -9780,7 +10057,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END[pasted text, 2 lines][pasted text, 3 lines]later\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END![pasted text, 2 lines][pasted text, 3 lines]later\n"]}}
       - id: send
         do: zest.run
         wait: 900ms
@@ -9794,7 +10071,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.unmatched": 0, "$.count": 1}, "matches": {"$.entries[0].body.messages[0].content[0].text": "^(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){999}1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nENDx\\nyv\\nw\\nzlater$"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}, "matches": {"$.entries[0].body.messages[0].content[0].text": "^(?:(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){99}1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nEND[a-j]){10}1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nEND!x\\nyv\\nw\\nzlater$"}}
 
   - id: ins-105-lost-text-of-a-fork-is-named
     name: "an unsent text that waits in a fork without a prompt is lost when another Zest changed what waits in the session you forked: closing says so in one line, and what the other Zest left stays"
@@ -10016,3 +10293,92 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.unmatched": 0, "$.count": 2}, "matches": {"$.entries[1].body.messages[-1].content[-1].text": "^(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){900}END$"}}
+
+  - id: ins-190-a-paste-over-a-thousand-lines-is-a-chip
+    name: "a paste of more than 1,000 lines is a chip though ui.paste_chip_lines allows 10,000, one of 1,000 lines stands in the input as text, and the model gets all of both"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ins190-${run.id}/keep.txt", "keep\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: project-there
+        do: files.read
+        with: {"root": "project", "path": "ins190-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "keep\n"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ins190-${run.id}/config.toml", "schema_version = 1\n[ui]\npaste_chip_chars = 1000000\npaste_chip_lines = 10000\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/ins190-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "paste_chip_lines = 10000"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "One ins190 ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "ins190-${run.id}", "160", "60", "ins190-${run.id}", "ins190-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ins190-${run.id}"]}
+        eventually: {"within": "20s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: short-file
+        do: zest.run
+        with: {"command": "fixture", "args": ["lines", "project/ins190-${run.id}/short.txt", "999"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: long-file
+        do: zest.run
+        with: {"command": "fixture", "args": ["lines", "project/ins190-${run.id}/long.txt", "1000"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: files-there
+        do: files.read
+        with: {"root": "project", "path": "ins190-${run.id}/long.txt"}
+        expect: {"equal": {"$.exists": true}}
+      - id: short
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "ins190-${run.id}", "ins190-${run.id}/short.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: short-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ins190-${run.id}"]}
+        eventually: {"within": "15s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END\n"]}, "excludes": {"$.stdout_text": "[pasted text"}}
+      - id: long
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "ins190-${run.id}", "ins190-${run.id}/long.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: long-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ins190-${run.id}"]}
+        eventually: {"within": "15s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=  END[pasted text, 1001 lines]\n"]}}
+      - id: send
+        do: zest.run
+        wait: 500ms
+        with: {"command": "tmux", "args": ["keys", "ins190-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ins190-${run.id}"]}
+        eventually: {"within": "15s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One ins190 ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 1}, "matches": {"$.entries[0].body.messages[0].content[0].text": "^(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){99}1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nEND(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){100}END$"}}

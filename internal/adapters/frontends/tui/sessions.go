@@ -501,7 +501,7 @@ func tokensInContext(n int64) string {
 func (m *model) commitResumed(s Session) {
 	id := m.reveal(s.Info.ID)
 	model := m.friendlyModel(s.Info.Model)
-	texts, earlier := resumedTexts(s.History, s.Typed, s.FromZest, s.Web, m.cfg.Display.ResumedMessages)
+	texts, earlier := resumedTexts(s.History, s.Typed, s.FromZest, s.WebCalls, m.cfg.Display.ResumedMessages)
 	draws := make([]func() []string, 0, len(texts))
 	for _, t := range texts {
 		draws = append(draws, m.pastLines(t))

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -136,15 +137,20 @@ func (m *model) answerDefaults(add bool) {
 		return
 	}
 	path := m.revealLine(m.cfg.Allowlist.Path())
-	added, err := m.cfg.Allowlist.Add(entries)
-	switch {
-	case err != nil:
-		m.commitWarning("couldn't add to the allowlist: " + m.sanitize(err.Error()))
-	case added == 0:
-		m.commitInfo([]span{{"nothing added: the allowlist in " + path + " already has them", m.th.muted}})
-	default:
-		m.commitDone([]span{{fmt.Sprintf("added %s to the allowlist in %s", agentdomain.CountOf(added, "entry", "entries"), path), m.th.plain}})
-	}
+	allowlist, added := m.cfg.Allowlist, 0
+	m.save(func(context.Context) (err error) {
+		added, err = allowlist.Add(entries)
+		return err
+	}, func(err error) {
+		switch {
+		case err != nil:
+			m.commitWarning("couldn't add to the allowlist: " + m.sanitize(err.Error()))
+		case added == 0:
+			m.commitInfo([]span{{"nothing added: the allowlist in " + path + " already has them", m.th.muted}})
+		default:
+			m.commitDone([]span{{fmt.Sprintf("added %s to the allowlist in %s", agentdomain.CountOf(added, "entry", "entries"), path), m.th.plain}})
+		}
+	})
 }
 
 func (m *model) commitEdit(change permission.EditChange) {

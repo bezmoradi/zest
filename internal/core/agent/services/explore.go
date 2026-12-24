@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -116,6 +117,18 @@ func (rn *run) explore(ctx context.Context, callID string, a permission.Action) 
 	})
 	rn.helpers.add(h)
 	return rn.ask(ctx, callID, h, a)
+}
+
+var _ ports.ExploreModelSwitch = (*Runner)(nil)
+
+func (r *Runner) SetExploreModel(model string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.activeRun != "" {
+		return ErrBusy
+	}
+	r.cfg.ExploreModel = model
+	return nil
 }
 
 func (rn *run) ask(ctx context.Context, callID string, h *exploreHelper, a permission.Action) domain.ExploreResult {

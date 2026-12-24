@@ -174,12 +174,11 @@ func (m *model) forkOpened(s Session, f *forkOpening) tea.Cmd {
 		}
 	}
 	m.keepSessionOnly()
-	if f.autopilot && s.Autopilot != nil {
-		if err := s.Autopilot.SetAutopilot(m.parent, true); err != nil {
-			m.commitWarning("couldn't keep autopilot on in the forked session: " + m.sanitize(err.Error()))
-		} else {
-			m.autopilotOn = true
+	if s.Autopilot != nil && f.autopilot != m.autopilotOn {
+		if err := s.Autopilot.SetAutopilot(m.parent, f.autopilot); err != nil {
+			m.commitWarning("couldn't keep autopilot " + onOff(f.autopilot) + " in the forked session: " + m.sanitize(err.Error()))
 		}
+		m.autopilotOn = s.Autopilot.Autopilot()
 	}
 	m.commitDone([]span{{"forked session ", m.th.muted}, {m.reveal(s.Info.ID), m.th.accent}, {" from prompt " + strconv.Itoa(f.point.N) + " of ", m.th.muted}, {m.reveal(f.from), m.th.plain}})
 	if len(f.undone) > 0 {
@@ -211,7 +210,7 @@ func (m *model) forkOpened(s Session, f *forkOpening) tea.Cmd {
 	m.pastes = chips
 	unlabeled := m.numberImages(others, m.nextImageNumber(f.point.Text))
 	return tea.Batch(flushed, m.lookUpPictures([]pictureLookup{{text: f.point.Text, unlabeled: unlabeled}}, func(found []stillNamed) tea.Cmd {
-		m.setRecalled(m.withGone(f.point.Text, unlabeled, found[0].gone), found[0].paths, unlabeled)
+		m.setRecalled(m.asMessage(m.withGone(f.point.Text, unlabeled, found[0].gone)), found[0].paths, unlabeled)
 		return nil
 	}))
 }

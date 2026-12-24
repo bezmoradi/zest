@@ -42,7 +42,6 @@ type SessionDeps struct {
 type SessionConfig struct {
 	ZestVersion           string
 	ResendInterruptedOnce bool
-	Autopilot             bool
 	HiddenKeys            []string
 	WaysOn                domain.WaysOn
 }
@@ -57,6 +56,7 @@ type SessionSettings struct {
 	ChecksMustFinish bool
 	Runner           string
 	Snapshot         []session.Setting
+	Autopilot        bool
 	ReadOnly         bool
 	Builder          bool
 	Web              bool
@@ -235,7 +235,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Skills:                sess.Skills.List,
 		ResendBlocks:          sess.State.NoUserMessageSinceCompaction,
 		ResendNotes:           len(sess.State.History) > 0 && !sess.State.NoUserMessageSinceCompaction,
-		Autopilot:             s.cfg.Autopilot,
+		Autopilot:             settings.Autopilot,
 		ReadOnly:              settings.ReadOnly,
 		LeftReadOnly:          sess.LeftReadOnly,
 		LastEnd:               sess.State.LastEnd,

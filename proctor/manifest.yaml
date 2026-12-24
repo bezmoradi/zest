@@ -125,6 +125,8 @@ specifications:
     path: specs/welcome.yaml
   - id: settings
     path: specs/settings.yaml
+  - id: settings-apply
+    path: specs/settings-apply.yaml
   - id: pricing
     path: specs/pricing.yaml
   - id: screen

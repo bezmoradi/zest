@@ -34,15 +34,18 @@ func (m *model) readOnlyCommand(args []string) tea.Cmd {
 			m.commitDone([]span{{"read-only: off", m.th.plain}})
 			return nil
 		}
-		return m.askLeave(false)
+		return m.askLeave(func() tea.Cmd {
+			m.switchReadOnly(false)
+			return nil
+		})
 	}
 	m.switchReadOnly(true)
 	return nil
 }
 
-func (m *model) askLeave(fromSettings bool) tea.Cmd {
+func (m *model) askLeave(leave func() tea.Cmd) tea.Cmd {
 	m.localPrompt++
-	return m.openPrompt(&pendingApproval{kind: promptLeave, id: localPromptBase + m.localPrompt, fromSettings: fromSettings})
+	return m.openPrompt(&pendingApproval{kind: promptLeave, id: localPromptBase + m.localPrompt, leave: leave})
 }
 
 func (m *model) hooksOffNote() string {
@@ -76,19 +79,21 @@ func (m *model) runningShellsNote() string {
 	}
 }
 
-func (m *model) answerLeave(leave bool) {
-	fromSettings := m.approval.fromSettings
-	m.closeApproval()
-	switch {
-	case !leave:
-		m.commitInfo([]span{{"read-only: still on", m.th.muted}})
-	case !fromSettings:
-		m.switchReadOnly(false)
-	default:
-		if err := m.chooseMode(settingReadOnly, "off"); err != nil {
-			m.commitFailure(err, "")
-		}
+func (m *model) leaveInSettings() tea.Cmd {
+	if err := m.chooseMode(settingReadOnly, "off"); err != nil {
+		m.commitFailure(err, "")
 	}
+	return nil
+}
+
+func (m *model) answerLeave(leave bool) tea.Cmd {
+	then := m.approval.leave
+	m.closeApproval()
+	if !leave {
+		m.commitInfo([]span{{"read-only: still on", m.th.muted}})
+		return nil
+	}
+	return then()
 }
 
 func (m *model) carryReadOnly(previous bool) {

@@ -8,12 +8,11 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
-	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 )
 
 type providerChange struct {
 	cfg      configs.Config
-	provider conversationports.Provider
+	provider wiredProvider
 	view     *tui.ProviderSwitch
 	notices  []string
 }
@@ -94,14 +93,14 @@ func (s *uiSessions) adoptProvider(change *providerChange) {
 	s.mu.Unlock()
 }
 
-func (s *uiSessions) currentProvider() conversationports.Provider {
+func (s *uiSessions) currentProvider() wiredProvider {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.provider
 }
 
 func (s *uiSessions) settings(provider string) uiSettings {
-	return uiSettings{src: configSources(s.configFile), path: s.configPath, provider: provider, chosen: s.markProvider, saved: s.useSaved}
+	return uiSettings{src: configSources(s.configFile), path: s.configPath, provider: provider, sessions: s}
 }
 
 func (s *uiSessions) useSaved(change func(cfg *configs.Config)) {

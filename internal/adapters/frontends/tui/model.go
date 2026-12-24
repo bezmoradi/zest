@@ -85,32 +85,32 @@ const (
 )
 
 type pendingApproval struct {
-	kind         promptKind
-	id           uint64
-	req          permission.ApprovalRequest
-	reply        chan<- permission.Answer
-	call         session.RunningCall
-	choose       chan<- session.RecoveryChoice
-	quiet        time.Time
-	viewed       time.Time
-	held         *tea.KeyPressMsg
-	heldDoes     string
-	stray        string
-	texting      bool
-	draft        bool
-	sent         bool
-	scroll       int
-	scrolled     bool
-	always       *alwaysChoice
-	session      bool
-	batch        bool
-	repaint      bool
-	leftovers    []session.Leftover
-	fromSettings bool
-	defaults     []permission.Entry
-	question     agentdomain.DoorQuestion
-	answerTo     chan<- questionReply
-	typed        string
+	kind      promptKind
+	id        uint64
+	req       permission.ApprovalRequest
+	reply     chan<- permission.Answer
+	call      session.RunningCall
+	choose    chan<- session.RecoveryChoice
+	quiet     time.Time
+	viewed    time.Time
+	held      *tea.KeyPressMsg
+	heldDoes  string
+	stray     string
+	texting   bool
+	draft     bool
+	sent      bool
+	scroll    int
+	scrolled  bool
+	always    *alwaysChoice
+	session   bool
+	batch     bool
+	repaint   bool
+	leftovers []session.Leftover
+	leave     func() tea.Cmd
+	defaults  []permission.Entry
+	question  agentdomain.DoorQuestion
+	answerTo  chan<- questionReply
+	typed     string
 }
 
 type alwaysChoice struct {
@@ -267,6 +267,8 @@ type model struct {
 	reading       pictureJob
 	morePictures  []pictureJob
 	slowPictures  bool
+	saves         []*saveJob
+	startWith     map[settingKind]bool
 	held          []heldMsg
 	arrived       time.Time
 	lastImage     int
@@ -407,7 +409,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	before := m.input.Value()
-	cmd := tea.Batch(m.update(msg), m.releaseBehind(), m.releaseHeld(), m.goOnIfLifted(), m.wakeAfterTheList())
+	cmd := tea.Batch(m.update(msg), m.releaseBehind(), m.releaseHeld(), m.goOnIfLifted(), m.wakeAfterTheList(), m.startSave())
 	m.noteEdit(before)
 	m.refreshPlaceholder()
 	m.syncMenu()
@@ -417,6 +419,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) update(msg tea.Msg) tea.Cmd {
+	if k, ok := msg.(tea.KeyPressMsg); ok && m.quitting && k.Keystroke() == "ctrl+c" {
+		m.stopSaves()
+	}
 	if m.quitting && typedByUser(msg) {
 		m.late = append(m.late, heldMsg{msg: msg, at: m.arrived})
 		return nil
@@ -606,8 +611,10 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case undoPlannedMsg:
 		return m.onUndoPlanned(msg)
-	case keySavedMsg:
-		m.onKeySaved(msg)
+	case savedMsg:
+		m.onSaved(msg)
+	case slowSaveMsg:
+		m.onSlowSave(msg)
 		return nil
 	case undoProgressMsg:
 		return m.onUndoProgress(msg)
@@ -704,7 +711,7 @@ func (m *model) flush() tea.Cmd {
 		return nil
 	}
 	if len(m.queue) == 0 || !m.ready {
-		if m.quitting {
+		if m.quitting && len(m.saves) == 0 {
 			m.typedInput.release()
 			return tea.Quit
 		}
@@ -766,7 +773,7 @@ func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 	m.commitUser(shown)
 	m.commitAttached(att.listed)
 	m.lastImage = max(m.lastImage, att.last)
-	m.rememberPrompt(pastPrompt{text: prompt, chips: att.chips, unlabeled: att.byPath, paths: conversation.ImagePaths(att.images), places: []session.PromptPlace{{Session: m.session.Info.ID}}})
+	m.rememberPrompt(pastPrompt{text: prompt, message: true, chips: att.chips, unlabeled: att.byPath, paths: conversation.ImagePaths(att.images), places: []session.PromptPlace{{Session: m.session.Info.ID}}})
 	m.promptSent()
 	return m.startWork(unlabeledRun, m.runPrompt(prompt, att.images))
 }

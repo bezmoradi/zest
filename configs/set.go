@@ -2,6 +2,7 @@ package configs
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -65,7 +66,7 @@ func KeyChoices(src Sources, key string) []string {
 	if kindOf(key) == kindBool {
 		return []string{"true", "false"}
 	}
-	if key == "provider.name" {
+	if key == providerNameKey {
 		return sortedKeys(src.Providers)
 	}
 	if rest, ok := strings.CutPrefix(key, providerPrefix); ok && strings.HasSuffix(rest, ".key_source") {
@@ -116,6 +117,8 @@ type Change struct {
 	Path    string
 	Literal string
 	Wrote   bool
+
+	StillWrong error
 }
 
 func SettableKeys(src Sources) []string {
@@ -141,7 +144,10 @@ func SettableKeys(src Sources) []string {
 	return keys
 }
 
-const providerPrefix = "provider."
+const (
+	providerPrefix  = "provider."
+	providerNameKey = "provider.name"
+)
 
 func lastProviderKey(keys []string) int {
 	last := len(keys) - 1
@@ -176,7 +182,7 @@ const (
 	unsetCommand = "unset"
 )
 
-func SetValue(src Sources, key, value string) (Change, error) {
+func SetValue(ctx context.Context, src Sources, key, value string) (Change, error) {
 	if err := checkKey(src, key, setCommand); err != nil {
 		return Change{}, err
 	}
@@ -184,14 +190,14 @@ func SetValue(src Sources, key, value string) (Change, error) {
 	if err != nil {
 		return Change{}, err
 	}
-	return edit(src, key, &literal, want)
+	return edit(ctx, src, key, &literal, want)
 }
 
-func UnsetValue(src Sources, key string) (Change, error) {
+func UnsetValue(ctx context.Context, src Sources, key string) (Change, error) {
 	if err := checkKey(src, key, unsetCommand); err != nil {
 		return Change{}, err
 	}
-	return edit(src, key, nil, nil)
+	return edit(ctx, src, key, nil, nil)
 }
 
 func GetValue(src Sources, key string) (Setting, error) {
@@ -358,7 +364,7 @@ func parseValue(key, value string) (string, any, error) {
 	return Quote(value), value, nil
 }
 
-func edit(src Sources, key string, literal *string, want any) (_ Change, err error) {
+func edit(ctx context.Context, src Sources, key string, literal *string, want any) (_ Change, err error) {
 	paths, err := Locate(src)
 	if err != nil {
 		return Change{}, err
@@ -372,7 +378,7 @@ func edit(src Sources, key string, literal *string, want any) (_ Change, err err
 	if err != nil {
 		return Change{}, err
 	}
-	unlock, err := lockFile(target)
+	unlock, err := lockFile(ctx, target)
 	if err != nil {
 		return Change{}, err
 	}
@@ -395,7 +401,7 @@ func edit(src Sources, key string, literal *string, want any) (_ Change, err err
 	}
 	_, broken := loadable(src, paths, path, data)
 	wasLoadable := broken == nil
-	if err := holds(src, paths, path, updated, parts, want, wasLoadable); err != nil {
+	if change.StillWrong, err = holds(src, paths, path, updated, parts, want, wasLoadable); err != nil {
 		return Change{}, fmt.Errorf("%w; nothing was written", err)
 	}
 	if bytes.Equal(updated, data) {
@@ -409,7 +415,7 @@ func edit(src Sources, key string, literal *string, want any) (_ Change, err err
 	if err != nil {
 		return Change{}, fmt.Errorf("reading %s again: %w", path, err)
 	}
-	if err := holds(src, paths, path, written, parts, want, wasLoadable); err != nil {
+	if change.StillWrong, err = holds(src, paths, path, written, parts, want, wasLoadable); err != nil {
 		return Change{}, fmt.Errorf("%s changed after it was written: %w", path, err)
 	}
 	return change, nil
@@ -442,28 +448,66 @@ func loadable(src Sources, paths Paths, path string, data []byte) (Config, error
 	return settle(src, paths, user)
 }
 
-func holds(src Sources, paths Paths, path string, data []byte, parts []string, want any, wasLoadable bool) error {
-	cfg, err := loadable(src, paths, path, data)
+func holds(src Sources, paths Paths, path string, data []byte, parts []string, want any, wasLoadable bool) (stillWrong, err error) {
+	doc, err := decodeDoc(path, data)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	cfg, problem := loadable(src, paths, path, data)
+	if problem != nil {
+		if wasLoadable {
+			return nil, problem
+		}
+		if cfg, err = alone(src, paths, path, doc, parts); err != nil {
+			return nil, err
+		}
 	}
 	if src.Startable != nil {
 		if err := src.Startable(strings.Join(parts, "."), wasLoadable, cfg); err != nil {
-			return &ValueError{Problem: err.Error()}
+			return nil, &ValueError{Problem: err.Error()}
 		}
-	}
-	doc, err := decodeDoc(path, data)
-	if err != nil {
-		return err
 	}
 	got, ok := lookup(doc, parts)
 	if want == nil && !ok {
-		return nil
+		return problem, nil
 	}
 	if want == nil || !ok || got != want {
-		return fmt.Errorf("the file wouldn't hold exactly the new value of %s", strings.Join(parts, "."))
+		return nil, fmt.Errorf("the file wouldn't hold exactly the new value of %s", strings.Join(parts, "."))
 	}
-	return nil
+	return problem, nil
+}
+
+func alone(src Sources, paths Paths, path string, doc map[string]any, parts []string) (Config, error) {
+	only := map[string]any{}
+	if version, ok := doc[schemaKey]; ok {
+		only[schemaKey] = version
+	}
+	provider := strings.Split(providerNameKey, ".")
+	if name, ok := lookup(doc, provider); ok {
+		if text, isText := name.(string); isText && src.Providers[text] != nil {
+			place(only, provider, name)
+		}
+	}
+	if value, ok := lookup(doc, parts); ok {
+		place(only, parts, value)
+	}
+	user, err := validateUser(path, only)
+	if err != nil {
+		return Config{}, err
+	}
+	return settle(src, paths, user)
+}
+
+func place(doc map[string]any, parts []string, value any) {
+	for _, name := range parts[:len(parts)-1] {
+		table, ok := doc[name].(map[string]any)
+		if !ok {
+			table = map[string]any{}
+			doc[name] = table
+		}
+		doc = table
+	}
+	doc[parts[len(parts)-1]] = value
 }
 
 func lookup(doc map[string]any, parts []string) (any, bool) {

@@ -264,7 +264,7 @@ func (rn *run) traceUnrun(call conversation.ToolCall, out domain.Outcome) {
 		name = unknownToolName
 	}
 	rn.trace("tool", "call_id", call.ID, "tool", name, "status", string(resultStatus(out)), "duration_ms", int64(0),
-		"arguments", contracts.Content(func() any { return string(call.Input) }),
+		"arguments", rn.tracedArguments(call),
 		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys).Content }))
 }
 
@@ -339,6 +339,7 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	if blocked {
 		return nil, out, h
 	}
+	autopilot = autopilot && rn.Autopilot()
 	asked := time.Now()
 	decision, err := rn.decide(call.ID, prepared, autopilot, warningLines(warned), later)
 	*denied = err == nil && refusedByDecision(decision)
@@ -468,7 +469,7 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 		out = notRun(domain.NotRunInterrupted)
 	}
 	rn.trace("tool", "call_id", a.id, "tool", a.prepared.Tool, "status", string(resultStatus(out)), "duration_ms", since(r.started),
-		"arguments", contracts.Content(func() any { return string(a.call.Input) }),
+		"arguments", rn.tracedArguments(a.call),
 		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys).Content }))
 	if err := rn.emitHelperEvents(a.id); err != nil {
 		return out, haltFor(err)

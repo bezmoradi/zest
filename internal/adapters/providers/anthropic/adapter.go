@@ -27,17 +27,15 @@ const (
 )
 
 type Config struct {
-	BaseURL        string
-	Keys           keyports.KeyStore
-	Effort         string
-	Logger         contracts.Logger
-	CompactAt      int
-	MaxRetries     int
-	AutoCompactOff bool
-	CacheOneHour   bool
-	Tracer         contracts.Tracer
-	Sanitizer      contracts.Sanitizer
-	HideKeys       func(text string) string
+	BaseURL      string
+	Keys         keyports.KeyStore
+	Effort       string
+	Logger       contracts.Logger
+	Tuning       wire.Tuning
+	CacheOneHour bool
+	Tracer       contracts.Tracer
+	Sanitizer    contracts.Sanitizer
+	HideKeys     func(text string) string
 }
 
 type Adapter struct {
@@ -48,14 +46,12 @@ type Adapter struct {
 	client        *http.Client
 	effort        atomic.Pointer[string]
 	logger        contracts.Logger
-	compactAt     int
-	autoOff       bool
+	tuning        atomic.Pointer[wire.Tuning]
 	compactionOff atomic.Bool
 	tracer        contracts.Tracer
 	sanitizer     contracts.Sanitizer
 	hideKeys      func(text string) string
 	custom        bool
-	retries       int
 }
 
 var _ ports.Provider = (*Adapter)(nil)
@@ -81,12 +77,6 @@ func New(cfg Config) (*Adapter, error) {
 	if strings.TrimSpace(cfg.Effort) != cfg.Effort {
 		return nil, fmt.Errorf("anthropic provider: effort %q has surrounding spaces", cfg.Effort)
 	}
-	if cfg.CompactAt < MinCompactAtTokens {
-		return nil, fmt.Errorf("anthropic provider: the compaction trigger must be at least %d tokens, got %d", MinCompactAtTokens, cfg.CompactAt)
-	}
-	if cfg.MaxRetries < 0 || cfg.MaxRetries > wire.MaxRetries {
-		return nil, fmt.Errorf("anthropic provider: the retry count must be from 0 to %d, got %d", wire.MaxRetries, cfg.MaxRetries)
-	}
 	a := &Adapter{
 		server:   server,
 		endpoint: endpoint,
@@ -96,13 +86,10 @@ func New(cfg Config) (*Adapter, error) {
 			return http.ErrUseLastResponse
 		}},
 		logger:    cfg.Logger,
-		compactAt: cfg.CompactAt,
-		autoOff:   cfg.AutoCompactOff,
 		tracer:    cfg.Tracer,
 		sanitizer: cfg.Sanitizer,
 		hideKeys:  cfg.HideKeys,
 		custom:    endpoint != defaultEndpoint,
-		retries:   cfg.MaxRetries,
 	}
 	if a.logger == nil {
 		a.logger = nopLogger{}
@@ -111,7 +98,18 @@ func New(cfg Config) (*Adapter, error) {
 		a.cache = cacheOneHour
 	}
 	a.effort.Store(&cfg.Effort)
+	if err := a.Retune(cfg.Tuning); err != nil {
+		return nil, err
+	}
 	return a, nil
+}
+
+func (a *Adapter) Retune(t wire.Tuning) error {
+	if err := t.Validate(MinCompactAtTokens); err != nil {
+		return fmt.Errorf("anthropic provider: %w", err)
+	}
+	a.tuning.Store(&t)
+	return nil
 }
 
 func (a *Adapter) Effort() string {

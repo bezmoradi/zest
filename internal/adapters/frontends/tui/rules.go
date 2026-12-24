@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"strconv"
 	"strings"
 )
@@ -104,12 +105,13 @@ func (m *model) ruleChosen(value string) {
 			return
 		}
 		r := p.rules[at]
-		removed, err := m.cfg.Settings.RemoveEntry(r.key, strconv.Itoa(r.index))
-		if err != nil {
-			p.problem = m.sanitize(err.Error())
-			return
-		}
-		m.rulesChanged([]span{{"removed ", m.th.muted}, {m.reveal(removed), m.th.plain}, {" from " + r.key, m.th.muted}}, "")
+		settings, removed := m.cfg.Settings, ""
+		m.saveInPanel(panelSaving, func(ctx context.Context) (err error) {
+			removed, err = settings.RemoveEntry(ctx, r.key, strconv.Itoa(r.index))
+			return err
+		}, func() {
+			m.rulesChanged(p, []span{{"removed ", m.th.muted}, {m.reveal(removed), m.th.plain}, {" from " + r.key, m.th.muted}}, "")
+		})
 	}
 }
 
@@ -138,16 +140,20 @@ var ruleAbout = map[string]string{
 }
 
 func (m *model) saveRule(key, value string) {
-	added, warning, err := m.cfg.Settings.AddEntry(key, value)
-	if err != nil {
-		m.panel.problem = m.sanitize(err.Error())
-		return
-	}
-	m.rulesChanged([]span{{"added ", m.th.muted}, {m.reveal(added), m.th.plain}, {" to " + key, m.th.muted}}, m.reveal(warning))
+	p, settings := m.panel, m.cfg.Settings
+	added, warning := "", ""
+	m.saveInPanel(panelSaving, func(ctx context.Context) (err error) {
+		added, warning, err = settings.AddEntry(ctx, key, value)
+		return err
+	}, func() {
+		m.rulesChanged(p, []span{{"added ", m.th.muted}, {m.reveal(added), m.th.plain}, {" to " + key, m.th.muted}}, m.reveal(warning))
+	})
 }
 
-func (m *model) rulesChanged(line []span, warning string) {
-	m.panel = nil
+func (m *model) rulesChanged(p *settingsPanel, line []span, warning string) {
+	if m.panel == p {
+		m.panel = nil
+	}
 	m.commitDone(line)
 	if warning != "" {
 		m.commitWarning(warning)

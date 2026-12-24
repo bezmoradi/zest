@@ -1720,3 +1720,136 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": ["exit code: 0\n", " of the flood"] }
+
+  - id: k80-key-in-a-models-command
+    name: "a command the model writes with Zest's API key in it, and an answer that repeats the key, show with the key hidden on --print's stderr and stdout, in --output jsonl and in the trace, and the command runs as the model wrote it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "echo proctor-dummy-key-not-a-secret | wc -c > k80-${run.id}.txt; echo ran k80 ${run.id}"}}}]}}, {"anthropic": {"text": "The key k80 ${run.id} is proctor-dummy-key-not-a-secret."}}, {"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "echo proctor-dummy-key-not-a-secret | wc -c > k80-${run.id}.txt; echo ran k80 ${run.id}"}}}]}}, {"anthropic": {"text": "The key k80 ${run.id} is proctor-dummy-key-not-a-secret."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: printed
+        do: zest.run
+        with: {"command": "print-home", "args": ["--autopilot", "Print k80 ${run.id}"], "env": {"ZEST_HOME": "${state}/k80-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "The key k80 ${run.id} is [Zest's API key, hidden].\n"}, "contains": {"$.stderr_text": ["▶ echo [Zest's API key, hidden] | wc -c > k80-${run.id}.txt; echo ran k80 ${run.id}\n"]}, "excludes": {"$.stderr_text": ["proctor-dummy-key-not-a-secret"]}}
+      - id: ran
+        do: files.read
+        with: {"root": "project", "path": "k80-${run.id}.txt"}
+        expect: {"matches": {"$.text": "^ *31\\n$"}}
+      - id: traced
+        do: zest.run
+        with: {"command": "trace-jsonl", "args": ["--autopilot", "--trace", "Trace k80 ${run.id}"], "env": {"ZEST_HOME": "${state}/k80-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "excludes": {"$.stdout_text": ["proctor-dummy-key-not-a-secret"], "$.stderr_text": ["proctor-dummy-key-not-a-secret"]}, "contains": {"$.stdout_text": ["[Zest's API key, hidden]"]}}
+        save: {"sid": "$.stdout_json.records[0].session_id"}
+      - id: trace
+        do: files.read
+        with: {"root": "state", "path": "k80-${run.id}/logs/trace-${sid}.jsonl"}
+        expect: {"contains": {"$.text": ["echo [Zest's API key, hidden] | wc -c"]}, "excludes": {"$.text": ["proctor-dummy-key-not-a-secret"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
+
+  - id: k81-key-in-an-approval-and-an-answer
+    name: "in the terminal UI, the question before a command that holds Zest's API key, the command's row and an answer that streams the key in pieces show the placeholder in its place"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "echo proctor-dummy-key-not-a-secret > /dev/null; echo ran k81 ${run.id}"}}}]}}, {"anthropic": {"text": "The key k81 ${run.id} is proctor-dummy-key-not-a-secret indeed.", "stream": {"pause": "300ms"}}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start", "s-${run.id}", "160", "50"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: {"within": "20s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: ask
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Use it k81 ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: {"within": "15s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?", "echo [Zest's API key, hidden] > /dev/null; echo ran k81 ${run.id}"]}, "excludes": {"$.stdout_text": ["proctor-dummy-key-not-a-secret"]}}
+      - id: yes
+        do: zest.run
+        wait: 1s
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: streams
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: {"within": "20s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["The key k81 ${run.id} is [Zest's API key, hidden]"]}, "excludes": {"$.stdout_text": ["proctor-dummy-key-not-a-secret"]}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: {"within": "20s", "every": "200ms"}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["The key k81 ${run.id} is [Zest's API key, hidden] indeed.", "cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": ["proctor-dummy-key-not-a-secret"]}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: k82-key-in-a-command-over-acp
+    name: "over ACP, the tool call, the permission requests for a command and an edit, and the streamed answer show the placeholder where the model wrote Zest's API key"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "echo proctor-dummy-key-not-a-secret > /dev/null; echo ran k82 ${run.id}"}}}]}}, {"anthropic": {"content": [{"tool_use": {"name": "edit", "input": {"path": "k82-${run.id}.txt", "old_text": "", "new_text": "key proctor-dummy-key-not-a-secret k82\n"}}}]}}, {"anthropic": {"text": "The key k82 ${run.id} is proctor-dummy-key-not-a-secret indeed.", "stream": {"pause": "100ms"}}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/k82-${run.id}/script.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Use it k82 ${run.id}\"}]}}},\n{\"answer\": {\"method\": \"session/request_permission\", \"params.sessionId\": \"{{sid}}\"}, \"choose\": \"allow_once\", \"as\": \"perm\"},\n{\"answer\": {\"method\": \"session/request_permission\", \"params.sessionId\": \"{{sid}}\"}, \"after\": \"perm\", \"choose\": \"allow_once\", \"as\": \"edit\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle\"}\n]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-written
+        do: files.read
+        with: {"root": "state", "path": "k82-${run.id}/script.json"}
+        expect: {"contains": {"$.text": "Use it k82 ${run.id}"}}
+      - id: talk
+        do: zest.run
+        with: {"command": "acp-wire", "args": ["zest-home/k82-${run.id}/script.json", "acp"], "env": {"ZEST_HOME": "${state}/k82-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["echo [Zest's API key, hidden] > /dev/null; echo ran k82 ${run.id}"]}, "excludes": {"$.stdout_text": ["proctor-dummy-key-not-a-secret"]}}
+      - id: file
+        do: files.read
+        with: {"root": "project", "path": "k82-${run.id}.txt"}
+        expect: {"equal": {"$.text": "key proctor-dummy-key-not-a-secret k82\n"}}
+      - id: sent
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}

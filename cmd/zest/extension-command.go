@@ -339,7 +339,7 @@ func (m *extensionManager) finishAdd(plan addPlan) error {
 		entry.Module = plan.copyPath
 		copyModule = func() (func() error, error) { return writeNewCopy(plan.copyPath, plan.loaded.Module) }
 	}
-	written, err := configs.AddExtension(m.sources(), entry, copyModule)
+	written, err := configs.AddExtension(m.ctx, m.sources(), entry, copyModule)
 	if err != nil {
 		return m.failed(err)
 	}
@@ -730,7 +730,7 @@ func (m *extensionManager) finishPin(plan pinPlan) error {
 	if plan.copyFrom != "" {
 		copyModule = func() (func() error, error) { return replaceCopy(plan.entry.Module, plan.loaded.Module) }
 	}
-	written, err := configs.UpdateExtension(m.sources(), plan.updated, copyModule)
+	written, err := configs.UpdateExtension(m.ctx, m.sources(), plan.updated, copyModule)
 	if err != nil {
 		return m.failed(err)
 	}
@@ -766,7 +766,7 @@ func (m *extensionManager) turn(name string, on bool) error {
 		return err
 	}
 	entry.Enabled = on
-	written, err := configs.UpdateExtension(m.sources(), entry, nil)
+	written, err := configs.UpdateExtension(m.ctx, m.sources(), entry, nil)
 	if err != nil {
 		return m.failed(err)
 	}
@@ -823,7 +823,7 @@ func (m *extensionManager) remove(name string) error {
 	if err != nil {
 		return m.stateFailed(name, err)
 	}
-	written, err := configs.RemoveExtension(m.sources(), name)
+	written, err := configs.RemoveExtension(m.ctx, m.sources(), name)
 	if err != nil {
 		return errors.Join(m.failed(err), held.Release())
 	}

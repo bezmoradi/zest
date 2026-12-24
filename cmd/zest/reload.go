@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -270,6 +271,60 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	return out, nil
 }
 
+var savedKeys = map[string]tui.KeyTiming{
+	"Autopilot":       tui.KeyNow,
+	"ReadOnly":        tui.KeyNow,
+	"PromptHistory":   tui.KeyNow,
+	"Builder":         tui.KeyNextPrompt,
+	"Web":             tui.KeyNextPrompt,
+	"Model":           tui.KeyNextRequest,
+	"Effort":          tui.KeyNextRequest,
+	"ExploreModel":    tui.KeyNextRequest,
+	"Compaction":      tui.KeyNextRequest,
+	"CompactAtTokens": tui.KeyNextRequest,
+	"MaxRetries":      tui.KeyNextRequest,
+}
+
+func (r *reloader) useKey(key string) (tui.InUse, error) {
+	fresh, err := loadConfig(r.configFile)
+	if err != nil {
+		return tui.InUse{}, err
+	}
+	used := tui.InUse{Autopilot: fresh.Autopilot, ReadOnly: fresh.ReadOnly, Builder: fresh.Builder, Web: fresh.Web, Model: fresh.Model, Effort: fresh.Effort, ExploreModel: fresh.ExploreModel, PromptHistory: fresh.PromptHistory}
+	s := r.sessions
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if fresh.Provider != s.cfg.Provider && (key == modelKey || key == exploreModelKey) {
+		return used, nil
+	}
+	now, saved := reflect.ValueOf(&s.cfg).Elem(), reflect.ValueOf(fresh)
+	for name, when := range savedKeys {
+		if keyOfField(name, s.cfg.Provider) != key {
+			continue
+		}
+		used.When = when
+		if name == "Model" {
+			r.fileModel = fresh.Model
+			continue
+		}
+		now.FieldByName(name).Set(saved.FieldByName(name))
+	}
+	switch key {
+	case configs.AutopilotKey:
+		s.auto = fresh.Autopilot
+	case configs.ReadOnlyKey:
+		s.readOnly = fresh.ReadOnly
+	}
+	return used, s.provider.Retune(tuningOf(s.cfg))
+}
+
+func keyOfField(name, provider string) string {
+	if name == "Model" {
+		return modelKey
+	}
+	return strings.Replace(reloadKeys[name].key, providerKeyPrefix, "provider."+provider+".", 1)
+}
+
 func (r *reloader) extensionsEdited() error {
 	if r.clean {
 		return nil
@@ -286,7 +341,7 @@ func (r *reloader) extensionsEdited() error {
 	return nil
 }
 
-func (r *reloader) saveModel(id string) error {
+func (r *reloader) saveModel(ctx context.Context, id string) error {
 	fresh, err := loadConfig(r.configFile)
 	if err != nil {
 		return err
@@ -297,9 +352,11 @@ func (r *reloader) saveModel(id string) error {
 	if fresh.Provider != running {
 		return fmt.Errorf("provider.name is now %s, %s, so a model of %s isn't saved as model.id", providerWirings[fresh.Provider].label, fromNextNew, providerWirings[running].label)
 	}
-	if _, err := configs.SetValue(configSources(r.configFile), modelKey, id); err != nil {
+	if _, err := configs.SetValue(ctx, configSources(r.configFile), modelKey, id); err != nil {
 		return err
 	}
+	r.sessions.mu.Lock()
+	defer r.sessions.mu.Unlock()
 	r.fileModel = id
 	return nil
 }

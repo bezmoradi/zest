@@ -38,6 +38,8 @@ type Session struct {
 	Autopilot     permissionports.AutopilotSwitch
 	ReadOnly      agentports.ReadOnlySwitch
 	Builder       agentports.BuilderSwitch
+	Web           agentports.WebSwitch
+	Explore       agentports.ExploreModelSwitch
 	Resumed       bool
 	ContextTokens int64
 	Interrupted   bool
@@ -46,7 +48,7 @@ type Session struct {
 	PromptSeqs    map[int]int64
 	CopiedSeqs    map[int64]int64
 	FromZest      map[int]session.ZestMessage
-	Web           map[int][]conversation.WebCall
+	WebCalls      map[int][]conversation.WebCall
 	Usage         conversation.Usage
 	Notices       []string
 	Close         func() error
@@ -103,7 +105,7 @@ type Config struct {
 	Theme         Theme
 	Themes        Themes
 	Reload        func() (Reloaded, error)
-	SaveModel     func(id string) error
+	SaveModel     func(ctx context.Context, id string) error
 	Models        []ModelChoice
 	ModelName     func(id string) string
 	Settings      Settings

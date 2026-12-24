@@ -1,6 +1,7 @@
 package configs
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -276,9 +277,9 @@ func runCopy(copyModule ModuleCopy, undo *func() error) error {
 	return err
 }
 
-func AddExtension(src Sources, e Extension, copyModule ModuleCopy) (string, error) {
+func AddExtension(ctx context.Context, src Sources, e Extension, copyModule ModuleCopy) (string, error) {
 	var undo func() error
-	path, _, err := editList(src, extensionsKey, func(data []byte, old User, blank bool) ([]byte, error) {
+	path, _, err := editList(ctx, src, extensionsKey, func(data []byte, old User, blank bool) ([]byte, error) {
 		if slices.ContainsFunc(old.Extensions, func(o Extension) bool { return o.Name == e.Name }) {
 			return nil, &ValueError{Problem: fmt.Sprintf("there is already an extension named %s; pick another --name, or remove it first", e.Name)}
 		}
@@ -299,10 +300,10 @@ func undone(err error, undo func() error) error {
 	return err
 }
 
-func UpdateExtension(src Sources, e Extension, copyModule ModuleCopy) (string, error) {
+func UpdateExtension(ctx context.Context, src Sources, e Extension, copyModule ModuleCopy) (string, error) {
 	var undo func() error
 	at := -1
-	path, _, err := editList(src, extensionsKey, func(data []byte, old User, _ bool) ([]byte, error) {
+	path, _, err := editList(ctx, src, extensionsKey, func(data []byte, old User, _ bool) ([]byte, error) {
 		at = slices.IndexFunc(old.Extensions, func(o Extension) bool { return o.Name == e.Name })
 		if at < 0 {
 			return nil, &ValueError{Problem: fmt.Sprintf("there is no extension named %s; zest extension list shows them", e.Name)}
@@ -323,9 +324,9 @@ func UpdateExtension(src Sources, e Extension, copyModule ModuleCopy) (string, e
 	return path, undone(err, undo)
 }
 
-func RemoveExtension(src Sources, name string) (string, error) {
+func RemoveExtension(ctx context.Context, src Sources, name string) (string, error) {
 	at := -1
-	path, _, err := editList(src, extensionsKey, func(data []byte, old User, _ bool) ([]byte, error) {
+	path, _, err := editList(ctx, src, extensionsKey, func(data []byte, old User, _ bool) ([]byte, error) {
 		at = slices.IndexFunc(old.Extensions, func(o Extension) bool { return o.Name == name })
 		if at < 0 {
 			return nil, &ValueError{Problem: fmt.Sprintf("there is no extension named %s; zest extension list shows them", name)}
