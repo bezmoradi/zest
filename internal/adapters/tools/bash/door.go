@@ -45,7 +45,7 @@ func (d *DoorCommands) Run(ctx context.Context, c domain.DoorCommand) (domain.Do
 		return domain.DoorCommandResult{}, fmt.Errorf("an extension's command: %w", err)
 	}
 	return domain.DoorCommandResult{
-		ExitCode: res.ExitCode, Signal: res.Signal, TimedOut: res.TimedOut, Cancelled: res.Cancelled, Duration: res.Duration,
+		ExitCode: res.ExitCode, TimedOut: res.TimedOut, Cancelled: res.Cancelled, Duration: res.Duration,
 		Stdout: rawStream(res.Stdout), Stderr: rawStream(res.Stderr),
 	}, nil
 }

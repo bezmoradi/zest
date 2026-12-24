@@ -11,7 +11,7 @@ func WebOutcome(c conversation.WebCall) string {
 	case c.Error != "":
 		return "failed: " + c.Error
 	case c.CostMicroUSD > 0:
-		return FormatMicroUSD(c.CostMicroUSD)
+		return FormatRoundedDollars(c.CostMicroUSD)
 	}
 	return ""
 }

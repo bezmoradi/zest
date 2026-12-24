@@ -522,9 +522,9 @@ func (m *model) costItem() string {
 	}
 	limit := m.cfg.MaxRunCostMicroUSD
 	if m.run == nil || limit <= 0 {
-		return agentdomain.FormatMicroUSD(m.usage.CostMicroUSD)
+		return agentdomain.FormatRoundedDollars(m.usage.CostMicroUSD)
 	}
-	return "run " + agentdomain.FormatMicroUSD(m.usage.CostMicroUSD-m.run.startCostMicroUSD) + " of " + conversation.FormatDollars(limit)
+	return "run " + agentdomain.FormatRoundedDollars(m.usage.CostMicroUSD-m.run.startCostMicroUSD) + " of " + conversation.FormatDollars(limit)
 }
 
 const execSame = "same"

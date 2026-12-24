@@ -335,7 +335,7 @@ func (r ReviewReport) Summary(elapsed time.Duration, costMicroUSD int64) string 
 	} else if total > 0 {
 		what = fmt.Sprintf("%s (%d fix now, %d your decision, %d won't fix)", CountOf(total, "finding", "findings"), fixNow, decision, wontFix)
 	}
-	return fmt.Sprintf("review finished: %s, %s in %s, %s", r.whoFinished(), what, FormatElapsed(elapsed), FormatMicroUSD(costMicroUSD))
+	return fmt.Sprintf("review finished: %s, %s in %s, %s", r.whoFinished(), what, FormatElapsed(elapsed), FormatRoundedDollars(costMicroUSD))
 }
 
 func (r ReviewReport) unfinished() []string {

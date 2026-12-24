@@ -261,7 +261,6 @@ type DoorCommand struct {
 
 type DoorCommandResult struct {
 	ExitCode  int
-	Signal    string
 	Stdout    RawStream
 	Stderr    RawStream
 	TimedOut  bool
@@ -419,7 +418,7 @@ func (u DoorUse) Line(root string) string {
 	case u.Door == permission.DoorModel && u.Error != "":
 		return fmt.Sprintf("%s asked the model (%s: %s)", u.Entry, u.Error, u.Message)
 	case u.Door == permission.DoorModel:
-		return fmt.Sprintf("%s asked the model: %s input and %s output tokens, %s", u.Entry, conversation.GroupDigits(u.Model.InputTokens), conversation.GroupDigits(u.Model.OutputTokens), FormatMicroUSD(u.Model.CostMicroUSD))
+		return fmt.Sprintf("%s asked the model: %s input and %s output tokens, %s", u.Entry, conversation.GroupDigits(u.Model.InputTokens), conversation.GroupDigits(u.Model.OutputTokens), FormatRoundedDollars(u.Model.CostMicroUSD))
 	case u.Door == permission.DoorUser && u.User.Op == DoorUserShow:
 		return u.Entry + ": " + u.User.Text
 	case u.Door == permission.DoorUser:

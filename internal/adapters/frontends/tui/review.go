@@ -92,7 +92,7 @@ func (m *model) reviewColumnsOf(rows []agentdomain.ReviewRow, now time.Time) rev
 	var c reviewColumns
 	for _, r := range rows {
 		c.name = max(c.name, cellWidth(m.sanitize(r.Name)))
-		c.cost = max(c.cost, len(agentdomain.FormatMicroUSD(r.CostMicroUSD)))
+		c.cost = max(c.cost, len(agentdomain.FormatRoundedDollars(r.CostMicroUSD)))
 		c.elapsed = max(c.elapsed, len(rowElapsed(r, now)))
 	}
 	c.name = min(c.name, max(m.width/3, reviewNameMin))
@@ -130,7 +130,7 @@ func (m *model) reviewRowSpans(r agentdomain.ReviewRow, now time.Time, cols revi
 		mark,
 		{name, th.strong},
 		{strings.Repeat(" ", cols.name-cellWidth(name)) + reviewGap, th.plain},
-		{padLeft(agentdomain.FormatMicroUSD(r.CostMicroUSD), cols.cost), th.muted},
+		{padLeft(agentdomain.FormatRoundedDollars(r.CostMicroUSD), cols.cost), th.muted},
 		{reviewGap, th.plain},
 		{padLeft(rowElapsed(r, now), cols.elapsed), th.muted},
 	}

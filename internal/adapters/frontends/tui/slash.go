@@ -407,7 +407,7 @@ func (m *model) contextFill() (string, bool) {
 }
 
 func (m *model) costAndLimit() string {
-	cost := agentdomain.FormatMicroUSD(m.usage.CostMicroUSD) + " this session"
+	cost := agentdomain.FormatRoundedDollars(m.usage.CostMicroUSD) + " this session"
 	if m.cfg.Settings == nil {
 		return cost
 	}

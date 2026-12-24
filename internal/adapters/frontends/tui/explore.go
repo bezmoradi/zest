@@ -38,9 +38,9 @@ func (m *model) takeExploreResult(callID string, o agentdomain.Outcome) bool {
 	if start.build {
 		lead = span{glyphBuild + " ", m.th.command}
 	}
-	took := separator + agentdomain.FormatElapsed(o.Took) + separator + agentdomain.FormatMicroUSD(o.CostMicroUSD)
+	took := separator + agentdomain.FormatElapsed(o.Took) + separator + agentdomain.FormatRoundedDollars(o.CostMicroUSD)
 	if start.build {
-		took = separator + elapsedSince(start.at) + separator + agentdomain.FormatMicroUSD(m.usage.CostMicroUSD-start.cost)
+		took = separator + elapsedSince(start.at) + separator + agentdomain.FormatRoundedDollars(m.usage.CostMicroUSD-start.cost)
 	}
 	if start.costless {
 		took = ""
