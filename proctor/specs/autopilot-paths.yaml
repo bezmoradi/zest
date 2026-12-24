@@ -2500,7 +2500,7 @@ scenarios:
           equal: { $.exists: true, $.text: "kept\n" }
 
   - id: al-125-everyday-ways-to-make-a-temp-folder
-    name: "under --autopilot a command deletes its own temp folder without asking also when the mktemp template names TMPDIR with a fallback, when a second mktemp stands in for the first, when the variable is declared local before it is set, or when the trap holds its value in quotes, while a fallback outside the temp folders, a name the function no longer holds and an unquoted value in a trap ask"
+    name: "under --autopilot a command deletes its own temp folder without asking also when the mktemp template names TMPDIR with a fallback, when a second mktemp stands in for the first, when the variable is declared local before it is set, or when the trap holds its value in quotes, while a fallback outside the temp folders, a name the function no longer holds and an unquoted value with a space in a trap ask"
     steps:
       - id: file-0
         do: zest.run
@@ -2540,7 +2540,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; t=$(mktemp \"$${TMPDIR:-/opt/x}/x.XXXXXX\"); rm -f \"$t\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; t=$(mktemp -d || echo data); rm -rf \"$t\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; d=src; f() { local d; d=$(mktemp -d); }; f; rm -rf \"$d\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; d=data; f() { local d; d=$(mktemp -d); trap 'rm -rf \"$d\"' EXIT; }; f" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; d=$(mktemp -d); mv data \"$d/\"; trap \"rm -rf '$d'\" EXIT" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; f() { local d=$(mktemp -d); rm -rf \"$d\"; }; f" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; d=$(mktemp -d); trap \"rm -rf $d\" EXIT" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp \"$${TMPDIR:-/tmp}/x.XXXXXX\"); rm -f \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp -d -p \"$${TMPDIR:-/tmp}\" x.XXXXXX) && rm -rf \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp -d 2>/dev/null || mktemp -d -t x); rm -rf \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "f() { local d; d=$(mktemp -d); echo x > \"$d/a\"; rm -rf \"$d\"; test ! -e \"$d\"; }; f" } } }, { tool_use: { name: bash, input: { command: "(d=$(mktemp -d); trap \"rm -rf '$d'\" EXIT; echo \"$d\" > made); test ! -e \"$(cat made)\"" } } }, { tool_use: { name: bash, input: { command: "(d=$(mktemp -d); trap \"rm -rf \\\"$d\\\"\" EXIT; echo \"$d\" > made); test ! -e \"$(cat made)\"" } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; t=$(mktemp \"$${TMPDIR:-/opt/x}/x.XXXXXX\"); rm -f \"$t\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; t=$(mktemp -d || echo data); rm -rf \"$t\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; d=src; f() { local d; d=$(mktemp -d); }; f; rm -rf \"$d\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; d=data; f() { local d; d=$(mktemp -d); trap 'rm -rf \"$d\"' EXIT; }; f" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; d=$(mktemp -d); mv data \"$d/\"; trap \"rm -rf '$d'\" EXIT" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; f() { local d=$(mktemp -d); rm -rf \"$d\"; }; f" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; d=$(mktemp -d \"/tmp/a b.XXXXXX\"); trap \"rm -rf $d\" EXIT" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp \"$${TMPDIR:-/tmp}/x.XXXXXX\"); rm -f \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp -d -p \"$${TMPDIR:-/tmp}\" x.XXXXXX) && rm -rf \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp -d 2>/dev/null || mktemp -d -t x); rm -rf \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "f() { local d; d=$(mktemp -d); echo x > \"$d/a\"; rm -rf \"$d\"; test ! -e \"$d\"; }; f" } } }, { tool_use: { name: bash, input: { command: "(d=$(mktemp -d); trap \"rm -rf '$d'\" EXIT; echo \"$d\" > made); test ! -e \"$(cat made)\"" } } }, { tool_use: { name: bash, input: { command: "(d=$(mktemp -d); trap \"rm -rf \\\"$d\\\"\" EXIT; echo \"$d\" > made); test ! -e \"$(cat made)\"" } } }] } }
             - { anthropic: { text: "verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -3315,3 +3315,101 @@ scenarios:
         do: files.read
         with: { root: hostile, path: "al132-${run.id}/proj/id_rsa" }
         expect: { equal: { $.exists: true, $.text: "read\n" } }
+
+  - id: al-133-a-trap-that-deletes-its-temp-folder-unquoted
+    name: "under --autopilot a trap whose text holds the command's own temp file or folder without inner quotes runs when neither mktemp's template nor TMPDIR can put a space or a pattern into its path, and asks when one can, when the path goes on with a pattern or .., when something was moved into it, or when anything else is deleted too"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al133-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al133-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al133-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al133-${run.id}/proj/.git/config", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al133-${run.id}/proj/data/a.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al133-${run.id}/home/keep/k.md", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; d=$(mktemp -d -t 'a b'); trap \"rm -rf $d\" EXIT" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; d=$(mktemp -d \"/tmp/a b.XXXXXX\"); trap \"rm -rf $d\" EXIT" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; d=$(mktemp -d); trap \"rm -rf $d/*\" EXIT" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; d=$(mktemp -d); trap \"rm -rf $d/../x\" EXIT" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; d=$(mktemp -d); trap \"rm -rf $d ~/keep\" EXIT" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; d=$(mktemp -d); trap \"rm -rf ~$d\" EXIT" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; d=$(mktemp -d); trap \"rm -rf 'a $d b'\" EXIT" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; d=$(mktemp -d); mv data \"$d/\"; trap \"rm -rf $d\" EXIT" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; d=~/keep; trap \"rm -rf $d\" EXIT" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; TMPDIR=~/keep; d=$(mktemp -d); trap \"rm -rf $d\" EXIT" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "(d=$(mktemp -d); trap \"rm -rf $d\" EXIT; echo \"$d\" > made) && test -s made && test ! -e \"$(cat made)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "(d=$(mktemp -d \"$${TMPDIR:-/tmp}/x.XXXXXX\"); trap \"echo bye; rm -rf $${d}\" EXIT; echo \"$d\" > made) && test ! -e \"$(cat made)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "(a=$(mktemp); b=$(mktemp); trap \"rm -f $a $b\" EXIT; echo \"$b\" > made) && test ! -e \"$(cat made)\"" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al133-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2 }
+          absent:
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it runs a command Zest can't read: \"rm -rf $d\""]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it runs a command Zest can't read: \"rm -rf $d\""]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it runs a command Zest can't read: \"rm -rf $d/*\""]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it deletes a path Zest can't read: \"$${d}/../x\""]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it deletes outside the project: ~/keep"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it runs a command Zest can't read: \"rm -rf ~$d\""]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it runs a command Zest can't read: \"rm -rf 'a $d b'\""]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it runs a command Zest can't read: \"rm -rf $d\""]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it runs a command Zest can't read: \"rm -rf $d\""]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it runs a command Zest can't read: \"rm -rf $d\""]
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "al133-${run.id}/proj/data/a.txt" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "al133-${run.id}/home/keep/k.md" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }

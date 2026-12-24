@@ -60,6 +60,7 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder, Exists: contain.Exists, ReadText: readText}
 	home, homeSet := c.home()
 	w := newWalker(effort, script, home, homeSet)
+	w.wholeTemps = domain.UnsplitTempPlace(c.env["TMPDIR"])
 	w.walk(file)
 	out.Unreadable, out.TooDeep = w.garbled, w.tooDeep
 	out.Calls, out.Writes = w.calls, w.writes

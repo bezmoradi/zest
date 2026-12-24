@@ -113,16 +113,17 @@ type walker struct {
 	aliases   *domain.Definitions
 	unused    map[*syntax.FuncDecl]bool
 
-	temps     map[string]tempSetting
-	spoiled   map[string]bool
-	filled    map[string]bool
-	certain   string
-	onSuccess string
-	links     bool
-	copied    map[string][]string
-	entered   map[string]bool
-	locals    map[string]bool
-	pins      string
+	temps      map[string]tempSetting
+	wholeTemps bool
+	spoiled    map[string]bool
+	filled     map[string]bool
+	certain    string
+	onSuccess  string
+	links      bool
+	copied     map[string][]string
+	entered    map[string]bool
+	locals     map[string]bool
+	pins       string
 
 	files     map[string]*syntax.File
 	visited   map[visit]departure
