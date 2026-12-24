@@ -1755,7 +1755,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: "20s", every: "200ms" }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["60,000 in", "6,000 out"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["60,000 uncached in", "6,000 out"] } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

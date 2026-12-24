@@ -1262,7 +1262,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*cursor-row=shell>\\n.*\\nzest v.*" } }
       - id: run
         do: zest.run
-        with: { command: tmux, args: [type, "s-${run.id}", "zest --print \"First for ${run.id}\" 2>\"$ZEST_HOME/err.txt\""] }
+        with: { command: tmux, args: [type, "s-${run.id}", "mkdir r4q05-${run.id} && cd r4q05-${run.id} && zest --print \"First for ${run.id}\" 2>\"$ZEST_HOME/err.txt\""] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run-enter
         do: zest.run

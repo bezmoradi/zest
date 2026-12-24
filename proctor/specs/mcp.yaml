@@ -756,7 +756,7 @@ scenarios:
         with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/mcp13-empty-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["no MCP servers", "/mcp13-empty-${run.id}/config.toml", "[mcp.servers.<name>]"] }
+          contains: { $.stdout_text: ["no MCP servers", "/mcp13-empty-${run.id}/config.toml", "zest config add mcp.servers '{name = \"…\", command = \"…\"}' adds one"] }
       - id: config-kept
         do: files.read
         with: { root: state, path: "mcp13-${run.id}/config.toml" }
