@@ -97,7 +97,7 @@ func actsAtOnce(msg tea.Msg) bool {
 }
 
 func (m *model) settleThen(msg tea.Msg) tea.Cmd {
-	settled := m.settleKeys()
+	settled := m.settleKeys(msg)
 	came := m.releaseBehind()
 	return tea.Batch(settled, came, m.update(msg))
 }
@@ -180,7 +180,7 @@ func (m *model) onWaited() tea.Cmd {
 		return nil
 	}
 	if !m.keysComeBefore(m.waiting.last().Add(burstGap)) {
-		return m.settleKeys()
+		return m.settleKeys(waitedMsg{})
 	}
 	typed := m.typeKnownText()
 	return tea.Batch(typed, m.waitLater())
@@ -193,11 +193,19 @@ func (m *model) onTypedTick() tea.Cmd {
 	return m.flushTyped()
 }
 
-func (m *model) settleKeys() tea.Cmd {
+func (m *model) textFollowsWaiting(next tea.Msg) bool {
+	switch next.(type) {
+	case tea.KeyPressMsg, tea.PasteMsg:
+		return false
+	}
+	return m.typedInput.typesBefore(m.waiting.last().Add(burstGap))
+}
+
+func (m *model) settleKeys(next tea.Msg) tea.Cmd {
 	if len(m.waiting.keys) == 0 {
 		return nil
 	}
-	more := m.typedInput.typesBefore(m.waiting.last().Add(burstGap))
+	more := m.textFollowsWaiting(next)
 	if m.approval == nil && (more || len(m.waiting.keys) > 1) {
 		return m.typeWaiting()
 	}
