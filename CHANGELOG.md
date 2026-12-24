@@ -4,6 +4,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A long answer shows sooner: while only its words arrive, Zest draws the whole screen at most every 50 ms, not only the answer. A 37 KB answer that took 12 seconds on a slow Linux machine now takes 3.
+- With thousands of lines in the input, a key pressed while Zest still takes them in, such as Ctrl+C, no longer waits for the screen to be drawn first.
 - While a switch to another provider waits for `/new`, an effort or `max_retries` saved in the Advanced row of `/settings` for the provider in use applies to the open session as saved; before, the session took the other provider's value.
 - Under autopilot, changing the files of a search that starts at `.git` or at a file in it, as in `sed -i … $(rg -l old .git)` or `find .git/refs … -exec sed -i …`, asks first ([commands.md](docs/reference/commands.md#commands-that-always-ask)); before, only a search through a folder that holds `.git` did. `find … -maxdepth 0` no longer asks for what lies deeper.
 - After a commit that ends a conflicted cherry-pick, and after `git cherry-pick` and `git revert`, Zest names the added files whose names suggest secrets too.

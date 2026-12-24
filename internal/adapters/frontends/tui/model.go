@@ -147,6 +147,8 @@ type model struct {
 	burst        typedBurst
 	typedInput   *typedInput
 	shownView    *tea.View
+	shownAt      time.Time
+	onlyWords    bool
 	sessions     Sessions
 	parent       context.Context
 	session      Session
@@ -393,7 +395,7 @@ func (m *model) Init() tea.Cmd {
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	m.arrived = time.Now()
+	m.arrived, m.onlyWords = time.Now(), false
 	if typed, ok := msg.(typedAt); ok {
 		msg, m.arrived = typed.msg, typed.at
 		m.typedInput.took(typed.seq)
@@ -415,7 +417,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.syncMenu()
 	m.fitInput()
 	m.keepCursorInView()
-	return m, tea.Batch(cmd, m.flush())
+	cmd = tea.Batch(cmd, m.flush())
+	m.onlyWords = m.onlyWords && cmd == nil && len(m.queue) == 0
+	return m, cmd
 }
 
 func (m *model) update(msg tea.Msg) tea.Cmd {

@@ -18,8 +18,17 @@ const (
 
 var frames = []string{"•··", "••·", "•••", "·••", "··•", "···"}
 
+func (m *model) drawsLater() bool {
+	return len(m.typed) > 0 || len(m.waiting.keys) > m.waiting.scrolled ||
+		m.onlyWords && time.Since(m.shownAt) < liveRedraw || m.nextKeyWaits()
+}
+
+func (m *model) nextKeyWaits() bool {
+	return m.ready && !m.away && m.typing() && m.typedInput.keyWaits()
+}
+
 func (m *model) View() tea.View {
-	if (len(m.typed) > 0 || len(m.waiting.keys) > m.waiting.scrolled) && m.shownView != nil {
+	if m.shownView != nil && m.drawsLater() {
 		return *m.shownView
 	}
 	v := m.view()
@@ -30,7 +39,7 @@ func (m *model) View() tea.View {
 		}
 	}
 	v.Content = m.plain(v.Content)
-	m.shownView = &v
+	m.shownView, m.shownAt = &v, time.Now()
 	return v
 }
 
@@ -226,7 +235,7 @@ func (m *model) fitInput() {
 }
 
 func (m *model) keepCursorInView() {
-	if len(m.typed) > 0 {
+	if len(m.typed) > 0 || m.nextKeyWaits() {
 		return
 	}
 	cursor := m.input.Cursor()

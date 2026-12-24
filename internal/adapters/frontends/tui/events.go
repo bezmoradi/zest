@@ -216,6 +216,7 @@ func (m *model) onDelta(ev agentdomain.Event) {
 		m.live = &liveText{stream: m.cfg.Sanitizer.NewProseStream()}
 	}
 	m.live.text.WriteString(m.live.stream.Write([]byte(ev.Text)))
+	m.onlyWords = true
 	if strings.Contains(ev.Text, "\n") {
 		m.settleLive()
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -131,6 +132,18 @@ func (i *typedInput) add(msg tea.Msg) {
 	i.read++
 	i.waiting = append(i.waiting, typedAt{msg: msg, at: i.readAt, seq: i.read})
 	i.arrived.Signal()
+}
+
+func (i *typedInput) keyWaits() bool {
+	if i == nil {
+		return false
+	}
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return slices.ContainsFunc(i.waiting, func(w typedAt) bool {
+		_, key := w.msg.(tea.KeyPressMsg)
+		return key
+	})
 }
 
 func (i *typedInput) typesBefore(end time.Time) bool {
