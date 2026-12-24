@@ -120,6 +120,15 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}" }
         expect: { equal: { $.count: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv02r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv02-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-03-no-main
     name: /review in a repository with no remote and no main or master branch refuses, naming what it tried
@@ -181,6 +190,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}" }
         expect: { equal: { $.count: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-04-what-the-reviewers-see
     name: /review on a branch with uncommitted work reviews only that, the uncommitted edits and the new files not yet added, against HEAD and not the branch's commits or main, leaves the secret-looking .env out and names it, gives every reviewer the user's own prompts from the session oldest first but not the model's replies, and for a change with no code in it runs only the adversarial and security reviewers, each in a fresh conversation with read, search and bash
@@ -330,6 +344,15 @@ scenarios:
               - "Main is "
               - "never-sent-${run.id}"
               - "Model reply rv04 that reviewers never see"
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv04r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-05-git-filter-refused
     name: /review refuses in a repository whose .git/config sets a filter program other than Git LFS, naming the key and the program, since git would run it on the change's files
@@ -405,6 +428,11 @@ scenarios:
         do: files.read
         with: { root: project, path: "rv05-${run.id}/filter-ran-${run.id}" }
         expect: { equal: { $.exists: false } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv05-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-24-no-shared-history
     name: /review on a branch that shares no commit with origin/main reviews every file as new and says so in the reviewers' brief and on the report's first line
@@ -496,6 +524,15 @@ scenarios:
               - "- new orphan-${run.id}.txt\n"
               - "- new base.txt\n"
               - "+orphan-${run.id}"
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv24r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv24-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-06-who-reviews-code
     name: /review of a change to a Go file and a Dockerfile runs the adversarial and security reviewers, the slop, architecture and design-pattern reviewers that any code change gets, and the Go and Docker reviewers its paths call for, never the code-health reviewer; each prompt is knackpack's without its model and tools lines, and the report lists every skipped reviewer with the reason
@@ -627,6 +664,11 @@ scenarios:
               - "- new Dockerfile\n"
           excludes:
             $.text: ["model: opus", "tools: Read, Grep", "omitClaudeMd", "code-health"]
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-46-all-at-once
     name: /review runs every reviewer it picks at once, with no cap, so with seven picked the seventh is asked and shows thinking while the other six still work, and the review finishes with all seven
@@ -769,6 +811,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
         expect: { equal: { $.count: 7, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv46-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-47-reviewer-command-recovered-after-crash
     name: a reviewer's command still running when Zest crashes is in the journal, tagged with its reviewer, so the next resume offers to wait for it, stop it or carry on, and stopping it means its marker never appears, while the main conversation sent next holds none of the reviewer's calls
@@ -970,6 +1017,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${start_mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv47-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-48-head-unchecked-after-git-deleted
     name: when HEAD can't be checked at the end of a review, such as after a reviewer's approved command deleted .git, the report says Zest couldn't check it, with git's failure, instead of claiming HEAD went to no commit
@@ -1079,6 +1131,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv48-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-49-committed-branch-against-main
     name: /review on a branch with an origin and everything committed reviews the commits since the branch split off origin/main, says which main it used and how old its fetch is, and lists the files those commits change
@@ -1237,6 +1294,15 @@ scenarios:
               - "Only the uncommitted work"
               - "never-sent-${run.id}"
               - "Model reply rv49 that reviewers never see"
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv49r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv49-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-07-who-reviews-by-content
     name: /review of a change with no code but a page that registers a custom element runs the web-components reviewer as well as the adversarial and security ones, since a reviewer's also-when rule reads the lines the change adds, and the ui reviewer the page's path calls for, and nothing that any code change needs
@@ -1322,6 +1388,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv07-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-08-approvals-queue
     name: when two reviewers ask for approval at once, Zest shows one prompt at a time in the order they asked, its title naming the reviewer and a line counting the approvals still waiting, hides the review panel while it asks, and n denies only the shown call while the next one waits its turn
@@ -1449,6 +1520,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 2 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-38-autopilot-off-during-review
     name: a reviewer's command asks first also while autopilot is on, since the reviewers read the change's diff, which anyone who wrote the change controls, so they never run with autopilot
@@ -1576,6 +1652,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv38-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-12-always-allow-covers-the-queue
     name: a pressed at one reviewer's approval adds the allowlist entry, and a call another reviewer queued behind it that the new entry covers then runs without a prompt of its own
@@ -1698,6 +1779,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 2 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv12-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-21-reviewer-hooks
     name: a reviewer's tool call runs the before_tool hooks of the config, with the call's tool and input on stdin, and runs once approved, while the turn_end hooks don't run for a reviewer
@@ -1820,6 +1906,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
         expect: { equal: { $.count: 2 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv21-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-22-review-spending-limit
     name: a reviewer reply that takes the review past agent.max_run_cost_usd stops every reviewer, sends nothing more, saves the reports that had finished in the session's reviews folder and names the file, records a review record with outcome limit, and attaches nothing to the next prompt
@@ -1948,6 +2039,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv22-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-25-reviewer-tool-call-limit
     name: a reviewer counts its own tool calls against agent.max_tool_calls, as the explore helper does, and at the limit writes its report from what it has, which the review's report marks as such
@@ -2033,6 +2129,11 @@ scenarios:
         with: { root: state, path: "keys/rv25-${run.id}/reviews/${review}" }
         expect:
           contains: { $.text: "Report of the adversarial reviewer. Summary at the limit for ${run.id}." }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv25-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-09-merge-and-adjudicate
     name: when reviewers report findings, Zest sends their reports to one merge request whose only tool is merged_findings, sends each Critical or High merged finding's claim alone to an adjudicator, and groups the report by Zest's fixed rules, a REFUTED finding under won't fix and an open risk under your decision, numbering the items across the groups
@@ -2160,6 +2261,11 @@ scenarios:
               - "<claim>\nnotes.txt line 1 leaks claim rv09 ${run.id} to anyone who reads it\n</claim>"
               - "<correction>\nRemove line 1.\n</correction>"
           excludes: { $.text: "<claim>\nnotes.txt is longer than it needs to be" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-26-verdict-not-read
     name: an adjudicator reply whose first line isn't exactly one of the four verdicts leaves its finding where the merge put it and marks it not checked, rather than reading a verdict into it
@@ -2261,6 +2367,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: review_adjudicator } }
         expect:
           equal: { $.count: 1 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv26-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-11-merge-failed
     name: when the merge request doesn't call merged_findings, the report says the merge failed and why, lists each reviewer's findings table as it reported it without adjudicating any, and a reviewer report with no readable findings table counts as findings not counted
@@ -2373,6 +2484,11 @@ scenarios:
         with: { root: state, path: "reviews/${review}" }
         expect:
           contains: { $.text: ["## security\n\nReport of the security reviewer. I looked around rv11 and wrote no table.", "## merge\n\nThe merge failed: the model didn't call merged_findings.\n\nIts reply:\n\nI would rather not call the tool rv11.\n"] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv11-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-10-report-attached
     name: a finished review's report is recorded as a review record and attached in front of the next prompt, which the screen shows as typed; a newer review's report replaces an older one that wasn't sent yet, and a resumed session still attaches the report it hadn't sent
@@ -2561,6 +2677,11 @@ scenarios:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[2].content[0].text": ["<review-report>", "You asked the reviewers to start with: newer focus rv10 ${run.id}", "</review-report>\n\nAfter the resume rv10 ${run.id}"] }
           excludes: { "$.entries[0].body.messages[2].content[0].text": "older focus rv10" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-13-live-panel
     name: while /review runs, a panel directly above the input box takes the working line's place and updates as the reviewers work, a header naming what is reviewed and its base and one row per reviewer with what it is doing now, its cost and its elapsed time, the input box and status line staying below it; when the review ends the panel becomes a one-line summary followed by the report
@@ -2663,6 +2784,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect:
           equal: { $.count: 1 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv13-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-14-stop-one-reviewer
     name: Tab moves from the input into the review panel, the status line then shows the panel's keys, Up and Down pick a row, and s stops that reviewer alone, and its row and the report say stopped by you, its findings so far are lost, and the other reviewers carry on to a finished review
@@ -2809,6 +2935,11 @@ scenarios:
         expect:
           contains: { $.text: ["- security: stopped by you\n", "- adversarial: no findings\n"] }
           excludes: { $.text: ["Lost rv14", "never arrives"] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv14-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-37-stop-every-reviewer
     name: stopping every reviewer one by one with x or X ends the review the way Ctrl+C does, saying it was stopped and that nothing was saved, never that it finished with no findings
@@ -2953,6 +3084,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: review_merge } }
         expect:
           equal: { $.count: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv37-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-15-stop-keys-on-merge-and-finished-rows
     name: in the review panel s on a finished row does nothing, s on the merge row shows a hint that only Ctrl+C stops it, and Esc goes back to the input while the review carries on
@@ -3151,6 +3287,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: review_merge } }
         expect:
           equal: { $.count: 1 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv15-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-16-stop-adjudicator
     name: s on an adjudicator's row stops that adjudicator alone, and its finding stays in the group the merge gave it, marked not checked because it was stopped
@@ -3277,6 +3418,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: review_adjudicator } }
         expect:
           equal: { $.count: 1 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv16-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-17-ctrl-c-saves-finished
     name: Ctrl+C during /review stops every reviewer and makes no new model request, saves the reports of the reviewers that had finished to the session's reviews folder and names the file, which says what the diff left out, and sends nothing to the model
@@ -3399,6 +3545,11 @@ scenarios:
         expect:
           contains: { $.text: ["# Review stopped by you\n\nLeft out of the diff the reviewers got: 1 file whose name looks secret (`.env.rv17`).\n\nWhen it stopped:\n\n- adversarial: 1 finding\n- security: stopped by you\n", "## adversarial\n\nReport of the adversarial reviewer rv17 ${run.id}, finished before the stop."] }
           excludes: { $.text: ["never arrives", "## security"] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv17-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-18-ctrl-c-stops-all-none-finished
     name: Ctrl+C in the input stops a running /review, and when no reviewer had finished the line says nothing was saved and names no file
@@ -3505,6 +3656,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: review_merge } }
         expect:
           equal: { $.count: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv18-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-19-short-window-folds
     name: on a short window the review panel takes at most half the window, finished reviewers fold into one line such as ✓ 2 done, and running ones past the room left fold into a line counting them
@@ -3657,6 +3813,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_go } }
         expect:
           equal: { $.count: 1 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv19-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-23-narrow-window-cuts
     name: each review row keeps its columns on any window, the name padded to the longest, then its cost and elapsed time right-aligned, then what it is doing, which a narrow window cuts with … at its edge, a narrower one cutting the row itself there, and a resize redraws the panel at the new width
@@ -3790,6 +3951,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect:
           equal: { $.count: 1 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv23-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-20-command-list-and-focus
     name: /review is in the slash-command menu and /help, a focus over 10,000 characters is refused before anything runs, and a focus reaches every reviewer as where to start before covering the rest of the change, but not the merge or the adjudicators
@@ -3959,6 +4125,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv20-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-27-notify-on-finish
     name: a review that finishes sends the desktop notification a finished run sends, and a review the user stops with Ctrl+C sends none
@@ -4095,6 +4266,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect:
           equal: { $.count: 2 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv27-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-28-acp-review
     name: over ACP, /review is an advertised command; each reviewer, the merge and each adjudicator is a tool call that goes from in progress to completed with its result, a reviewer's command asks with session/request_permission naming the reviewer, the report arrives as an agent message, and the next prompt carries it to the model
@@ -4260,6 +4436,11 @@ scenarios:
         do: files.read
         with: { root: project, path: "rv28-${run.id}/rv28-sec-${run.id}" }
         expect: { equal: { $.exists: true } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv28-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-29-acp-review-cancel
     name: over ACP, session/cancel during /review stops every reviewer, reports each running reviewer's tool call cancelled, says in a notice that nothing was saved when none had finished, and ends idle with stopReason cancelled without a merge request
@@ -4371,6 +4552,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: review_merge } }
         expect:
           equal: { $.count: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv29-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-30-git-filter-through-include
     name: /review refuses in a repository whose .git/config reaches a filter program through include.path, naming the key and the program, and git never runs it
@@ -4448,6 +4634,11 @@ scenarios:
         do: files.read
         with: { root: project, path: "rv30-${run.id}/filter-ran-${run.id}" }
         expect: { equal: { $.exists: false } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv30-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-35-lfs-lookalike-filter
     name: /review refuses a filter that starts like Git LFS's but adds a command of its own, naming the key and the program, and git never runs it
@@ -4521,6 +4712,11 @@ scenarios:
         do: files.read
         with: { root: project, path: "rv35-${run.id}/filter-ran-${run.id}" }
         expect: { equal: { $.exists: false } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv35-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-39-signature-program-never-runs
     name: /review in a clone with no FETCH_HEAD, whose .git/config turns on log.showSignature and names a gpg.program, and whose origin/main tip is a signed commit, reviews the change without git running that program
@@ -4593,6 +4789,15 @@ scenarios:
         do: files.read
         with: { root: project, path: "gpg-ran-${run.id}" }
         expect: { equal: { $.exists: false } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv39r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv39-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-41-change-too-many-paths-for-one-command
     name: /review of a change whose changed paths together are longer than one command line may be reviews it, rather than failing with git's argument list too long
@@ -4655,6 +4860,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
         expect: { equal: { $.count: 2 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv41-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-45-big-diff-read-with-read
     name: /review of a change whose diff is too big to send inline saves it to a file and tells each reviewer to read it with read, which opens it without asking, instead of bash, which would ask the user
@@ -4731,6 +4941,11 @@ scenarios:
           where: { $.route: { contains: "reviewer_" } }
           text_contains: ".txt: read it a part at a time with read, which opens that file without asking; bash on it would ask the user."
         expect: { equal: { $.count: 2 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv45-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-42-prose-picks-no-reviewer
     name: /review of a change to a README that only mentions OpenTelemetry, Redis, a .d.ts file, customElements.define and a SQL query, and drops a line that named OpenTelemetry, runs only the adversarial and security reviewers, since a reviewer's also-when rule reads only the lines the change adds outside documentation, and names each one it skipped
@@ -4804,6 +5019,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv42-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-43-otel-collector-values
     name: /review of a change that adds an indented OTLP receivers block to Helm values runs the opentelemetry reviewer, though the change never names OpenTelemetry
@@ -4869,6 +5089,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_opentelemetry } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv43-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-40-submodule-filter-never-runs
     name: /review in a repository with a submodule whose own config sets a clean filter, and whose file looks changed to git, reviews the change without git running that filter
@@ -4929,6 +5154,11 @@ scenarios:
         do: files.read
         with: { root: project, path: "filter-ran-${run.id}" }
         expect: { equal: { $.exists: false } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv40-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-31-symlinks-in-the-change
     name: /review of a change that adds a symlink to /dev/zero and one to a named pipe outside the repository finishes, listing both links as new files with their targets as their diff, and never reads through either link
@@ -5026,6 +5256,11 @@ scenarios:
               - "new file mode 120000"
               - "+/dev/zero"
               - "+../rv31-pipe-${run.id}"
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv31-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-32-merge-duplicate-key
     name: a merged_findings call that repeats a field name in a finding isn't valid, and so isn't the one Zest asks for again, so the merge fails, the report says why and lists each reviewer's findings unmerged, and no finding is adjudicated on a value one reader would see and another wouldn't
@@ -5170,6 +5405,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: review_adjudicator } }
         expect:
           equal: { $.count: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv32-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-44-merge-asked-again
     name: a merged_findings call with a field its schema doesn't list isn't valid, so Zest sends the reason back as the call's error and asks once more, and the second, valid call is merged into the report
@@ -5301,6 +5541,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: review_adjudicator } }
         expect:
           equal: { $.count: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv44-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-36-unmerged-findings-section
     name: when the merge fails, each reviewer's findings table is found the way its finding count is, so a table under a heading on the report's first line is shown, and a heading inside a code block is ignored
@@ -5446,6 +5691,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: review_adjudicator } }
         expect:
           equal: { $.count: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv36-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-34-merge-invalid-text
     name: a merged_findings call whose text holds a lone surrogate, which isn't valid UTF-8, isn't valid, and so isn't the one Zest asks for again, so the merge fails and the report says why instead of quietly replacing the text
@@ -5590,6 +5840,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: review_adjudicator } }
         expect:
           equal: { $.count: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv34-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-33-stopped-review-keeps-the-report-after-resume
     name: a review stopped with Ctrl+C leaves an earlier finished review's unsent report in place, and a resumed session still sends that report in front of the next prompt, as the live session would
@@ -5775,6 +6030,11 @@ scenarios:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[2].content[0].text": ["<review-report>", "You asked the reviewers to start with: first focus rv33 ${run.id}", "</review-report>\n\nAfter the resume rv33 ${run.id}"] }
           excludes: { "$.entries[0].body.messages[2].content[0].text": "second focus rv33" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv33-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-51-project-git-on-path
     name: when PATH finds git inside the project, such as an activated virtual environment's bin folder, /review refuses, says how to fix it, and never runs that git
@@ -5907,6 +6167,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv52-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-53-long-refusal-wraps
     name: a /review refusal longer than the terminal is wide wraps over as many rows as it needs, so the end of the PATH explanation is on screen rather than cut off with an ellipsis
@@ -6096,6 +6361,11 @@ scenarios:
         expect:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[0].content[0].text": ["<project-instructions>\n", "Shared rule rv54 ${run.id}: keep functions short.", "Personal note rv54 ${run.id}: never share this."] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv54-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-55-review-first-keeps-session
     name: a /review that is a session's first action counts as its first action, so quitting before any prompt keeps the session, its saved report and its snapshots, prints how to continue it, lists it in zest sessions list, and an editor's session/list titles it from the review, /review and its focus
@@ -6234,6 +6504,15 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv55r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv55-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-56-approval-replaces-panel-keys
     name: on an 80-column window, while the review panel has focus, a reviewer's approval prompt takes the keys, so the status line drops the panel's keys, and they come back once the prompt is answered
@@ -6363,6 +6642,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv56-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-57-stopping-keeps-its-spinner
     name: "after Ctrl+C during /review, while a reviewer's command that ignores the stop signal is still running, the panel shows the spinner and stopping the review, with no dots after it, until the review has stopped"
@@ -6473,6 +6757,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv57-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-58-failed-reviewer-in-the-last-line
     name: when one reviewer fails and the other finds nothing, the last line of /review names the one that failed and carries no check mark, the report says the finished ones found nothing instead of that no reviewer did, no fix is offered by number when there is no finding, and the start names how many reviewers run and which
@@ -6543,6 +6832,11 @@ scenarios:
         expect:
           contains: { $.text: ["- security: failed: "] }
           excludes: { $.text: ["fix 1 and 3", "No reviewer reported a finding."] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv58-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-59-one-numbering-after-a-failed-merge
     name: when the merge fails, the findings of every reviewer are numbered in one run, so a number names one finding, and the example of asking by number uses numbers the report has
@@ -6628,6 +6922,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv59-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-60-focus-that-names-another-change
     name: a /review focus that is only a number, a link or a commit range is still passed on, but the start and the report say that /review opens no pull request, link or range and name what it reviewed instead, while a focus in words, or a path that holds .., gets no such line
@@ -6824,6 +7123,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 5 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv60-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-61-unfinished-merge-named
     name: "/review during a merge with conflicts says at the top of the report, and to every reviewer, that a merge isn't finished, so the change can hold the other branch's work and conflict markers"
@@ -6881,6 +7185,11 @@ scenarios:
         do: files.read
         with: { root: state, path: "reviews/${review}" }
         expect: { matches: { $.text: "(?s).*conflict markers\\.\nHEAD pointed at .*<<<<<<< HEAD.*" } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv61-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-62-location-that-does-not-exist
     name: a merged finding whose location names a line past the end of its file or a file that isn't there says so after the location, and one that exists, or that names no line, gets no mark
@@ -6952,6 +7261,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv62-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-63-start-under-autopilot
     name: when autopilot is on, /review says at its start that the reviewers' commands still ask, and at 40 columns a reviewer's approval shows its whole question on further rows instead of cutting it
@@ -7040,6 +7354,11 @@ scenarios:
         expect:
           equal: { $.count: 2 }
           contains: { "$.entries[1].body.messages[-1].content[0].content": "rv63-${run.id}" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv63-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-64-no-base-in-the-header
     name: the /review panel of a repository with no commits names no base instead of saying base no base
@@ -7106,6 +7425,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv64-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-65-location-from-a-subfolder
     name: in a session started in a subfolder, a merged finding's location counts from the session's folder as well as from the top of the repository, so only one that exists from neither is marked
@@ -7177,6 +7501,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv65-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-66-git-that-fails-stops-the-review
     name: when git fails to say whether a merge is unfinished, instead of saying there is none, /review stops and says so rather than review the change as if there were no merge
@@ -7255,6 +7584,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv66-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-78-header-drops-whole-parts
     name: the review panel's header drops whole parts on a narrower window, first how to stop one reviewer, then the base, and then puts how to stop all on a row of its own; the time and Ctrl+C to stop all always show whole
@@ -7398,6 +7732,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect:
           equal: { $.count: 1 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv78-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-68-rejected-calls-reopen
     name: a session opens again after a /review whose reviewer and adjudicator each made a call Zest rejected, and one whose reviewer's command the user denied, and the next prompt still carries the report
@@ -7577,6 +7916,11 @@ scenarios:
           equal: { $.count: 1 }
           length: { "$.entries[0].body.messages": 1 }
           contains: { "$.entries[0].body.messages[0].content[0].text": ["1. High: Notes leak rv68", "</review-report>\n\nCome back rv68 ${run.id}"] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv68-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-69-prompt-typed-during-review
     name: "a prompt typed while /review runs shows as queued, not as steering, and goes out once the review has ended"
@@ -7707,6 +8051,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect:
           equal: { $.count: 1 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv69-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-70-deleted-before-review
     name: "in a session opened again whose file is deleted, /review warns that it can't be opened again"
@@ -8061,6 +8410,11 @@ scenarios:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[0].content[0].text": ["Left out of the diff, since a package manager writes these lock files: go.sum, web/package-lock.json.", "- new web/package-lock.json\n", "<diff>\n", "rv75 ${run.id}"] }
           excludes: { "$.entries[0].body.messages[0].content[0].text": ["sum-of-", "aaaaaaaa"] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv75-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-76-left-out-files-told
     name: "/review tells you, and its report says, which files it left out of the diff the reviewers get: the ones whose names look secret, Zest's own and the package managers' lock files"
@@ -8202,6 +8556,11 @@ scenarios:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[0].content[0].text": ["Left out of the diff, since a package manager writes these lock files: go.sum, web/package-lock.json.", "Left out of the diff, since they are Zest's own files: z/config.toml", "- new web/package-lock.json\n", "<diff>\n", "rv76 ${run.id}"] }
           excludes: { "$.entries[0].body.messages[0].content[0].text": ["sum-of-", "secret-of-", "7600", "aaaaaaaa"] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv76-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-98-words-across-reviewer-prompts
     name: "words typed at a reviewer's prompt answer nothing and are shown at the next reviewer's prompt that takes its place, with Enter send it and Esc back to answers, so a waiting Enter can't run that reviewer's command"
@@ -8369,6 +8728,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 2 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv66-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-79-odd-file-names-escaped
     name: "a file name with an escape sequence, a line break or two spaces in a row stands in the left-out notice of /review and in the saved report with its control characters as visible escapes and its spaces kept"
@@ -8480,6 +8844,11 @@ scenarios:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[0].content[0].text": "rv79 ${run.id}" }
           excludes: { "$.entries[0].body.messages[0].content[0].text": "secret-of-" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv79-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-80-names-shown-whole
     name: "the report of /review shows file names that Markdown would change, such as pkg/__init__.py, whole on the screen and as code spans in the saved file, and keeps two spaces in a row in a finding's title, evidence, fix and check, with one space where a line of the evidence breaks"
@@ -8624,6 +8993,11 @@ scenarios:
           equal: { $.count: 2 }
           contains: { "$.entries[0].body.messages[0].content[0].text": "rv80 ${run.id}" }
           excludes: { "$.entries[0].body.messages[0].content[0].text": "secret-of-" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv80-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-81-name-wrapped-at-its-spaces
     name: "a file name with two spaces that wraps between them at 80 columns keeps the second space at the start of the next row, in the left-out notice of /review and in its report"
@@ -8719,6 +9093,11 @@ scenarios:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[0].content[0].text": "rv81 ${run.id}" }
           excludes: { "$.entries[0].body.messages[0].content[0].text": "secret-of-" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv81-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-82-error-text-starts-no-section
     name: "a provider's error message with line breaks, as a failed reviewer's reason and as a failed merge's, stays on its line of the report of /review, so it can't start a section or a finding of its own"
@@ -8806,6 +9185,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv82-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-83-stray-backtick-keeps-to-its-text
     name: "a backtick with no partner in a finding's title or evidence shows as itself in the report of /review, and leaves the finding's file name and the code in its fix whole, on the screen and in the saved file, and a source's name with line breaks starts no section"
@@ -8887,6 +9271,11 @@ scenarios:
         expect:
           contains: { $.text: ["1. Medium: Stray \\` in ${run.id}, not in ``sh`` (`pkg/__init__.py:1`; from adversarial, security ## Fix now)\n", "Evidence: It ends with \\`\\` here\n", "Fix (untested): Write ``__all__``\n"] }
           excludes: { $.text: "\n## Fix now" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv83-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-84-marks-and-fences-in-a-finding
     name: "underscores, asterisks and other Markdown marks in a finding's text show as written in the report of /review, and a fenced code block in its fix keeps its lines, on the screen and in the saved file, also when the fence is never closed"
@@ -8967,6 +9356,11 @@ scenarios:
         with: { root: state, path: "reviews/${review}" }
         expect:
           contains: { $.text: ["1. Medium: pkg/\\_\\_init\\_\\_.py lacks \\_\\_all\\_\\_ in ${run.id} (`pkg/__init__.py:1`; from adversarial)\n", "   Evidence: free(\\*\\*p) and \\_private, not snake_case or 2 * 3; \\[a](b) \\<script>\n", "   Fix (untested): Add this:\n   ```python\n   __all__ = [\n     \"a_b\",\n   ]\n   ```\n   Then run \\_\\_main\\_\\_\n", "   Fix (untested):\n   ```sh\n   make a_b\n   make c_d\n   ```\n\n"] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv84-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-85-open-fence-ends-with-its-reviewer
     name: "a code block that one reviewer never closed ends with that reviewer's part of an unmerged report of /review, so the next reviewer's heading and table and the closing lines show as themselves, on the screen and in the saved file"
@@ -9053,6 +9447,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv85-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-90-text-around-code-shows-as-written
     name: "in the report of /review, a finding's text after a code block starts no heading or list, a backslash before punctuation shows, and a code block that is indented or starts a list item keeps its lines and swallows nothing after it, on the screen and in the saved file"
@@ -9133,6 +9532,11 @@ scenarios:
         with: { root: state, path: "reviews/${review}" }
         expect:
           contains: { $.text: ["   Evidence: re \\\\.go$ and \\\\\\srv\\share\n", "   Fix (untested): Do:\n   ```go\n   x := 1\n   ```\n   \\## Fix now\n", "   Fix (untested):\n   ```sh\n   make a\n   ```\n   \\- run \\_it\\_\n", "   Fix (untested): Do: -\n   ```go\n   y := 2\n   ```\n   12\\. go on\n"] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv90-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-91-indented-fence-closes-nothing
     name: "a line of backticks indented by four columns, or by a tab, doesn't close a reviewer's code block, for Zest as for the screen, so in an unmerged report of /review the next reviewer's heading and table still show as themselves, on the screen and in the saved file"
@@ -9219,6 +9623,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv91-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-92-tabs-in-a-finding-keep-their-columns
     name: "in the report of /review, a code block of a finding that is indented with tabs keeps its columns, and a line of backticks indented by a tab stays inside it, on the screen and in the saved file"
@@ -9299,6 +9708,11 @@ scenarios:
         with: { root: state, path: "reviews/${review}" }
         expect:
           contains: { $.text: "   Fix (untested): Do:\n   ```go\n   func f() {\n       if x {\n           return\n       ```\n       }\n   }\n   ```\n   then go on\n" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv92-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-93-unusable-repository
     name: /review in a folder whose git repository git can't use says what git says about it, not that the folder isn't in one
@@ -9483,6 +9897,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv95-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-96-acp-waits-named
     name: "over ACP, a notice names the reviewer of /review, or its merge, that waits before it sends a request again, with the reason and how long, once for each wait"
@@ -9592,6 +10011,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 2 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv96-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-97-pick-keys-at-their-exact-width
     name: "while a reviewer is picked, the line under the input shows the longest keys the window holds: all three at 52 columns, a shorter line at 51, two keys at 27, and only Esc at 26"
@@ -9800,3 +10224,12 @@ tables:
       - [rv-50-hour-minute, hour-minute, "3660", "1h 01m"]
       - [rv-50-day, day, "86400", "1d 00h"]
       - [rv-50-day-hour, day-hour, "90000", "1d 01h"]
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv50r-${run.id}-${row.key}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/rv50-${run.id}-${row.key}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

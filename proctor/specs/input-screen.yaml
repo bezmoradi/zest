@@ -6107,6 +6107,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.unmatched": 0, "$.count": 4}}
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/ins76-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: ins-77-editing-keys-keep-the-cursor
     name: "Home, End, a word's jump, Ctrl+W, Ctrl+K and Ctrl+U in the middle of a line leave the right text and cursor cell at 80 columns, on a line that wraps at 40, and on the middle one of three lines, where Up and Down move between lines first"

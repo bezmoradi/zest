@@ -456,6 +456,11 @@ scenarios:
         eventually: { within: 15s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/a26r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: ah-37-config-check
     name: zest config check warns when PATH holds a folder inside the current folder or a relative folder, since a program there can stand in for an allowlisted word, and exits 0
@@ -532,6 +537,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["a26g-${run.id}/config.toml is valid", "warning: PATH lists", "a26g-${run.id}/bin\", inside the git repository ", "a26g-${run.id} that holds the current folder, so a program there can stand in for an allowlisted command"] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/a26g-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: ah-39-config-check-no-folder
     name: zest config check run in a folder that has been removed can't tell which PATH folders are inside it, so it says so in a warning with the reason instead of leaving the check out, and exits 0
@@ -1048,6 +1058,11 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.messages[2].content[0].is_error": true
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/a31-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: ah-42-tilde-entry
     name: a PATH entry starting with ~/, which bash expands to the home folder, here ~/../hostile/…, isn't a relative folder, so an allowlisted program it finds outside the project runs without asking, and zest config check gives no relative-folder warning for it

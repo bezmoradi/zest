@@ -375,6 +375,11 @@ scenarios:
         expect:
           equal: { $.count: 6, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstdout:\ncommit exits 1\nfirst\nstderr:\ngs51: remove the debug line first", "$.entries[3].body.messages[2].content[0].content": "exit code: 0\nstdout:\ncommit exits 0\nsecond\nfirst\n M a.txt\nstderr: empty" }
           matches: { "$.entries[5].body.messages[2].content[0].content": '(?s)exit code: 0\nstdout:\ncommit exits 128\nsecond\nfirst\nstderr:\n.*gs51: no terminal for the passphrase.*' }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs51-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: lsum-51-the-limit-is-per-message
     name: "after a run stopped at agent.max_turns, your next message in the same session starts a count of its own: it uses the tools again and finishes, and so do more messages than the limit has replies"

@@ -98,6 +98,31 @@ func insideAny(folders []string, name string) bool {
 	return slices.ContainsFunc(folders, func(folder string) bool { return strings.HasPrefix(name+"/", folder) })
 }
 
+func (w *undoWork) leaveOutOpened(p *project) error {
+	for name := range w.after.files {
+		if !w.before.modes.inRepository(name) {
+			continue
+		}
+		info, err := p.lstat(name)
+		if err != nil {
+			return err
+		}
+		if info != nil && (!w.older(name) || info.ModTime().After(w.plan.Target.At)) {
+			w.leaveOut(name, domain.WasRepository)
+		}
+	}
+	return nil
+}
+
+func (m pathModes) inRepository(name string) bool {
+	for folder := range foldersAbove(name) {
+		if m[folder].nested {
+			return true
+		}
+	}
+	return false
+}
+
 func (w *undoWork) stillChanged(p *project, name string, c change, tellsNew bool) (bool, error) {
 	if domain.IsFolder(name) || c.oldMode == absent && !tellsNew {
 		return false, nil

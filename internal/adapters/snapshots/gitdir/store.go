@@ -445,13 +445,13 @@ func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
 	if r.stored == nil {
 		r.stored = map[string]bool{}
 	}
-	w := treeWriter{objects: filepath.Join(g.gitDir, "objects"), stored: r.stored}
+	w := treeWriter{objects: filepath.Join(g.gitDir, "objects"), stored: r.stored, waiting: map[string]looseObject{}}
 	id, err := w.write(reading.entries)
 	if err != nil {
 		return taken{}, err
 	}
-	blob, err := r.storeModes(&w, reading.modes)
-	if err != nil {
+	blob := r.addModes(&w, reading.modes)
+	if err := w.store(ctx); err != nil {
 		return taken{}, err
 	}
 	if blob != "" {
@@ -464,17 +464,13 @@ func (r *Repo) take(ctx context.Context, g *git) (snap taken, err error) {
 	return taken{id: id, index: idx}, nil
 }
 
-func (r *Repo) storeModes(w *treeWriter, modes pathModes) (string, error) {
+func (r *Repo) addModes(w *treeWriter, modes pathModes) string {
 	if len(modes) == 0 {
-		return "", nil
+		return ""
 	}
-	sum, err := w.store("blob", encodeModes(modes))
-	if err != nil {
-		return "", err
-	}
-	blob := hex.EncodeToString(sum)
+	blob := hex.EncodeToString(w.add("blob", encodeModes(modes)))
 	r.remember(blob, modes)
-	return blob, nil
+	return blob
 }
 
 func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
@@ -484,7 +480,7 @@ func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 	var firstGone time.Time
 	for {
 		started := time.Now()
-		adding, done := r.stopAtSilentRepository(ctx, g.path)
+		adding, done := r.stopAtSilentRepository(ctx, g)
 		_, messages, err := g.output(adding, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--no-warn-embedded-repo", "--", ".")
 		done()
 		if silent, ok := errors.AsType[*silentRepositoryError](err); ok && ctx.Err() == nil {
@@ -522,10 +518,12 @@ func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 			return unseen, err
 		}
 		fresh := len(unseen.special) > 0
-		for _, rel := range ge.refusedPaths() {
-			if !slices.Contains(r.refused, rel) {
-				r.refuse(rel)
-				fresh = true
+		for _, shown := range ge.refusedPaths() {
+			for _, rel := range unseen.named(shown, r.refused) {
+				if !slices.Contains(r.refused, rel) {
+					r.refuse(rel)
+					fresh = true
+				}
 			}
 		}
 		for _, folder := range unseen.folders {

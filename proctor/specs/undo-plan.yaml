@@ -712,6 +712,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/up06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: up-07-edit-not-covered
     name: "when a task edited a file git tracks and one git ignores, the plan and the result name the ignored one as not covered, the journal records it, and the note for the model names what went back and what its edits left changed without saying that its changes are gone"
@@ -1209,6 +1214,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/up10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: up-11-too-big-said-at-start
     name: "in a project over the 200 MB limit, Zest says before any prompt that /undo is off in this session, names the largest folder with its size and says to add it to .gitignore"
@@ -1687,6 +1697,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/up21-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: up-22-overwrite-that-puts-nothing-back
     name: "/undo overwrite of a task whose only change was to a folder that a link has replaced since says that nothing went back, tells the model so, and the next /undo offers the task before it"

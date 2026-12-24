@@ -260,6 +260,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 3, $.unmatched: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/al03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: al-15-other-users-ask
     name: under --autopilot sudo, su and doas ask and don't run, while the same words given to echo run
@@ -6055,6 +6060,15 @@ scenarios:
         do: files.read
         with: { root: project, path: "al71-${run.id}/sub/plain.txt" }
         expect: { equal: { $.exists: false } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/al71-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/al71-${run.id}-tree", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: al-72-patterns-as-bash-reads-them
     name: "under --autopilot a delete whose pattern bash expands to a file git ignores asks, also with [!z], a [:class:], dotglob, globstar, nocaseglob or GLOBIGNORE, one that could take .git with dotglob on asks for that, and a pattern that reaches no ignored file runs"

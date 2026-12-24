@@ -2646,6 +2646,11 @@ scenarios:
         with: { root: state, path: "wx/ext-47-${run.id}/sessions/${sid}.jsonl" }
         expect:
           contains: { $.text: ["\"source\":\"extension\",\"detail\":\"blk: check-block blocks touch e47-${run.id}\""] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/e47-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: ext-47-journal
     name: "a /review reviewer's command_check run reaches the journal as an extension_run record naming the reviewer's call and its /review row, and the session resumes from that journal"
     steps:
@@ -2786,6 +2791,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${amark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/e47j-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: ext-36-66-review
     name: a /review reviewer gets a filtered command's raw output, not the filter's, and isn't offered an extension's tool
     steps:
@@ -2892,6 +2902,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/e36r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: ext-48
     name: in the terminal UI at 80 columns, allowing three commands together where a command_check blocks the second runs the first and third as the batch allowed, and the second is blocked at its own turn and never runs
     steps:

@@ -137,6 +137,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/un101-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: un-102-stash-without-pop
     name: "/undo yes after a task that ran git stash puts your edits and your new file back as they were and leaves the stash where it is"
@@ -294,6 +299,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 4, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].content": "exit code: 0\nstdout: empty\nstderr: empty", "$.entries[3].body.messages[-1].content[0].content": "exit code: 0\nstdout:\n1\n M a.txt\n?? new.txt\nstderr: empty" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/un102-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: un-103-resolved-merge
     name: "/undo yes after a task that resolved a merge conflict and staged it puts the file with its conflict markers back, says that staged changes stay, and leaves the merge open with the file still staged"
@@ -427,6 +437,11 @@ scenarios:
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
           matches: { "$.entries[1].body.messages[2].content[0].content": 'exit code: 0\nstdout:\n<<<<<<< HEAD\ntheirs\n=======\nours\n>>>>>>> [^\n]+\nM  both\.txt\nstderr: empty', "$.entries[3].body.messages[-1].content[0].content": 'exit code: 0\nstdout:\n<<<<<<< HEAD\ntheirs\n=======\nours\n>>>>>>> [^\n]+\nMM both\.txt\nstill-merging\nstderr: empty' }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/un103-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: un-104-database-with-its-companions
     name: "/undo names a changed database and the files its program keeps beside it, and /undo yes puts all of them back together, byte for byte, one the task deleted included"
@@ -919,6 +934,15 @@ scenarios:
         expect:
           equal: { $.count: 5, $.unmatched: 0 }
           contains: { "$.entries[4].body.messages[0].content[-1].text": "Change main for ${run.id}" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/un106-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/un106-${run.id}-b", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: un-107-names-with-odd-characters
     name: "a task that edits files whose names hold a space, an accent, quotes, a star, a leading dash and a line break, and renames one, reaches each file by its name, and /undo yes puts all of them back under their old names"
@@ -1118,6 +1142,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/un108-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: up-64-four-runs-in-one-folder
     name: "four zest --print runs at once in one folder each keep a whole session that opens again, and /undo in one of them names the other three, whose changes are listed and go back too"

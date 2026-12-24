@@ -481,6 +481,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 5 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/eh06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: eh-30-explore-model-gone
     name: "when the explore helper's model is gone, what the main conversation gets back names explore.model, not /model"

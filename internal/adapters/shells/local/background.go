@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -25,6 +27,7 @@ const (
 	stoppedByTool = "stopped by shell_stop"
 	stoppedAtEnd  = "stopped when the session ended"
 	notStarted    = "not started"
+	mostNamed     = 5
 )
 
 type Background struct {
@@ -143,10 +146,17 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell, out *outputPipe) {
 	left, stopErr := b.runner.leftBehind(s.pgid)
 	s.empty.Store(!left)
 	outErr := waitOutputs(time.Now().Add(defaultGrace), out)
-	if left {
-		stopErr = b.runner.stopGroup(s.pgid, &s.termAt)
+	if left && s.termAt.Load() == 0 {
+		left, stopErr = outlives(s.pgid)
 	}
-	_, finishErr := b.runner.finished(s.pgid)
+	var leftovers map[int]string
+	if left {
+		var nameErr error
+		leftovers, nameErr = groupMembers(s.pgid)
+		stopErr = errors.Join(nameErr, b.runner.stopGroup(s.pgid, &s.termAt))
+	}
+	s.empty.Store(!left || stopErr == nil)
+	adopted, finishErr := b.runner.finished(s.pgid)
 	end := "ended"
 	var exit domain.ShellExit
 	if state := cmd.ProcessState; state != nil {
@@ -158,6 +168,7 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell, out *outputPipe) {
 	} else if waitErr != nil {
 		end = "ended: " + waitErr.Error()
 	}
+	end += describeStopped(slices.AppendSeq(slices.Collect(maps.Values(leftovers)), maps.Values(adopted)))
 	if outErr != nil {
 		end += "; reading its output failed: " + outErr.Error()
 	}
@@ -175,6 +186,20 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell, out *outputPipe) {
 		s.ended()
 	}
 	close(s.done)
+}
+
+func describeStopped(names []string) string {
+	slices.Sort(names)
+	switch count := len(names); {
+	case count == 0:
+		return ""
+	case count == 1:
+		return "; Zest stopped a process it left running: " + names[0]
+	case count > mostNamed:
+		return fmt.Sprintf("; Zest stopped %d processes it left running: %s and %d more", count, strings.Join(names[:mostNamed], ", "), count-mostNamed)
+	default:
+		return fmt.Sprintf("; Zest stopped %d processes it left running: %s", count, strings.Join(names, ", "))
+	}
 }
 
 func (s *bgShell) keep(p []byte) {

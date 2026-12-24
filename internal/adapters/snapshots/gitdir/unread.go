@@ -25,6 +25,7 @@ type unreadable struct {
 	files   []string
 	folders []string
 	special []string
+	odd     []string
 }
 
 func allows(root, name string, access uint32) bool {
@@ -98,6 +99,11 @@ func (r *Repo) findUnreadable(ctx context.Context, g *git) (unreadable, error) {
 			found.folders = append(found.folders, folder)
 		}
 	}
+	for _, name := range slices.Concat(names, folders) {
+		if name = strings.TrimSuffix(name, "/"); oneLine(name) != name {
+			found.odd = append(found.odd, name)
+		}
+	}
 	return found, nil
 }
 
@@ -131,15 +137,26 @@ func (r *Repo) walk(folder string) (files, folders []string, err error) {
 
 func (u unreadable) oneLineEach(messages string) string {
 	messages = "\n" + messages
-	for _, name := range slices.Concat(u.files, u.folders) {
+	for _, name := range u.odd {
 		if strings.Contains(name, "\n") {
-			shown := shownByGit(strings.TrimSuffix(name, "/"))
 			for _, before := range []string{"'", `"`, "\n"} {
-				messages = strings.ReplaceAll(messages, before+shown, before+strings.ReplaceAll(shown, "\n", "?"))
+				messages = strings.ReplaceAll(messages, before+shownByGit(name), before+oneLine(name))
 			}
 		}
 	}
 	return strings.TrimPrefix(messages, "\n")
+}
+
+func (u unreadable) named(shown string, known []string) []string {
+	names := slices.DeleteFunc(slices.Clone(u.odd), func(name string) bool { return oneLine(name) != shown || slices.Contains(known, name) })
+	if len(names) == 0 {
+		return []string{shown}
+	}
+	return names
+}
+
+func oneLine(name string) string {
+	return strings.ReplaceAll(shownByGit(name), "\n", "?")
 }
 
 func shownByGit(name string) string {

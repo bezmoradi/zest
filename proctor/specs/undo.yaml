@@ -2917,6 +2917,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/un24-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: un-25-undo-check-fails
     name: when git restores the files but the check after an undo fails, Zest says the undo didn't finish and which files it couldn't check, records them in the journal as unchecked, tells the model, and the next /undo finds every file back and says the task is undone
@@ -4495,6 +4500,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/un54-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: un-55-edit-outside-the-project-named
     name: "/undo names a file outside the project that one of the task's edits changed under Not covered, in the plan, the result and the note to the model"

@@ -51,6 +51,7 @@ var uncoveredReasons = []struct {
 	text   string
 }{
 	{session.InRepository, " (in a git repository now, where /undo writes nothing)"},
+	{session.WasRepository, " (in a git repository before the task, so /undo has no copy)"},
 	{session.OlderThanTask, " (older than the task, from where /undo keeps no copy, such as an ignored file or one outside the project)"},
 	{session.ClosedByTask, " (couldn't be read when the task ended, so Zest can't tell what changed)"},
 	{session.ClosedBefore, " (couldn't be read before the task, so /undo has no copy)"},
