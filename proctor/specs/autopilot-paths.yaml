@@ -3064,3 +3064,149 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true, $.text: "kept\n" }
+
+  - id: al-131-a-list-given-straight-to-the-change
+    name: "under --autopilot a command that changes the files a search prints into its words, by $(…), backticks, a variable, an array, a shell string or a function, asks when the search can reach a .git folder, a ripgrep that looks at hidden files included, while one that keeps out of .git and one that only reads run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al131-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al131-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al131-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al131-${run.id}/proj/.git/config", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al131-${run.id}/proj/vendor/lib/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al131-${run.id}/proj/vendor/lib/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al131-${run.id}/proj/vendor/lib/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al131-${run.id}/proj/vendor/lib/.git/config", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al131-${run.id}/proj/notes/a.md", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-9
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al131-${run.id}/proj/notes/b.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-10
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al131-${run.id}/proj/list", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; sed -i.b s/old/new/ $(grep -rl old .)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; sed -i.b s/old/new/ $(grep -rl \"old\" .)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; sed -i.b s/old/new/ `grep -rl old .`" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; perl -pi -e s/old/new/ $(grep -rl old . | sort)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; perl -pi -e s/old/new/ $(find . -type f | xargs grep -l old)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; sed -i.b s/old/new/ $(find . -type f)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; for f in $(grep -rl old .); do sed -i.b s/old/new/ \"$f\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; files=$(grep -rl old .); sed -i.b s/old/new/ $files" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; files=($(grep -rl old .)); sed -i.b s/old/new/ \"$${files[@]}\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; files=$(grep -rl old .); for f in $files; do sed -i.b s/old/new/ \"$f\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; sh -c 'sed -i.b s/old/new/ $(grep -rl old .)'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; sh -c 'sed -i.b s/old/new/ \"$@\"' _ $(grep -rl old .)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; fix() { sed -i.b s/old/new/ \"$@\"; }; fix $(grep -rl old .)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; sed -i.b s/old/new/ $(rg -l --hidden old)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-15; sed -i.b s/old/new/ $(rg -uu -l old .)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-16; rg --files -. | xargs sed -i.b s/old/new/" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-17; sed -i.b s/old/new/ $(grep -rl old vendor)" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "sed -i.b s/old/new/ $(grep -rl old notes/) && grep -q new notes/a.md" } } }
+                  - { tool_use: { name: bash, input: { command: "sed -i.b s/old/new/ $(grep -rl --include='*.txt' new .) && test -e notes/b.txt.b" } } }
+                  - { tool_use: { name: bash, input: { command: "sed -i.b s/old/new/ $(grep -rl --exclude-dir=.git --exclude-dir=vendor new .)" } } }
+                  - { tool_use: { name: bash, input: { command: "sed -i.b s/old/new/ $(grep -rl new . | grep -v '\\.git/')" } } }
+                  - { tool_use: { name: bash, input: { command: "files=$(grep -rl new notes); sed -i.b s/old/new/ $files" } } }
+                  - { tool_use: { name: bash, input: { command: "cat $(grep -rl new .) > /dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "n=$(grep -rl new . | wc -l); sed -i.b s/old/new/ notes/a.md" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al131-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2 }
+          absent:
+            - "$.entries[1].body.messages[2].content[17].is_error"
+            - "$.entries[1].body.messages[2].content[18].is_error"
+            - "$.entries[1].body.messages[2].content[19].is_error"
+            - "$.entries[1].body.messages[2].content[20].is_error"
+            - "$.entries[1].body.messages[2].content[21].is_error"
+            - "$.entries[1].body.messages[2].content[22].is_error"
+            - "$.entries[1].body.messages[2].content[23].is_error"
+            - "$.entries[1].body.messages[2].content[24].is_error"
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[11].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[12].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[13].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[14].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[15].content": ["autopilot asks: it can change files inside a .git folder: .git"]
+            "$.entries[1].body.messages[2].content[16].content": ["autopilot asks: it can change files inside a .git folder: vendor/lib/.git"]
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "al131-${run.id}/proj/.git/config" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "al131-${run.id}/proj/vendor/lib/.git/config" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-2
+        do: files.read
+        with: { root: hostile, path: "al131-${run.id}/proj/notes/a.md" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "new\n" }

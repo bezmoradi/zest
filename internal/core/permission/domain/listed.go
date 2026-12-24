@@ -13,6 +13,10 @@ type Listed struct {
 	Stages [][]string
 }
 
+func ListedText(written string, stages [][]string) Listed {
+	return Listed{Name: inputQuotes.Replace(written), Text: true, Stages: stages}
+}
+
 func (l Listed) Key() string {
 	var b strings.Builder
 	b.WriteString(l.Name)
@@ -50,7 +54,7 @@ func (l Listed) below(target string) (rest string, starts bool) {
 
 func (l Listed) isIn(word string) bool {
 	if l.Text {
-		return strings.Contains(word, l.Name)
+		return strings.Contains(inputQuotes.Replace(Written(word)), l.Name)
 	}
 	return NamesVariable(word, l.Name)
 }

@@ -772,11 +772,15 @@ func (w *walker) foundIn(item *syntax.Word) [][]string {
 	if !ok {
 		return nil
 	}
-	from := w.stagesIn(output.Stmts)
-	if len(from) == 0 || domain.ProgramKey(from[0][0]) != "find" {
+	return w.stagesIn(output.Stmts)
+}
+
+func (w *walker) listsIn(arg *syntax.Word) []domain.Listed {
+	stages := w.foundIn(arg)
+	if len(stages) == 0 {
 		return nil
 	}
-	return from
+	return []domain.Listed{domain.ListedText(w.written(arg), stages)}
 }
 
 func (w *walker) upstream() (from [][]string, alone bool) {
@@ -939,7 +943,21 @@ func (w *walker) gives(a *syntax.Assign, keeps bool) {
 	}
 	if !a.Naked {
 		w.takesValues(a.Name.Value, a)
+		w.listsAssigned(a)
 		w.learn(a.Name.Value, w.origin(a))
+	}
+}
+
+func (w *walker) listsAssigned(a *syntax.Assign) {
+	if a.Value != nil {
+		w.lists(a.Name.Value, w.foundIn(a.Value))
+	}
+	if a.Array != nil {
+		for _, element := range a.Array.Elems {
+			if element.Value != nil {
+				w.lists(a.Name.Value, w.foundIn(element.Value))
+			}
+		}
 	}
 }
 
@@ -1019,7 +1037,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 	words := w.words(c)
 	origins := make([]domain.Origin, len(words))
 	var downloaded, files, scripts []string
-	patterns, temps := map[string]string{}, map[string]domain.TempFile{}
+	patterns, temps, listed := map[string]string{}, map[string]domain.TempFile{}, w.reachable()
 	for i, arg := range c.Args {
 		if holdsPattern(arg) {
 			patterns[words[i]] = w.written(arg)
@@ -1027,6 +1045,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		if temp, own := w.ownTemp(arg); own {
 			temps[words[i]] = temp
 		}
+		listed = append(listed, w.listsIn(arg)...)
 		origins[i] = w.origin(arg)
 		if origins[i].Kind == domain.InputDownload {
 			downloaded = append(downloaded, words[i])
@@ -1039,6 +1058,11 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		}
 	}
 	own := shellWords(words)
+	if len(w.functions.Of(own[0])) > 0 {
+		for _, arg := range c.Args[len(words)-len(own)+1:] {
+			w.lists(domain.PositionalValues, w.foundIn(arg))
+		}
+	}
 	w.pinTrap(own, c.Args)
 	if domain.MakesLinks(own) && !w.links {
 		w.links, w.learned = true, true
@@ -1057,7 +1081,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		Stdin:       stdin,
 		Values:      values,
 		Replaced:    w.script.Replaced,
-		Listed:      w.reachable(),
+		Listed:      listed,
 		Functions:   w.functions,
 		Depth:       w.depth,
 		LastStaysIn: w.lastStaysIn,
