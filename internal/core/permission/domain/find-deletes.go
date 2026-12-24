@@ -335,7 +335,7 @@ func (s Spot) startedBy(expr []string) map[int]Reached {
 	started := map[int]Reached{}
 	for i := 0; i < len(expr); i = testEnd(expr, i) {
 		if slices.Contains(findRunsCommand, expr[i]) {
-			started[i] = Reach(s.Effort, Call{Words: expr[i+1 : execEnd(expr, i+1)]})
+			started[i] = Reach(s.Effort, Call{Found: true, Words: expr[i+1 : execEnd(expr, i+1)]})
 		}
 	}
 	return started
@@ -433,7 +433,7 @@ func (s Spot) removals(commands []Call) []removal {
 				out = append(out, removal{targets: inner.entered(), folders: true})
 			}
 		}
-		if targets, _ := deletedBy(name, args); len(targets) > 0 {
+		if targets, _ := s.deletedBy(name, args, command); len(targets) > 0 {
 			out = append(out, removal{targets: targets, folders: true, moves: name == "mv"})
 		}
 	}
@@ -756,7 +756,7 @@ func namedExactly(pattern, subject string) verdict {
 }
 
 func (w *findWalk) matches(test, pattern string) verdict {
-	if Unread(pattern) {
+	if Unread(pattern) || !w.effort.Spend(len(pattern)/pathBytesPerStep) {
 		return maybe
 	}
 	subject := w.at
@@ -787,7 +787,7 @@ func (w *findWalk) matches(test, pattern string) verdict {
 func (w *findWalk) nameInGit(pattern string) bool {
 	inside, known := w.names[pattern]
 	if !known {
-		inside = !w.effort.Spend(len(foldedGitNames)) || nameInGit(pattern)
+		inside = !w.effort.Spend(len(foldedGitNames)*(1+len(pattern)/pathBytesPerStep)) || nameInGit(pattern)
 		w.names[pattern] = inside
 	}
 	return inside
@@ -798,6 +798,9 @@ func gitFoldersFrom(start string) []string {
 }
 
 func globMatches(pattern, text string) bool {
+	if !strings.ContainsAny(pattern, GlobChars+`\\`) {
+		return pattern == text
+	}
 	flat := func(s string) string { return strings.ReplaceAll(s, "/", "\x00") }
 	ok, err := path.Match(flat(widened(pattern)), flat(text))
 	return ok || err != nil

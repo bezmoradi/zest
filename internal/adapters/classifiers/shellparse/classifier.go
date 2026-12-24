@@ -14,7 +14,10 @@ import (
 	"github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
-const literalOnlyChars = "\\*?[]{}~#"
+const (
+	literalOnlyChars = "\\*?[]{}~#"
+	maxListFile      = 256 << 10
+)
 
 type IgnoredFiles interface {
 	Ignored(path string, effort *domain.Effort) domain.IgnoreFinding
@@ -54,7 +57,7 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 		return domain.Classification{Unreadable: true}
 	}
 	links := contain.NewResolver()
-	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder, Exists: contain.Exists}
+	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder, Exists: contain.Exists, ReadText: readText}
 	home, homeSet := c.home()
 	w := newWalker(effort, script, home, homeSet)
 	w.walk(file)
@@ -80,6 +83,15 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 	return out
 }
 
+func readText(path string) (string, bool) {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxListFile {
+		return "", false
+	}
+	text, err := os.ReadFile(path)
+	return string(text), err == nil
+}
+
 func (c Classifier) userHome(name string) (string, bool) {
 	if name == "" && c.env != nil {
 		if home, ok := c.env["HOME"]; ok {
@@ -100,7 +112,40 @@ func (c Classifier) home() (string, bool) {
 
 func parse(command string) (*syntax.File, error) {
 	parser := syntax.NewParser(syntax.Variant(syntax.LangBash), syntax.KeepComments(true))
-	return parser.Parse(strings.NewReader(command), "")
+	file, err := parser.Parse(strings.NewReader(command), "")
+	if err != nil {
+		return nil, err
+	}
+	syntax.Walk(file, func(n syntax.Node) bool {
+		if s, ok := n.(*syntax.Stmt); ok {
+			endAtBody(s)
+		}
+		return true
+	})
+	return file, nil
+}
+
+func endAtBody(s *syntax.Stmt) {
+	declared, ok := s.Cmd.(*syntax.FuncDecl)
+	if !ok || declared.Body == nil {
+		return
+	}
+	list, ok := declared.Body.Cmd.(*syntax.BinaryCmd)
+	if !ok {
+		return
+	}
+	first := list
+	for {
+		inner, ok := first.X.Cmd.(*syntax.BinaryCmd)
+		if !ok {
+			break
+		}
+		first = inner
+	}
+	own := *declared
+	own.Body = first.X
+	first.X = &syntax.Stmt{Position: s.Position, Cmd: &own}
+	s.Cmd = list
 }
 
 type commandShape int

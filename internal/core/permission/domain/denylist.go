@@ -67,8 +67,14 @@ func foldedProgram(words []string) (string, []string) {
 	return program, rest
 }
 
+const maxProgramName = 1024
+
 func ProgramKey(word string) string {
-	program := FoldName(programName(word))
+	program := programName(word)
+	if len(program) > maxProgramName {
+		return program
+	}
+	program = FoldName(program)
 	if trimmed, ok := strings.CutSuffix(program, ".exe"); ok && trimmed != "" {
 		program = trimmed
 	}

@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"io/fs"
 	"path"
 	"path/filepath"
@@ -12,7 +13,8 @@ const (
 	HoldChangeGit          = autopilotAsks + "it can change files inside a .git folder"
 	HoldChangeGitUnchecked = autopilotAsks + "it changes the files it finds, and Zest couldn't look through the whole folder for a .git folder"
 
-	gitObjects = "objects"
+	gitObjects   = "objects"
+	keepsContent = "touch"
 )
 
 var findPathTests = []string{"-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex"}
@@ -33,7 +35,7 @@ func (l fileList) prints(path string) bool {
 func (s Spot) changesRun(started map[int]Reached) map[int][]removal {
 	runs := map[int][]removal{}
 	for i, reached := range started {
-		targets := s.writtenWhereFound(reached)
+		targets := s.writtenWhereFound(reached, keepsContent)
 		if len(targets) == 0 {
 			continue
 		}
@@ -69,7 +71,7 @@ func (s Spot) changedInGitHold(l fileList, call Call) string {
 }
 
 func (f findCommand) missesEveryGit(effort *Effort) bool {
-	return !slices.ContainsFunc(f.expr, func(word string) bool { return slices.Contains(findPathTests, word) }) && f.sparesGit(effort, ".", false)
+	return !f.links && !slices.ContainsFunc(f.expr, func(word string) bool { return slices.Contains(findPathTests, word) }) && f.sparesGit(effort, ".", false)
 }
 
 func (s Spot) foldersFrom(start string, call Call) []string {
@@ -94,53 +96,67 @@ func (s Spot) foldersFrom(start string, call Call) []string {
 func (s Spot) changedInGitUnder(l fileList, start, place string) (hold string, whole bool) {
 	_, each := l.find.judged(s.Effort, start, true)
 	base := strings.TrimRight(start, "/") + "/"
-	whole = s.WalkFolder(s.deleted(place, start), s.Effort, func(rel string, entry fs.DirEntry, _ func() IgnoreFinding) error {
-		if !s.Effort.Spend(1) {
-			return fs.SkipAll
-		}
-		git := gitFolderIn(rel)
-		if entry.IsDir() && (git == "" && rebuiltFolder(entry.Name()) || git != "" && entry.Name() == gitObjects) {
-			return fs.SkipDir
-		}
-		walks, pruned := each(rel, entry)
-		if git != "" && slices.ContainsFunc(walks, func(w findWalk) bool { return w.deletes }) && l.prints(base+rel) {
-			hold = HoldOn(HoldChangeGit, Tilde(path.Join(filepath.ToSlash(start), git), s.Places.Home))
-			return fs.SkipAll
-		}
-		if entry.IsDir() && pruned {
-			return fs.SkipDir
-		}
-		return nil
-	})
+	entered := map[string]bool{}
+	var walk func(folder, above, inGit string) bool
+	walk = func(folder, above, inGit string) bool {
+		entered[folder] = true
+		linked := true
+		whole := s.WalkFolder(folder, s.Effort, func(rel string, entry fs.DirEntry, _ func() IgnoreFinding) error {
+			if !s.Effort.Spend(1) {
+				return fs.SkipAll
+			}
+			git := inGit
+			if within := gitFolderIn(rel); git == "" && within != "" {
+				git = above + within
+			}
+			if entry.IsDir() && (git == "" && rebuiltFolder(entry.Name()) || git != "" && entry.Name() == gitObjects) {
+				return fs.SkipDir
+			}
+			name := above + rel
+			walks, pruned := each(name, entry)
+			if git != "" && slices.ContainsFunc(walks, func(w findWalk) bool { return w.deletes }) && l.prints(base+name) {
+				hold = HoldOn(HoldChangeGit, Tilde(path.Join(filepath.ToSlash(start), git), s.Places.Home))
+				return fs.SkipAll
+			}
+			if entry.IsDir() && pruned {
+				return fs.SkipDir
+			}
+			if real, leads := s.linkedFolder(l, path.Join(filepath.ToSlash(folder), rel), entry); leads && !pruned && !entered[real] {
+				if hold = s.writesHold(slices.Values([]string{base + name}), Call{}); hold == "" {
+					linked = walk(real, name+"/", cmp.Or(git, gitOf(real, name))) && linked
+				}
+				if hold != "" {
+					return fs.SkipAll
+				}
+			}
+			return nil
+		})
+		return whole && linked
+	}
+	whole = walk(s.deleted(place, start), "", "")
 	if hold == "" && s.Effort.Spent() {
 		hold = HoldExhausted
 	}
 	return hold, whole
 }
 
+func (s Spot) linkedFolder(l fileList, link string, entry fs.DirEntry) (real string, leads bool) {
+	if !l.find.links || entry.Type() != fs.ModeSymlink || s.RealPath == nil || s.IsFolder == nil || rebuiltFolder(entry.Name()) || !s.Effort.Spend(matchSteps) {
+		return "", false
+	}
+	real, leads = s.RealPath(link)
+	return real, leads && s.IsFolder(real)
+}
+
+func gitOf(folder, name string) string {
+	if gitFolderIn(filepath.ToSlash(folder)) == "" {
+		return ""
+	}
+	return name
+}
+
 func gitFolderIn(rel string) string {
 	parts := strings.Split(rel, "/")
 	at := slices.IndexFunc(parts, func(part string) bool { return SameName(part, ".git") })
 	return strings.Join(parts[:at+1], "/")
-}
-
-func (s Spot) fedChangesHold(name string, args []string, call Call) string {
-	placeholders := call.Replaced
-	if len(placeholders) == 0 {
-		placeholders = []string{foundPath}
-		args = append(slices.Clone(args), foundPath)
-	}
-	changes := false
-	for target := range writeTargets(name, args) {
-		bare := inputQuotes.Replace(Written(target))
-		changes = changes || slices.ContainsFunc(placeholders, func(p string) bool { return strings.HasPrefix(bare, p) })
-	}
-	if !changes {
-		return ""
-	}
-	list, known := s.listedFiles(call.Upstream)
-	if !known {
-		return ""
-	}
-	return s.changedInGitHold(list, call)
 }

@@ -1061,6 +1061,13 @@ It needs an editor with a remote project; [acp.md](reference/acp.md) tells how a
 - Steps: in Zed, open a project on a server over SSH, with a dummy key and the simulator's address set where the agent runs. Try it with Zest installed only on the server, then only on the laptop. In a thread, have the model run `hostname; pwd` and change a file.
 - Expected: `hostname` names the machine on which `zest acp` runs, the project folder is that machine's, and so are the config, the key and the sessions: `zest sessions list` lists the thread there and nowhere else. Where Zest isn't installed, the editor says that it can't start it. Zest never changes a folder of the same name on the other machine.
 
+### HC-340: Commands built to be slow under autopilot
+
+A step can't send a command this long.
+
+- Steps: in a scratch git repository, against the simulator, have the model answer `zest --print --autopilot` with one `bash` call for each of these, made with a short script: 4,000 nested `$(` around `echo a`, and `find . -name '…' -delete` and `find . -path '…' -delete` with 400,000 slashes as the pattern.
+- Expected: each is judged within about 2 seconds on an unloaded machine; the first asks that it runs a command Zest can't read, the two `find` commands that it's too long or too nested or that they delete files, and none keeps Zest busy after Ctrl+C.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

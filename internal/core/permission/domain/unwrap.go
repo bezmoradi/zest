@@ -573,6 +573,11 @@ func (u *unwrapper) shell(name string, call Call) {
 	call.LastStaysIn = call.LastStaysIn || slices.Contains(lastStageStays, name) || slices.Contains(args, lastStageOption)
 	call.Globs = call.Globs.With(globSettingsNamed(shellSettingWords(args))).With(GlobSettings{Recursive: name == "zsh"})
 	run := readShell(name, args)
+	upstream := call.Upstream
+	if call.Args.Kind == InputNone {
+		upstream = nil
+	}
+	call.Context = call.passes(args[min(run.at+1, len(args)):], upstream)
 	for _, text := range run.texts {
 		u.script(call.script(text))
 	}

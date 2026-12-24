@@ -37,6 +37,7 @@ type Context struct {
 	Stdin       Origin
 	Values      *Values
 	Replaced    []string
+	Listed      []Listed
 	Functions   *Definitions
 	Depth       int
 	LastStaysIn bool
@@ -64,8 +65,10 @@ type Call struct {
 type Write struct {
 	Place
 
-	Path  string
-	Globs GlobSettings
+	Path    string
+	Globs   GlobSettings
+	Listed  []Listed
+	Implied bool
 }
 
 type Classification struct {
@@ -82,6 +85,7 @@ type Classification struct {
 	RealPath   func(path string) (string, bool)
 	IsFolder   func(path string) bool
 	Exists     func(path string) bool
+	ReadText   func(path string) (text string, ok bool)
 	Ignored    func(path string, effort *Effort) IgnoreFinding
 	WalkFolder FolderWalk
 	Expand     func(pattern string, settings GlobSettings, effort *Effort) (found []string, whole bool)
@@ -166,9 +170,13 @@ func InHome(word, home string) (path string, ok bool) {
 	return "", false
 }
 
+func runsProcess(word string) bool {
+	return strings.HasPrefix(Written(word), "<(") || strings.HasPrefix(Written(word), ">(")
+}
+
 func readableStart(word, home string) string {
 	bare := inputQuotes.Replace(Written(word))
-	if strings.HasPrefix(bare, "<(") || strings.HasPrefix(bare, ">(") {
+	if runsProcess(word) {
 		return ""
 	}
 	before := ""

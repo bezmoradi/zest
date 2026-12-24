@@ -10,60 +10,76 @@ import (
 func (s Spot) foundWritesHold(starts []string, started map[int]Reached, call Call) string {
 	judged := map[string]bool{}
 	for _, at := range slices.Sorted(maps.Keys(started)) {
-		for _, target := range s.writtenWhereFound(started[at]) {
+		for _, target := range s.writtenWhereFound(started[at], "") {
 			if judged[target] {
 				continue
 			}
 			judged[target] = true
-			for _, start := range starts {
-				if !s.Effort.Spend(builtSteps(target, start)) {
-					return HoldExhausted
-				}
-				below := strings.TrimRight(start, "/") + "/" + foundPath
-				if hold := s.writesHold(slices.Values([]string{foundAt(target, start), foundAt(target, below)}), call); hold != "" {
-					return hold
-				}
-				if s.aboveHome(start, call) {
-					return HoldOn(HoldMayWriteHome, Tilde(start, s.Places.Home))
-				}
+			if hold := s.startWritesHold(target, starts, call); hold != "" {
+				return hold
 			}
 		}
 	}
 	return ""
 }
 
-func (s Spot) writtenWhereFound(reached Reached) []string {
-	targets := s.targetsOf(reached.Commands)
+func (s Spot) startWritesHold(target string, starts []string, call Call) string {
+	for _, start := range starts {
+		if !s.Effort.Spend(builtSteps(target, start)) {
+			return HoldExhausted
+		}
+		below := strings.TrimRight(start, "/") + "/" + foundPath
+		if hold := s.writesHold(slices.Values([]string{foundAt(target, start), foundAt(target, below)}), call); hold != "" {
+			return hold
+		}
+		if s.aboveHome(start, call) {
+			return HoldOn(HoldMayWriteHome, Tilde(start, s.Places.Home))
+		}
+	}
+	return ""
+}
+
+func (s Spot) writtenWhereFound(reached Reached, spared string) []string {
+	var out []string
+	add := func(context Context, targets ...string) {
+		for _, target := range targets {
+			if found, starts := context.startingAtFound(target); starts {
+				out = append(out, found)
+			}
+		}
+	}
+	for _, command := range reached.Commands {
+		add(command.Context, s.targetsOf(command, spared)...)
+	}
 	for _, script := range reached.Scripts {
 		inner, known := s.scripts[script.Text]
-		if !known || !strings.Contains(script.Text, foundPath) {
+		if !known || !strings.Contains(script.Text, foundPath) && len(script.Listed) == 0 {
 			continue
 		}
 		for _, write := range inner.Writes {
-			targets = append(targets, write.Path)
+			add(Context{Listed: write.Listed}, write.Path)
 		}
 		inner.Any(func(step Step) bool {
-			targets = append(targets, s.targetsOf(step.Commands)...)
+			for _, command := range step.Commands {
+				add(command.Context, s.targetsOf(command, spared)...)
+			}
 			return s.Effort.Spent()
 		})
 	}
-	return slices.DeleteFunc(targets, func(target string) bool {
-		return !strings.HasPrefix(inputQuotes.Replace(Written(target)), foundPath)
-	})
+	return out
 }
 
-func (s Spot) targetsOf(commands []Call) []string {
+func (s Spot) targetsOf(command Call, spared string) []string {
+	name := ProgramKey(command.Words[0])
+	if name == spared || !s.Effort.Spend(len(command.Words)) {
+		return nil
+	}
 	var out []string
-	for _, command := range commands {
-		if !s.Effort.Spend(len(command.Words)) {
+	for target := range changedTargets(name, command.Words[1:]) {
+		if !s.Effort.Spend(1 + len(target)/pathBytesPerStep) {
 			break
 		}
-		for target := range writeTargets(ProgramKey(command.Words[0]), command.Words[1:]) {
-			if !s.Effort.Spend(1 + len(target)/pathBytesPerStep) {
-				return out
-			}
-			out = append(out, target)
-		}
+		out = append(out, target)
 	}
 	return out
 }

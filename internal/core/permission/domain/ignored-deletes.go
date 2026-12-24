@@ -90,7 +90,7 @@ func (s Spot) ignoredHold(paths []string, call Call, inside func(start string) d
 				return HoldOn(HoldDeleteRepository, Tilde(name, s.Places.Home))
 			}
 			if !same(root, reached) {
-				if hold := s.findingHold(s.Ignored(reached, s.Effort), written); hold != "" {
+				if hold := s.findingHold(s.Ignored(reached, s.Effort), matching(written, name)); hold != "" {
 					return hold
 				}
 			}
@@ -106,6 +106,13 @@ func (s Spot) ignoredHold(paths []string, call Call, inside func(start string) d
 		}
 	}
 	return ""
+}
+
+func matching(written, name string) string {
+	if name == written {
+		return written
+	}
+	return written + ", which matches " + name
 }
 
 func (s Spot) matchedName(written, path, target string) string {
@@ -218,24 +225,6 @@ func (s Spot) inRepository(root, reached string) bool {
 	parts := strings.Split(filepath.ToSlash(rel), "/")
 	at := slices.IndexFunc(parts, func(part string) bool { return SameName(part, ".git") })
 	return at > 0 && s.Exists(filepath.Join(root, filepath.Join(parts[:at+1]...)))
-}
-
-func (s Spot) syncedHold(args []string, call Call) string {
-	if syncPreviews(args) {
-		return ""
-	}
-	taken, emptied := synced(args)
-	kept := excludedFromSync(args)
-	inside := func(string) deletesInside {
-		return func(rel string, entry fs.DirEntry) (deleted, pruned bool) {
-			spared := s.Effort.Spend(1+len(kept)/matchSteps) && excludes(kept, rel, entry)
-			return !spared, spared
-		}
-	}
-	if hold := s.onlyRepositories().ignoredHold(taken, call, inside); hold != "" || emptied == "" {
-		return hold
-	}
-	return s.ignoredHold([]string{emptied}, call, inside)
 }
 
 func (s Spot) onlyRepositories() Spot {
