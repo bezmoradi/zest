@@ -2721,7 +2721,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n! a run is in progress: wait for it, or press\n  Ctrl+C to stop it\n" }
+          contains: { $.stdout_text: "\n! a run is in progress: wait for it, or press\n  Ctrl+C to stop it; your text stays in the input\n" }
       - id: ended
         do: zest.run
         with: { command: tmux-screen, args: ["hk38-${run.id}"] }
