@@ -1007,6 +1007,13 @@ The sign-in waits 5 minutes, longer than a step of the specifications may take.
 - Steps, with a fresh `ZEST_HOME` whose config file holds `[mcp.servers.far]` and `url = "https://mcp.invalid/mcp"`: run `nc -lk 127.0.0.1 1080` in one terminal, then `HTTPS_PROXY=socks5://127.0.0.1:1080 zest mcp login far` in another, and wait 5 minutes.
 - Expected: exit code 1 and `signing in to far failed: the connection to the proxy the environment names timed out`; nothing about the browser, which was never opened.
 
+### HC-340: Commands built to be slow under autopilot
+
+A step can't send a command this long.
+
+- Steps: in a scratch git repository, against the simulator, have the model answer `zest --print --autopilot` with one `bash` call for each of these, made with a short script: 4,000 nested `$(` around `echo a`, and `find . -name '…' -delete` and `find . -path '…' -delete` with 400,000 slashes as the pattern.
+- Expected: each is judged within about 2 seconds on an unloaded machine; the first asks that it runs a command Zest can't read, the two `find` commands that it's too long or too nested or that they delete files, and none keeps Zest busy after Ctrl+C.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

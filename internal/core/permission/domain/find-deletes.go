@@ -756,7 +756,7 @@ func namedExactly(pattern, subject string) verdict {
 }
 
 func (w *findWalk) matches(test, pattern string) verdict {
-	if Unread(pattern) {
+	if Unread(pattern) || !w.effort.Spend(len(pattern)/pathBytesPerStep) {
 		return maybe
 	}
 	subject := w.at
@@ -787,7 +787,7 @@ func (w *findWalk) matches(test, pattern string) verdict {
 func (w *findWalk) nameInGit(pattern string) bool {
 	inside, known := w.names[pattern]
 	if !known {
-		inside = !w.effort.Spend(len(foldedGitNames)) || nameInGit(pattern)
+		inside = !w.effort.Spend(len(foldedGitNames)*(1+len(pattern)/pathBytesPerStep)) || nameInGit(pattern)
 		w.names[pattern] = inside
 	}
 	return inside
@@ -798,6 +798,9 @@ func gitFoldersFrom(start string) []string {
 }
 
 func globMatches(pattern, text string) bool {
+	if !strings.ContainsAny(pattern, GlobChars+`\\`) {
+		return pattern == text
+	}
 	flat := func(s string) string { return strings.ReplaceAll(s, "/", "\x00") }
 	ok, err := path.Match(flat(widened(pattern)), flat(text))
 	return ok || err != nil
