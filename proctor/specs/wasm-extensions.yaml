@@ -1721,7 +1721,7 @@ scenarios:
         with: { command: wx-check, args: ["ext-08c-warn-${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
-          contains: { $.stdout_text: ["/ext-08c-warn-${run.id}/config.toml is valid.\n", "\nwarning: extension extra: grants clock, which it no longer declares\n"] }
+          contains: { $.stdout_text: ["/ext-08c-warn-${run.id}/config.toml is valid.\n", "\nwarning: extension extra: grants clock, which it no longer declares, so it doesn't get it\n"] }
       - id: unchanged
         do: files.read
         with: { root: state, path: "wx/ext-08c-warn-${run.id}/config.toml" }

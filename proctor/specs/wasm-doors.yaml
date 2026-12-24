@@ -252,3 +252,64 @@ tables:
     columns: [case]
     rows:
       - [ext-97-home-loads]
+  - id: r4e-02
+    name: "a grant the module doesn't declare opens nothing: the extension sees no variable, the fake clock, the fixed random bytes and no state folder, and the start warns that it doesn't get that door"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "${row.command}" } } } }
+            - { anthropic: { text: "Undeclared ${row.key} ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["r4e-02-${row.key}-${run.id}", probe, "wasm:${row.module}", pin, "grants = ${row.grants}\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["r4e-02-${row.key}-${run.id}", project, --autopilot, "Undeclared ${row.key} ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Undeclared ${row.key} ${run.id}.\n" }
+          contains: { $.stderr_text: "extension probe: grants ${row.extra}, which it no longer declares, so it doesn't get it\n" }
+      - id: seen
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": "${row.seen}" }
+    columns: [case, key, module, grants, command, extra, seen]
+    rows:
+      - [r4e-02-env-clock-random, probe, no-doors-probe, "[\"env:GITHUB_TOKEN\", \"clock\", \"random\"]", "echo probe", "env:GITHUB_TOKEN", "^exit code: 0\nstdout:\nGITHUB_TOKEN=\"\" set=false WX_OTHER=\"\" set=false real-clock=false random=[0-9a-f]{32} err=<nil>\nstderr: empty\nFiltered by the extension probe [^\n]*$"]
+      - [r4e-02-state, state, door-files-read, "[\"files.read:{project}\", \"state\"]", "echo 'fs write /state/kept.txt kept'", "state", "^exit code: 0\nstdout:\nerr:open /state/kept\\.txt: [^\n]*\nstderr: empty\nFiltered by the extension probe [^\n]*$"]
+scenarios:
+  - id: r4e-03-undeclared-door-does-not-ask
+    name: "a grant of exec the module doesn't declare counts for nothing when its tool is called: the tool runs without asking, as a tool of an extension with no asking door does"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__pretty, input: { json: "{\"r4e\":3}" } } } }
+            - { anthropic: { text: "Pretty ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["r4e-03-${run.id}", x, "wasm:json-tools", pin, "grants = [\"exec\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-print, args: ["r4e-03-${run.id}", project, "Pretty for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Pretty ${run.id}.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].content": "{\n  \"r4e\": 3\n}" }

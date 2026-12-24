@@ -93,7 +93,7 @@ func (c extensionCheck) verdict(entry configs.Extension, d agentdomain.Extension
 			return refuse("asks for the door `%s`, which isn't granted. Run zest extension pin %s to review it", missing[0], entry.Name)
 		}
 		for _, g := range permission.UngrantedDoors(entry.Grants, d.Doors) {
-			v.warnings = append(v.warnings, fmt.Sprintf("extension %s: grants %s, which it no longer declares", entry.Name, g))
+			v.warnings = append(v.warnings, fmt.Sprintf("extension %s: grants %s, which it no longer declares, so it doesn't get it", entry.Name, g))
 		}
 		grants = entry.Grants
 	}
@@ -192,10 +192,10 @@ func (c extensionCheck) where(fromRoot bool, problem string) string {
 	return problem + fmt.Sprintf(", in a session rooted at %s", c.root)
 }
 
-func (c extensionCheck) holds(grants []permission.Door, isolated bool) *permission.ExtensionHolds {
+func (c extensionCheck) holds(doors []permission.Door, isolated bool) *permission.ExtensionHolds {
 	h := &permission.ExtensionHolds{}
 	realRoot, rootErr := filepath.EvalSymlinks(c.root)
-	for _, g := range grants {
+	for _, g := range doors {
 		if g.Files() && isolated && g.Target != permission.ProjectFolder {
 			continue
 		}
@@ -260,8 +260,8 @@ func activeExtension(check extensionCheck, entry configs.Extension, loaded agent
 	if unavailable != "" {
 		return active
 	}
-	active.Doors = entry.Grants
-	for _, d := range entry.Grants {
+	active.Doors = loaded.Description.Doors
+	for _, d := range active.Doors {
 		if d.Files() && (!isolated || d.Target == permission.ProjectFolder) {
 			path := check.grantPath(d)
 			active.Folders = append(active.Folders, agentdomain.GrantFolder{Door: d, Path: path, Mount: path})
@@ -306,7 +306,7 @@ func loadExtensions(ctx context.Context, loader agentports.ExtensionLoader, cfg 
 		active := activeExtension(check, entry, loaded, v.notStarted, isolated)
 		started.active = append(started.active, active)
 		if entry.Use.Tool && v.notStarted == "" {
-			started.offered = append(started.offered, offeredTools{extension: active, holds: check.holds(entry.Grants, isolated), tools: loaded.Description.Tools})
+			started.offered = append(started.offered, offeredTools{extension: active, holds: check.holds(loaded.Description.Doors, isolated), tools: loaded.Description.Tools})
 		}
 	}
 	return started, nil

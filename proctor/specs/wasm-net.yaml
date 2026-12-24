@@ -512,7 +512,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-247-${run.id}", x, "wasm:door-net", pin, "grants = [\"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\", \"net.connect:[::1]\", \"net.listen:[::1]\"]\noutput_filter = { tools = [\"read\"] }"] }
+        with: { command: wx-cfg, args: ["ext-247-${run.id}", x, "wasm:door-net-ipv6", pin, "grants = [\"net.connect:[::1]\", \"net.listen:[::1]\"]\noutput_filter = { tools = [\"read\"] }"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
