@@ -1847,7 +1847,7 @@ scenarios:
           contains: { $.text: "answered HTTP 500" }
 
   - id: mcp-29-key-across-result-cut
-    name: Zest's API key in an MCP tool's reply across the points where a long reply is cut, at the end of the kept head and at the start of the kept tail, reaches the model as a placeholder with no piece of the key on either side of the cut
+    name: Zest's API key in an MCP tool's reply across the points where a long reply is cut, at the end of the kept head and at the start of the kept tail, is left out with its placeholder, so neither side of the cut holds a piece of the key or of the placeholder
     steps:
       - id: state
         do: zest.run
@@ -1882,11 +1882,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
-          contains: { "$.entries[1].body.messages[2].content[0].content": ["HUGE-START", "xxxx[Zest's ", "bytes omitted ...]\nt's API key, hidden]xxxx", "HUGE-END"] }
-          excludes: { "$.entries[1].body.messages[2].content": [xproc, ecretx, proctor-dummy] }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["HUGE-START", "xxxx\n[... ", "bytes omitted ...]\nxxxx", "HUGE-END"] }
+          excludes: { "$.entries[1].body.messages[2].content": [xproc, ecretx, proctor-dummy, "[Zest", "hidden]"] }
 
   - id: mcp-61-split-key-across-result-cut
-    name: Zest's API key, split by a terminal escape, in an MCP tool's reply across the points where a long reply is cut, at the end of the kept head and at the start of the kept tail, reaches the model as a placeholder with no piece of the key on either side of the cut
+    name: Zest's API key, split by a terminal escape, in an MCP tool's reply across the points where a long reply is cut, at the end of the kept head and at the start of the kept tail, is left out with its placeholder, so neither side of the cut holds a piece of the key or of the placeholder
     steps:
       - id: state
         do: zest.run
@@ -1921,8 +1921,8 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
-          contains: { "$.entries[1].body.messages[2].content[0].content": ["HUGE-START", "xxxx[Zest's ", "bytes omitted ...]\nt's API key, hidden]xxxx", "HUGE-END"] }
-          excludes: { "$.entries[1].body.messages[2].content": [xproc, ecretx, proctor-dummy] }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["HUGE-START", "xxxx\n[... ", "bytes omitted ...]\nxxxx", "HUGE-END"] }
+          excludes: { "$.entries[1].body.messages[2].content": [xproc, ecretx, proctor-dummy, "[Zest", "hidden]"] }
 
   - id: mcp-37-broken-server-call-keeps-its-line
     name: "once a program server's connection broke, a later call refused because of it shows its own line, the server, the tool and its arguments, before its rejected line, so it doesn't read as a second result of the call before"
