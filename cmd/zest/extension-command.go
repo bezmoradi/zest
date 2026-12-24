@@ -298,6 +298,11 @@ func (m *extensionManager) planAdd(path string, o addOptions) (addPlan, error) {
 		name = defaultExtensionName(abs)
 	}
 	if !configs.ValidExtensionName(name) {
+		if o.name == "" {
+			if _, err := m.loader.Load(m.ctx, m.sanitizer.Reveal(name), abs, ""); err != nil {
+				return addPlan{}, m.failed(err)
+			}
+		}
 		return addPlan{}, m.refuse("the extension's name %s must be 1 to %d lowercase letters, digits and hyphens, starting with a letter; %s", quoted(m.sanitizer, name), configs.MaxExtensionNameLength, m.words.giveName)
 	}
 	cfg, err := m.config()

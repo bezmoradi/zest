@@ -1766,3 +1766,28 @@ scenarios:
         do: files.read
         with: { root: state, path: "wx/r4e-07-${run.id}/config.toml" }
         expect: { equal: { $.exists: false } }
+  - id: r4e-08-not-a-module-before-its-name
+    name: zest extension add on a file that isn't a module says so first, also when the file's name couldn't be an extension's name; for a module with such a file name it asks for --name
+    steps:
+      - id: text
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/r4e-08-${run.id}/Notes.txt", "Not a module.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: add-text
+        do: zest.run
+        with: { command: wx, args: ["r4e-08-${run.id}", add, "run:zest-home/r4e-08-${run.id}/Notes.txt", --tool] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension Notes.txt: isn't a WebAssembly module\n" }
+      - id: module
+        do: zest.run
+        with: { command: wx-copy, args: [json-tools, "zest-home/r4e-08-${run.id}/Json.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: add-module
+        do: zest.run
+        with: { command: wx, args: ["r4e-08-${run.id}", add, "run:zest-home/r4e-08-${run.id}/Json.wasm", --tool] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the extension's name \"Json\" must be 1 to 32 lowercase letters, digits and hyphens, starting with a letter; give one with --name\n" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "wx/r4e-08-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
