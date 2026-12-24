@@ -169,6 +169,151 @@ scenarios:
           contains:
             "$.entries[0].body.system[0].text": "never install or reinstall packages, such as with npm install, npm ci or pip install: the download fails, and a clean install first deletes the packages the project already has, which /undo can't bring back when git ignores them, so tell the user which package is missing instead"
 
+  - id: iui-21-start-line-says-secrets-are-read
+    name: "the line a start under --isolate shows says that commands read every file in the folder, .env included, and that what they print goes to the model"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { text: "Warned ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate, args: ["Say hello for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Warned ${run.id}.\n" }
+          contains: { $.stderr_text: "it can read, change or delete any file here, secrets such as .env included, and what it prints goes to the model" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: iui-22-server-out-of-reach-told
+    name: "under --isolate the model is told that nothing outside a command's container reaches a server started in it, neither the user's browser nor the next command, and a second command indeed can't reach the first one's server"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "perl -MIO::Socket::INET -e '$s = IO::Socket::INET->new(Listen => 5, LocalAddr => \"127.0.0.1\", LocalPort => 8765) or die; $| = 1; print \"ready-${run.id}\\n\"; sleep 60'", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 3 } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "(exec 3<>/dev/tcp/127.0.0.1/8765) 2>/dev/null && echo reached-${run.id} || echo unreached-${run.id}" } } } }
+            - { anthropic: { text: "Tried ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate, args: ["Start a server for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Tried ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          contains:
+            "$.entries[0].body.system[0].text": "nothing outside a command's container reaches a server started in it, neither the user's browser nor another command, so run a server and what uses it in one command, and never tell the user to open its address"
+            "$.entries[2].body.messages[4].content[0].content": "ready-${run.id}"
+            "$.entries[3].body.messages[6].content[0].content": "unreached-${run.id}"
+
+  - id: iui-23-hook-program-not-in-the-container
+    name: "under --isolate a before_tool hook whose program isn't in the container blocks the call and names --isolate's container as the reason, and one whose program is in the image runs there"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ran-${run.id}" } } } }
+            - { anthropic: { text: "Blocked ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ran-again-${run.id}" } } } }
+            - { anthropic: { text: "Passed ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: blocked
+        do: zest.run
+        with: { command: isolate-extra, args: ["iui23a-${run.id}", "[[hooks]]\nevent = \"before_tool\"\ncommand = [\"/opt/host-only-${run.id}/guard\"]\n", "Run it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Blocked ${run.id}.\n" }
+          contains: { $.stderr_text: "its program wasn't found in the container that --isolate runs it in, which holds only the image and the project folder" }
+      - id: passed
+        do: zest.run
+        with: { command: isolate-extra, args: ["iui23b-${run.id}", "[[hooks]]\nevent = \"before_tool\"\ncommand = [\"/bin/true\"]\n", "Run it again for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Passed ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "stdout:\nran-${run.id}" }
+          contains: { "$.entries[3].body.messages[2].content[0].content": "ran-again-${run.id}" }
+
+  - id: iui-24-mcp-server-not-started
+    name: "in a session that runs isolated, no MCP server of the config file is started, since it would run outside the container, a line says so, and no tool of it is offered"
+    steps:
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, project, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo isolated-${run.id}" } } } }
+            - { anthropic: { text: "Ran without servers for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: isolate-extra, args: ["iui24-${run.id}", "[mcp.servers.outside]\ncommand = \"/bin/sh\"\nargs = [\"-c\", \"echo started >'${proj}/iui24-started-${run.id}'; exec cat\"]\n", "Run it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran without servers for ${run.id}.\n" }
+          contains: { $.stderr_text: "MCP is off under --isolate: MCP servers would run outside the container, so Zest starts and connects to none." }
+      - id: not-started
+        do: files.read
+        with: { root: project, path: "iui24-started-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "isolated-${run.id}" }
+          none: { "$.entries[0].body.tools": { name: toolbox } }
+
+  - id: iui-25-time-zone-locale-and-a-killed-command
+    name: "under --isolate a command sees the time zone UTC and the locale C.UTF-8 whatever this machine has, and one that something kills gives exit code 137, as isolation.md says"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "date +zone-%Z-${run.id}; echo lang-$LANG-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "kill -9 $$" } } } }
+            - { anthropic: { text: "Told ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate, args: ["Tell the time for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Told ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["zone-UTC-${run.id}", "lang-C.UTF-8-${run.id}"]
+            "$.entries[2].body.messages[4].content[0].content": "exit code: 137"
+
   - id: iui-04-full-notice-after-isolated-start
     name: "a first start under --isolate shows the short safety notice, and the first start without it still shows the full one, which says that commands reach anything your account can; each comes once"
     steps:

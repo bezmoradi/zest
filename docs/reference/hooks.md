@@ -158,4 +158,4 @@ Zest can't know what a check really reads, so these are only the likely files: a
 
 ## Under `--isolate`
 
-With `--isolate`, or `shell.runner = "container"`, each hook runs in a new container, as each command does ([Container isolation](isolation.md)): it sees only the session root, has no network, and gets its stdin through the container client. It gets no `ZEST_HOOK`, which only a Zest reads, and a Zest in the container could reach no model. The program must exist in the image, not only on your machine.
+With `--isolate`, or `shell.runner = "container"`, each hook runs in a new container, as each command does ([Container isolation](isolation.md)): it sees only the session root, has no network, and gets its stdin through the container client. It gets no `ZEST_HOOK`, which only a Zest reads, and a Zest in the container could reach no model. The program must exist in the image or the project, not only elsewhere on your machine: `its program wasn't found in the container that --isolate runs it in` says that it doesn't.

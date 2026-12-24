@@ -268,7 +268,9 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 		result.TimedOut = true
 	}
 	if marker != "" {
-		if err := domain.StartFailure(result, marker); err != nil {
+		if err := domain.StartFailure(result, marker); errors.Is(err, domain.ErrProgramNotFound) {
+			return domain.RunResult{}, domain.ErrNotInContainer
+		} else if err != nil {
 			return domain.RunResult{}, err
 		}
 	}

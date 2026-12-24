@@ -15,17 +15,25 @@ const StartedByHook = "ZEST_HOOK"
 var (
 	ErrCannotStart     = errors.New("the program couldn't start")
 	ErrProgramNotFound = errors.New("the program wasn't found")
+	ErrNotInContainer  = fmt.Errorf("%w in the container", ErrProgramNotFound)
 )
 
-func MissingProgram(program string) string {
-	return "its program " + CommandLine([]string{program}) + " wasn't found"
+func MissingProgram(err error, program string) string {
+	return "its program " + CommandLine([]string{program}) + " " + notFound(err)
+}
+
+func notFound(err error) string {
+	if errors.Is(err, ErrNotInContainer) {
+		return "wasn't found in the container that --isolate runs it in, which holds only the image and the project folder"
+	}
+	return "wasn't found"
 }
 
 func StartReason(err error, program string) string {
 	text := err.Error()
 	switch {
 	case errors.Is(err, ErrProgramNotFound):
-		return "its program wasn't found"
+		return "its program " + notFound(err)
 	case strings.Contains(text, "bad interpreter: Permission denied"):
 		return "its program's first line names an interpreter Zest isn't allowed to run"
 	case strings.Contains(text, "bad interpreter"), strings.Contains(text, "required file not found"):
