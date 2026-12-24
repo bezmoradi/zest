@@ -1089,6 +1089,13 @@ r4q-03 (`proctor/specs/print.yaml`) checks a run started with `&`. `timeout` put
 - Steps: in a real terminal, against the simulator, have the model ask for `touch a`. Run a script that holds `timeout 25 zest --print "touch it"; echo "code=$?"`, then the same with `timeout --foreground 25`, and answer `y`.
 - Expected: the first denies the command at once, says that Zest can't ask from the terminal's background and names `--foreground`, tells the model, and prints `code=3`; never `interrupted system call`. The second asks, runs the command and prints `code=0`.
 
+### HC-380: A very long prompt isn't compared with the command names
+
+r4c-03 (`proctor/specs/cli-hardening.yaml`) checks which words count as a mistyped command. That a long prompt is skipped shows only in time and memory, which depend on the machine.
+
+- Steps: on macOS, since Linux takes at most 128 KiB in one argument, run `/usr/bin/time -l zest "$(head -c 900000 /dev/zero | tr '\0' a)" </dev/null` three times.
+- Expected: each run ends with exit code 2 and says that the interactive session needs a terminal. After the first, a run takes about 0.03 s and 25 MiB, as `zest hello </dev/null` does. Before this check existed, it took about 0.9 s and 200 MiB.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
@@ -1099,3 +1106,4 @@ r4q-03 (`proctor/specs/print.yaml`) checks a run started with `&`. `timeout` put
 | HC-360 | 5374562f with the fix for it | macOS 27.3, arm64 | 2026-12-24 | Pass against a local stand-in for the API: no keyword colored while slowed, all 200 `fn` colored after the change of width. A build of f22de996 still showed none. | coding agent |
 | HC-361 | 5374562f with the fix for it | macOS 27.3, arm64 | 2026-12-24 | Pass, three rounds: `/new` was drawn after 43 to 58 ms, and the changed file was refused with both hashes. A build of f22de996 took 189 to 284 ms and refused it too. | coding agent |
 | HC-370 | 663bf968 | macOS 27.3, arm64, `/usr/bin/timeout` | 2026-12-24 | Pass, with a local stand-in for the API: the first denied the command, printed `code=3` and the model was told; the second asked and ran it, `code=0`. Before the fix the first ended with `interrupted system call`. Linux not run. | coding agent |
+| HC-380 | 1e0ab99c with the fix for it | macOS 27.3, arm64 | 2026-12-24 | Pass: 0.03 s and 24 MiB in the second and third run; the first took 1.5 s with 0.02 s of processor time. A build of 1e0ab99c took 0.90 to 1.11 s and 199 to 215 MiB. | coding agent |

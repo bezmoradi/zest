@@ -575,6 +575,7 @@ tables:
       - [r4c-03-swapped-letters, [updaet], "unknown command \"updaet\"; did you mean \"update\"?"]
       - [r4c-03-capital, [Config], "unknown command \"Config\"; did you mean \"config\"?"]
       - [r4c-03-before-a-subcommand, [permission, add, allow], "unknown command \"permission\"; did you mean \"permissions\"?"]
+      - [r4c-03-wide-letters, ["ext好nsi好n"], "unknown command \"ext好nsi好n\"; did you mean \"extension\"?"]
       - [r4c-03-after-a-flag, [--read-only, extensio], "unknown command \"extensio\"; did you mean \"extension\"?"]
       - [r4c-03-prompt-hello, [hello], "the interactive session needs a terminal; use zest --print \"<prompt>\" to run once"]
       - [r4c-03-prompt-keep, [keep], "the interactive session needs a terminal; use zest --print \"<prompt>\" to run once"]
