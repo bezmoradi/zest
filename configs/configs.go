@@ -23,7 +23,7 @@ const (
 	DefaultShellTimeout    = 120 * time.Second
 	DefaultMaxOutputBytes  = 65536
 	DefaultCompactAtTokens = 300_000
-	DefaultIsolateImage    = "docker.io/library/buildpack-deps:trixie@sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb"
+	DefaultIsolateImage    = "docker.io/library/buildpack-deps:trixie@sha256:9ee2912b56201d736f585ef31f2ded84cd003b072c500d771d754d02c7f66dcc"
 	DefaultTheme           = "default"
 	NotifyAuto             = "auto"
 	NotifyBell             = "bell"

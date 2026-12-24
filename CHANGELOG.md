@@ -2,8 +2,9 @@
 
 What changed for Zest's users in each release, newest first. Each release starts with a heading `## <version> (<date>)`, and an entry that breaks something users rely on, such as a flag, a config key, an exit code, the JSON Lines output or the journal format, starts with **Breaking:** and says what users need to do. A change merged after the last release goes under `## Unreleased` at the top; the pull request that raises `VERSION` renames that heading to the new release. The release notes take the release's section from this file, and `sh scripts/lint.sh changelog` fails when the newest release isn't the `VERSION` in `cmd/zest/version.go`.
 
-## Unreleased
+## 0.5.0 (2026-12-24)
 
+- The default `--isolate` image is a newer build of `buildpack-deps:trixie`; the first `--isolate` run downloads it.
 - On Alpine Linux, `/undo` works out its plan at the first try when a folder became a link to itself, as on other systems.
 - A long answer shows sooner: while only its words arrive, Zest draws the whole screen at most every 50 ms, not only the answer. A 37 KB answer that took 12 seconds on a slow Linux machine now takes 3.
 - With thousands of lines in the input, a key pressed while Zest still takes them in, such as Ctrl+C, no longer waits for the screen to be drawn first.

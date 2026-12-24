@@ -197,7 +197,7 @@ These cover what `proctor-docker/specs/isolation-hardening.yaml` can't: CI runs 
 
 ### HC-26: The default isolation image starts (ISO-04)
 
-- Steps: with no `isolate.image` in the config file, on Docker Desktop on Apple silicon and on Docker on Linux amd64 and arm64, remove the pinned default image if present (`docker image rm docker.io/library/buildpack-deps:trixie@sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb`), start `proctor-sim http --file proctor/environments/sims/anthropic.yaml --addr 127.0.0.1:38490`, and in a scratch project run `ANTHROPIC_API_KEY=proctor-dummy-key-not-a-secret ANTHROPIC_BASE_URL=http://127.0.0.1:38490 ZEST_HOME=$(mktemp -d) zest --print --isolate hello`.
+- Steps: with no `isolate.image` in the config file, on Docker Desktop on Apple silicon and on Docker on Linux amd64 and arm64, remove the pinned default image if present (`docker image rm docker.io/library/buildpack-deps:trixie@sha256:9ee2912b56201d736f585ef31f2ded84cd003b072c500d771d754d02c7f66dcc`), start `proctor-sim http --file proctor/environments/sims/anthropic.yaml --addr 127.0.0.1:38490`, and in a scratch project run `ANTHROPIC_API_KEY=proctor-dummy-key-not-a-secret ANTHROPIC_BASE_URL=http://127.0.0.1:38490 ZEST_HOME=$(mktemp -d) zest --print --isolate hello`.
 - Expected: the runtime pulls the image for this machine's platform (`docker image inspect --format '{{.Architecture}}'` on it matches `uname -m`, not an emulated one), the startup line names the pinned image, and Zest prints the simulator's reply and exits 0.
 
 ### HC-27: Force quit in the terminal UI with a slow runtime (ISO-02, GO-F9)
@@ -1073,3 +1073,4 @@ A step can't send a command this long.
 | Check | Commit | Platform | Date | Result | By |
 |---|---|---|---|---|---|
 | HC-340 | eb00cac1 | macOS 27.3.1, arm64 | 2026-12-23 | Pass on a loaded machine (load about 16), three runs each against a local stand-in for the API: the whole `zest --print` run took at most 2.4 s for the nested `$(`, 0.8 s for `-name` and 1.4 s for `-path`, beside 0.6 s for a plain `rm`. The first asked that it runs a command Zest can't read, the two `find` commands that they're too long or too nested. Ctrl+C 0.25 to 0.8 s after the start ended Zest within 0.2 s. | coding agent |
+| HC-26 | 88ead801, with the image of 0.5.0 | macOS 27.3, arm64, Docker Desktop | 2026-12-24 | Pass: the image was downloaded for arm64, the start line named it, and the reply came with exit 0. Linux not run. | coding agent |

@@ -90,7 +90,7 @@ A repository's own settings can run programs on your machine when you run git th
 The default image is `buildpack-deps:trixie` from Docker Hub, pinned by digest:
 
 ```text
-docker.io/library/buildpack-deps:trixie@sha256:53cc146418fe93a530d1e2dc2deac5ed5b075e3612d5e17ab3b5f6bfaade48fb
+docker.io/library/buildpack-deps:trixie@sha256:9ee2912b56201d736f585ef31f2ded84cd003b072c500d771d754d02c7f66dcc
 ```
 
 It is an official Debian 13 image with `bash`, `git`, `curl`, `make`, a C compiler and common development headers, but no language toolchain such as Go, Node.js or Python packages. It is large (several hundred MB), and the first isolated start pulls it.
