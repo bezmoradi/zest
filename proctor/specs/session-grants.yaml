@@ -154,9 +154,15 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: new-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ new session", "cursor-row=› Ask Zest to do something\n"] }
       - id: prompt-new
         do: zest.run
-        wait: 1s
         with: { command: tmux, args: [type, "s-${run.id}", "Make the marker after new for ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-new-enter
@@ -200,9 +206,15 @@ scenarios:
         wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: resume-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ resumed session ${sid}", "cursor-row=› Ask Zest to do something\n"] }
       - id: prompt-resume
         do: zest.run
-        wait: 2s
         with: { command: tmux, args: [type, "s-${run.id}", "Make the marker after resume for ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: prompt-resume-enter
