@@ -767,7 +767,7 @@ func ddHold(call Call) string {
 
 func (s Spot) writesHold(paths iter.Seq[string], call Call) string {
 	for path := range paths {
-		if hold := s.WriteHold(Write{Path: path, Place: call.Place, Globs: call.Globs}); hold != "" {
+		if hold := s.WriteHold(Write{Path: path, Place: call.Place, Globs: call.Globs, Implied: path == currentFolder && !slices.Contains(call.Words, currentFolder)}); hold != "" {
 			return hold
 		}
 	}
@@ -825,7 +825,7 @@ func (s Spot) WriteHold(w Write) string {
 		return slices.ContainsFunc(homes, func(home string) bool { return HomeSettings(path, home) })
 	})
 	switch {
-	case at >= 0 && w.Path == currentFolder:
+	case at >= 0 && w.Implied:
 		return HoldOn(settings, Tilde(candidates[at], s.Places.Home))
 	case at >= 0:
 		return HoldOn(settings, Tilde(w.Path, s.Places.Home))

@@ -65,9 +65,10 @@ type Call struct {
 type Write struct {
 	Place
 
-	Path   string
-	Globs  GlobSettings
-	Listed []Listed
+	Path    string
+	Globs   GlobSettings
+	Listed  []Listed
+	Implied bool
 }
 
 type Classification struct {
