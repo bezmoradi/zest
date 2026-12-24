@@ -97,10 +97,20 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	case queueCommandName:
 		m.commitUsage(queueUsage)
 	default:
-		word := m.sanitize(name)
-		m.commitRefused(span{"unknown command ", m.th.danger}, span{word, m.th.strong}, span{"; /help lists commands", m.th.muted})
+		m.commitRefused(span{"unknown command ", m.th.danger}, span{m.sanitize(name), m.th.strong}, span{"; " + m.wayOnFrom(name), m.th.muted})
 	}
 	return nil
+}
+
+func (m *model) wayOnFrom(unknown string) string {
+	var names []string
+	for _, c := range m.slashItems() {
+		names = append(names, strings.TrimPrefix(c.name(), "/"))
+	}
+	if near, ok := conversation.Closest(strings.TrimPrefix(unknown, "/"), names); ok {
+		return "did you mean /" + near + "?"
+	}
+	return "/help lists commands"
 }
 
 func clearScreen() tea.Cmd {

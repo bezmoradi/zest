@@ -17,6 +17,7 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 type options struct {
@@ -107,7 +108,11 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 				}
 				prompt := ""
 				if len(args) > 0 {
-					var err error
+					err := mistypedCommand(cmd, args)
+					if err != nil {
+						*exitCode = agentdomain.ExitUsage
+						return err
+					}
 					if prompt, err = readPrompt(args, stdin); err != nil {
 						*exitCode = agentdomain.ExitUsage
 						return err
@@ -164,7 +169,38 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	return root
 }
 
-func flagError(_ *cobra.Command, err error) error {
+const mistypedCommandRunes = 6
+
+func mistypedCommand(root *cobra.Command, args []string) error {
+	var names []string
+	for _, c := range root.Commands() {
+		if len(c.Name()) >= mistypedCommandRunes {
+			names = append(names, c.Name())
+		}
+	}
+	near, ok := conversation.Closest(args[0], names)
+	if !ok || near == args[0] {
+		return nil
+	}
+	if len(args) > 1 {
+		if meant, _, err := root.Find([]string{near, args[1]}); err != nil || meant.Name() != args[1] {
+			return nil
+		}
+	}
+	return usageError{fmt.Sprintf("unknown command %q; did you mean %q?", args[0], near)}
+}
+
+func unknownFlag(cmd *cobra.Command, unknown *pflag.NotExistError) error {
+	var names []string
+	cmd.Flags().VisitAll(func(f *pflag.Flag) { names = append(names, f.Name) })
+	lists := cmd.CommandPath() + " --help lists them"
+	if near, ok := conversation.Closest(unknown.GetSpecifiedName(), names); ok && unknown.GetSpecifiedShortnames() == "" {
+		return usageError{fmt.Sprintf("%s; did you mean --%s? %s", unknown.Error(), near, lists)}
+	}
+	return usageError{unknown.Error() + "; " + lists}
+}
+
+func flagError(cmd *cobra.Command, err error) error {
 	if invalid, ok := errors.AsType[*pflag.InvalidValueError](err); ok {
 		flag := invalid.GetFlag()
 		switch flag.Value.Type() {
@@ -179,6 +215,7 @@ func flagError(_ *cobra.Command, err error) error {
 		if short := unknown.GetSpecifiedShortnames(); short != "" && short[0] >= '0' && short[0] <= '9' {
 			return usageError{fmt.Sprintf("-%s reads as a flag: put -- before a value that starts with -, as in zest config set -- <key> -%s", short, short)}
 		}
+		return unknownFlag(cmd, unknown)
 	}
 	return err
 }

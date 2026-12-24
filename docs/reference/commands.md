@@ -32,6 +32,8 @@ Without `--print`, `zest` opens the interactive session in the current folder, a
 
 Flags count only before the first prompt word; everything from it on is prompt text, so `zest -p explain what --model does` asks about `--model` and `zest "fix it" --print` opens the session with `fix it --print` as its prompt. `zest version`, `zest config` and the other commands below take their flags anywhere.
 
+One word that is a slip in the name of `config`, `update`, `version`, `sessions`, `permissions` or `extension` opens no session: it is refused with exit code 2 and `zest: unknown command "…"; did you mean "permissions"?`. So is such a word before one of that command's subcommands, as in `zest permission add …`. Up to two letters may be wrong, missing or extra, and two neighbors that changed places count as one. Any longer prompt is sent, such as `zest permission denied on build, fix it`, and so is a single word with `--print`. A mistyped flag is refused with the flag it almost spells, if one is close, and the `--help` that lists them.
+
 | Flag | What it does |
 |---|---|
 | `-p`, `--print` | Run once, without the full-screen UI, and print the final answer on stdout. Actions and their results go to stderr. Approval prompts go to the controlling terminal; without one, calls that need approval are denied. |
@@ -157,7 +159,7 @@ Prints `zest` and its version, such as `zest v1.0.0`.
 
 ## In the session
 
-Type these at the input of the interactive session, which says `Ask Zest to do something` while it is empty. `/help` lists them.
+Type these at the input of the interactive session, which says `Ask Zest to do something` while it is empty. `/help` lists them. A command Zest doesn't have is refused and never sent: a slip names the command or [skill](skills.md) it almost spells, such as `✗ unknown command /statsu; did you mean /status?`, and anything else gets `/help lists commands`.
 
 When the window's width changes, Zest waits until the resizing stops for 200 milliseconds, then clears the screen and the terminal's scrollback and prints everything of this run again at the new width, with the input box below it: what the welcome screen settled, if Zest opened with it, the startup notices and the whole conversation. Lines the terminal showed before Zest started, such as earlier shell commands, are cleared with them. After `/clear`, a resize brings back only what Zest printed since. A window narrower than 20 columns shows only `too narrow: widen the window`, cut at the window's edge, and prints the conversation again only once the window is 20 columns or wider; an approval can't be answered with `y` until the window is wider again.
 
