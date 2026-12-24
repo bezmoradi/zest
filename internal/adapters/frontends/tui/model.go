@@ -670,9 +670,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	if m.approval == nil && m.panel == nil && !m.quitting {
-		var cmd tea.Cmd
-		m.input, cmd = m.input.Update(msg)
-		return cmd
+		return m.updateInput(msg)
 	}
 	return nil
 }

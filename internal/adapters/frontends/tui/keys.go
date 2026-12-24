@@ -113,7 +113,7 @@ func (m *model) editInput(msg tea.Msg) tea.Cmd {
 			cmd = m.breakLine()
 			break
 		}
-		m.input, cmd = m.input.Update(msg)
+		cmd = m.updateInput(msg)
 	}
 	if m.input.Value() != m.menuClosed {
 		m.menuClosed = ""
@@ -254,7 +254,7 @@ func (m *model) enterBreaksLine() (tea.Cmd, bool) {
 			return m.setHint(hintInputFull, true), true
 		}
 		m.input.ClearSelection()
-		m.input, _ = m.input.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+		m.updateInput(tea.KeyPressMsg{Code: tea.KeyBackspace})
 		return m.breakLine(), true
 	}
 	if m.arrived.Sub(m.pasted) >= keyGuard {
@@ -272,7 +272,7 @@ func (m *model) breakLine() tea.Cmd {
 	if m.inputFull() {
 		return m.setHint(hintInputFull, true)
 	}
-	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
+	m.updateInput(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
 	return nil
 }
 

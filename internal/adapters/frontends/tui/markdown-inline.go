@@ -11,6 +11,7 @@ const maxSchemeLength = 32
 func inlineRuns(text string, style lipgloss.Style, th theme) []run {
 	var out []run
 	var plain strings.Builder
+	unclosed := map[string]bool{}
 	flush := func() {
 		if plain.Len() > 0 {
 			out = append(out, run{span: span{plain.String(), style}, links: webLinks(plain.String())})
@@ -43,6 +44,7 @@ func inlineRuns(text string, style lipgloss.Style, th theme) []run {
 		case '!':
 			if _, _, n, ok := inlineLink(text[i+1:]); ok {
 				plain.WriteString(text[i : i+1+n])
+				forgetIfCode(unclosed, text[i:i+1+n])
 				i += 1 + n
 				continue
 			}
@@ -50,6 +52,7 @@ func inlineRuns(text string, style lipgloss.Style, th theme) []run {
 			if label, url, n, ok := inlineLink(text[i:]); ok {
 				flush()
 				out = append(out, linkRuns(label, url, style, th)...)
+				forgetIfCode(unclosed, text[i:i+n])
 				i += n
 				continue
 			}
@@ -57,11 +60,12 @@ func inlineRuns(text string, style lipgloss.Style, th theme) []run {
 			if url, n, ok := autolink(text[i:]); ok {
 				flush()
 				out = append(out, run{span: span{url, style}, links: addressLink(url, 0)})
+				forgetIfCode(unclosed, text[i:i+n])
 				i += n
 				continue
 			}
 		case '*', '_':
-			if inner, n, strong, ok := emphasis(text, i); ok {
+			if inner, n, strong, ok := emphasis(text, i, unclosed); ok {
 				flush()
 				inherited := th.emphasis.Inherit(style)
 				if strong {
@@ -216,19 +220,28 @@ func isSchemeName(s string) bool {
 	return true
 }
 
-func emphasis(text string, at int) (string, int, bool, bool) {
+func forgetIfCode(unclosed map[string]bool, link string) {
+	if strings.Contains(link, "`") {
+		clear(unclosed)
+	}
+}
+
+func emphasis(text string, at int, unclosed map[string]bool) (string, int, bool, bool) {
 	c := text[at]
 	run := runLength(text[at:], c)
 	if !opensEmphasis(text, at, run) {
 		return "", 0, false, false
 	}
-	if run >= 2 {
-		if end, ok := closingDelimiter(text, at+2, c, 2); ok {
-			return text[at+2 : end], end + 2 - at, true, true
+	for size := min(run, 2); size > 0; size-- {
+		start := at + size
+		marker := text[at:start]
+		if unclosed[marker] {
+			continue
 		}
-	}
-	if end, ok := closingDelimiter(text, at+1, c, 1); ok {
-		return text[at+1 : end], end + 1 - at, false, true
+		if end, ok := closingDelimiter(text, start, c, size); ok {
+			return text[start:end], end + size - at, size == 2, true
+		}
+		unclosed[marker] = true
 	}
 	return "", 0, false, false
 }
@@ -252,6 +265,8 @@ func closingDelimiter(text string, from int, c byte, size int) (int, bool) {
 				i += n
 				continue
 			}
+			i += runLength(text[i:], '`')
+			continue
 		case c:
 			run := runLength(text[i:], c)
 			end := i + run

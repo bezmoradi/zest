@@ -1075,6 +1075,20 @@ No spec reads the documentation.
 - Steps: follow [the example in extensions.md](reference/extensions.md#an-example) word for word in an empty folder, with a `ZEST_HOME` of its own. Then, against a local stand-in for the API, have the model answer `zest --print --autopilot` with a `bash` call of `echo terraform apply`, and in a second run with one of `echo hello`.
 - Expected: it builds with no change, and `zest extension add` adds it without a question. The first command doesn't run, and the model reads `Not run (denied): the extension no-apply blocked this call, so it never ran. Its reason: apply is for a human`; the second runs.
 
+### HC-360: A code block that was slow to color only once
+
+How long coloring takes depends on the machine, so a step can't make it slow once and fast the next time.
+
+- Steps: in an interactive session against the simulator, with an answer that holds a `rust` block of about 14 KiB, slow Zest down while the answer is drawn, by sending its process `SIGSTOP` for 45 ms and `SIGCONT` for 4 ms in turns until the text behind the block shows. Then leave it alone for 3 seconds and change the window's width.
+- Expected: the block first shows in the code color alone; after the change of width its keywords, numbers and comments have their colors.
+
+### HC-361: An unchanged extension when another one changed
+
+A step can't tell whether a module was compiled again, only how long that takes, which depends on the machine.
+
+- Steps: add two extensions from copies of a module of about 6 MB, start Zest, and in another terminal run `zest extension off` for the second. In the session, run `/reload`, then `/new`, and time the `/new`. Then change a byte of the first extension's file and run `/reload` and `/new` again.
+- Expected: the first `/new` takes no longer than one without extensions, since the first extension is unchanged. The second one refuses the changed file, with the pinned and the new hash.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
@@ -1082,3 +1096,5 @@ No spec reads the documentation.
 | HC-340 | eb00cac1 | macOS 27.3.1, arm64 | 2026-12-23 | Pass on a loaded machine (load about 16), three runs each against a local stand-in for the API: the whole `zest --print` run took at most 2.4 s for the nested `$(`, 0.8 s for `-name` and 1.4 s for `-path`, beside 0.6 s for a plain `rm`. The first asked that it runs a command Zest can't read, the two `find` commands that they're too long or too nested. Ctrl+C 0.25 to 0.8 s after the start ended Zest within 0.2 s. | coding agent |
 | HC-26 | 88ead801, with the image of 0.5.0 | macOS 27.3, arm64, Docker Desktop | 2026-12-24 | Pass: the image was downloaded for arm64, the start line named it, and the reply came with exit 0. Linux not run. | coding agent |
 | HC-350 | 1d9a19d2 | macOS 27.3.1, arm64 | 2026-12-24 | Pass with Go 1.27.5: it built as written, `zest extension add` added it without a question, `echo terraform apply` didn't run and the model read the denial as given, and `echo hello` ran. | coding agent |
+| HC-360 | 5374562f with the fix for it | macOS 27.3, arm64 | 2026-12-24 | Pass against a local stand-in for the API: no keyword colored while slowed, all 200 `fn` colored after the change of width. A build of f22de996 still showed none. | coding agent |
+| HC-361 | 5374562f with the fix for it | macOS 27.3, arm64 | 2026-12-24 | Pass, three rounds: `/new` was drawn after 43 to 58 ms, and the changed file was refused with both hashes. A build of f22de996 took 189 to 284 ms and refused it too. | coding agent |

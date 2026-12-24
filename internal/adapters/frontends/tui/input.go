@@ -648,7 +648,7 @@ func (m *model) deleteRunes(start, size int) {
 		return
 	}
 	kept := string(line[:start])
-	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
+	m.updateInput(tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl})
 	m.input.InsertString(kept)
 }
 
