@@ -58,6 +58,10 @@ func MarkForeign(text string) string {
 	return markToolText("", text)
 }
 
+func MarkSkill(text string) string {
+	return markToolText(SkillTool, text)
+}
+
 func markToolText(tool, text string) string {
 	opened, closed := -1, -1
 	if tool == SkillTool {

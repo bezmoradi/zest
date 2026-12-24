@@ -15,6 +15,7 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/services"
 )
 
@@ -41,7 +42,7 @@ func addSkills(ctx context.Context, registry agentports.ToolRegistry, root strin
 			return agentdomain.Skills{}, nil, fmt.Errorf("writing output: %w", err)
 		}
 	}
-	out := agentdomain.Skills{List: found.Block(), Notices: found.Notices, UserFolder: found.UserFolder, ProjectFolder: found.ProjectFolder}
+	out := agentdomain.Skills{List: markedList(found), Notices: found.Notices, UserFolder: found.UserFolder, ProjectFolder: found.ProjectFolder}
 	for _, s := range found.List {
 		out.Entries = append(out.Entries, agentdomain.SkillEntry{
 			Name:        s.Name,
@@ -80,6 +81,15 @@ func addSkills(ctx context.Context, registry agentports.ToolRegistry, root strin
 	return out, commands, nil
 }
 
+func markedList(found instructions.Skills) string {
+	found.List = slices.Clone(found.List)
+	for i, s := range found.List {
+		s.Folder, s.Description = conversation.MarkTags(s.Folder), conversation.MarkTags(s.Description)
+		found.List[i] = s
+	}
+	return found.Block()
+}
+
 func commandClashes(found instructions.Skills) []string {
 	var clashes []string
 	for _, s := range found.List {
@@ -99,5 +109,9 @@ type skillCommands struct {
 var _ agentports.SkillCommands = skillCommands{}
 
 func (c skillCommands) Expand(ctx context.Context, name, arguments string) (string, error) {
-	return c.found.Command(ctx, c.src, name, arguments)
+	text, err := c.found.Command(ctx, c.src, name, arguments)
+	if err != nil {
+		return "", err
+	}
+	return conversation.MarkSkill(text), nil
 }
