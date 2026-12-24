@@ -1,9 +1,10 @@
 #!/bin/sh
 [ "$(uname -s)" = Darwin ] || exit 0
 top=$(git rev-parse --show-toplevel) || exit 1
-work=$(mktemp -d "${TMPDIR:-/tmp}/pre-push.XXXXXX") || exit 1
+work=$(mktemp -d "${TMPDIR:-/tmp}/pre-push.XXXXXX") && mkdir "$work/tmp" || exit 1
 clean() {
 	[ ! -e "$work/tree" ] || git -C "$top" worktree remove --force "$work/tree"
+	chmod -R u+rwx "$work/tmp"
 	rm -rf "$work"
 }
 trap clean EXIT
@@ -15,7 +16,7 @@ for sha in $commits; do
 	echo "pre-push: on $sha, building zest and running the specifications only a Mac can run"
 	git -C "$top" worktree add --quiet --detach "$work/tree" "$sha" || exit 1
 	for step in "sh scripts/check-build.sh" "make --no-print-directory proctor-macos"; do
-		(cd "$work/tree" && $step) >"$work/log" 2>&1 </dev/null || {
+		(cd "$work/tree" && TMPDIR="$work/tmp" $step) >"$work/log" 2>&1 </dev/null || {
 			cat "$work/log"
 			echo "pre-push: '$step' failed on this Mac, so nothing was pushed"
 			exit 1
