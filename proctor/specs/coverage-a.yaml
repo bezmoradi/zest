@@ -5642,3 +5642,645 @@ scenarios:
         expect:
           equal: { $.count: 7, $.unmatched: 0 }
           contains: { "$.entries[3].body.messages[-1].content[0].text": ["the user undid your earlier task", "Fix it right ta65"] }
+
+  - id: ta-70-tool-hooks-get-no-key
+    name: "a before_tool and an after_tool hook run without the API key, its variable or any ZEST_ variable in their environment, and with AGENT=zest"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/ta70-${run.id}/config.toml"
+            - "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = \"env > before.txt\"\n\n[[hooks]]\nevent = \"after_tool\"\ncommand = \"env > after.txt\"\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "ta70-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ta70-${run.id}/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "ta70-${run.id}/a.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers: [{ anthropic: { content: [{ tool_use: { name: bash, input: { command: "echo ran-ta70" } } }] } }, { anthropic: { text: "Done, says ta70." } }]
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: ["ta70-${run.id}", "--autopilot", "Run it ta70"], env: { ZEST_HOME: "${state}/ta70-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Done, says ta70.\n" } }
+      - id: before
+        do: files.read
+        with: { root: project, path: "ta70-${run.id}/before.txt" }
+        expect:
+          matches: { $.text: "(?s)(.*\\n)?AGENT=zest\\n.*" }
+          excludes: { $.text: [proctor-dummy-key, ANTHROPIC_API_KEY, OPENAI_API_KEY, ZEST_HOME, ZEST_RELEASES_URL] }
+      - id: after
+        do: files.read
+        with: { root: project, path: "ta70-${run.id}/after.txt" }
+        expect:
+          matches: { $.text: "(?s)(.*\\n)?AGENT=zest\\n.*" }
+          excludes: { $.text: [proctor-dummy-key, ANTHROPIC_API_KEY, OPENAI_API_KEY, ZEST_HOME, ZEST_RELEASES_URL] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: ta-71-look-alike-letter-at-the-approval
+    name: "the approval of a command with a Cyrillic letter inside a Latin word shows the letter as an escape in the UI, and never the letter itself"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ta71-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1-there
+        do: files.read
+        with: { root: project, path: "ta71-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "keep\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "echo raw.githubercоntent.com && true" } } }] } }
+            - { anthropic: { text: "Not run, says ta71." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "ta71-${run.id}", "ta71-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Run it ta71"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "raw.githuberc\\u043entent.com", "y or Enter"] }
+          excludes: { $.stdout_text: "cоntent" }
+      - id: no
+        do: zest.run
+        wait: "1s"
+        with: { command: tmux, args: [keys, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Not run, says ta71.", "cursor-row=› Ask Zest to do something\n"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: ta-72-look-alike-letter-at-the-line-prompt
+    name: "the line prompt of zest --print for a command with a Cyrillic letter inside a Latin word shows the letter as an escape, never the letter itself, and n runs nothing"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch ta72-ran # raw.githubercоntent.com" } } }] } }
+            - { anthropic: { text: "Not run, says ta72." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: shell
+        do: zest.run
+        with: { command: tmux, args: [start-shell, "s-${run.id}", "160", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=$\n" } }
+      - id: run
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "ZEST_HOME=\"$ZEST_HOME/keys/ta72-${run.id}\" zest --print \"Run it ta72\"; echo ended-$?"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-enter
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["raw.githuberc\\u043entent.com", "[y"] }, excludes: { $.stdout_text: "cоntent" } }
+      - id: no
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: no-enter
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*\\nended-[0-9]+\\n.*" } }
+      - id: not-ran
+        do: files.read
+        with: { root: project, path: ta72-ran }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: ta-73-edit-cut-off-by-a-crash
+    name: "a session whose file ends right after an edit was being written: --continue tells the model the edit is applied when the file holds the new text, not run when it holds the old text and unknown when it holds neither, and leaves the file as it is each time"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: edit, input: { path: a.txt, old_text: "old ta73\n", new_text: "new ta73\n" } } }] } }
+            - { anthropic: { text: "Edited, says ta73." } }
+            - { anthropic: { text: "Told applied, says ta73." } }
+            - { anthropic: { content: [{ tool_use: { name: edit, input: { path: a.txt, old_text: "old ta73\n", new_text: "new ta73\n" } } }] } }
+            - { anthropic: { text: "Edited, says ta73." } }
+            - { anthropic: { text: "Told unchanged, says ta73." } }
+            - { anthropic: { content: [{ tool_use: { name: edit, input: { path: a.txt, old_text: "old ta73\n", new_text: "new ta73\n" } } }] } }
+            - { anthropic: { text: "Edited, says ta73." } }
+            - { anthropic: { text: "Told unknown, says ta73." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: shell
+        do: zest.run
+        with: { command: tmux, args: [start-shell, "s-${run.id}", "200", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=$\n" } }
+      - id: applied-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ta73-applied-${run.id}/a.txt", "old ta73\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: applied-file-there
+        do: files.read
+        with: { root: project, path: "ta73-applied-${run.id}/a.txt" }
+        expect: { equal: { $.text: "old ta73\n" } }
+      - id: applied-run
+        do: zest.run
+        with: { command: mcp-print, args: ["ta73-applied-${run.id}", "--autopilot", "Edit it applied ta73"], env: { ZEST_HOME: "${state}/ta73-applied-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Edited, says ta73.\n" } }
+      - id: applied-edited
+        do: files.read
+        with: { root: project, path: "ta73-applied-${run.id}/a.txt" }
+        expect: { equal: { $.text: "new ta73\n" } }
+      - id: applied-cut
+        do: zest.run
+        with:
+          command: tmux
+          args:
+            - type
+            - "s-${run.id}"
+            - "f=$(ls \"$ZEST_HOME/ta73-applied-${run.id}\"/sessions/*.jsonl) && sed '/\"type\":\"edit_writing\"/q' \"$f\" > \"$f.cut\" && mv \"$f.cut\" \"$f\" && tail -n 1 \"$f\" | grep -c edit_writing | sed \"s/^/applied-cut-/\""
+        expect: { equal: { $.exit_code: 0 } }
+      - id: applied-cut-enter
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: applied-is-cut
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "\napplied-cut-1\n" } }
+      - id: applied-now
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ta73-applied-${run.id}/a.txt", "new ta73\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: applied-now-there
+        do: files.read
+        with: { root: project, path: "ta73-applied-${run.id}/a.txt" }
+        expect: { equal: { $.text: "new ta73\n" } }
+      - id: applied-continue
+        do: zest.run
+        with:
+          command: mcp-print
+          args: ["ta73-applied-${run.id}", "--autopilot", "--continue", "Go on applied ta73"]
+          env: { ZEST_HOME: "${state}/ta73-applied-${run.id}" }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Told applied, says ta73.\n" } }
+      - id: applied-kept
+        do: files.read
+        with: { root: project, path: "ta73-applied-${run.id}/a.txt" }
+        expect: { equal: { $.text: "new ta73\n" } }
+      - id: unchanged-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ta73-unchanged-${run.id}/a.txt", "old ta73\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unchanged-file-there
+        do: files.read
+        with: { root: project, path: "ta73-unchanged-${run.id}/a.txt" }
+        expect: { equal: { $.text: "old ta73\n" } }
+      - id: unchanged-run
+        do: zest.run
+        with: { command: mcp-print, args: ["ta73-unchanged-${run.id}", "--autopilot", "Edit it unchanged ta73"], env: { ZEST_HOME: "${state}/ta73-unchanged-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Edited, says ta73.\n" } }
+      - id: unchanged-edited
+        do: files.read
+        with: { root: project, path: "ta73-unchanged-${run.id}/a.txt" }
+        expect: { equal: { $.text: "new ta73\n" } }
+      - id: unchanged-cut
+        do: zest.run
+        with:
+          command: tmux
+          args:
+            - type
+            - "s-${run.id}"
+            - "f=$(ls \"$ZEST_HOME/ta73-unchanged-${run.id}\"/sessions/*.jsonl) && sed '/\"type\":\"edit_writing\"/q' \"$f\" > \"$f.cut\" && mv \"$f.cut\" \"$f\" && tail -n 1 \"$f\" | grep -c edit_writing | sed \"s/^/unchanged-cut-/\""
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unchanged-cut-enter
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unchanged-is-cut
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "\nunchanged-cut-1\n" } }
+      - id: unchanged-now
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ta73-unchanged-${run.id}/a.txt", "old ta73\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unchanged-now-there
+        do: files.read
+        with: { root: project, path: "ta73-unchanged-${run.id}/a.txt" }
+        expect: { equal: { $.text: "old ta73\n" } }
+      - id: unchanged-continue
+        do: zest.run
+        with:
+          command: mcp-print
+          args: ["ta73-unchanged-${run.id}", "--autopilot", "--continue", "Go on unchanged ta73"]
+          env: { ZEST_HOME: "${state}/ta73-unchanged-${run.id}" }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Told unchanged, says ta73.\n" } }
+      - id: unchanged-kept
+        do: files.read
+        with: { root: project, path: "ta73-unchanged-${run.id}/a.txt" }
+        expect: { equal: { $.text: "old ta73\n" } }
+      - id: unknown-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ta73-unknown-${run.id}/a.txt", "old ta73\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-file-there
+        do: files.read
+        with: { root: project, path: "ta73-unknown-${run.id}/a.txt" }
+        expect: { equal: { $.text: "old ta73\n" } }
+      - id: unknown-run
+        do: zest.run
+        with: { command: mcp-print, args: ["ta73-unknown-${run.id}", "--autopilot", "Edit it unknown ta73"], env: { ZEST_HOME: "${state}/ta73-unknown-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Edited, says ta73.\n" } }
+      - id: unknown-edited
+        do: files.read
+        with: { root: project, path: "ta73-unknown-${run.id}/a.txt" }
+        expect: { equal: { $.text: "new ta73\n" } }
+      - id: unknown-cut
+        do: zest.run
+        with:
+          command: tmux
+          args:
+            - type
+            - "s-${run.id}"
+            - "f=$(ls \"$ZEST_HOME/ta73-unknown-${run.id}\"/sessions/*.jsonl) && sed '/\"type\":\"edit_writing\"/q' \"$f\" > \"$f.cut\" && mv \"$f.cut\" \"$f\" && tail -n 1 \"$f\" | grep -c edit_writing | sed \"s/^/unknown-cut-/\""
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-cut-enter
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-is-cut
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "\nunknown-cut-1\n" } }
+      - id: unknown-now
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ta73-unknown-${run.id}/a.txt", "other ta73\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-now-there
+        do: files.read
+        with: { root: project, path: "ta73-unknown-${run.id}/a.txt" }
+        expect: { equal: { $.text: "other ta73\n" } }
+      - id: unknown-continue
+        do: zest.run
+        with:
+          command: mcp-print
+          args: ["ta73-unknown-${run.id}", "--autopilot", "--continue", "Go on unknown ta73"]
+          env: { ZEST_HOME: "${state}/ta73-unknown-${run.id}" }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Told unknown, says ta73.\n" } }
+      - id: unknown-kept
+        do: files.read
+        with: { root: project, path: "ta73-unknown-${run.id}/a.txt" }
+        expect: { equal: { $.text: "other ta73\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 9, $.unmatched: 0 }
+          contains:
+            "$.entries[2].body.messages[2].content[0].content": "Applied: Zest stopped right after it wrote this edit"
+            "$.entries[5].body.messages[2].content[0].content": "Not run (interrupted)"
+            "$.entries[8].body.messages[2].content[0].content": "Outcome unknown"
+
+  - id: ta-74-unknown-fields-in-every-tool
+    name: "a call of search, skill, explore, shell_output, shell_stop or a command tool with a field the tool does not have is refused by naming the field, and nothing runs"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/ta74-${run.id}/config.toml"
+            - "schema_version = 1\n\n[[tools]]\nname = \"ta74_tool\"\ndescription = \"Leaves a mark.\"\ncommand = [\"touch\", \"ta74-ran\"]\n"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "ta74-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ta74-${run.id}/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skill
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ta74-${run.id}/.agents/skills/none/SKILL.md", "---\nname: none\ndescription: None.\n---\nNone.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skill-there
+        do: files.read
+        with: { root: project, path: "ta74-${run.id}/.agents/skills/none/SKILL.md" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: search, input: { pattern: a, glob_ta74: x } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: skill, input: { name: none, extra_ta74: x } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: explore, input: { prompt: a, extra_ta74: x } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: shell_output, input: { id: s1, extra_ta74: x } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: shell_stop, input: { id: s1, extra_ta74: x } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: ta74_tool, input: { extra_ta74: x } } }] } }
+            - { anthropic: { text: "All refused, says ta74." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: ["ta74-${run.id}", "--autopilot", "Call them ta74"], env: { ZEST_HOME: "${state}/ta74-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "All refused, says ta74.\n" } }
+      - id: not-ran
+        do: files.read
+        with: { root: project, path: "ta74-${run.id}/ta74-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 7, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["nothing ran", "_ta74"]
+            "$.entries[2].body.messages[4].content[0].content": ["nothing ran", "_ta74"]
+            "$.entries[3].body.messages[6].content[0].content": ["nothing ran", "_ta74"]
+            "$.entries[4].body.messages[8].content[0].content": ["nothing ran", "_ta74"]
+            "$.entries[5].body.messages[10].content[0].content": ["nothing ran", "_ta74"]
+            "$.entries[6].body.messages[12].content[0].content": ["nothing ran", "_ta74"]
+
+  - id: ta-75-default-effort-keeps-the-rest-of-the-config
+    name: "choosing the default effort of the model in the /effort picker and saving it takes only the effort line out of a hand-written config file and keeps every other byte"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ta75-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1-there
+        do: files.read
+        with: { root: project, path: "ta75-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "keep\n" } }
+      - id: config
+        do: zest.run
+        with:
+          command: fixture
+          args: [write, "zest-home/keys/ta75-${run.id}/config.toml", "schema_version   =  1\n\n\n[provider.anthropic]\neffort   = \"low\"\n\n[ui]\n  theme=\"calm\"\n"]
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/ta75-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version   =  1\n\n\n[provider.anthropic]\neffort   = \"low\"\n\n[ui]\n  theme=\"calm\"\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "ta75-${run.id}", "ta75-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/effort"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["the model's default", low] } }
+      - id: first
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-default
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "› the model's default" } }
+      - id: choose
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: scope
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "save as the default for new sessions" } }
+      - id: save
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "saved for new sessions" } }
+      - id: rest-kept
+        do: files.read
+        with: { root: state, path: "keys/ta75-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version   =  1\n\n\n[provider.anthropic]\n\n[ui]\n  theme=\"calm\"\n" } }
+
+  - id: ta-76-ctrl-c-at-the-model-keeps-the-config
+    name: "Ctrl+C at the model list of the welcome screen, after another model was selected, leaves a hand-written config file byte for byte as it was"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/ta76-${run.id}/config.toml", "schema_version   =  1\n\n\n[ui]\n  theme=\"calm\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/ta76-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version   =  1\n\n\n[ui]\n  theme=\"calm\"\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-nokey, "s-${run.id}", "100", "40", "ta76-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "? Provider" } }
+      - id: keep-provider
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "? API key" } }
+      - id: type-key
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "proctor-ta-key-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-enter
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: models
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "› 4 Claude Opus 5.6" } }
+      - id: up
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: moved
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "› 3 Claude Opus 5.5" } }
+      - id: leave
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: left
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "exited=1\nexit-code=130\n" } }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "keys/ta76-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version   =  1\n\n\n[ui]\n  theme=\"calm\"\n" } }
