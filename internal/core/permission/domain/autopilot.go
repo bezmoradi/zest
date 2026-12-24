@@ -309,9 +309,12 @@ func (s Spot) commandHold(name string, call Call) string {
 		s = s.replacingLinks(name, args, call)
 		hold := s.writesHold(writeTargets(name, args), call)
 		if matched, ok := s.withMatches(name, args, call); hold != "" && ok {
-			return s.writesHold(writeTargets(name, matched), call)
+			hold = s.writesHold(writeTargets(name, matched), call)
 		}
-		return hold
+		if hold != "" {
+			return hold
+		}
+		return s.contentsHold(name, args, call)
 	case rewrites:
 		return s.writesHold(slices.Values(files), call)
 	case slices.Contains(shells, name):

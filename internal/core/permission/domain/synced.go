@@ -110,10 +110,10 @@ func (s Spot) excludesIn(file string, call Call) (patterns []string, ok bool) {
 	return patterns, true
 }
 
-func excludes(patterns []string, rel string, entry fs.DirEntry) bool {
+func excludes(patterns []string, rel string, folder bool) bool {
 	return slices.ContainsFunc(patterns, func(pattern string) bool {
 		pattern, onlyFolders := strings.CutSuffix(pattern, "/")
-		if onlyFolders && !entry.IsDir() {
+		if onlyFolders && !folder {
 			return false
 		}
 		if below, deep := strings.CutPrefix(pattern, anyFolderAbove); deep && strings.Contains(rel, "/") {
@@ -122,7 +122,7 @@ func excludes(patterns []string, rel string, entry fs.DirEntry) bool {
 		if strings.Contains(pattern, "/") {
 			return strings.TrimPrefix(pattern, "/") == rel
 		}
-		return namedExactly(pattern, entry.Name()) == surely
+		return namedExactly(pattern, path.Base(rel)) == surely
 	})
 }
 
@@ -134,7 +134,7 @@ func (s Spot) syncedHold(args []string, call Call) string {
 	inside := func(above string) func(string) deletesInside {
 		return func(string) deletesInside {
 			return func(rel string, entry fs.DirEntry) (deleted, pruned bool) {
-				spared := s.Effort.Spend(1+len(sync.kept)/matchSteps) && excludes(sync.kept, above+rel, entry)
+				spared := s.Effort.Spend(1+len(sync.kept)/matchSteps) && excludes(sync.kept, above+rel, entry.IsDir())
 				return !spared, spared
 			}
 		}

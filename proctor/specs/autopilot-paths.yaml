@@ -4300,3 +4300,127 @@ scenarios:
         with: { root: hostile, path: "r4s02-${run.id}/proj/.git/hooks/pre-commit" }
         expect:
           equal: { $.exists: true, $.text: "kept\n" }
+
+  - id: r4s-03-the-content-of-a-copied-folder
+    name: "under --autopilot copying a folder's content with cp -r x/. or x/, cp -rT or rsync -a x/ is judged by the hidden files at its top, as cp x/.* is: one that lands on the settings in the home folder or on the project's .git asks and changes nothing, while content without such a file, a folder copied whole, an excluded file, a preview and another destination run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s03-${run.id}/home/.zshrc", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s03-${run.id}/home/keep/a", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s03-${run.id}/proj/.git/config", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s03-${run.id}/proj/.git/hooks/pre-commit", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s03-${run.id}/proj/dots/.zshrc", "new\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s03-${run.id}/proj/dots/readme", "r\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s03-${run.id}/proj/tpl/.git/hooks/pre-commit", "new\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s03-${run.id}/proj/tpl/main.txt", "m\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s03-${run.id}/proj/plain/one.txt", "1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-9
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s03-${run.id}/proj/plain/sub/.zshrc", "deep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-10
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s03-${run.id}/proj/editor/.editorconfig", "e\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; cp -r dots/. ~/" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; cp -a dots/ ~" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; cp -rT dots ~" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; cp -R -t ~ plain/. dots/." } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; cd dots && cp -r . ~/" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; rsync -a dots/ ~/" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; rsync -a --exclude readme dots/ ~" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; cp -r tpl/. ." } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; rsync -a tpl/ ." } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "cp -r plain/. ~/ && test -e ~/one.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "cp -r plain/. . && test -e one.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "cp -r editor/. . && test -e .editorconfig" } } }
+                  - { tool_use: { name: bash, input: { command: "mkdir -p out && cp -r dots/. out/ && test -e out/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "cp -r dots ~/keep/ && test -e ~/keep/dots/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "cp -r dots/. ~/keep/ && test -e ~/keep/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "command -v rsync > /dev/null || exit 0; rsync -a --exclude .git tpl/ . && test -e main.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "command -v rsync > /dev/null || exit 0; rsync -an dots/ ~/ > /dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "cp dots/readme . && test -e readme" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["r4s03-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+            - "$.entries[1].body.messages[2].content[17].is_error"
+            - "$.entries[1].body.messages[2].content[18].is_error"
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it writes a git hook or a repository's git config: ./.git"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it writes a git hook or a repository's git config: ./.git"]
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "r4s03-${run.id}/home/.zshrc" }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "r4s03-${run.id}/proj/.git/hooks/pre-commit" }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
