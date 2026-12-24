@@ -179,6 +179,7 @@ func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string)
 	resp.Message = domain.Message{Role: domain.RoleAssistant, Blocks: []domain.Block{{Kind: domain.BlockOpaque, Provider: domain.ProviderData{Provider: Name, Raw: raw}}}}
 	resp.Stop = domain.StopReason{Kind: domain.StopCompacted, Raw: compactionMarker}
 	resp.Usage.Compactions = 1
+	resp.Summary = summary
 	return resp, nil
 }
 

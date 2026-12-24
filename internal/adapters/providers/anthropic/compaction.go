@@ -26,6 +26,7 @@ type compactionBlock struct {
 	signed   bool
 	summary  bool
 	blank    bool
+	text     string
 	recorded bool
 	changes  []toolChange
 }
@@ -47,7 +48,7 @@ func readCompaction(b domain.Block) (compactionBlock, bool) {
 	text, err := obj.str("content")
 	written := err == nil && strings.TrimSpace(text) != ""
 	changes, recorded := obj.get("tool_changes")
-	return compactionBlock{signed: signed, summary: written, blank: !written && content.Kind() == '"', recorded: recorded, changes: readToolChanges(changes)}, true
+	return compactionBlock{signed: signed, summary: written, text: text, blank: !written && content.Kind() == '"', recorded: recorded, changes: readToolChanges(changes)}, true
 }
 
 func onDemandBlock(m domain.Message) bool {
@@ -164,14 +165,16 @@ func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string)
 		return domain.Response{}, err
 	}
 	var summary []domain.Block
+	var text string
 	for _, b := range resp.Message.Blocks {
 		if c, ok := readCompaction(b); ok && c.summary {
-			summary = append(summary, b)
+			summary, text = append(summary, b), c.text
 		}
 	}
 	if resp.Stop.Raw == "compaction" && len(summary) == 1 && len(resp.Message.Blocks) == 1 {
 		resp.Message = domain.Message{Role: domain.RoleAssistant, Blocks: summary}
 		resp.Stop = domain.StopReason{Kind: domain.StopCompacted, Raw: resp.Stop.Raw}
+		resp.Summary = text
 		return resp, nil
 	}
 	detail := resp.Stop.Detail

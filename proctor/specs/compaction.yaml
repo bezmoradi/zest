@@ -1124,6 +1124,150 @@ scenarios:
         expect:
           equal: { $.count: 2 }
 
+  - id: r4u-08-summary-longer-than-what-it-replaced
+    name: "a /compact whose summary is longer than what it replaced says so, with both sizes, and one whose summary is shorter does not"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer r4u08 ${run.id}. It has a few more words than the summary. It has a few more words than the summary. It has a few more words than the summary. It has a few more words than the summary. " } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_r4u08","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Short r4u08.","signature":"sig-r4u08-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":200,"output_tokens":600}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Second answer r4u08 ${run.id}." } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_r4u08","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"A long summary r4u08 of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line, of the work so far, line by line,","signature":"sig-r4u08-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":200,"output_tokens":600}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start", "s-${run.id}", "160", "50"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "First question r4u08 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["First answer r4u08 ${run.id}.", "busy=no\n"] }
+      - id: compact
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/compact"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: compact-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: compact-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ conversation compacted", "busy=no\n"] }
+          excludes: { $.stdout_text: ["the summary is longer"] }
+      - id: ask-again
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Second question r4u08 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-again-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-again-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Second answer r4u08 ${run.id}.", "busy=no\n"] }
+      - id: compact-again
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/compact"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: compact-again-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: compact-again-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*! the summary is longer than what it replaced: about 5[0-9]{2} tokens\s+instead\s+of\s+about\s+[0-9]{1,3}, by\s+Zest.s\s+estimate.*✓ conversation compacted.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "First question r4u08 ${run.id}" }
+
 tables:
   - id: c19-03-bad-trigger
     name: a context.compact_at_tokens below 50000 or that isn't a whole number stops zest with exit 2 naming the key and its minimum, before any request
