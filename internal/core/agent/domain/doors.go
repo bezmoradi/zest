@@ -46,6 +46,7 @@ const (
 	MaxDoorRequestBytes    = 22 << 20
 	MaxDoorFilePaths       = 1000
 	MaxDoorNetHandles      = 64
+	MaxDoorNetPeers        = 1000
 	MaxDoorNetData         = 1 << 20
 	MaxDoorNetDatagram     = 65507
 	MaxDoorNetPEM          = 1 << 20

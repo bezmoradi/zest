@@ -548,7 +548,9 @@ func (d *doorCall) netReadFrom(ctx context.Context, h *netHandle, maxBytes int, 
 		return d.netFailure(ctx, nil, err)
 	}
 	from = netip.AddrPortFrom(from.Addr().Unmap(), from.Port())
-	h.peers[from] = true
+	if len(h.peers) < domain.MaxDoorNetPeers {
+		h.peers[from] = true
+	}
 	h.use.Net.DatagramsReceived++
 	h.use.ReceivedBytes += int64(n)
 	return doorAnswer{ok: map[string]any{"data_base64": base64.StdEncoding.EncodeToString(buf[:min(n, maxBytes)]), "truncated": n > maxBytes, "from": from.String()}}
@@ -604,7 +606,11 @@ func (d *doorCall) netWriteTo(ctx context.Context, h *netHandle, to string, data
 	}
 	target = netip.AddrPortFrom(target.Addr().Unmap(), target.Port())
 	if !h.peers[target] && !hostGranted(addressHost(target.Addr()), d.ext.Doors, permission.DoorNetConnect) {
-		use := domain.DoorUse{Door: permission.DoorNetListen, Error: domain.DoorDenied, Message: "the address " + target.String() + " sent nothing to this socket and isn't granted",
+		why := "sent nothing to this socket"
+		if len(h.peers) >= domain.MaxDoorNetPeers {
+			why = fmt.Sprintf("isn't one of the first %s senders this socket remembers", permission.GroupDigits(domain.MaxDoorNetPeers))
+		}
+		use := domain.DoorUse{Door: permission.DoorNetListen, Error: domain.DoorDenied, Message: fmt.Sprintf("the address %s %s and isn't granted", target, why),
 			Net: domain.DoorNet{Op: h.use.Net.Op, Protocol: domain.NetUDP, Host: addressHost(target.Addr()), Port: int(target.Port())}}
 		return d.refuse(ctx, use)
 	}
