@@ -1848,7 +1848,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["set89-${run.id}"]}
         eventually: {"within": "8s", "every": "200ms"}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?", "echo made > first.txt", "still saving: another process holds the config file"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?", "echo made > first.txt", "still saving; when another process holds the config file, Zest waits for it"]}}
       - id: first-no
         do: zest.run
         wait: 1s
@@ -2002,7 +2002,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["set90-${run.id}"]}
         eventually: {"within": "5s", "every": "200ms"}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["still saving: another process holds the config file"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["still saving; when another process holds the config file, Zest waits for it"]}}
       - id: release
         do: zest.run
         with: {"command": "fixture", "args": ["write", "zest-home/keys/set90-${run.id}/release", "go"]}
@@ -2183,3 +2183,172 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: set-92-effort-saved-while-a-provider-switch-waits
+    name: "while a switch to OpenAI waits for the next /new, an effort saved for Anthropic in the Advanced row of /settings is the one the open Anthropic session uses, not OpenAI's own"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/set92-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\neffort = \"low\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { text: "One set92 ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "set92-${run.id}", "160", "70", "set92-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["set92-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: elsewhere
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/set92-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\neffort = \"low\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "keys/set92-${run.id}/config.toml" }
+        expect: { contains: { $.text: "name = \"openai\"" } }
+      - id: reload
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [type, "set92-${run.id}", /reload] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "set92-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reloaded
+        do: zest.run
+        with: { command: tmux-screen, args: ["set92-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["provider.name", "cursor-row=› Ask Zest to do something\n"] }
+      - id: settings
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [type, "set92-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "set92-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["set92-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider         OpenAI, from the next /new", "Enter to change · Esc to close"] }
+      - id: advanced
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "set92-${run.id}", Up] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: advanced-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "set92-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: advanced-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["set92-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Advanced · ↑↓ to move"] }
+      - id: to-effort
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [repeat, "set92-${run.id}", "7", Down] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-row
+        do: zest.run
+        with: { command: tmux-screen, args: ["set92-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› provider\.anthropic\.effort .*' }
+      - id: effort-open
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "set92-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-field
+        do: zest.run
+        with: { command: tmux-screen, args: ["set92-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["provider.anthropic.effort · now "] }
+      - id: effort-clear
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [repeat, "set92-${run.id}", "40", BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-type
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [type, "set92-${run.id}", high] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-save
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "set92-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["set92-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["provider.anthropic.effort = \"high\", saved in the config file", "applies from the next request: provider.anthropic.effort"] }
+      - id: close
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "set92-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["set92-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: prompt
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [type, "set92-${run.id}", "Say one"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "set92-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["set92-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["One set92 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.output_config.effort": high }

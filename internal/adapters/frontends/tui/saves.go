@@ -11,7 +11,7 @@ import (
 
 const (
 	slowSave       = time.Second
-	slowSaveNotice = "still saving: another process holds the config file, so Zest waits for it, up to 10 seconds"
+	slowSaveNotice = "still saving; when another process holds the config file, Zest waits for it, up to 10 seconds"
 	panelSaving    = "saving · Esc to stop"
 )
 

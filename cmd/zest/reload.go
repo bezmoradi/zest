@@ -305,6 +305,12 @@ func (r *reloader) useKey(key string) (tui.InUse, error) {
 	if fresh.Provider != s.cfg.Provider && (key == modelKey || key == exploreModelKey) {
 		return used, nil
 	}
+	if fresh.Provider != s.cfg.Provider {
+		if fresh, err = fresh.WithProvider(configSources(r.configFile), s.cfg.Provider); err != nil {
+			return tui.InUse{}, err
+		}
+		used.Effort = fresh.Effort
+	}
 	now, saved := reflect.ValueOf(&s.cfg).Elem(), reflect.ValueOf(fresh)
 	for name, when := range savedKeys {
 		if keyOfField(name, s.cfg.Provider) != key {
