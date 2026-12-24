@@ -20,6 +20,8 @@ no_commit=
 [ -z "$changes" ] || no_commit="it builds the last commit, and this checkout has changes that aren't committed"
 no_vm=$no_docker
 [ "$system" != Darwin ] || no_vm="its scenario ish-10 can't pass on a Mac; GitHub runs this suite"
+no_modes=$no_docker
+[ "$system" != Darwin ] || no_modes="its scenarios with read-only files can't pass on a Mac; GitHub runs this suite"
 
 result() {
 	printf '%-8s %s\n' "$1" "$2" | tee -a "$tmp/results"
@@ -58,7 +60,7 @@ run "" sh scripts/check-arch.sh
 run "" sh scripts/check-build.sh
 run "$no_commit" sh scripts/rehearse-release.sh
 run "$no_proctor" make --no-print-directory proctor
-run "${no_proctor:-$no_docker}" make --no-print-directory proctor-container
+run "${no_proctor:-$no_modes}" make --no-print-directory proctor-container
 [ "$system" != Darwin ] || run "$no_proctor" make --no-print-directory proctor-macos
 run "${no_proctor:-$no_vm}" make --no-print-directory proctor-docker
 

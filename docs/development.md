@@ -202,7 +202,7 @@ Container images are pinned by digest:
 
 Zest has three Proctor suites:
 
-- **The main suite** (`proctor/`) holds every spec except the isolation family. `make proctor` builds Zest and runs it on this machine, with the simulator on loopback over http. `make proctor-container` runs it the way CI does: Zest in a long-lived container of the test image, the simulator over https with its own CA, which Zest trusts through `SSL_CERT_FILE`. In CI, the workflow builds the image once, passes it to the verify job by digest, and runs `proctor run --authoritative`; the environment scripts then refuse to build anything, so the tested commit's code never builds on the verify host. That job sets `TMPDIR` to a folder of `$RUNNER_TEMP`, since the runner's default is `/tmp`: Proctor's instance folders hold the specs' projects and home folders, and autopilot lets a command delete under `/tmp`, so a spec that expects Zest to ask before such a delete would fail there. The folder's name brings its path to 56 characters, the length of a Mac's own temporary folder, since a path of another length wraps Zest's lines elsewhere and a check of the screen then fails; `up.sh` refuses an instance's folder of any other length. On Linux, set `TMPDIR` to such a folder before you run the main suite. Both simulators speak https there, each with its own CA, since Zest refuses plain http to a release source that isn't loopback. This run is what the `verdict` check stands for.
+- **The main suite** (`proctor/`) holds every spec except the isolation family. `make proctor` builds Zest and runs it on this machine, with the simulator on loopback over http. `make proctor-container` runs it the way CI does: Zest in a long-lived container of the test image, the simulator over https with its own CA, which Zest trusts through `SSL_CERT_FILE`. In CI, the workflow builds the image once, passes it to the verify job by digest, and runs `proctor run --authoritative`; the environment scripts then refuse to build anything, so the tested commit's code never builds on the verify host. That job sets `TMPDIR` to `/private/var/folders/zz/a-folder-named-just-like-macos/T`, since the runner's default is `/tmp`: Proctor's instance folders hold the specs' projects and home folders, and autopilot lets a command delete under `/tmp`, so a spec that expects Zest to ask before such a delete would fail there. The path has its length and its slashes as a Mac's own temporary folder has them, since any other path wraps Zest's lines elsewhere and a check of the screen then fails; `up.sh` refuses an instance's folder of another shape. On Linux, create that folder and set `TMPDIR` to it before you run the main suite. Both simulators speak https there, each with its own CA, since Zest refuses plain http to a release source that isn't loopback. This run is what the `verdict` check stands for.
 - **The Mac suite** (`proctor-macos/`) holds the scenarios that only macOS can show, such as a disk that ignores letter case or `find -x`. `make proctor-macos` runs it on loopback with the main suite's environment scripts (`ZEST_MACOS_SUITE=1`). It is a suite of its own because an authoritative run must run every listed scenario: with one scenario limited to macOS in the main suite, CI's Linux run ends as an error although every other scenario passed. So no scenario in `proctor/` may leave `linux` out of its `os`.
 - **The Docker suite** (`proctor-docker/`) holds the isolation specs (`isolation`, `isolation-hardening`), which need Docker, so its zest container gets the daemon's socket (`/var/run/docker.sock`, added by `proctor/environments/compose.docker.yaml`) and the test image has the Docker CLI. `make proctor-docker` runs it locally in the container topology. Its environment scripts set `ZEST_DOCKER_SOCKET=1` and run the main suite's scripts, so both suites start the same containers; only this suite's zest container can reach Docker.
 
@@ -214,21 +214,28 @@ That job keeps Docker away from the runner: it boots a throwaway VM on the runne
 - One folder, `$RUNNER_TEMP/vm-share`, is shared with the VM over 9p at the same path, and never Proctor's own `TMPDIR`, which holds the environment scripts Proctor runs. `ci-up.sh` puts the instance's files there when `ZEST_VM_SHARE` is set, and links the instance's folder to it inside the VM, so `${instance.dir}` paths and the bind mounts Zest asks for under `--isolate` resolve in the VM to the same files the runner reads. The fs driver never follows a symbolic link, so a link written into the share can't make Proctor read the runner's files.
 - A step before and after the run checks that the runner's own Docker runs no container and holds no test image.
 
-CI runs nothing on macOS: GitHub often has no free macOS machine and fails a job that waited 15 minutes for one. So the main suite, on loopback and in containers, and the Mac suite run on a Mac by hand before a pull request that changes Zest's code or either suite merges, and for the commit a release tags:
+CI runs nothing on macOS: GitHub often has no free macOS machine and fails a job that waited 15 minutes for one. So the main suite on loopback and the Mac suite run on a Mac by hand before a pull request that changes Zest's code or either suite merges, and for the commit a release tags:
 
 ```sh
 make proctor PROCTOR_FLAGS="--report /tmp/zest-macos.json"
-make proctor-container PROCTOR_FLAGS="--report /tmp/zest-container.json"
 make proctor-macos
 ```
 
-The first shows what differs on a Mac; the second what differs in CI, such as BusyBox instead of the Mac's tools and https with a CA of its own. Both append the flags in `PROCTOR_FLAGS` to their `proctor run`. Write the commit, the macOS version and the numbers of passed, failed and not run scenarios in the pull request, with a reason for each one that didn't pass. No check enforces this, and Linux can't stand in for it: the Keychain, the clipboard and the disk's handling of file names differ on a Mac.
+`PROCTOR_FLAGS` is appended to `proctor run`. Write the commit, the macOS version and the numbers of passed, failed and not run scenarios in the pull request, with a reason for each one that didn't pass. No check enforces this, and Linux can't stand in for it: the Keychain, the clipboard and the disk's handling of file names differ on a Mac.
 
 A slow machine finds scenarios that pass on a fast one only by luck. `ZEST_SLOW_GIT=1` makes every undo snapshot 1.5 s slower on loopback, by putting a `git` before the real one that waits on `git add`. Run it before a pull request that adds or changes scenarios:
 
 ```sh
 ZEST_SLOW_GIT=1 make proctor PROCTOR_FLAGS="--instances 4 --report /tmp/zest-slow.json"
 ```
+
+To see before a push what differs in CI, such as BusyBox instead of the Mac's tools and https with a CA of its own, run the scenarios you added or changed in containers:
+
+```sh
+make proctor-container PROCTOR_FLAGS="--only SCENARIO-ID"
+```
+
+On Linux, `make proctor-container` can run the whole suite. On a Mac it can't pass: Docker Desktop's file sharing lets a container write to a folder with mode `0555` and read a file with mode `0000`, so scenarios that expect Zest to be refused fail, and it is slow with many or large files, so others run out of time. `scripts/verify.sh` therefore leaves it out on a Mac, and CI is what decides.
 
 On a Mac, `make proctor-docker` runs the Docker suite with Docker Desktop, whose file sharing shows a folder a container set to `0311` as `0711`, so `ish-10` fails there; it passes where the modes are real.
 
