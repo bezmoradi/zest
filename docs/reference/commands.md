@@ -12,6 +12,7 @@ zest config add|remove <list-key> <entry>  add or remove one entry of a list key
 zest permissions add|remove <allow|deny|ask> <rule>  add or remove a permission rule
 zest key set|status|rm      store, check or remove the API key
 zest sessions list|rm <id>  list or delete saved sessions
+zest extension add|pin|on|off|clear|remove|list  add, trust, turn on or off, empty, remove or list WebAssembly extensions
 zest mcp list|login|logout  list MCP servers and their tools, or sign in to a remote one
 zest acp                    serve an editor over the Agent Client Protocol, version 2
 zest acp setup              set up the API key and the model, as an editor's sign-in
