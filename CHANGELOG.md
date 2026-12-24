@@ -142,6 +142,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - In `/undo`'s plan, a background command that is still running no longer stands under `No edit of the task touched these`.
 - When git can't read the repository's `HEAD` or index, `/undo`'s plan says that Zest couldn't tell whether commits were made since the task began, instead of that they were, and a trace holds git's reason (`error`).
 - `/undo overwrite` that can put nothing back, such as after a link replaced the task's folder, says so, and so does the note to the model; before, both said the task was undone.
+- The first undo snapshot of a session is taken faster in a project with many folders: Zest writes its record of the folders side by side instead of one after another.
 - Undo snapshots stay fast in a folder with thousands of names stored in decomposed form, as some tools on macOS write `é`: with 6,000 of them, a snapshot takes about 0.1 seconds instead of over 5, which turned `/undo` off for the session.
 - In a project too big for `/undo`, `zest --print` and editors over ACP no longer list the project's files a second time to find the largest, which only the terminal UI names.
 - `/undo` never deletes a git repository inside the project: one a task cloned or made, one you cloned while it ran, and a clone whose `.git` `--isolate` moved aside are in no plan. Before, `/undo yes` deleted such a moved clone with its history, and one `git clone` in the project blocked `/undo` for every task before it.

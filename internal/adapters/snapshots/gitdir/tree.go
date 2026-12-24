@@ -2,13 +2,16 @@ package gitdir
 
 import (
 	"compress/zlib"
+	"context"
 	"crypto/sha1"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -26,6 +29,12 @@ const (
 type treeWriter struct {
 	objects string
 	stored  map[string]bool
+	waiting map[string]looseObject
+}
+
+type looseObject struct {
+	header string
+	body   []byte
 }
 
 func (w *treeWriter) write(entries []indexEntry) (string, error) {
@@ -67,38 +76,55 @@ func (w *treeWriter) tree(entries []indexEntry, prefix int) ([]byte, error) {
 		body = append(body, entries[i].oid...)
 		i++
 	}
-	return w.store("tree", body)
+	return w.add("tree", body), nil
 }
 
-func (w *treeWriter) store(kind string, body []byte) ([]byte, error) {
+func (w *treeWriter) add(kind string, body []byte) []byte {
 	header := kind + " " + strconv.Itoa(len(body)) + "\x00"
 	h := sha1.New()
 	h.Write([]byte(header))
 	h.Write(body)
 	sum := h.Sum(nil)
 	id := hex.EncodeToString(sum)
-	if w.stored[id] {
-		return sum, nil
+	if !w.stored[id] {
+		w.waiting[id] = looseObject{header: header, body: body}
 	}
+	return sum
+}
+
+func (w *treeWriter) store(ctx context.Context) error {
+	ids := slices.Collect(maps.Keys(w.waiting))
+	err := inParallel(ctx, len(ids), func(k int) error {
+		return w.storeOne(ids[k])
+	})
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		w.stored[id] = true
+	}
+	clear(w.waiting)
+	return nil
+}
+
+func (w *treeWriter) storeOne(id string) error {
 	dir := filepath.Join(w.objects, id[:2])
 	path := filepath.Join(dir, id[2:])
 	if _, err := os.Lstat(path); err == nil {
-		w.stored[id] = true
-		return sum, nil
+		return nil
 	} else if !errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("reading the snapshot object %s: %w", id, err)
+		return fmt.Errorf("reading the snapshot object %s: %w", id, err)
 	}
 	if err := os.MkdirAll(dir, objectDirMode); err != nil {
-		return nil, fmt.Errorf("creating the snapshot object folder: %w", err)
+		return fmt.Errorf("creating the snapshot object folder: %w", err)
 	}
-	if err := writeLoose(dir, path, header, body); err != nil {
-		return nil, fmt.Errorf("writing the snapshot object %s: %w", id, err)
+	if err := writeLoose(dir, path, w.waiting[id]); err != nil {
+		return fmt.Errorf("writing the snapshot object %s: %w", id, err)
 	}
-	w.stored[id] = true
-	return sum, nil
+	return nil
 }
 
-func writeLoose(dir, path, header string, body []byte) (err error) {
+func writeLoose(dir, path string, object looseObject) (err error) {
 	f, err := os.CreateTemp(dir, "tmp_obj_")
 	if err != nil {
 		return err
@@ -109,10 +135,10 @@ func writeLoose(dir, path, header string, body []byte) (err error) {
 		}
 	}()
 	z := zlib.NewWriter(f)
-	if _, err := z.Write([]byte(header)); err != nil {
+	if _, err := z.Write([]byte(object.header)); err != nil {
 		return errors.Join(err, f.Close())
 	}
-	if _, err := z.Write(body); err != nil {
+	if _, err := z.Write(object.body); err != nil {
 		return errors.Join(err, f.Close())
 	}
 	if err := z.Close(); err != nil {
