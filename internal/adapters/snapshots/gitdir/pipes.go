@@ -8,13 +8,12 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
-
-	"github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
 	ignoreFile      = ".gitignore"
 	pipeSearchAfter = 2 * time.Second
+	usualAnswer     = 250 * time.Millisecond
 	settingsTimeout = time.Second
 )
 
@@ -75,10 +74,10 @@ func (e *silentRepositoryError) Error() string {
 	return "git doesn't answer in the repository " + e.path
 }
 
-func (r *Repo) stopAtSilentRepository(ctx context.Context, gitPath string) (context.Context, func()) {
+func (r *Repo) stopAtSilentRepository(ctx context.Context, g *git) (context.Context, func()) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	search := time.AfterFunc(pipeSearchAfter, func() {
-		path, err := r.silentRepository(ctx, gitPath)
+		path, err := r.silentRepository(ctx, g)
 		if err != nil {
 			r.left(r.id, err)
 		}
@@ -92,7 +91,7 @@ func (r *Repo) stopAtSilentRepository(ctx context.Context, gitPath string) (cont
 	}
 }
 
-func (r *Repo) silentRepository(ctx context.Context, gitPath string) (string, error) {
+func (r *Repo) silentRepository(ctx context.Context, g *git) (string, error) {
 	refused := r.LeftOut()
 	found := ""
 	err := filepath.WalkDir(r.root, func(path string, d fs.DirEntry, err error) error {
@@ -121,7 +120,11 @@ func (r *Repo) silentRepository(ctx context.Context, gitPath string) (string, er
 		if git, err := lstatIn(path, gitFolder); err != nil || git == nil {
 			return nil
 		}
-		if !r.answersIn(ctx, gitPath, path) {
+		answers, err := r.answersIn(ctx, g, path)
+		if err != nil {
+			return err
+		}
+		if !answers {
 			found = name
 			return fs.SkipAll
 		}
@@ -133,11 +136,32 @@ func (r *Repo) silentRepository(ctx context.Context, gitPath string) (string, er
 	return found, nil
 }
 
-func (r *Repo) answersIn(ctx context.Context, gitPath, folder string) bool {
-	limited, cancel := withLimit(ctx, settingsTimeout)
+func (r *Repo) answersIn(ctx context.Context, g *git, folder string) (bool, error) {
+	asking, cancel := context.WithCancel(ctx)
 	defer cancel()
-	g := &git{path: gitPath, root: folder, environ: projectEnviron(r.env)}
-	_, err := g.run(limited, nil, "config", "--includes", "--list")
-	_, late := errors.AsType[*domain.TookTooLongError](err)
-	return !late || ctx.Err() != nil
+	answered := make(chan error, 1)
+	go func() {
+		answered <- listSettings(asking, &git{path: g.path, root: folder, environ: projectEnviron(r.env)})
+	}()
+	if isDoneIn(answered, usualAnswer) {
+		return true, nil
+	}
+	if err := listSettings(ctx, g); err != nil && ctx.Err() == nil {
+		return false, fmt.Errorf("finding out how fast git answers: %w", err)
+	}
+	return isDoneIn(answered, settingsTimeout) || ctx.Err() != nil, nil
+}
+
+func listSettings(ctx context.Context, g *git) error {
+	_, err := g.run(ctx, nil, "config", "--includes", "--list")
+	return err
+}
+
+func isDoneIn(done <-chan error, wait time.Duration) bool {
+	select {
+	case err := <-done:
+		return !errors.Is(err, context.Canceled)
+	case <-time.After(wait):
+		return false
+	}
 }

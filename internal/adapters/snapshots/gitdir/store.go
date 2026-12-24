@@ -484,7 +484,7 @@ func (r *Repo) addAll(ctx context.Context, g *git) (unreadable, error) {
 	var firstGone time.Time
 	for {
 		started := time.Now()
-		adding, done := r.stopAtSilentRepository(ctx, g.path)
+		adding, done := r.stopAtSilentRepository(ctx, g)
 		_, messages, err := g.output(adding, nil, "-c", packEveryFile, "add", "-A", "--ignore-errors", "--no-warn-embedded-repo", "--", ".")
 		done()
 		if silent, ok := errors.AsType[*silentRepositoryError](err); ok && ctx.Err() == nil {
