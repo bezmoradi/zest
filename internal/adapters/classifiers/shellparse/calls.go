@@ -808,7 +808,7 @@ func (w *walker) declare(c *syntax.DeclClause) {
 	declares := plain && known && w.script.DeclaresLocals(c.Variant.Value)
 	local := plain && c.Variant != nil && (c.Variant.Value == localCommand || declares && w.inBody > 0)
 	keeps := known && (slices.Contains(keepsVariable, c.Variant.Value) || declares)
-	changeAll(w.values, assigns)
+	w.assignAll(w.values, assigns)
 	for _, a := range assigns {
 		if a.Naked && a.Name != nil && c.Variant != nil && c.Variant.Value == readonlyCommand && !strings.Contains(w.certain, marked(a.Name.Value)) {
 			w.spoil(a.Name.Value)
@@ -987,6 +987,7 @@ func (w *walker) resets(name string) {
 func (w *walker) assigned(word string, origin domain.Origin) {
 	if name, assigns := domain.AssignedName(word); assigns {
 		w.sets(name)
+		w.values.Assign(name, domain.AssignedValue(word))
 		w.changeTo(name, origin)
 	}
 }
@@ -1013,10 +1014,14 @@ func (w *walker) computedText(word *syntax.Word) {
 	}
 }
 
-func changeAll(values *domain.Values, assigns []*syntax.Assign) {
+func (w *walker) assignAll(values *domain.Values, assigns []*syntax.Assign) {
 	for _, a := range assigns {
 		if a.Name != nil && !a.Naked {
-			values.Change(a.Name.Value)
+			value := ""
+			if a.Value != nil {
+				value = w.value(a.Value)
+			}
+			values.Assign(a.Name.Value, value)
 		}
 	}
 }
@@ -1037,7 +1042,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		w.substitutions(arg)
 	}
 	if len(c.Args) == 0 {
-		changeAll(w.values, c.Assigns)
+		w.assignAll(w.values, c.Assigns)
 		return
 	}
 	stdin = stdin.Or(w.values.Of(domain.OpenFile(standardIn)))
@@ -1081,7 +1086,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		if !w.runsShellText(own[0]) {
 			values = values.Over()
 		}
-		changeAll(values, c.Assigns)
+		w.assignAll(values, c.Assigns)
 	}
 	w.calls = append(w.calls, domain.Call{
 		Place:       w.place,

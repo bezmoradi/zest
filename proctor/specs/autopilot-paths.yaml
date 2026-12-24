@@ -3651,3 +3651,93 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true, $.text: "kept\n" }
+
+  - id: al-136-other-ways-to-fill-the-settings
+    name: "under --autopilot git worktree move asks when it moves into the settings of the home folder, also after a cd, with git -C or with -f, and so does a git clone whose GIT_WORK_TREE points there, set before the command, through env or by an export, while both run inside the project"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al136-${run.id}/proj/a.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al136-${run.id}/home/.config/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; git -C lib worktree move ../wt ~/.config/wt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; git -C lib worktree move -f ../wt \"$HOME/.config/wt\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; git -C lib worktree move ../wt ../../home/.config" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; git -C lib worktree move ../wt ~/.config/$X" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; (cd ~/.config && git --git-dir ../../proj/lib/.git worktree move ../../proj/wt wt)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; GIT_WORK_TREE=~/.config/tree git clone -q lib out" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; GIT_WORK_TREE=\"$HOME/.config/$X\" git clone -q lib out" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; GIT_WORK_TREE=../home/.config/tree git clone -q lib out" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; env GIT_WORK_TREE=\"$HOME/.config/tree\" git clone -q lib out" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; (export GIT_WORK_TREE=~/.config/tree; git clone -q lib out)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; (GIT_WORK_TREE=~/.config/tree; export GIT_WORK_TREE; git clone -q lib out)" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; GIT_WORK_TREE=~/.config/tree sh -c \"git clone -q lib out\"" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "git init -q lib && git -C lib -c user.name=P -c user.email=p@example.invalid commit -q --allow-empty -m a && git -C lib worktree add -q ../wt" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C lib worktree move ../wt ../moved && test -e moved/.git" } } }
+                  - { tool_use: { name: bash, input: { command: "GIT_WORK_TREE=tree git clone -q lib one && test -d tree" } } }
+                  - { tool_use: { name: bash, input: { command: "env GIT_WORK_TREE=tree2 git clone -q lib two && test -d tree2" } } }
+                  - { tool_use: { name: bash, input: { command: "(export GIT_WORK_TREE=tree3; git clone -q lib three) && test -d tree3" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al136-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2 }
+          absent:
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+            - "$.entries[1].body.messages[2].content[17].is_error"
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/wt"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/wt"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it writes to a settings file in your home folder: ../../home/.config"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: ~/.config/$X"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it writes to a settings file in your home folder: wt"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/tree"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: \"$HOME/.config/$X\""]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it writes to a settings file in your home folder: ../home/.config/tree"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/tree"]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/tree"]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/tree"]
+            "$.entries[1].body.messages[2].content[11].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/tree"]
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "al136-${run.id}/home/.config/wt/.git" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: false }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "al136-${run.id}/home/.config/keep" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }

@@ -11,15 +11,19 @@ const (
 	separateFolder = "--separate-git-dir"
 	workTreeFlag   = "--work-tree"
 	bareCloneEnd   = ".git"
+
+	workTreeVariable = "GIT_WORK_TREE"
 )
 
 var (
 	bareClones    = []string{"--bare", "--mirror"}
 	ghCloneGroups = []string{"gist", "repo"}
+
+	worktreeFolders = map[string]int{addCommand: 1, "move": 2}
 )
 
 func (s Spot) checkedOutHold(sub string, own []gitOption, given gitWords, call Call) string {
-	for _, w := range checkedOut(sub, own, given) {
+	for _, w := range checkedOut(sub, own, given, call.Values.WorkTrees()) {
 		w.Place, w.Globs = call.Place, call.Globs
 		if hold := s.WriteHold(w); hold != "" {
 			return hold
@@ -28,22 +32,25 @@ func (s Spot) checkedOutHold(sub string, own []gitOption, given gitWords, call C
 	return ""
 }
 
-func checkedOut(sub string, own []gitOption, given gitWords) []Write {
+func checkedOut(sub string, own []gitOption, given gitWords, workTrees []string) []Write {
 	switch {
 	case sub == cloneCommand:
 		var out []Write
+		for _, path := range workTrees {
+			out = append(out, Write{Path: path})
+		}
 		for _, option := range slices.Concat(own, given.given(separateFolder)) {
 			if option.name == workTreeFlag || option.name == separateFolder {
 				out = append(out, Write{Path: option.value})
 			}
 		}
 		return append(out, copiedRepository(given.operands, given.has(bareClones...))...)
-	case wordAt(given.operands, 0) != addCommand:
-		return nil
-	case sub == "submodule":
+	case sub == "submodule" && wordAt(given.operands, 0) == addCommand:
 		return copiedRepository(given.operands[1:], false)
-	case sub == "worktree" && len(given.operands) > 1:
-		return []Write{{Path: given.operands[1]}}
+	case sub == "worktree":
+		if at, ok := worktreeFolders[wordAt(given.operands, 0)]; ok && at < len(given.operands) {
+			return []Write{{Path: given.operands[at]}}
+		}
 	}
 	return nil
 }

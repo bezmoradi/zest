@@ -8,9 +8,10 @@ import (
 const heldPerStep = 8
 
 type Values struct {
-	held    map[string]Origin
-	changed map[string]bool
-	under   *Values
+	held      map[string]Origin
+	changed   map[string]bool
+	workTrees []string
+	under     *Values
 }
 
 func (v *Values) Over() *Values {
@@ -38,6 +39,21 @@ func (v *Values) Change(name string) {
 	for _, variable := range configVariables {
 		v.changed[variable] = true
 	}
+}
+
+func (v *Values) Assign(name, value string) {
+	v.Change(name)
+	if name == workTreeVariable && value != "" && !slices.Contains(v.workTrees, value) {
+		v.workTrees = append(v.workTrees, value)
+	}
+}
+
+func (v *Values) WorkTrees() []string {
+	var out []string
+	for ; v != nil; v = v.under {
+		out = append(out, v.workTrees...)
+	}
+	return out
 }
 
 func (v *Values) Remove(name string) {

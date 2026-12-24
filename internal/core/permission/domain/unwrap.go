@@ -497,10 +497,18 @@ func AssignedName(word string) (name string, assigns bool) {
 	return name, assigns
 }
 
+func AssignedValue(word string) string {
+	_, value, _ := strings.Cut(Written(word), "=")
+	if Unread(word) {
+		return UnreadWord(value)
+	}
+	return value
+}
+
 func (c *Call) assigns(word string) {
 	name, _ := AssignedName(word)
 	c.Values.Hold(name, c.origin([]string{word}))
-	c.Values.Change(name)
+	c.Values.Assign(name, AssignedValue(word))
 	c.LastStaysIn, c.KeepsTraps = c.LastStaysIn || ShellSettings(name), c.KeepsTraps || ShellSettings(name)
 	c.Globs = c.Globs.With(GlobSettingsFrom(name))
 }
