@@ -90,7 +90,7 @@ func (s Spot) ignoredHold(paths []string, call Call, inside func(start string) d
 				return HoldOn(HoldDeleteRepository, Tilde(name, s.Places.Home))
 			}
 			if !same(root, reached) {
-				if hold := s.findingHold(s.Ignored(reached, s.Effort), written); hold != "" {
+				if hold := s.findingHold(s.Ignored(reached, s.Effort), matching(written, name)); hold != "" {
 					return hold
 				}
 			}
@@ -106,6 +106,13 @@ func (s Spot) ignoredHold(paths []string, call Call, inside func(start string) d
 		}
 	}
 	return ""
+}
+
+func matching(written, name string) string {
+	if name == written {
+		return written
+	}
+	return written + ", which matches " + name
 }
 
 func (s Spot) matchedName(written, path, target string) string {
