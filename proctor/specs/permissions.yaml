@@ -445,7 +445,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ added { prefix = [\"touch\"] } to permissions.allow\n", "applies from the next request: permissions.allow"] }
+          contains: { $.stdout_text: ["✓ added touch * to permissions.allow\n", "applies from the next request: permissions.allow"] }
       - id: saved
         do: files.read
         with: { root: state, path: "keys/pm06-${run.id}/config.toml" }
@@ -493,7 +493,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add a rule\n  allow        { prefix = [\"touch\"] }\n"] }
+          contains: { $.stdout_text: ["› Add a rule\n  allow        touch *\n"] }
       - id: pick-rule
         do: zest.run
         with: { command: tmux, args: [keys, "pm6-${run.id}", Down, Enter] }
@@ -504,7 +504,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Remove { prefix = [\"touch\"] } from permissions.allow? · ↑↓ to move · Enter to choose · Esc to go back\n› keep it\n  remove it\n"] }
+          contains: { $.stdout_text: ["Remove touch * from permissions.allow? · ↑↓ to move · Enter to choose · Esc to go back\n› keep it\n  remove it\n"] }
       - id: keep
         do: zest.run
         with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }
@@ -515,7 +515,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Edit rules · ↑↓ to move · Enter to choose · Esc to close", "  allow        { prefix = [\"touch\"] }\n"] }
+          contains: { $.stdout_text: ["Edit rules · ↑↓ to move · Enter to choose · Esc to close", "  allow        touch *\n"] }
       - id: pick-again
         do: zest.run
         with: { command: tmux, args: [keys, "pm6-${run.id}", Down, Enter] }
@@ -530,7 +530,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ removed { prefix = [\"touch\"] } from permissions.allow\n"] }
+          contains: { $.stdout_text: ["✓ removed touch * from permissions.allow\n"] }
       - id: gone
         do: files.read
         with: { root: state, path: "keys/pm06-${run.id}/config.toml" }
@@ -557,7 +557,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: "Added { prefix = [\"git\"] } to permissions.allow in ${state}/cfg/pm12-${run.id}/config.toml.\n"
+            $.stdout_text: "Added git * to permissions.allow in ${state}/cfg/pm12-${run.id}/config.toml.\n"
             $.stderr_text: "zest: warning: { prefix = [\"git\"] } lets git push run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n"
       - id: add-sudo
         do: zest.run
@@ -632,17 +632,17 @@ scenarios:
         do: zest.run
         with: { command: permissions-cmd, args: [add, allow, "npm *"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Added { prefix = [\"npm\"] } to permissions.allow in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+          equal: { $.exit_code: 0, $.stdout_text: "Added npm * to permissions.allow in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
       - id: add-deny
         do: zest.run
         with: { command: permissions-cmd, args: [add, deny, "rm -rf /"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Added [\"rm\", \"-rf\", \"/\"] to permissions.deny in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+          equal: { $.exit_code: 0, $.stdout_text: "Added rm -rf / to permissions.deny in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
       - id: add-ask
         do: zest.run
         with: { command: permissions-cmd, args: [add, ask, "docker *"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Added { prefix = [\"docker\"] } to permissions.ask in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+          equal: { $.exit_code: 0, $.stdout_text: "Added docker * to permissions.ask in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
       - id: written
         do: files.read
         with: { root: state, path: "cfg/pm07-${run.id}/config.toml" }
@@ -659,7 +659,7 @@ scenarios:
         with: { command: permissions-cmd, args: [remove, allow, "npm test"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "permissions.allow holds no [\"npm\", \"test\"]; zest config show lists its entries" }
+          contains: { $.stderr_text: "permissions.allow holds no npm test; zest config show lists its entries" }
       - id: bad-rule
         do: zest.run
         with: { command: permissions-cmd, args: [add, allow, "ls;rm"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
@@ -670,17 +670,17 @@ scenarios:
         do: zest.run
         with: { command: permissions-cmd, args: [remove, allow, "npm *"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Removed { prefix = [\"npm\"] } from permissions.allow in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+          equal: { $.exit_code: 0, $.stdout_text: "Removed npm * from permissions.allow in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
       - id: remove-deny
         do: zest.run
         with: { command: permissions-cmd, args: [remove, deny, "1"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Removed [\"rm\", \"-rf\", \"/\"] from permissions.deny in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+          equal: { $.exit_code: 0, $.stdout_text: "Removed rm -rf / from permissions.deny in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
       - id: remove-ask
         do: zest.run
         with: { command: permissions-cmd, args: [remove, ask, "docker *"], env: { ZEST_HOME: "${state}/cfg/pm07-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "Removed { prefix = [\"docker\"] } from permissions.ask in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
+          equal: { $.exit_code: 0, $.stdout_text: "Removed docker * from permissions.ask in ${state}/cfg/pm07-${run.id}/config.toml.\n", $.stderr_text: "" }
       - id: emptied
         do: files.read
         with: { root: state, path: "cfg/pm07-${run.id}/config.toml" }
@@ -1035,7 +1035,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n✓ added \{ prefix = \["git"\] \} to permissions\.allow\n! \{ prefix = \["git"\] \} lets git push run without asking, under autopilot too; an\n.*' }
+          matches: { $.stdout_text: '(?s).*\n✓ added git \* to permissions\.allow\n! \{ prefix = \["git"\] \} lets git push run without asking, under autopilot too; an\n.*' }
       - id: reopen-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -1058,7 +1058,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Add a rule\n  allow        { prefix = [\"git\"] }\n"] }
+          contains: { $.stdout_text: ["› Add a rule\n  allow        git *\n"] }
       - id: add-more
         do: zest.run
         wait: 300ms
@@ -1098,7 +1098,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n✓ added \["npm", "test"\] to permissions\.allow\n[^!].*' }
+          matches: { $.stdout_text: '(?s).*\n✓ added npm test to permissions\.allow\n[^!].*' }
 
   - id: pm-90-home-folder-said-at-start
     name: "starting Zest in the home folder says at once that reads and searches ask there and that autopilot and /undo are off, at 80 and 40 columns and with --read-only, and a project folder below it gets no such notice"

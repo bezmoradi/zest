@@ -22,6 +22,7 @@ const (
 	removeCommand = "remove"
 	inlineLead    = "v = "
 	nameField     = "name"
+	anyArguments  = "*"
 )
 
 var (
@@ -62,7 +63,7 @@ func ParsePattern(text string) (permission.Entry, error) {
 		return permission.Entry{}, &ValueError{Problem: "a rule needs a command, such as npm test, or npm * for every npm command"}
 	}
 	entry := permission.ExactEntry(words...)
-	if words[len(words)-1] == "*" {
+	if words[len(words)-1] == anyArguments {
 		entry = permission.PrefixEntry(words[:len(words)-1]...)
 	}
 	if err := entry.Validate(); err != nil {
@@ -149,7 +150,7 @@ func newListEntry(key, value string) (block, label, name string, err error) {
 		if err != nil {
 			return "", "", "", err
 		}
-		return entry.String(), entry.String(), "", nil
+		return entry.String(), typedRule(entry), "", nil
 	}
 	order, fields, err := inlineTable(key, value)
 	if err != nil {
@@ -338,10 +339,10 @@ func findEntry(key, which string, old User, labels []string) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if i := slices.Index(labels, entry.String()); i >= 0 {
+		if i := slices.Index(labels, typedRule(entry)); i >= 0 {
 			return i, nil
 		}
-		return 0, &ValueError{Problem: fmt.Sprintf("%s holds no %s; zest config show lists its entries", key, entry)}
+		return 0, &ValueError{Problem: fmt.Sprintf("%s holds no %s; zest config show lists its entries", key, typedRule(entry))}
 	}
 	if key == hooksKey {
 		return 0, &ValueError{Problem: "a hook has no name: give its number as zest config show lists it, such as zest config remove hooks 1"}
@@ -362,11 +363,11 @@ func entryCount(n int) string {
 func listLabels(key string, u User) []string {
 	switch key {
 	case allowKey:
-		return entryStrings(u.Allow)
+		return typedRules(u.Allow)
 	case denyKey:
-		return entryStrings(u.Deny)
+		return typedRules(u.Deny)
 	case askKey:
-		return entryStrings(u.Ask)
+		return typedRules(u.Ask)
 	case hooksKey:
 		out := make([]string, len(u.Hooks))
 		for i, h := range u.Hooks {
@@ -401,12 +402,20 @@ func entryNames(key string, u User) []string {
 	return out
 }
 
-func entryStrings(list []permission.Entry) []string {
+func typedRules(list []permission.Entry) []string {
 	out := make([]string, len(list))
 	for i, e := range list {
-		out[i] = e.String()
+		out[i] = typedRule(e)
 	}
 	return out
+}
+
+func typedRule(e permission.Entry) string {
+	rule := strings.Join(e.Words, " ")
+	if e.Prefix {
+		rule += " " + anyArguments
+	}
+	return rule
 }
 
 func renderList(key string, u User) []string {
