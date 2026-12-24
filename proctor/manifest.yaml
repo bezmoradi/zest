@@ -253,3 +253,5 @@ specifications:
     path: specs/undo-everyday.yaml
   - id: edit-everyday
     path: specs/edit-everyday.yaml
+  - id: guards-everyday
+    path: specs/guards-everyday.yaml
