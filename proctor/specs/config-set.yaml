@@ -170,6 +170,11 @@ scenarios:
         as: setter
         with: { command: config-set, args: [model.id, claude-haiku-5-5], env: { ZEST_HOME: "${state}/cfg/cs07-${run.id}" } }
         expect: { equal: { $.started: true } }
+      - id: later-set
+        do: zest.run
+        with: { command: config-set, args: [model.id, claude-haiku-5-5], env: { ZEST_HOME: "${state}/cfg/cs07-later-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Set model.id = \"claude-haiku-5-5\" in ${state}/cfg/cs07-later-${run.id}/config.toml.\n" }
       - id: waiting
         do: zest.output
         on: setter

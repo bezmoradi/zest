@@ -157,10 +157,38 @@ tables:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Ctrl+C to stop" }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "keys/e160-${row.op}-${run.id}/sessions", depth: 1 }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: tool-started
+        do: files.read
+        with: { root: state, path: "keys/e160-${row.op}-${run.id}/sessions/${journal}" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { contains: { $.text: '"type":"tool_started"' } }
       - id: esc
         do: zest.run
         wait: 2s
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: letter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: [type, "s-${run.id}", "z"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: esc-read
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› z\n", "Ctrl+C to stop"] }
+      - id: letter-gone
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", BSpace] }
         expect: { equal: { $.exit_code: 0 } }
       - id: still
         do: zest.run
@@ -183,12 +211,6 @@ tables:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Wait for ${run.id}" }
           excludes: { $.stdout_text: ["Ctrl+C to stop", "Never ${run.id}"] }
-      - id: journal-file
-        do: files.tree
-        with: { root: state, path: "keys/e160-${row.op}-${run.id}/sessions", depth: 1 }
-        expect:
-          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
-        save: { journal: "$.entries[0].path" }
       - id: journal
         do: files.read
         with: { root: state, path: "keys/e160-${row.op}-${run.id}/sessions/${journal}" }

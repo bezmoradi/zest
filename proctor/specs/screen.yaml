@@ -661,6 +661,17 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Torn first prompt ${run.id}\n" }
           excludes: { $.stdout_text: "Damaged prompt ${run.id}" }
+      - id: marker
+        do: zest.run
+        with: { command: tmux, args: [type, "hd-${run.id}", "z"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: up-read
+        do: zest.run
+        with: { command: tmux-screen, args: ["hd-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Torn first prompt ${run.id}z\n" }
       - id: logged
         do: files.read
         with: { root: state, path: "keys/hd-${run.id}/logs/zest.log" }
@@ -1164,7 +1175,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { text: "A slow answer that a stray Esc leaves running to the end, for ${run.id}", stream: { pause: 400ms } } }
+            - { anthropic: { text: "A slow answer that a stray Esc leaves running to the end, for ${run.id}", stream: { pause: 700ms } } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: server
@@ -1203,6 +1214,23 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: esc-read
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: [type, "s-${run.id}", "z"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-answering
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› z\n", Ctrl+C to stop] }
+          excludes: { $.stdout_text: "to the end" }
+      - id: letter-gone
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: finished
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -1223,6 +1251,17 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["\nexited=0\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: idle-letter
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "z"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: esc-idle-read
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nexited=0\n", "cursor-row=› z\n"] }
       - id: one-request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
