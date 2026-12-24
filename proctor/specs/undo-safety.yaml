@@ -3672,3 +3672,116 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+  - id: us-30-quit-stops-a-background-command
+    name: "quitting while a background command runs stops it and records its end with an undo snapshot in the session's journal"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/us30-${run.id}/a.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "sleep 90", "background": true} } } }
+            - { anthropic: { text: "Started for us30-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "us30-${run.id}", "100", "60", "us30-${run.id}", "us30-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["us30-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "us30-${run.id}", "Start for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "us30-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: started
+        do: zest.run
+        with: { command: tmux-screen, args: ["us30-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n", "Started for us30-${run.id}.", "1 shell"] } }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: ["keys", "us30-${run.id}", "C-d"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["us30-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["exited=1\nexit-code=0\n", "zest: stopped 1 background shell\n"] } }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "keys/us30-${run.id}/sessions", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '^[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl$' } }
+        save: { journal: "$.entries[0].path" }
+      - id: end-recorded
+        do: files.read
+        with: { root: state, path: "keys/us30-${run.id}/sessions/${journal}" }
+        expect: { matches: { $.text: '(?s).*"type":"run_completed".*"type":"background_ended",[^\n]*"snapshot":"[0-9a-f+]{40,81}".*' } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: us-31-print-stops-a-background-command
+    name: "a --print run that ends while a background command still runs stops it and records its end with an undo snapshot in the session's journal"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/us31-${run.id}/a.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "sleep 90", "background": true} } } }
+            - { anthropic: { text: "Started for us31-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: [--autopilot, "Start for ${run.id}"], env: { ZEST_HOME: "${state}/keys/us31-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stderr_text: "zest: stopped 1 background shell\n" } }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "keys/us31-${run.id}/sessions", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '^[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl$' } }
+        save: { journal: "$.entries[0].path" }
+      - id: end-recorded
+        do: files.read
+        with: { root: state, path: "keys/us31-${run.id}/sessions/${journal}" }
+        expect: { matches: { $.text: '(?s).*"type":"run_completed".*"type":"background_ended",[^\n]*"snapshot":"[0-9a-f+]{40,81}".*' } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }

@@ -30,6 +30,7 @@ type StoppedShell struct {
 type BackgroundShells interface {
 	List() []BackgroundShell
 	Stop(id string) (StoppedShell, error)
+	StopAll()
 }
 
 func (m *model) runningShells() int {

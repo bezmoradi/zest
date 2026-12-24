@@ -224,13 +224,6 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if workspace, err = withNotes(workspace, store, saved, sanitizer); err != nil {
 		return agentdomain.ExitError, err
 	}
-	defer func() {
-		stopped, serr := shell.stopBackground()
-		if stopped > 0 {
-			serr = printNotice(stderr, stoppedShells(stopped))
-		}
-		failWith(&code, &err, serr)
-	}()
 
 	sessions := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:     lifecycle,
@@ -345,6 +338,13 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitError, err
 	}
 	defer closeRunnerInto(runner, &code, &err)
+	defer func() {
+		stopped, serr := shell.stopBackground()
+		if stopped > 0 {
+			serr = printNotice(stderr, stoppedShells(stopped))
+		}
+		failWith(&code, &err, serr)
+	}()
 	policy.UseAutopilot(runner)
 	policy.UseRecorder(runner)
 	if resuming {

@@ -337,11 +337,11 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return code, err
 	}
-	stopped, stopErr := sessions.stopBackground()
+	stopErr := sessions.stopErr
 	if stopErr != nil && code == agentdomain.ExitSuccess {
 		code = agentdomain.ExitError
 	}
-	if stopped > 0 {
+	if stopped := sessions.stoppedAtQuit; stopped > 0 {
 		if err := printNotice(stderr, stoppedShells(stopped)); err != nil {
 			return agentdomain.ExitError, errors.Join(stopErr, err)
 		}
@@ -419,6 +419,8 @@ type uiSessions struct {
 	policy           *services.Policy
 	root             string
 	shells           map[string]shell
+	stoppedAtQuit    int
+	stopErr          error
 	retired          []shell
 	savedOutput      savedOutputFolder
 	trace            *trace.Writer
@@ -884,6 +886,10 @@ func (u uiShells) Stop(id string) (tui.StoppedShell, error) {
 		return tui.StoppedShell{AlreadyEnded: !running || out.Shell.End != stoppedByUser, End: out.Shell.End}, nil
 	}
 	return tui.StoppedShell{}, fmt.Errorf("no background shell %s; /shells lists them", id)
+}
+
+func (u uiShells) StopAll() {
+	u.s.stoppedAtQuit, u.s.stopErr = u.s.stopBackground()
 }
 
 func uiShellsFor(s *uiSessions) tui.BackgroundShells {

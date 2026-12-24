@@ -256,6 +256,9 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 		}
 	}
 	keepErr := m.keepUnsent()
+	if u.cfg.Shells != nil {
+		u.cfg.Shells.StopAll()
+	}
 	closeErr = errors.Join(closeErr, closeSession(m.session))
 	if closeErr != nil {
 		closeErr = fmt.Errorf("close the session journal: %w", closeErr)
