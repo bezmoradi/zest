@@ -30,7 +30,11 @@ func HideKeysInProse(text string, keys []string) string {
 }
 
 func KeysInProse(keys []string) []string {
-	return slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return len(key) < proseKeyMinBytes })
+	return slices.DeleteFunc(slices.Clone(keys), ShortKey)
+}
+
+func ShortKey(key string) bool {
+	return len(key) < proseKeyMinBytes
 }
 
 type hiddenError struct {

@@ -170,6 +170,42 @@ tables:
       - [r4q-02-setup, setup, "zest acp setup", "zest acp setup asks its questions on a terminal", ""]
       - [r4q-02-secret, secret, "zest mcp login app", "zest mcp login reads the client secret from a terminal", ", or pipe the secret to it"]
 
+  - id: r4q-07-short-key-stored
+    name: "zest key set stores a key shorter than 16 characters and says how short it is, and says nothing about a key of 16"
+    steps:
+      - id: start
+        do: zest.start
+        as: set
+        with: { command: key-set-tty, args: ["r4q07-${row.what}-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: prompt
+        do: zest.output
+        on: set
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exited: false }, contains: { $.stdout_text: "API key (input is hidden): " } }
+      - id: type
+        do: zest.stdin
+        on: set
+        wait: 500ms
+        with: { text: "${row.key}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: said
+        do: zest.output
+        on: set
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nStored the API key in [^\n]*/r4q07-${row.what}-${run.id}/api-key[^\n]*\.\r\n${row.notice}' }
+      - id: stored
+        do: files.read
+        with: { root: state, path: "keys/r4q07-${row.what}-${run.id}/api-key" }
+        expect: { equal: { $.exists: true, $.text: "${row.key}\n" } }
+    columns: [case, what, key, notice]
+    rows:
+      - [r4q-07-one, one, z, 'zest: the key is only 1 character long; check that you pasted all of it\r\n']
+      - [r4q-07-fifteen, fifteen, r4q-fifteen-key, 'zest: the key is only 15 characters long; check that you pasted all of it\r\n']
+      - [r4q-07-sixteen, sixteen, r4q-sixteen-keys, '']
+
   - id: k27-keychain-without-secret-service
     name: with key_source = "keychain" and no Secret Service to reach, a run, zest key status, zest key set and zest key rm stop naming the missing D-Bus session bus and the env and file sources, zest config show names the source without a key, no key file is written and nothing is sent
     os: [linux]
@@ -1998,3 +2034,49 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+
+  - id: r4q-08-short-key-leaves-refusals-readable
+    name: "with a key of one letter, Zest's own words about a call it refused stay readable on stderr and for the model, while a file's text that holds the letter still has it hidden"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { bogus: 1 } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch r4q08-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: "r4q08-${run.id}.txt" } } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r4q08-${run.id}.txt", "box\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "r4q08-${run.id}.txt" }
+        expect: { equal: { $.text: "box\n" } }
+      - id: key
+        do: zest.run
+        with: { command: key-file, args: ["r4q08-${run.id}", "0600", x] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: key-print, args: ["r4q08-${run.id}", "Try it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Tried for ${run.id}.\n" }
+          contains: { $.stderr_text: "rejected: invalid input for explore" }
+          excludes: { $.stderr_text: "[Zest's API key, hidden]" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "invalid input for explore, so nothing ran"
+            "$.entries[2].body.messages[4].content[0].content": "Not run (no-approval-channel): this call needed approval and nobody could give it in this non-interactive run, so it never ran."
+            "$.entries[3].body.messages[6].content[0].content": "bo[Zest's API key, hidden]\n"
+          excludes:
+            "$.entries[1].body.messages[2].content[0].content": "[Zest's API key, hidden]"
