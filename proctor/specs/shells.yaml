@@ -1173,7 +1173,7 @@ scenarios:
             "$.entries[3].body.messages[0].content[0].text": "Start once more for ${run.id}"
 
   - id: bg-19-chatty-throughput
-    name: a background shell that prints a gigabyte as fast as it can isn't slowed down by Zest keeping its output, so reading it costs Zest at most five times the CPU time it costs a program that only counts the bytes, on the same machine
+    name: a background shell that prints a gigabyte as fast as it can isn't slowed down by Zest keeping its output, so reading it costs Zest at most five times the CPU time it costs a program that only reads the bytes, on the same machine
     steps:
       - id: answer
         do: anthropic.respond
@@ -1181,7 +1181,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "zest_cpu() { if [ -r /proc/$PPID/stat ]; then awk '{ print ($14 + $15) / 100 }' /proc/$PPID/stat; else ps -o time= -p $PPID | awk -F: '{ t = 0; for (i = 1; i <= NF; i++) t = t * 60 + $i; print t }'; fi; }\nflood() { yes chatty-${run.id} | head -c 100000000; }\ncount() { flood | { wc -c >/dev/null; times; } | tail -n 1 | tr ms '  ' | awk '{ print $1 * 60 + $2 + $3 * 60 + $4 }'; }\nused=\nfor round in 1 2 3 4 5 6 7 8 9 10; do before=$(zest_cpu); flood; used=\"$used $before $(zest_cpu) $(count)\"; done; echo\necho $used | awk '{ for (i = 1; i < NF; i += 3) { zest += $(i + 1) - $i; plain += $(i + 2) }; print (zest > 0 && plain > 0 && zest <= 5 * plain ? \"zest-cpu-low\" : \"zest-cpu-high\"), \"zest\", zest, \"plain\", plain }'\necho done-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "zest_cpu() { if [ -r /proc/$PPID/stat ]; then awk '{ print ($14 + $15) / 100 }' /proc/$PPID/stat; else ps -o time= -p $PPID | awk -F: '{ t = 0; for (i = 1; i <= NF; i++) t = t * 60 + $i; print t }'; fi; }\nflood() { yes chatty-${run.id} | head -c 100000000; }\ncount() { flood | { dd bs=64k of=/dev/null 2>/dev/null; times; } | tail -n 1 | tr ms '  ' | awk '{ print $1 * 60 + $2 + $3 * 60 + $4 }'; }\nused=\nfor round in 1 2 3 4 5 6 7 8 9 10; do before=$(zest_cpu); flood; used=\"$used $before $(zest_cpu) $(count)\"; done; echo\necho $used | awk '{ for (i = 1; i < NF; i += 3) { zest += $(i + 1) - $i; plain += $(i + 2) }; print (zest > 0 && plain > 0 && zest <= 5 * plain ? \"zest-cpu-low\" : \"zest-cpu-high\"), \"zest\", zest, \"plain\", plain }'\necho done-${run.id}", background: true } } } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 60 } } } }
             - { anthropic: { text: "Flood read for ${run.id}." } }
         expect: { equal: { $.active: true } }
