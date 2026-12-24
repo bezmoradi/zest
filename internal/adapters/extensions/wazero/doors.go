@@ -77,7 +77,7 @@ func (t *requestTimer) Resume(used time.Duration) {
 	t.started = time.Now()
 	if t.left <= 0 {
 		t.fired = true
-		go t.cancel(errRequestTimedOut)
+		t.cancel(errRequestTimedOut)
 		return
 	}
 	t.timer.Reset(t.left)

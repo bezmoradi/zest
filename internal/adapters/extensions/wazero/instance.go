@@ -111,6 +111,9 @@ func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.Compiled
 		return &runFailure{reason: domain.ReasonNotStarted, detail: err.Error()}
 	}
 	module, err := r.InstantiateModule(ctx, compiled, config)
+	if err == nil {
+		err = ctx.Err()
+	}
 	door.closeSockets(context.WithoutCancel(ctx))
 	door.recordFiles(context.WithoutCancel(ctx))
 	door.endState()
