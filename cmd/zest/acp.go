@@ -431,6 +431,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 	if len(servers) > 0 {
 		config := mcpConfig(ctx, cfg, servers, h.sanitizer, nil, h.kills)
 		config.PerSession = true
+		config = tellToolsChanged(config, func(text string) error { return emitNotice(setup.Sink, text) }, h.logger)
 		if client, err = startServers(ctx, config); err != nil {
 			return acpWorkspace{}, err
 		}

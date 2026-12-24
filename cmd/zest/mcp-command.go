@@ -74,7 +74,7 @@ func listMCP(ctx context.Context, stdout, stderr io.Writer, exitCode *int, kills
 		return err
 	}
 	defer context.AfterFunc(ctx, func() { kills.leave(stderr) })()
-	client := connectMCP(ctx, cfg, sanitizer, nil, kills)
+	client := mcp.Connect(ctx, mcpConfig(ctx, cfg, mcpServers(cfg), sanitizer, nil, kills))
 	if ctx.Err() != nil {
 		*exitCode = agentdomain.ExitInterrupted
 		return errors.Join(errors.New("listing the MCP servers was stopped"), stopListed(ctx, client))

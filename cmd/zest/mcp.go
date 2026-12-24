@@ -42,10 +42,6 @@ func mcpServers(cfg configs.Config) []mcp.Server {
 	return servers
 }
 
-func connectMCP(ctx context.Context, cfg configs.Config, sanitizer contracts.Sanitizer, tracer contracts.Tracer, kills *killSwitch) *mcp.Client {
-	return mcp.Connect(ctx, mcpConfig(ctx, cfg, mcpServers(cfg), sanitizer, tracer, kills))
-}
-
 func mcpConfig(ctx context.Context, cfg configs.Config, servers []mcp.Server, sanitizer contracts.Sanitizer, tracer contracts.Tracer, kills *killSwitch) mcp.Config {
 	return mcp.Config{
 		Servers:        servers,
@@ -59,6 +55,19 @@ func mcpConfig(ctx context.Context, cfg configs.Config, servers []mcp.Server, sa
 		Tracer:         tracer,
 		Started:        kills.serverStarted,
 	}
+}
+
+func tellToolsChanged(config mcp.Config, tell func(text string) error, logger contracts.Logger) mcp.Config {
+	next := "restart Zest"
+	if config.PerSession {
+		next = "start a new session"
+	}
+	config.Changed = func(server string) {
+		if err := tell(fmt.Sprintf("%s changed its tools; %s to use them", server, next)); err != nil {
+			logger.Warn(context.Background(), "a notice that an MCP server changed its tools wasn't shown", "server", server, "error", err.Error())
+		}
+	}
+	return config
 }
 
 func startServers(ctx context.Context, config mcp.Config) (*mcp.Client, error) {
@@ -110,9 +119,16 @@ func registerMCP(client *mcp.Client, registry agentports.ToolRegistry) error {
 
 func emitNotices(sink agentports.EventSink, notices []string) error {
 	for _, notice := range notices {
-		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: notice}); err != nil {
-			return fmt.Errorf("writing output: %w", err)
+		if err := emitNotice(sink, notice); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+func emitNotice(sink agentports.EventSink, notice string) error {
+	if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: notice}); err != nil {
+		return fmt.Errorf("writing output: %w", err)
 	}
 	return nil
 }
@@ -132,6 +148,7 @@ type uiMCP struct {
 	off       bool
 	tracer    contracts.Tracer
 	kills     *killSwitch
+	logger    contracts.Logger
 	starting  sync.Mutex
 	mu        sync.Mutex
 	client    *mcp.Client
@@ -141,7 +158,7 @@ func (u *uiMCP) register(ctx context.Context, registry agentports.ToolRegistry, 
 	if u.off || len(u.cfg.MCPServers) == 0 {
 		return nil
 	}
-	client, notices, err := u.connected(ctx)
+	client, notices, err := u.connected(ctx, sink)
 	if err != nil {
 		return err
 	}
@@ -151,7 +168,7 @@ func (u *uiMCP) register(ctx context.Context, registry agentports.ToolRegistry, 
 	return registerMCP(client, registry)
 }
 
-func (u *uiMCP) connected(ctx context.Context) (*mcp.Client, []string, error) {
+func (u *uiMCP) connected(ctx context.Context, sink agentports.EventSink) (*mcp.Client, []string, error) {
 	u.starting.Lock()
 	defer u.starting.Unlock()
 	u.mu.Lock()
@@ -160,7 +177,8 @@ func (u *uiMCP) connected(ctx context.Context) (*mcp.Client, []string, error) {
 	if client != nil {
 		return client, nil, nil
 	}
-	client, err := startServers(ctx, mcpConfig(ctx, u.cfg, mcpServers(u.cfg), u.sanitizer, u.tracer, u.kills))
+	config := mcpConfig(ctx, u.cfg, mcpServers(u.cfg), u.sanitizer, u.tracer, u.kills)
+	client, err := startServers(ctx, tellToolsChanged(config, func(text string) error { return emitNotice(sink, text) }, u.logger))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -170,9 +188,9 @@ func (u *uiMCP) connected(ctx context.Context) (*mcp.Client, []string, error) {
 	return client, mcpNotices(client), nil
 }
 
-func (u *uiMCP) close(ctx context.Context, logger contracts.Logger) {
+func (u *uiMCP) close(ctx context.Context) {
 	u.mu.Lock()
 	client := u.client
 	u.mu.Unlock()
-	closeMCP(context.WithoutCancel(ctx), client, logger)
+	closeMCP(context.WithoutCancel(ctx), client, u.logger)
 }

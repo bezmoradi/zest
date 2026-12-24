@@ -704,6 +704,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Web addresses in answers are links: a terminal that supports links opens them with a click, also when an address wraps onto more rows ([commands.md](docs/reference/commands.md#the-models-answers)).
 - Zest brings a skill of its own, `zest`: a guide to its commands, settings and keys, written from the help of the version you run. The model opens it when you ask about Zest, and `/zest` starts it. A skill of yours named `zest` replaces it, and `zest --clean` leaves it out ([The built-in skill](docs/reference/skills.md#the-built-in-skill)).
 - An editor whose MCP server has the name of one in your config file, or of another of its own, can start and resume sessions: before, `session/new` and `session/resume` were refused. Both servers run, the editor's as `<name>-editor` or the second as `<name>-2`, with a notice; the very same server starts once ([acp.md](docs/reference/acp.md#sessions)).
+- When an MCP server changes its tools while Zest runs, one line says so, such as `github changed its tools; restart Zest to use them`; before, nothing told you that the model still had the old list ([mcp.md](docs/reference/mcp.md#setting-up-a-server)).
 
 ## 0.4.0 (2026-12-18)
 

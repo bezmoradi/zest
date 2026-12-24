@@ -13,6 +13,7 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/prompters/terminal"
+	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
@@ -223,7 +224,8 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	if !opts.isolate && len(cfg.MCPServers) > 0 {
 		defer context.AfterFunc(ctx, func() { kills.leave(stderr) })()
-		client := connectMCP(ctx, cfg, sanitizer, tracerOf(tw), kills)
+		config := mcpConfig(ctx, cfg, mcpServers(cfg), sanitizer, tracerOf(tw), kills)
+		client := mcp.Connect(ctx, tellToolsChanged(config, func(text string) error { return printNotice(stderr, text) }, logger))
 		defer func() {
 			kills.leave(stderr)
 			closeMCP(context.WithoutCancel(ctx), client, logger)
