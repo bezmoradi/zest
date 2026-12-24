@@ -129,6 +129,7 @@ var (
 		short: table(map[option][]byte{optValue: []byte("P"), optFolder: []byte("d"), optCheck: []byte("Zclptvz")}),
 	}
 	tarPrograms    = []string{"bsdtar", "tar"}
+	copiers        = []string{"cp", "install", "ln", "mv", "rsync"}
 	screenNames    = []string{"-", "%"}
 	inPlaceValues  = map[string]string{"perl": "CDEFIMVemx", "ruby": "CEFIKTWerx", "sed": "ef"}
 	writerReadings = map[string][]options{
@@ -261,6 +262,29 @@ func (w writtenPath) joined() string {
 		return "./" + w.name
 	}
 	return filepath.Join(w.folder, w.name)
+}
+
+func (s Spot) withMatches(name string, args []string, call Call) (matched []string, ok bool) {
+	if !slices.Contains(copiers, name) {
+		return nil, false
+	}
+	into, _ := writerReadings[name][0].joinedArguments(args).destination()
+	for _, arg := range args {
+		_, pattern := call.Patterns[arg]
+		if pattern && (arg == into || namedExactly(filepath.Base(arg), "..") != never && slices.ContainsFunc(args, copiesFolders)) {
+			return nil, false
+		}
+		if !pattern || Unread(arg) || call.AfterCd && !filepath.IsAbs(arg) {
+			matched = append(matched, arg)
+			continue
+		}
+		found, whole := s.matches(s.absolute(arg), call.Globs)
+		if !whole || len(found) < 2 || !s.Effort.Spend(len(found)) {
+			return nil, false
+		}
+		matched, ok = append(matched, found[1:]...), true
+	}
+	return matched, ok
 }
 
 func pathsBelow(folder string, names []string) []writtenPath {

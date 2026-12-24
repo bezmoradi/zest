@@ -2587,3 +2587,80 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true, $.text: "kept\n" }
+
+  - id: al-126-dot-files-of-a-template-copied
+    name: "under --autopilot cp and mv of a template's dot files into the project run when the pattern matches no .git, and ask when it matches one, when nothing matches, or when cp -r could take the folder above along"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al126-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al126-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al126-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al126-${run.id}/proj/.git/config", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al126-${run.id}/proj/template/.editorconfig", "new\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al126-${run.id}/proj/moved/.npmrc", "new\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al126-${run.id}/proj/solo/.git/config", "other\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al126-${run.id}/proj/none/a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; cp -r solo/.g* ." } } }, { tool_use: { name: bash, input: { command: "touch asked-2; cp -r solo/.[a-z]* ." } } }, { tool_use: { name: bash, input: { command: "touch asked-3; cp -r none/.* ." } } }, { tool_use: { name: bash, input: { command: "touch asked-4; cp -r template/.* ." } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "cp template/.[a-z]* ./ && test -e .editorconfig" } } }, { tool_use: { name: bash, input: { command: "mv moved/.n* . && test -e .npmrc" } } }, { tool_use: { name: bash, input: { command: "cp template/.* . 2>/dev/null; test -e .editorconfig" } } }] } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al126-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it writes a git hook or a repository's git config: ./.git"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it writes a git hook or a repository's git config: ./.git"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it writes a git hook or a repository's git config: ./.*"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it writes a git hook or a repository's git config: ./.*"]
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          absent:
+            - "$.entries[1].body.messages[2].content[4].is_error"
+            - "$.entries[1].body.messages[2].content[5].is_error"
+            - "$.entries[1].body.messages[2].content[6].is_error"
+            - "$.entries[1].body.messages[2].content[7].is_error"
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "al126-${run.id}/proj/.git/config" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
