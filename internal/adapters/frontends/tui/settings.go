@@ -99,6 +99,10 @@ func (m *model) reloadCommand(args []string) {
 		m.commitUsage("/reload isn't available in this session")
 		return
 	}
+	m.reload(keyUse{})
+}
+
+func (m *model) reload(used keyUse) {
 	r, err := m.cfg.Reload()
 	if err != nil {
 		m.commitFailure(err, "nothing changed")
@@ -106,6 +110,9 @@ func (m *model) reloadCommand(args []string) {
 	}
 	var rows [][]span
 	var now []string
+	if used.when == KeyNow {
+		now = append(now, used.key)
+	}
 	_, themeKept := m.sessionOnly[settingTheme]
 	_, notifyKept := m.sessionOnly[settingNotify]
 	_, modelKept := m.sessionOnly[settingModel]
@@ -173,6 +180,12 @@ func (m *model) reloadCommand(args []string) {
 		if r.Model == m.session.Info.Model {
 			m.next = ""
 		}
+	}
+	if used.when == KeyNextPrompt {
+		rows = append(rows, m.reloadRow("applies"+fromNextPrompt+": ", []string{used.key}))
+	}
+	if used.when == KeyNextRequest {
+		r.NextRequest = append([]string{used.key}, r.NextRequest...)
 	}
 	if len(r.NextRequest) > 0 {
 		rows = append(rows, m.reloadRow("applies from the next request: ", r.NextRequest))

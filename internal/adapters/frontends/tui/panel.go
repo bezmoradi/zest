@@ -32,6 +32,7 @@ const (
 	alreadyInUse    = " is already in use"
 	savedForNew     = "saved for new sessions"
 	fromNextNew     = "from the next /new"
+	fromNextPrompt  = " from the next prompt"
 	afterRestart    = "after a restart of Zest"
 )
 
@@ -51,14 +52,38 @@ type Settings interface {
 	SaveBuilder(on bool) error
 	SavedAutopilot() (bool, error)
 	SaveAutopilot(on bool) error
+	StartAutopilot(on bool)
 	SavedReadOnly() (bool, error)
 	SaveReadOnly(on bool) error
+	StartReadOnly(on bool)
 	ConfigKeys() ([]ConfigKey, error)
 	SetKey(ctx context.Context, key, value string) (string, error)
 	UnsetKey(key string) (bool, error)
+	UseKey(key string) (InUse, error)
 	ListEntries(key string) ([]string, error)
 	AddEntry(key, value string) (added, warning string, err error)
 	RemoveEntry(key, which string) (string, error)
+}
+
+type KeyTiming int
+
+const (
+	KeyOnReload KeyTiming = iota
+	KeyNow
+	KeyNextPrompt
+	KeyNextRequest
+)
+
+type InUse struct {
+	When          KeyTiming
+	Autopilot     bool
+	ReadOnly      bool
+	Builder       bool
+	Web           bool
+	Model         string
+	Effort        string
+	ExploreModel  string
+	PromptHistory int
 }
 
 type ProviderChoice struct {
@@ -389,7 +414,7 @@ func (m *model) openSetting(kind settingKind) {
 		if saved {
 			p.pick = 1
 		}
-		p.note = "web search and page reads take effect " + afterRestart
+		p.note = "web search and page reads change" + fromNextPrompt
 	case settingFork:
 		points, ok := m.forkPoints()
 		if !ok {
@@ -561,7 +586,7 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 		}
 		if value == "off" && m.readOnly {
 			m.panel = nil
-			return m.askLeave(true)
+			return m.askLeave(m.leaveInSettings)
 		}
 	case settingSession:
 		m.panelDone()
@@ -779,11 +804,9 @@ func (m *model) applyModel(id string, save bool) error {
 	if id == m.session.Info.Model && m.next == "" {
 		when = alreadyInUse
 	}
-	if err := m.session.Model.SetModel(m.parent, id); err != nil {
-		return fmt.Errorf("couldn't switch the model: %w", err)
+	if err := m.useModel(id); err != nil {
+		return err
 	}
-	m.session.Info.Model = id
-	m.next = ""
 	if m.releaseIfLifted() {
 		defer m.holdIfDue(agentdomain.WakeAfterSwitch)
 	}
@@ -796,6 +819,14 @@ func (m *model) applyModel(id string, save bool) error {
 		return nil
 	}
 	m.commitChoice(when, span{"model ", m.th.muted}, span{m.friendlyModel(id), m.th.plain}, span{savedLine(when), m.th.muted})
+	return nil
+}
+
+func (m *model) useModel(id string) error {
+	if err := m.session.Model.SetModel(m.parent, id); err != nil {
+		return fmt.Errorf("couldn't switch the model: %w", err)
+	}
+	m.session.Info.Model, m.next = id, ""
 	return nil
 }
 
@@ -961,16 +992,36 @@ func (m *model) webRow() string {
 	return onOff(saved)
 }
 
+func (m *model) useWeb(on bool) (bool, error) {
+	if m.session.Web == nil {
+		return false, errors.New("web search can't be changed in this session")
+	}
+	reaches, err := m.session.Web.SetWeb(on)
+	if err != nil {
+		return false, fmt.Errorf("couldn't switch web search: %w", err)
+	}
+	m.cfg.Web = on
+	return reaches, nil
+}
+
 func (m *model) applyWeb(on bool) error {
-	if err := m.cfg.Settings.SaveWeb(on); err != nil {
+	when := fromNextPrompt
+	if on == m.cfg.Web {
+		when = alreadyInUse
+	}
+	reaches, err := m.useWeb(on)
+	if err != nil {
 		return err
 	}
 	shown := "web search " + onOff(on)
-	if on == m.cfg.Web {
-		m.commitInfo([]span{{shown, m.th.plain}, {alreadyInUse + ", and is " + savedForNew, m.th.muted}})
+	if err := m.cfg.Settings.SaveWeb(on); err != nil {
+		m.commitWarning(shown + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
 		return nil
 	}
-	m.commitDone([]span{{shown, m.th.plain}, {" " + afterRestart + ", and " + savedForNew, m.th.muted}})
+	m.commitChoice(when, span{shown, m.th.plain}, span{savedLine(when), m.th.muted})
+	if !reaches && when != alreadyInUse {
+		m.commitNotice(agentdomain.WebStaysOffNotice)
+	}
 	return nil
 }
 

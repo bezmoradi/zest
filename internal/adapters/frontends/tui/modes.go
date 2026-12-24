@@ -56,6 +56,18 @@ func (m *model) saveMode(kind settingKind, on bool) error {
 	return m.cfg.Settings.SaveReadOnly(on)
 }
 
+func (m *model) startMode(kind settingKind, on bool) {
+	if kind == settingAutopilot {
+		m.cfg.Settings.StartAutopilot(on)
+		return
+	}
+	m.cfg.Settings.StartReadOnly(on)
+}
+
+func tightens(kind settingKind, on bool) bool {
+	return on == (kind == settingReadOnly)
+}
+
 func (m *model) modeRow(kind settingKind) string {
 	on := m.modeOn(kind)
 	saved, err := m.savedMode(kind)
@@ -120,6 +132,9 @@ func (m *model) applyMode(kind settingKind, value string, write modeWrite) error
 	}
 	if err := m.switchMode(kind, on); err != nil {
 		return err
+	}
+	if tightens(kind, on) || write == modeAsSaved {
+		m.startMode(kind, on)
 	}
 	shown := modeNames[kind] + ": " + value
 	tail := sessionLine(when)

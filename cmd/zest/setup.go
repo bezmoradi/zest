@@ -286,8 +286,7 @@ type uiSettings struct {
 	src      configs.Sources
 	path     string
 	provider string
-	chosen   func(name string)
-	saved    func(change func(cfg *configs.Config))
+	sessions *uiSessions
 }
 
 func (s uiSettings) File() string {
@@ -311,7 +310,7 @@ func (s uiSettings) SaveLimit(dollars string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s.saved(func(cfg *configs.Config) { cfg.MaxRunCostMicroUSD = saved })
+	s.sessions.useSaved(func(cfg *configs.Config) { cfg.MaxRunCostMicroUSD = saved })
 	return change.Literal, nil
 }
 
@@ -334,7 +333,7 @@ func (s uiSettings) SaveEffort(level string) error {
 	if err != nil {
 		return err
 	}
-	s.saved(func(cfg *configs.Config) { cfg.Effort = level })
+	s.sessions.useSaved(func(cfg *configs.Config) { cfg.Effort = level })
 	return nil
 }
 
@@ -365,7 +364,7 @@ func (s uiSettings) SaveBuilder(on bool) error {
 	if _, err := configs.SetValue(s.src, configs.BuilderKey, strconv.FormatBool(on)); err != nil {
 		return err
 	}
-	s.saved(func(cfg *configs.Config) { cfg.Builder = on })
+	s.sessions.useSaved(func(cfg *configs.Config) { cfg.Builder = on })
 	return nil
 }
 
@@ -378,8 +377,16 @@ func (s uiSettings) SavedAutopilot() (bool, error) {
 }
 
 func (s uiSettings) SaveAutopilot(on bool) error {
-	_, err := configs.SetValue(s.src, configs.AutopilotKey, strconv.FormatBool(on))
-	return err
+	if _, err := configs.SetValue(s.src, configs.AutopilotKey, strconv.FormatBool(on)); err != nil {
+		return err
+	}
+	s.sessions.useSaved(func(cfg *configs.Config) { cfg.Autopilot = on })
+	s.sessions.startAutopilot(on)
+	return nil
+}
+
+func (s uiSettings) StartAutopilot(on bool) {
+	s.sessions.startAutopilot(on)
 }
 
 func (s uiSettings) SavedReadOnly() (bool, error) {
@@ -391,8 +398,16 @@ func (s uiSettings) SavedReadOnly() (bool, error) {
 }
 
 func (s uiSettings) SaveReadOnly(on bool) error {
-	_, err := configs.SetValue(s.src, configs.ReadOnlyKey, strconv.FormatBool(on))
-	return err
+	if _, err := configs.SetValue(s.src, configs.ReadOnlyKey, strconv.FormatBool(on)); err != nil {
+		return err
+	}
+	s.sessions.useSaved(func(cfg *configs.Config) { cfg.ReadOnly = on })
+	s.sessions.startReadOnly(on)
+	return nil
+}
+
+func (s uiSettings) StartReadOnly(on bool) {
+	s.sessions.startReadOnly(on)
 }
 
 func (s uiSettings) ConfigKeys() ([]tui.ConfigKey, error) {
@@ -435,6 +450,10 @@ func (s uiSettings) UnsetKey(key string) (bool, error) {
 	return change.Wrote, err
 }
 
+func (s uiSettings) UseKey(key string) (tui.InUse, error) {
+	return s.sessions.reload.useKey(key)
+}
+
 func (s uiSettings) ListEntries(key string) ([]string, error) {
 	return configs.ListEntries(s.src, key)
 }
@@ -450,8 +469,11 @@ func (s uiSettings) RemoveEntry(key, which string) (string, error) {
 }
 
 func (s uiSettings) SaveWeb(on bool) error {
-	_, err := configs.SetValue(s.src, webKey, strconv.FormatBool(on))
-	return err
+	if _, err := configs.SetValue(s.src, webKey, strconv.FormatBool(on)); err != nil {
+		return err
+	}
+	s.sessions.useSaved(func(cfg *configs.Config) { cfg.Web = on })
+	return nil
 }
 
 func (s uiSettings) SaveProvider(name string) (bool, error) {
@@ -463,7 +485,7 @@ func (s uiSettings) SaveProvider(name string) (bool, error) {
 		if _, err := configs.SetValue(s.src, providerKey, name); err != nil {
 			return false, err
 		}
-		s.chosen(name)
+		s.sessions.markProvider(name)
 		return false, nil
 	}
 	wiring, ok := providerWirings[name]
@@ -489,7 +511,7 @@ func (s uiSettings) SaveProvider(name string) (bool, error) {
 	if _, err := configs.SetValue(s.src, providerKey, name); err != nil {
 		return false, err
 	}
-	s.chosen(name)
+	s.sessions.markProvider(name)
 	if cfg.User.Model == "" || modelOfProvider(name, cfg.User.Model) {
 		return false, nil
 	}

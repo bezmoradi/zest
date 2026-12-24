@@ -30,16 +30,14 @@ const (
 )
 
 type Config struct {
-	BaseURL    string
-	Keys       keyports.KeyStore
-	Effort     string
-	Logger     contracts.Logger
-	Tracer     contracts.Tracer
-	MaxRetries int
-	CompactAt  int
-	AutoOff    bool
-	Sanitizer  contracts.Sanitizer
-	HideKeys   func(text string) string
+	BaseURL   string
+	Keys      keyports.KeyStore
+	Effort    string
+	Logger    contracts.Logger
+	Tracer    contracts.Tracer
+	Tuning    wire.Tuning
+	Sanitizer contracts.Sanitizer
+	HideKeys  func(text string) string
 }
 
 type Adapter struct {
@@ -51,12 +49,10 @@ type Adapter struct {
 	effort    atomic.Pointer[string]
 	logger    contracts.Logger
 	tracer    contracts.Tracer
-	compactAt int
-	autoOff   bool
+	tuning    atomic.Pointer[wire.Tuning]
 	sanitizer contracts.Sanitizer
 	hideKeys  func(text string) string
 	custom    bool
-	retries   int
 }
 
 var _ ports.Provider = (*Adapter)(nil)
@@ -84,12 +80,6 @@ func New(cfg Config) (*Adapter, error) {
 			return nil, fmt.Errorf("openai provider: effort %s, got %q", p, cfg.Effort)
 		}
 	}
-	if cfg.CompactAt <= 0 {
-		return nil, fmt.Errorf("openai provider: the compaction trigger must be at least 1 token, got %d", cfg.CompactAt)
-	}
-	if cfg.MaxRetries < 0 || cfg.MaxRetries > wire.MaxRetries {
-		return nil, fmt.Errorf("openai provider: the retry count must be from 0 to %d, got %d", wire.MaxRetries, cfg.MaxRetries)
-	}
 	a := &Adapter{
 		server:    server,
 		endpoint:  endpoint,
@@ -98,18 +88,27 @@ func New(cfg Config) (*Adapter, error) {
 		client:    &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		logger:    cfg.Logger,
 		tracer:    cfg.Tracer,
-		compactAt: min(cfg.CompactAt, contextWindow-1),
-		autoOff:   cfg.AutoOff,
 		sanitizer: cfg.Sanitizer,
 		hideKeys:  cfg.HideKeys,
 		custom:    endpoint != defaultEndpoint,
-		retries:   cfg.MaxRetries,
 	}
 	if a.logger == nil {
 		a.logger = nopLogger{}
 	}
 	a.effort.Store(&cfg.Effort)
+	if err := a.Retune(cfg.Tuning); err != nil {
+		return nil, err
+	}
 	return a, nil
+}
+
+func (a *Adapter) Retune(t wire.Tuning) error {
+	if err := t.Validate(1); err != nil {
+		return fmt.Errorf("openai provider: %w", err)
+	}
+	t.CompactAt = min(t.CompactAt, contextWindow-1)
+	a.tuning.Store(&t)
+	return nil
 }
 
 func responsesEndpoint(base string) (string, domain.Server, error) {
@@ -152,8 +151,8 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 		return domain.Response{}, err
 	}
 	resp := r.resp
-	if !a.autoOff {
-		resp.CompactAt = int64(a.compactAt)
+	if !a.tuning.Load().AutoCompactOff {
+		resp.CompactAt = int64(a.tuning.Load().CompactAt)
 		if fits := contextWindow - int64(req.MaxOutputTokens); fits > 0 {
 			resp.CompactAt = min(resp.CompactAt, fits)
 		}
@@ -220,7 +219,7 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, onT
 			r.retry = false
 			pe.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
 		}
-		if !r.retry || attempt > a.retries || pe.StreamStarted {
+		if !r.retry || attempt > a.tuning.Load().MaxRetries || pe.StreamStarted {
 			a.trace(scope, "request_failed", "attempt", attempt, "status", pe.Status, "request_id", pe.RequestID, "first_byte_ms", t.firstByte.Milliseconds(), "duration_ms", took.Milliseconds(), "error", pe.Message)
 			return attemptResult{}, pe
 		}

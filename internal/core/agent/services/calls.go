@@ -338,6 +338,7 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	if blocked {
 		return nil, out, h
 	}
+	autopilot = autopilot && rn.Autopilot()
 	asked := time.Now()
 	decision, err := rn.decide(call.ID, prepared, autopilot, warningLines(warned), later)
 	*denied = err == nil && refusedByDecision(decision)

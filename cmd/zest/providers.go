@@ -79,16 +79,14 @@ func providerFacts(decode settingsDecoder, defaultModel string) func(map[string]
 
 func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, _ bool) (wiredProvider, error) {
 	adapter, err := openai.New(openai.Config{
-		BaseURL:    cfg.BaseURL,
-		Keys:       keys,
-		Logger:     logger,
-		Tracer:     tracer,
-		Effort:     cfg.Effort,
-		CompactAt:  cfg.CompactAtTokens,
-		MaxRetries: cfg.MaxRetries,
-		AutoOff:    !cfg.AutoCompaction(),
-		Sanitizer:  newSanitizer(),
-		HideKeys:   hideKeys,
+		BaseURL:   cfg.BaseURL,
+		Keys:      keys,
+		Logger:    logger,
+		Tracer:    tracer,
+		Effort:    cfg.Effort,
+		Tuning:    tuningOf(cfg),
+		Sanitizer: newSanitizer(),
+		HideKeys:  hideKeys,
 	})
 	if err != nil {
 		return nil, err
@@ -108,21 +106,24 @@ type wiredProvider interface {
 	conversationports.Provider
 	ListsModel(ctx context.Context, id string) (bool, error)
 	ChecksKey(ctx context.Context) error
+	Retune(t wire.Tuning) error
+}
+
+func tuningOf(cfg configs.Config) wire.Tuning {
+	return wire.Tuning{CompactAt: cfg.CompactAtTokens, AutoCompactOff: !cfg.AutoCompaction(), MaxRetries: cfg.MaxRetries}
 }
 
 func newAnthropic(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, personPauses bool) (wiredProvider, error) {
 	adapter, err := anthropic.New(anthropic.Config{
-		BaseURL:        cfg.BaseURL,
-		Keys:           keys,
-		Logger:         logger,
-		Tracer:         tracer,
-		Effort:         cfg.Effort,
-		CompactAt:      cfg.CompactAtTokens,
-		MaxRetries:     cfg.MaxRetries,
-		AutoCompactOff: !cfg.AutoCompaction(),
-		CacheOneHour:   personPauses,
-		Sanitizer:      newSanitizer(),
-		HideKeys:       hideKeys,
+		BaseURL:      cfg.BaseURL,
+		Keys:         keys,
+		Logger:       logger,
+		Tracer:       tracer,
+		Effort:       cfg.Effort,
+		Tuning:       tuningOf(cfg),
+		CacheOneHour: personPauses,
+		Sanitizer:    newSanitizer(),
+		HideKeys:     hideKeys,
 	})
 	if err != nil {
 		return nil, err

@@ -4,6 +4,10 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- A setting you save in `/settings` now applies to the open session and to every session you open after it, without a restart: autopilot, read-only mode and web search too. Before, autopilot saved as off could come back with `/new` or `/resume` when Zest had started with it on, and web search waited for a restart. In `Advanced`, builder mode, the model, effort, `explore.model`, `context.*`, `max_retries` and `ui.prompt_history` apply at once as well; the few keys that still wait say until when ([commands.md](docs/reference/commands.md#when-a-saved-setting-applies)).
+- Autopilot turned off in `/settings` for this session only stays off after `/new` and `/resume`, and `/fork` keeps the mode of the session it comes from; before, each of them could turn it back on.
+- When `/resume` or `/fork` opens a session whose root is your home folder while autopilot is on, a notice says that autopilot stays off there; before, it was off without a word.
+- Autopilot turned off while a `before_tool` hook runs already holds for that call; before, the command ran without asking once the hook had ended.
 - Ctrl+Z always gives the terminal back before your shell goes on; before, Zest could take it again in the instant before it stopped, and a shell that doesn't repair that, such as `ash` or `dash`, showed its prompt in the wrong column.
 - When a command leaves a process running, such as a server started with `&` or `nohup`, its result now tells the model that Zest stopped that process; before, the model could report a dead server as running ([commands.md](docs/reference/commands.md#exit-codes)).
 - Leaving Zest, `/fork`, `/new`, `/resume` and the end of `--print` say how many background shells they stopped, such as `stopped 1 background shell` ([background-shells.md](docs/reference/background-shells.md)).

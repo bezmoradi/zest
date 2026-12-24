@@ -542,7 +542,7 @@ func (m *model) promptAction(stroke string) tea.Cmd {
 		switch stroke {
 		case "y", "shift+y":
 			if m.mayApprove() {
-				m.answerLeave(true)
+				return m.answerLeave(true)
 			}
 		case "n", "shift+n", "esc":
 			m.answerLeave(false)

@@ -49,10 +49,10 @@ func (*Adapter) AwaitsServerTool([]domain.Message) bool {
 }
 
 func (a *Adapter) CompactionTrigger(string) int64 {
-	if a.autoOff {
+	if a.tuning.Load().AutoCompactOff {
 		return 0
 	}
-	return int64(a.compactAt)
+	return int64(a.tuning.Load().CompactAt)
 }
 
 func priced(model string, u domain.Usage) domain.Usage {
