@@ -1506,7 +1506,7 @@ tables:
       - [invalid-utf8, invalid-utf8, format, "bad-${run.id}\\377tail\\n", "bad-${run.id}", "is not valid UTF-8", "e04-${run.id}-invalid-utf8.txt"]
 
   - id: edt-07-strict-input
-    name: edit input with a duplicate key, an unknown field, a case-variant key, null, a missing field, a wrong type or trailing data is rejected, runs nothing and leaves the file unchanged
+    name: edit input with a duplicate key, an unknown field, a case-variant key, null, a missing field, a wrong type, a NUL character or trailing data is rejected with the reason, runs nothing and leaves the file unchanged
     steps:
       - id: file
         do: zest.run
@@ -1548,16 +1548,19 @@ tables:
           equal:
             "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
             "$.entries[1].body.messages[2].content[0].is_error": true
-          contains: { "$.entries[1].body.messages[2].content[0].content": "invalid input for edit, so nothing ran" }
-    columns: [case, key, input]
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["invalid input for edit, so nothing ran", "${row.reason}"] }
+    columns: [case, key, reason, input]
     rows:
-      - [duplicate-key, duplicate-key, '{"path":"e07-${run.id}-duplicate-key.txt","old_text":"keep-${run.id}","new_text":"changed-${run.id}","new_text":"other-${run.id}"}']
-      - [unknown-field, unknown-field, '{"path":"e07-${run.id}-unknown-field.txt","old_text":"keep-${run.id}","new_text":"changed-${run.id}","mode":"0777"}']
-      - [case-variant, case-variant, '{"Path":"e07-${run.id}-case-variant.txt","old_text":"keep-${run.id}","new_text":"changed-${run.id}"}']
-      - [null-text, null-text, '{"path":"e07-${run.id}-null-text.txt","old_text":null,"new_text":"changed-${run.id}"}']
-      - [missing-new-text, missing-new-text, '{"path":"e07-${run.id}-missing-new-text.txt","old_text":"keep-${run.id}"}']
-      - [wrong-type, wrong-type, '{"path":"e07-${run.id}-wrong-type.txt","old_text":"keep-${run.id}","new_text":7}']
-      - [trailing-data, trailing-data, '{"path":"e07-${run.id}-trailing-data.txt","old_text":"keep-${run.id}","new_text":"changed-${run.id}"} {}']
+      - [duplicate-key, duplicate-key, 'the input has the field "new_text" twice', '{"path":"e07-${run.id}-duplicate-key.txt","old_text":"keep-${run.id}","new_text":"changed-${run.id}","new_text":"other-${run.id}"}']
+      - [unknown-field, unknown-field, 'unknown field "mode"; the fields are path, old_text, new_text', '{"path":"e07-${run.id}-unknown-field.txt","old_text":"keep-${run.id}","new_text":"changed-${run.id}","mode":"0777"}']
+      - [case-variant, case-variant, 'unknown field "Path"; the fields are path, old_text, new_text', '{"Path":"e07-${run.id}-case-variant.txt","old_text":"keep-${run.id}","new_text":"changed-${run.id}"}']
+      - [null-text, null-text, '"old_text" is missing or null', '{"path":"e07-${run.id}-null-text.txt","old_text":null,"new_text":"changed-${run.id}"}']
+      - [missing-new-text, missing-new-text, '"new_text" is missing or null', '{"path":"e07-${run.id}-missing-new-text.txt","old_text":"keep-${run.id}"}']
+      - [wrong-type, wrong-type, '"new_text" must be a string', '{"path":"e07-${run.id}-wrong-type.txt","old_text":"keep-${run.id}","new_text":7}']
+      - [nul-in-path, nul-in-path, '"path" contains a NUL character', '{"path":"e07-${run.id}-nul-in-path\u0000.txt","old_text":"keep-${run.id}","new_text":"changed-${run.id}"}']
+      - [nul-in-old-text, nul-in-old-text, '"old_text" contains a NUL character', '{"path":"e07-${run.id}-nul-in-old-text.txt","old_text":"keep\u0000-${run.id}","new_text":"changed-${run.id}"}']
+      - [nul-in-new-text, nul-in-new-text, '"new_text" contains a NUL character', '{"path":"e07-${run.id}-nul-in-new-text.txt","old_text":"keep-${run.id}","new_text":"changed\u0000-${run.id}"}']
+      - [trailing-data, trailing-data, 'the input isn''t valid JSON at byte', '{"path":"e07-${run.id}-trailing-data.txt","old_text":"keep-${run.id}","new_text":"changed-${run.id}"} {}']
 
   - id: edt-12-protected-paths
     name: with --autopilot and no terminal, an edit to each protected path in a project folder runs without asking and is written, while the JSON Lines output still marks its location protected
