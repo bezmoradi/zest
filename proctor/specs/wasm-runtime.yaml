@@ -807,3 +807,31 @@ scenarios:
           equal:
             $.count: 3
             "$.entries[2].body.messages[-1].content[0].content": "the tool run of the extension x failed (timed_out: timed out after 2 s), so it has no result"
+  - id: r4e-01-slow-module-holds-up-nobody
+    name: "a module that takes longer than 10 s to compile is unavailable with a warning, and the extension after it doesn't wait for that compile to end: its tool is offered and the session answers within 25 s"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Went on ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["r4e-01-${run.id}", slow, "wasm:slow-compile", pin, "command_check = { tools = [\"bash\"] }\n\n[[extensions]]\n@wasm:json-tools@\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.run
+        with: { command: wx-print, args: ["r4e-01-${run.id}", project, "Go on for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Went on ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: extension slow is unavailable for this session: it took longer than 10s to compile" }
+          excludes: { $.stderr_text: "extension json-tools" }
+          at_most: { $.duration_ms: 25000 }
+      - id: offered
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.tools[?@.name=='x_json-tools__pretty'].name": x_json-tools__pretty } }

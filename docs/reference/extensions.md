@@ -147,7 +147,7 @@ Zest loads every extension that is on, in this order, each step only after the o
 
 1. The entry's keys; the module file, opened without following a final link and without blocking, so a FIFO path can't hang the start; its SHA-256 against the pin.
 2. Zest's own reading of the module's bytes against the shape rules and limits below.
-3. Compiling, at most 10 seconds, one module at a time.
+3. Compiling, at most 10 seconds, one module at a time. Zest gives up on a module that takes longer and goes on with the next one; that compile goes on in the background until it ends, since it can't be stopped.
 4. `describe`, in the closed environment, with 512 MiB of memory, 10 seconds and an answer of at most 4 MiB.
 5. The answer's checks: revisions, resources, kinds, tools and doors; every `zest` import belongs to a declared door; every declared door is granted; the module's starting memory fits its `memory_mib`; the grants' folders and variables.
 

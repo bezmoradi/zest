@@ -16,7 +16,12 @@ const (
 	densePattern = "\x41\x00\x04\x40\x0b"
 	opNop        = 0x01
 	opEnd        = 0x0b
+	opTrap       = 0x00
+	opCall       = 0x10
 	valueI32     = 0x7f
+	wideArity    = 1_000
+	wideType     = 3
+	firstExtra   = 2
 )
 
 type imp struct{ module, name string }
@@ -35,6 +40,7 @@ type module struct {
 	locals       []uint32
 	bodyNops     int
 	denseCode    int
+	wideBodies   int
 	pages        uint32
 	markers      []string
 	reactor      bool
@@ -96,6 +102,11 @@ func (m module) build() []byte {
 				return fdWrite
 			case 2:
 				return host
+			case wideType:
+				if m.wideBodies > 0 {
+					values := vector(wideArity, func(int) []byte { return []byte{valueI32} })
+					return slices([]byte{0x60}, values, values)
+				}
 			}
 			return types
 		})))
@@ -109,7 +120,12 @@ func (m module) build() []byte {
 		return slices(name(imports[i].module), name(imports[i].name), []byte{0x00, t})
 	})))
 	bodies := m.bodies()
-	b.Write(section(3, vector(len(bodies), func(int) []byte { return []byte{0x00} })))
+	b.Write(section(3, vector(len(bodies), func(i int) []byte {
+		if m.wideBodies > 0 && i == firstExtra {
+			return []byte{wideType}
+		}
+		return []byte{0x00}
+	})))
 	if m.tables > 0 {
 		b.Write(section(4, vector(m.tables, func(int) []byte { return slices([]byte{0x70, 0x00}, uleb(uint64(m.tableMin))) })))
 	}
@@ -167,6 +183,12 @@ func (m module) build() []byte {
 func (m module) bodies() [][]byte {
 	call := []byte{0x41, 0x01, 0x41, 0x00, 0x41, 0x01, 0x41, 0x08, 0x10, 0x00, 0x1a, opEnd}
 	bodies := [][]byte{funcBody([]byte{0x00}, call), funcBody([]byte{0x00}, []byte{opEnd})}
+	if m.wideBodies > 0 {
+		bodies = append(bodies, funcBody([]byte{0x00}, []byte{opTrap, opEnd}))
+		for range m.wideBodies {
+			bodies = append(bodies, m.wideBody(uint64(1+len(m.imports)+firstExtra)))
+		}
+	}
 	for _, n := range m.locals {
 		bodies = append(bodies, funcBody(slices([]byte{0x01}, uleb(uint64(n)), []byte{valueI32}), []byte{opEnd}))
 	}
@@ -201,6 +223,12 @@ func fillCode(bodies [][]byte, want int) [][]byte {
 		bodies[last] = denseBody(inner)
 	}
 	return bodies
+}
+
+func (m module) wideBody(callee uint64) []byte {
+	call := append([]byte{opCall}, uleb(callee)...)
+	calls := bytes.Repeat(call, (mib-4)/len(call))
+	return funcBody([]byte{0x00}, slices([]byte{opTrap}, calls, []byte{opTrap, opEnd}))
 }
 
 func rawBody(size int) []byte {
@@ -279,6 +307,7 @@ func variants() map[string]module {
 		m.elemSegs, m.elemEntries, m.dataSegs = 10_000, 10, 100_000-1
 	})
 	set("code-8mib", func(m *module) { m.denseCode = 8 * mib })
+	set("slow-compile", func(m *module) { m.types, m.wideBodies = wideType+1, 7 })
 	set("trailing-byte", func(m *module) { m.trailing = []byte{0x00} })
 	return v
 }

@@ -151,9 +151,9 @@ func (l *Loader) compile(ctx context.Context, name string, data []byte) (wazero.
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+	defer func() { <-l.compiles }()
 	done := make(chan compileResult, 1)
 	go func() {
-		defer func() { <-l.compiles }()
 		module, err := l.runtime.CompileModule(context.WithoutCancel(ctx), data)
 		done <- compileResult{module: module, err: err}
 	}()
