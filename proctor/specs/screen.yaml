@@ -3372,6 +3372,7 @@ scenarios:
           contains: { $.stdout_text: ["cursor-row=›  ${run.id} x\n"] }
       - id: send
         do: zest.run
+        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: answered

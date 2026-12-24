@@ -4000,7 +4000,7 @@ scenarios:
       - id: answer
         do: anthropic.respond
         as: answer
-        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo asked"}}}, "delay": "1500ms"}, {"anthropic": {"text": "Done."}}]}
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo asked"}}}, "delay": "600ms"}, {"anthropic": {"text": "Done."}}]}
         expect: {"equal": {"$.active": true}}
         save: {"mark": "$.last_seq"}
       - id: server

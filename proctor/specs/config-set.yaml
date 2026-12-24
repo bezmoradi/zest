@@ -1174,8 +1174,8 @@ scenarios:
         do: zest.run
         with: { command: config-set, args: ["ui.verbosity", "normal"], env: { ZEST_HOME: "${state}/keys/cs60-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "" }
-          contains: { $.stdout_text: "Set ui.verbosity = \"normal\" in " }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Set ui.verbosity = \"normal\" in ", $.stderr_text: "zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: explore.model \"gpt-6.2-sol\" isn't a model of the anthropic provider; its models are " }
       - id: other-key-written
         do: files.read
         with: { root: state, path: "keys/cs60-${run.id}/config.toml" }
@@ -1207,8 +1207,8 @@ scenarios:
         do: zest.run
         with: { command: config-set, args: ["agent.max_turns", "5"], env: { ZEST_HOME: "${state}/keys/cs62-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "" }
-          contains: { $.stdout_text: "Set agent.max_turns = 5 in " }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Set agent.max_turns = 5 in ", $.stderr_text: "zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: explore.model \"gpt-6.2-sol\" isn't a model of the anthropic provider; its models are " }
       - id: explore-second
         do: zest.run
         with: { command: config-unset, args: ["explore.model"], env: { ZEST_HOME: "${state}/keys/cs62-${run.id}" } }
@@ -1266,8 +1266,8 @@ scenarios:
         do: zest.run
         with: { command: config-set, args: ["provider.name", "openai"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "" }
-          contains: { $.stdout_text: "Set provider.name = \"openai\" in " }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Set provider.name = \"openai\" in ", $.stderr_text: "zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: explore.model \"claude-haiku-4-5\" isn't a model of the openai provider; its models are " }
       - id: provider-again
         do: zest.run
         with: { command: config-set, args: ["provider.name", "anthropic"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
@@ -1292,8 +1292,8 @@ scenarios:
         do: zest.run
         with: { command: config-unset, args: ["provider.name"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "" }
-          contains: { $.stdout_text: "Removed provider.name from " }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Removed provider.name from ", $.stderr_text: "zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: explore.model \"claude-haiku-4-5\" isn't a model of the anthropic provider; its models are " }
       - id: explore-set
         do: zest.run
         with: { command: config-set, args: ["explore.model", "claude-haiku-5-5"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
