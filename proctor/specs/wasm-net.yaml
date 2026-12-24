@@ -512,7 +512,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: config
         do: zest.run
-        with: { command: wx-cfg, args: ["ext-247-${run.id}", x, "wasm:door-net", pin, "grants = [\"net.connect:127.0.0.1\", \"net.listen:127.0.0.1\", \"net.connect:[::1]\", \"net.listen:[::1]\"]\noutput_filter = { tools = [\"read\"] }"] }
+        with: { command: wx-cfg, args: ["ext-247-${run.id}", x, "wasm:door-net-ipv6", pin, "grants = [\"net.connect:[::1]\", \"net.listen:[::1]\"]\noutput_filter = { tools = [\"read\"] }"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: run
         do: zest.run
@@ -537,3 +537,90 @@ scenarios:
               - "\"data_base64\":\"cGluZw==\",\"from\":\"[::1]:"
               - "\"code\":\"denied\",\"message\":\"the host [::2] isn't granted\"}"
               - "\"code\":\"denied\",\"message\":\"the address [::] isn't granted\"}"
+  - id: r4e-04-remembered-udp-senders
+    name: "a listening UDP socket remembers the first 1,000 senders of a request and may answer them; a datagram of the 1,001st still arrives, but without a net.connect grant for its address the extension can't answer it"
+    steps:
+      - id: sender
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "project/r4e04-${run.id}/send.pl"
+            - |
+              use strict;
+              use Socket;
+              my ($to, $port, $count) = @ARGV;
+              my @open;
+              while ($count > 0) {
+                socket(my $s, PF_INET, SOCK_DGRAM, 0) or die "socket: $!";
+                next unless bind($s, sockaddr_in($port++, INADDR_LOOPBACK));
+                send($s, "x", 0, sockaddr_in($to, INADDR_LOOPBACK)) or die "send: $!";
+                push @open, $s;
+                $count--;
+              }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sender-made
+        do: files.read
+        with: { root: project, path: "r4e04-${run.id}/send.pl" }
+        expect: { contains: { $.text: "INADDR_LOOPBACK" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: x_x__run
+                  input:
+                    lines: |
+                      net {"op":"listen","protocol":"udp","address":"127.0.0.1","port":0}
+                      exec {"argv":["perl","r4e04-${run.id}/send.pl","{local_port}","10000","1"]}
+                      net {"op":"read","handle":1,"max_bytes":10,"timeout_ms":5000}
+                      net {"op":"write","handle":1,"to":"{from}","data_base64":"Zmlyc3Q="}
+                      exec {"argv":["perl","r4e04-${run.id}/send.pl","{local_port}","11000","111"]}
+                      x111:net {"op":"read","handle":1,"max_bytes":10,"timeout_ms":5000}
+                      exec {"argv":["perl","r4e04-${run.id}/send.pl","{local_port}","12000","111"]}
+                      x111:net {"op":"read","handle":1,"max_bytes":10,"timeout_ms":5000}
+                      exec {"argv":["perl","r4e04-${run.id}/send.pl","{local_port}","13000","111"]}
+                      x111:net {"op":"read","handle":1,"max_bytes":10,"timeout_ms":5000}
+                      exec {"argv":["perl","r4e04-${run.id}/send.pl","{local_port}","14000","111"]}
+                      x111:net {"op":"read","handle":1,"max_bytes":10,"timeout_ms":5000}
+                      exec {"argv":["perl","r4e04-${run.id}/send.pl","{local_port}","15000","111"]}
+                      x111:net {"op":"read","handle":1,"max_bytes":10,"timeout_ms":5000}
+                      exec {"argv":["perl","r4e04-${run.id}/send.pl","{local_port}","16000","111"]}
+                      x111:net {"op":"read","handle":1,"max_bytes":10,"timeout_ms":5000}
+                      exec {"argv":["perl","r4e04-${run.id}/send.pl","{local_port}","17000","111"]}
+                      x111:net {"op":"read","handle":1,"max_bytes":10,"timeout_ms":5000}
+                      exec {"argv":["perl","r4e04-${run.id}/send.pl","{local_port}","18000","111"]}
+                      x111:net {"op":"read","handle":1,"max_bytes":10,"timeout_ms":5000}
+                      exec {"argv":["perl","r4e04-${run.id}/send.pl","{local_port}","19000","111"]}
+                      x111:net {"op":"read","handle":1,"max_bytes":10,"timeout_ms":5000}
+                      net {"op":"write","handle":1,"to":"{from}","data_base64":"bGFzdA=="}
+                      exec {"argv":["perl","r4e04-${run.id}/send.pl","{local_port}","20000","1"]}
+                      net {"op":"read","handle":1,"max_bytes":10,"timeout_ms":5000}
+                      net {"op":"write","handle":1,"to":"{from}","data_base64":"b25lIG1vcmU="}
+            - { anthropic: { text: "Heard them ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["r4e-04-${run.id}", x, "wasm:door-tool-senders", pin, "grants = [\"exec\", \"net.listen:127.0.0.1\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["r4e-04-${run.id}", project, --autopilot, "Hear them for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          any:
+            $.stdout_json.records:
+              - { type: extension_io, door: net.listen, op: listen, protocol: udp, datagrams_received: 1001, datagrams_sent: 2, ended: request_end }
+              - { type: extension_io, door: net.listen, error: denied }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '(?s).*\n\{[^\n]*"from":"127\.0\.0\.1:20[0-9]{3}"[^\n]*\}\n\{[^\n]*"code":"denied","message":"the address 127\.0\.0\.1:20[0-9]{3} isn.t one of the first 1,000 senders this socket remembers and isn.t granted"\}\}\n?$'

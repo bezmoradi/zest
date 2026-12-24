@@ -83,6 +83,7 @@ const (
 	failKeptAccess   = "kept-access"
 	failWithin       = "redirect-within"
 	failHeader       = "moved-header"
+	failInward       = "inward-metadata"
 
 	metadataDrop   = "drop"
 	metadataOrigin = "origin"
@@ -962,14 +963,14 @@ func serveHTTP(args []string) int {
 	listFails := flags.Bool("list-fails", false, "answer tools/list with an error")
 	session := flags.Bool("session", false, "give the client a session ID, and drop the connection of the DELETE that ends the session")
 	status := flags.Int("status", 0, "answer every MCP request with this HTTP status and a plain-text body")
-	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource (sign in without the resource's metadata), other-issuer, token-echo, token-refused, lost-hint (name an address without metadata in the refusal), busy-metadata (answer every request for the resource's metadata with 503), busy-once (answer only the first one so), decoy-challenge (ask first with another scheme, whose metadata names the server with its query), moved-metadata (redirect a request for the resource's metadata to 203.0.113.7, which this server answers for when it is the client's proxy), renewal-refused, renewal-stalled (never answer a renewal), kept-access (renew with the same access token and a new refresh token), redirect-within (redirect an MCP request to another path of this server) or moved-header (speak protocol version 2026-07-28, refuse the first tools/call for a header that the next tools/list then names anew, and stop once that list is sent)")
+	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource (sign in without the resource's metadata), other-issuer, token-echo, token-refused, lost-hint (name an address without metadata in the refusal), busy-metadata (answer every request for the resource's metadata with 503), busy-once (answer only the first one so), decoy-challenge (ask first with another scheme, whose metadata names the server with its query), moved-metadata (redirect a request for the resource's metadata to 203.0.113.7, which this server answers for when it is the client's proxy), inward-metadata (redirect it to this server's own address on 127.0.0.1), renewal-refused, renewal-stalled (never answer a renewal), kept-access (renew with the same access token and a new refresh token), redirect-within (redirect an MCP request to another path of this server) or moved-header (speak protocol version 2026-07-28, refuse the first tools/call for a header that the next tools/list then names anew, and stop once that list is sent)")
 	notified := flags.String("notified", notifiedAccepted, "answer a notification with accepted (202), no-content (204), empty (200 with no body and no Content-Type) or text (200 with a plain-text body)")
 	repeats := flags.Bool("repeat", false, "offer tools that repeat what they were asked with: the address, the access token, and the X-Repeat and X-Repeat-Key headers")
 	bare := flags.Bool("bare-challenge", false, "ask for a sign-in without naming the address of the resource's metadata")
 	metadata := flags.String("metadata", "", "answer requests for metadata by place: a comma-separated list of PLACE:ANSWER, where PLACE is path or root (the resource's metadata), sign-in or openid (the sign-in's), each with -query for a request that has a query, and ANSWER is an HTTP status, one followed by -once for the first request only, drop (close the connection) or origin (name this server's origin as the resource)")
 	authorizeQuery := flags.String("authorize-query", "", "give the sign-in page's address this query of its own")
 	queried := flags.Bool("resource-query", false, "name the resource, and its metadata's address, with the query the server was asked with")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || *ownLife <= 0 || *ownLife > longestLife || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy, failMoved, failStalled, failKeptAccess, failWithin, failHeader}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || !slices.Contains([]string{"", tellStream, tellAnswer}, *tellChanges) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || *ownLife <= 0 || *ownLife > longestLife || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy, failMoved, failStalled, failKeptAccess, failWithin, failHeader, failInward}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || !slices.Contains([]string{"", tellStream, tellAnswer}, *tellChanges) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
 		return usageError()
 	}
 	answers, err := metadataAnswers(*metadata)
@@ -1456,9 +1457,13 @@ func (s *server) hintPath() string {
 }
 
 func (s *server) resource(w http.ResponseWriter, r *http.Request) {
-	if s.failure == failMoved {
+	if s.failure == failMoved || s.failure == failInward {
+		target := "http://" + movedHost
+		if s.failure == failInward {
+			target = s.base
+		}
 		s.note("failed with %s", s.failure)
-		http.Redirect(w, r, "http://"+movedHost+movedPath, http.StatusFound)
+		http.Redirect(w, r, target+movedPath, http.StatusFound)
 		return
 	}
 	s.mu.Lock()

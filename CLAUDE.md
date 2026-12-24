@@ -32,7 +32,7 @@ Before every commit, run `scripts/lint.sh` for `comments` and `go`, `scripts/che
 
 | File | Covers |
 |---|---|
-| [`internal/core/CLAUDE.md`](internal/core/CLAUDE.md) | The aggregates, their layers, the hubs, what the core may import |
+| [`internal/core/CLAUDE.md`](internal/core/CLAUDE.md) | The aggregates, their layers, the hub, what the core may import |
 | [`internal/adapters/CLAUDE.md`](internal/adapters/CLAUDE.md) | Adapter categories, wire formats, how an adapter plugs into a port |
 | [`.claude/rules/dependency-rule.md`](.claude/rules/dependency-rule.md) | Import rules between layers and aggregates, and how to fix a violation |
 | [`.claude/rules/ports.md`](.claude/rules/ports.md) | How ports are named, filed and kept small enough for every implementation |

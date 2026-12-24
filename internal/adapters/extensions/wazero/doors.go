@@ -77,7 +77,7 @@ func (t *requestTimer) Resume(used time.Duration) {
 	t.started = time.Now()
 	if t.left <= 0 {
 		t.fired = true
-		go t.cancel(errRequestTimedOut)
+		t.cancel(errRequestTimedOut)
 		return
 	}
 	t.timer.Reset(t.left)
@@ -127,7 +127,7 @@ func (a doorAnswer) encode() []byte {
 	}
 	out, err := json.Marshal(body, json.Deterministic(true))
 	if err != nil {
-		panic(fmt.Sprintf("encoding a door's answer failed: %v", err))
+		panic(fmt.Errorf("encoding a door's answer failed: %w", err))
 	}
 	return out
 }
@@ -138,7 +138,7 @@ func doorFunction(name string) api.GoModuleFunc {
 		ptr, size := api.DecodeU32(stack[0]), api.DecodeU32(stack[1])
 		data, ok := mod.Memory().Read(ptr, size)
 		if !ok {
-			panic("a zest host function was given a request outside the extension's memory")
+			panic(fmt.Errorf("zest.%s was given a request outside the extension's memory", name))
 		}
 		switch {
 		case call.door == nil:

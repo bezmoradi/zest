@@ -6,18 +6,17 @@ The core holds the agent loop, the approval policy and session integrity. It ren
 
 Each aggregate is `internal/core/<aggregate>/` with up to three layers:
 
-- `domain/`: types, their invariants and pure rules. It imports nothing outside its own aggregate except other aggregates' `domain` and the hubs.
+- `domain/`: types, their invariants and pure rules. It imports nothing outside its own aggregate except other aggregates' `domain` and the hub.
 - `ports/`: the interfaces this aggregate owns and adapters implement, one per file (see `.claude/rules/ports.md`).
 - `services/`: logic that uses ports, never an adapter.
 
 Across aggregates a package may import another aggregate's `domain` and `ports`, never its `services`. `agent/services` is the only package that coordinates several aggregates. Each allowed pair is listed in `.go-arch-lint.yml`, so a new cross-aggregate import shows up as a visible change to that file.
 
-Create a package only when its code is written. A new file belongs to its aggregate; never move code into a hub to get past the lint.
+Create a package only when its code is written. A new file belongs to its aggregate; never move code into the hub to get past the lint.
 
-## Hubs
+## The hub
 
-- `shared/`: pure vocabulary such as IDs and timestamps. It imports nothing and uses only the standard library.
-- `contracts/`: infrastructure ports with no owning aggregate, such as the logger and the output sanitizer. It may reference `shared` only.
+`contracts/` holds infrastructure ports with no owning aggregate, such as the logger and the output sanitizer. It uses only the standard library.
 
 ## No serialization tags
 

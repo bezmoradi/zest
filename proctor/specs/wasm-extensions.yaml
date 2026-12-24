@@ -32,7 +32,7 @@ tables:
         expect: { equal: { $.exists: false } }
     columns: [case, key, module, message]
     rows:
-      - [ext-188-trailing-byte, trailing, trailing-byte, "the module ends in the middle of a declaration"]
+      - [ext-188-trailing-byte, trailing, trailing-byte, "the module is damaged or incomplete: it ends in the middle of a declaration; build or download it again"]
   - id: ext-02
     name: zest extension add refuses an import from another module, an unknown zest function, and a zest import whose door describe doesn't declare, naming each
     steps:
@@ -347,6 +347,22 @@ tables:
     columns: [case]
     rows:
       - [ext-144]
+  - id: r4e-05
+    name: zest extension add says that a module cut short is damaged or incomplete, how it can tell and what to do, wherever the cut is
+    steps:
+      - id: add
+        do: zest.run
+        with: { command: wx, args: ["r4e-05-${row.key}-${run.id}", add, "wasm:${row.module}", --command-check, bash] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension ${row.module}: the module is damaged or incomplete: ${row.sign}; build or download it again\n" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "wx/r4e-05-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+    columns: [case, key, module, sign]
+    rows:
+      - [r4e-05-section, section, cut-section, "a section is longer than the module"]
+      - [r4e-05-header, header, cut-header, "it ends inside its header"]
 scenarios:
   - id: ext-06
     name: A describe answer with an unknown kind beside a known one loads; the unknown kind is skipped
@@ -1721,8 +1737,57 @@ scenarios:
         with: { command: wx-check, args: ["ext-08c-warn-${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
-          contains: { $.stdout_text: ["/ext-08c-warn-${run.id}/config.toml is valid.\n", "\nwarning: extension extra: grants clock, which it no longer declares\n"] }
+          contains: { $.stdout_text: ["/ext-08c-warn-${run.id}/config.toml is valid.\n", "\nwarning: extension extra: grants clock, which it no longer declares, so it doesn't get it\n"] }
       - id: unchanged
         do: files.read
         with: { root: state, path: "wx/ext-08c-warn-${run.id}/config.toml" }
         expect: { contains: { $.text: "grants = [\"clock\"]\n" } }
+  - id: r4e-06-compile-error-is-one-line
+    name: zest extension add answers a module whose code can't be compiled with one short line naming the function and the reason, not with the compiler's whole report
+    steps:
+      - id: add
+        do: zest.run
+        with: { command: wx, args: ["r4e-06-${run.id}", add, "wasm:invalid-code", --command-check, bash] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension invalid-code: can't be compiled: invalid function[3]: too many results\n" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "wx/r4e-06-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+  - id: r4e-07-crash-in-plain-words
+    name: an extension that crashes is reported with what went wrong and nothing of the runtime's own wording
+    steps:
+      - id: add
+        do: zest.run
+        with: { command: wx, args: ["r4e-07-${run.id}", add, "wasm:traps", --command-check, bash] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension traps: didn't answer describe: it crashed: unreachable\n" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "wx/r4e-07-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+  - id: r4e-08-not-a-module-before-its-name
+    name: zest extension add on a file that isn't a module says so first, also when the file's name couldn't be an extension's name; for a module with such a file name it asks for --name
+    steps:
+      - id: text
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/r4e-08-${run.id}/Notes.txt", "Not a module.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: add-text
+        do: zest.run
+        with: { command: wx, args: ["r4e-08-${run.id}", add, "run:zest-home/r4e-08-${run.id}/Notes.txt", --tool] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension Notes.txt: isn't a WebAssembly module\n" }
+      - id: module
+        do: zest.run
+        with: { command: wx-copy, args: [json-tools, "zest-home/r4e-08-${run.id}/Json.wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: add-module
+        do: zest.run
+        with: { command: wx, args: ["r4e-08-${run.id}", add, "run:zest-home/r4e-08-${run.id}/Json.wasm", --tool] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the extension's name \"Json\" must be 1 to 32 lowercase letters, digits and hyphens, starting with a letter; give one with --name\n" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "wx/r4e-08-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }

@@ -1068,9 +1068,17 @@ A step can't send a command this long.
 - Steps: in a scratch git repository, against the simulator, have the model answer `zest --print --autopilot` with one `bash` call for each of these, made with a short script: 4,000 nested `$(` around `echo a`, and `find . -name '…' -delete` and `find . -path '…' -delete` with 400,000 slashes as the pattern, and 48,000 assignments `GIT_WORK_TREE=aN;`, each with its own number for `N`, before `git clone x`.
 - Expected: each is judged within about 2 seconds on an unloaded machine; the first asks that it runs a command Zest can't read, the two `find` commands that it's too long or too nested or that they delete files, the assignments end in a question of either kind, and none keeps Zest busy after Ctrl+C.
 
+### HC-350: The example extension builds and works as written
+
+No spec reads the documentation.
+
+- Steps: follow [the example in extensions.md](reference/extensions.md#an-example) word for word in an empty folder, with a `ZEST_HOME` of its own. Then, against a local stand-in for the API, have the model answer `zest --print --autopilot` with a `bash` call of `echo terraform apply`, and in a second run with one of `echo hello`.
+- Expected: it builds with no change, and `zest extension add` adds it without a question. The first command doesn't run, and the model reads `Not run (denied): the extension no-apply blocked this call, so it never ran. Its reason: apply is for a human`; the second runs.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
 |---|---|---|---|---|---|
 | HC-340 | eb00cac1 | macOS 27.3.1, arm64 | 2026-12-23 | Pass on a loaded machine (load about 16), three runs each against a local stand-in for the API: the whole `zest --print` run took at most 2.4 s for the nested `$(`, 0.8 s for `-name` and 1.4 s for `-path`, beside 0.6 s for a plain `rm`. The first asked that it runs a command Zest can't read, the two `find` commands that they're too long or too nested. Ctrl+C 0.25 to 0.8 s after the start ended Zest within 0.2 s. | coding agent |
 | HC-26 | 88ead801, with the image of 0.5.0 | macOS 27.3, arm64, Docker Desktop | 2026-12-24 | Pass: the image was downloaded for arm64, the start line named it, and the reply came with exit 0. Linux not run. | coding agent |
+| HC-350 | 1d9a19d2 | macOS 27.3.1, arm64 | 2026-12-24 | Pass with Go 1.27.5: it built as written, `zest extension add` added it without a question, `echo terraform apply` didn't run and the model read the denial as given, and `echo hello` ran. | coding agent |

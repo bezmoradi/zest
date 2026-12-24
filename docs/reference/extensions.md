@@ -73,7 +73,7 @@ command_check = { tools = ["bash"] }
 | `name` | Required. 1 to 32 lowercase letters, digits and hyphens, starting with a letter; unique |
 | `module` | Required. The absolute path of the module: a regular file you (or root) own, that other users can't write, in a folder other users can't write. The file's or folder's group counts as other users, since on a Mac every local user is in the group `staff`, except a group with the same number as its owner, the private group that many Linux systems give each user |
 | `sha256` | Required. The module's SHA-256, 64 lowercase hex digits: the pin |
-| `grants` | The doors you allowed (below); default `[]`. Must cover every door the module declares |
+| `grants` | The doors you allowed (below); default `[]`. Must cover every door the module declares. A door listed here that the module doesn't declare opens nothing, and each start warns about it |
 | `enabled` | `false` turns the extension off; default `true` |
 | `output_filter` | `{ tools = [...] }`: the tools whose results it filters. Each tool must belong to a source the module declares: `bash` and command tools are `command`, `shell_output` and `shell_stop` are `background`, `read`, `search`, `skill` and `explore` are their own, and an MCP tool, named `<server>__<tool>` as the toolbox names it, is `mcp`. A call through the toolbox is filtered under that MCP tool's own name, so `toolbox` names no tool to filter: list `<server>__<tool>` instead. Any other tool is refused |
 | `command_check` | `{ tools = [...] }`: `bash` or command tools whose commands it checks |
@@ -107,7 +107,7 @@ Refused at every load even when granted: a `files` folder that is or lies inside
 
 ### What the doors give
 
-Each request starts with only what the extension's grants open; without a door the instance gets what `describe` gets (below).
+Each request starts with only what the doors that the module declares and you granted open; without a door the instance gets what `describe` gets (below).
 
 - `env:<NAME>`: the variable's value from Zest's own environment when the session started; absent when it was unset. Only granted variables are there, never one Zest keeps from the programs it starts.
 - `clock`: the real wall clock and monotonic clock, and a sleep that takes real time. Sleeping counts against the extension's `timeout_seconds`, so a sleep past it ends the run as `timed_out` when the time is up. Without `clock`, the clock is fake (it starts at 2022-01-01 and moves 1 ms per reading) and a sleep returns at once and moves the clock on by its length.
@@ -118,13 +118,13 @@ Each request starts with only what the extension's grants open; without a door t
 - `user` (`zest.user`): `show` puts a line in the session, `⚑ go-tools: …` (the text's first line); `ask` asks you a question, with up to 9 choices or for a free-text answer of at most 4 KiB. The terminal UI draws it as *Question from the extension go-tools*, with the choices numbered: a number answers, or for free text you type the answer and press Enter; it never takes the `y` and `n` of an approval, so an extension can't pass a question off as one. With `--print` and a terminal it is a line prompt, `Question from the extension go-tools: …`, with the choices numbered `1` to `9` and answered by number, or a line of free text. `zest acp` asks through the editor's permission dialog, one option per choice, titled `Question from the extension go-tools: …`; a free-text question there, `--print` without a terminal, explore helpers and `/review` reviewers answer `no_user` at once. Esc answers `cancelled` and lets the run go on; Ctrl+C stops the run, and the question answers `cancelled`. Waiting for your answer doesn't count against the request's timeout. Each `show` and `ask` is a recorded operation with an `extension_io` record of `op` `show` or `ask`, its `text` and, for an answered question, the `answer`; the session shows `⚑ go-tools asked: Which workspace? → staging`.
 - `exec` (`zest.exec`): runs a command without a shell, as `bash` runs one, in the same environment. First your `before_tool` hooks whose `tools` is empty or names `bash` see it as a `bash` call, with an `extension` field naming the entry ([hooks](hooks.md)); one that fails makes the door answer `denied` with its reason, and the command doesn't run. No `command_check` runs for it, and no `after_tool` hook. Then the approval decides it, behind the deny list: an allowlist entry that matches lets it run; anything autopilot would ask about if the same line came as `bash`, run in the `cwd` folder as after a `cd` to it (the always-ask list, `permissions.ask`, autopilot's holds such as a write to a settings file in your home folder) asks, whether autopilot is on or off, with the same reason, which starts with `asks:` while it is off and `autopilot asks:` while it is on; everything else runs without asking. The prompt is a command's prompt with the line `asked by the extension <name> (a filter on bash)` (or `a check on …`), followed by `, to run in <cwd>` when the command runs in a folder other than the session root. Such a prompt stands only for the command: it neither uses nor drops an *allow these* answer you gave for the call a check runs on, so that call still runs without asking again. With nobody to answer, such as `--print` without a terminal, the door answers `denied` with "needs your answer, and nobody can answer". Hooks and waiting for your answer don't count against the extension's `timeout_seconds`; the command itself does.
 - `http:<host>` (`zest.http`): one HTTP or HTTPS request, with any method, to a granted host, also after each redirect (at most 5). Before it's compared with the grants, a host is lowercased, one trailing dot is dropped and an IPv4-mapped IPv6 address is read as IPv4; a name with a non-ASCII letter (use its `xn--` form) or an IPv6 address with a zone is `bad_request`. Certificates are always verified, and `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` apply. Bodies are at most 16 MiB each way, headers at most 64 KiB.
-- `net.connect:<host>` and `net.listen:<address>` (`zest.net`): raw TCP and UDP sockets that live in Zest behind numbered handles, never as WASI file descriptors, so a language's own socket library doesn't work on them. `connect`'s host is normalized as for `http` and compared with the `net.connect` grants as written, before any lookup: a name against names, an IP address against IP grants, `*` against all; a granted name reaches whatever address it resolves to. `listen` takes a literal IP address that equals a `net.listen` grant, or any with `*`. Handles count from 1 and aren't reused within a request; at most 64 are open at once. `timeout_ms` (0 to 600,000) defaults to and is capped at what is left of the request's time; `0` answers at once. A `read` or `accept` that times out leaves its handle usable; a `connect`, `write` or `tls_upgrade` that times out closes its handle. Client TLS needs TLS 1.2 or later and always verifies the certificate, against `ca_pem` when given; there is no proxy. A UDP `connect` makes a connected socket; a listening UDP socket answers with `to` only an address that wrote to it in this request or one a `net.connect` grant of its IP or `*` covers. A `read` or `write` moves at most 1 MiB, a datagram at most 65,507 bytes. Ctrl+C ends a waiting call as `cancelled`; Esc doesn't. When the request ends, Zest closes every handle still open, listeners first, each recorded as ended at `request_end`.
+- `net.connect:<host>` and `net.listen:<address>` (`zest.net`): raw TCP and UDP sockets that live in Zest behind numbered handles, never as WASI file descriptors, so a language's own socket library doesn't work on them. `connect`'s host is normalized as for `http` and compared with the `net.connect` grants as written, before any lookup: a name against names, an IP address against IP grants, `*` against all; a granted name reaches whatever address it resolves to. `listen` takes a literal IP address that equals a `net.listen` grant, or any with `*`. Handles count from 1 and aren't reused within a request; at most 64 are open at once. `timeout_ms` (0 to 600,000) defaults to and is capped at what is left of the request's time; `0` answers at once. A `read` or `accept` that times out leaves its handle usable; a `connect`, `write` or `tls_upgrade` that times out closes its handle. Client TLS needs TLS 1.2 or later and always verifies the certificate, against `ca_pem` when given; there is no proxy. A UDP `connect` makes a connected socket; a listening UDP socket answers with `to` only an address that wrote to it in this request or one a `net.connect` grant of its IP or `*` covers. It remembers the first 1,000 addresses that wrote to it; datagrams of later ones still arrive, but only a `net.connect` grant lets the extension answer them. A `read` or `write` moves at most 1 MiB, a datagram at most 65,507 bytes. Ctrl+C ends a waiting call as `cancelled`; Esc doesn't. When the request ends, Zest closes every handle still open, listeners first, each recorded as ended at `request_end`.
 
 In read-only mode, in explore helpers and `/review`, and in the main conversation in builder mode, `files.write` is a read-only file system and `exec` answers `read_only`, and so do `http` and `net` for a tool the model calls in read-only mode; filters and checks keep `http` and `net`.
 
 ### Host functions
 
-A host function takes one JSON object in the extension's memory and returns the length of its answer, which `zest.result` copies into a buffer the extension allocates; a pointer outside its memory, a short buffer or `zest.result` with nothing pending traps. The request is decoded strictly: an unknown or misspelled field, a duplicate key or a value of the wrong type is `bad_request`. The answer is `{"ok":{…}}` or `{"error":{"code":"…","message":"…"}}`, with noise fields like every Zest object. The codes are `bad_request`, `too_large`, `timed_out`, `cancelled`, `denied`, `read_only`, `limit`, `not_in_describe` and `failed`. A request makes at most 1,000 recorded operations (each command, each HTTP request, each refusal); the next answers `limit` and does nothing.
+A host function takes one JSON object in the extension's memory and returns the length of its answer, which `zest.result` copies into a buffer the extension allocates; a pointer outside its memory, a short buffer or `zest.result` with nothing pending traps. The request is decoded strictly: an unknown or misspelled field, a duplicate key or a value of the wrong type is `bad_request`. The answer is `{"ok":{…}}` or `{"error":{"code":"…","message":"…"}}`, with noise fields like every Zest object. The codes are `bad_request`, `too_large`, `timed_out`, `cancelled`, `denied`, `read_only`, `limit`, `not_in_describe` and `failed`. A request makes at most 1,000 recorded operations; the next answers `limit` and does nothing. Each command, HTTP request, `connect`, `listen`, `accept`, model call, `show`, `ask` and refusal counts as one. A `read` or `write` on an open handle doesn't, nor does `tls_upgrade`, `close_write` or `close`: the handle's one record holds its totals. File operations don't count either.
 
 ```json
 {"argv":["go","test","./..."],"cwd":".","stdin":"","timeout_seconds":300,"max_output_bytes":1048576}
@@ -147,7 +147,7 @@ Zest loads every extension that is on, in this order, each step only after the o
 
 1. The entry's keys; the module file, opened without following a final link and without blocking, so a FIFO path can't hang the start; its SHA-256 against the pin.
 2. Zest's own reading of the module's bytes against the shape rules and limits below.
-3. Compiling, at most 10 seconds, one module at a time.
+3. Compiling, at most 10 seconds, one module at a time. Zest gives up on a module that takes longer and goes on with the next one; that compile goes on in the background until it ends, since it can't be stopped.
 4. `describe`, in the closed environment, with 512 MiB of memory, 10 seconds and an answer of at most 4 MiB.
 5. The answer's checks: revisions, resources, kinds, tools and doors; every `zest` import belongs to a declared door; every declared door is granted; the module's starting memory fits its `memory_mib`; the grants' folders and variables.
 
@@ -290,3 +290,62 @@ The answer is `{"abi":1,"<request>":{…}}` or `{"abi":1,"error":{"message":"…
 - **C**: wasi-sdk with `--target=wasm32-wasip1`, `__attribute__((export_name("zest_abi_1")))` and `__attribute__((import_module("zest")))`.
 
 A guest that does TLS itself needs the `clock` door for certificate times, and should hold `random`.
+
+### An example
+
+A complete extension in Go, a `command_check` that blocks `terraform apply`. In an empty folder, save this as `main.go`:
+
+```go
+package main
+
+import (
+    "bufio"
+    "encoding/json"
+    "fmt"
+    "os"
+    "strings"
+)
+
+const describe = `{"abi":1,"describe":{"built_revision":0,"min_revision":0,` +
+    `"resources":{"memory_mib":64,"timeout_seconds":10,"max_input_bytes":1048576},` +
+    `"kinds":{"command_check":{}},"doors":[]}}`
+
+type request struct {
+    Request      string `json:"request"`
+    CommandCheck struct {
+        Line string `json:"line"`
+    } `json:"command_check"`
+}
+
+//go:wasmexport zest_abi_1
+func marker() {}
+
+func main() {
+    var r request
+    line, err := bufio.NewReader(os.Stdin).ReadBytes('\n')
+    if err == nil {
+        err = json.Unmarshal(line, &r)
+    }
+    switch {
+    case err != nil:
+        fmt.Fprintln(os.Stderr, "reading the request:", err)
+        os.Exit(1)
+    case r.Request == "describe":
+        fmt.Println(describe)
+    case strings.Contains(r.CommandCheck.Line, "terraform apply"):
+        fmt.Println(`{"abi":1,"command_check":{"action":"block","reason":"apply is for a human"}}`)
+    default:
+        fmt.Println(`{"abi":1,"command_check":{"action":"pass"}}`)
+    }
+}
+```
+
+Build it and add it to Zest:
+
+```sh
+go mod init no-apply
+GOOS=wasip1 GOARCH=wasm go build -o no-apply.wasm .
+zest extension add ./no-apply.wasm --command-check bash
+```
+
+It asks for no door, so `add` asks nothing. From the next session on, a `bash` call whose command holds `terraform apply` doesn't run, and the model reads `Not run (denied): the extension no-apply blocked this call, so it never ran. Its reason: apply is for a human`. A command that hides the words, such as a script, gets past it.

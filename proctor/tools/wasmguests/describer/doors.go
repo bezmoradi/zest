@@ -15,6 +15,7 @@ const maxCheckMessage = 500
 var (
 	doorFuncs  = map[string]func(unsafe.Pointer, uint32) uint32{}
 	doorResult func(uint32) []byte
+	misuses    = map[string]func(){}
 )
 
 func callDoor(door, request string) string {
@@ -40,13 +41,22 @@ func runDoors(lines []string) []string {
 		}
 		request = repeated(request)
 		times := 1
-		if rest, found := strings.CutPrefix(door, "x1001:"); found {
-			door, times = rest, 1001
+		if count, rest, found := strings.Cut(door, ":"); found {
+			n, err := strconv.Atoi(strings.TrimPrefix(count, "x"))
+			if err != nil || n < 1 {
+				out = append(out, "bad-count:"+count)
+				continue
+			}
+			door, times = rest, n
 		}
 		var answer string
 		for range times {
 			if door == "fs" {
 				answer = fileDoor(request)
+				continue
+			}
+			if door == "misuse" {
+				answer = misuse(request)
 				continue
 			}
 			filled, err := withFiles(remembered(request))
@@ -60,6 +70,15 @@ func runDoors(lines []string) []string {
 		out = append(out, answer)
 	}
 	return out
+}
+
+func misuse(kind string) string {
+	call, ok := misuses[kind]
+	if !ok {
+		return "no-misuse:" + kind
+	}
+	call()
+	return "misused:" + kind
 }
 
 func doorFilter(text string) string {
