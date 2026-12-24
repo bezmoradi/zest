@@ -33,6 +33,7 @@ drivers:
               old) touch -t 202001010000 "$p";;
               fifo) mk "$p"; mkfifo "$p";;
               remove) rm -rf "$p";;
+              git-back) mv "$p"/zest-quarantined-git-* "$p/$v";;
               fill) mk "$p"; head -c "$v" /dev/zero | tr '\000' a >"$p";;
               path) mkdir -p "$p"; cd "$p"; pwd -P; exit 0;;
               *) echo "fixture: unknown operation $op" >&2; exit 2;;
@@ -392,7 +393,7 @@ drivers:
               name=$1; folder=$2; shift 2;
               case $name$folder in '' | *[!A-Za-z0-9._-]*) echo "ui-isolate-gone-image: not a folder name: $name/$folder" >&2; exit 64;; esac;
               real=$(command -v docker); base=$(pwd -P); shim="$base/$name.bin"; mkdir -p "$name/$folder" "$shim";
-              printf '%s\n' '#!/bin/sh' "if [ -e '$base/$name/gone' ]; then case \"\$1 \$2 \$4\" in 'image inspect {{.Id}}') exit 1;; 'run '*) while [ ! -e '$base/$name/arrived' ]; do sleep 0.2; done;; esac; fi" "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
+              printf '%s\n' '#!/bin/sh' "if [ -e '$base/$name/lost' ]; then echo 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?' >&2; [ \"\$1\" != run ] || exit 125; exit 1; fi" "if [ -e '$base/$name/gone' ]; then case \"\$1 \$2 \$4\" in 'image inspect {{.Id}}') exit 1;; 'run '*) while [ ! -e '$base/$name/arrived' ]; do sleep 0.2; done;; esac; fi" "exec '$real' \"\$@\"" >"$shim/docker"; chmod 0755 "$shim/docker";
               ZEST_HOME="$HOMES/$name"; export ZEST_HOME; mkdir -p "$ZEST_HOME";
               printf 'schema_version = 1\n\n[isolate]\nimage = "debian:bookworm-slim"\n' >"$ZEST_HOME/config.toml";
               cd "$name/$folder"; PATH="$shim:$PATH"; export PATH; exec "$ZEST_BIN" "$@"
