@@ -146,6 +146,12 @@ tables:
         - "One *``b*c` end"
         - 'One ``bc` end'
         - ["*"]
+      - - r4v-07-open-backticks-in-a-link
+        - open-backticks-in-a-link
+        - "100"
+        - "See [a``b`c]`](x) end"
+        - 'See a``bc\] \(x\) end'
+        - ["[a"]
       - - md-029-table-emoji-width
         - table-emoji-width
         - "100"

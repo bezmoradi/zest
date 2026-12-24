@@ -69,7 +69,7 @@ func (m inlineMarks) place(at, run int, backticks map[int]int) markPlace {
 	case '\\':
 		p.bracket, p.closers = m.places[at+2].bracket, m.places[at+2].closers
 	case '`':
-		p.closers = m.places[at+run].closers
+		p.bracket, p.closers = m.places[at+run].bracket, m.places[at+run].closers
 		if closing, ok := backticks[run]; ok {
 			p.codeEnd = closing + run
 			p.bracket, p.closers = m.places[p.codeEnd].bracket, m.places[p.codeEnd].closers
