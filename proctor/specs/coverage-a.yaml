@@ -733,7 +733,7 @@ scenarios:
           args:
             - type
             - "w-${run.id}"
-            - "SECONDS=0; echo watching; while [ $SECONDS -lt 60 ] && tmux has-session -t s-${run.id}; do read -r l <ta11-${run.id}/app.js; [ \"$l\" = new ] || echo new >ta11-${run.id}/app.js; sleep 0.01; done 2>/dev/null"
+            - "SECONDS=0; echo watching; while [ $SECONDS -lt 60 ] && [ ! -e ta11-${run.id}.tools/stopped ] && tmux has-session -t s-${run.id}; do read -r l <ta11-${run.id}/app.js; [ \"$l\" = new ] || echo new >ta11-${run.id}/app.js; sleep 0.01; done 2>/dev/null"
         expect: { equal: { $.exit_code: 0 } }
       - id: watch-enter
         do: zest.run
@@ -805,9 +805,12 @@ scenarios:
         expect: { equal: { $.text: "new\n" } }
       - id: watch-stop
         do: zest.run
-        wait: "300ms"
-        with: { command: tmux, args: [keys, "w-${run.id}", C-c] }
+        with: { command: fixture, args: [write, "project/ta11-${run.id}.tools/stopped", ""] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: watch-told
+        do: files.read
+        with: { root: project, path: "ta11-${run.id}.tools/stopped" }
+        expect: { equal: { $.exists: true } }
       - id: watch-stopped
         do: zest.run
         with: { command: tmux-screen, args: ["w-${run.id}"] }

@@ -2016,7 +2016,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'two\\n' > a.txt; touch ready; while [ ! -e go ]; do sleep 0.1; done"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'two\\n' > a.txt; touch ready; until [ -e go ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done"} } } }
             - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'theirs\\n' > b.txt"} } } }
             - { anthropic: { text: "Other for up23-${run.id}." } }
             - { anthropic: { text: "Changed for up23-${run.id}." } }

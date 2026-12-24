@@ -540,7 +540,7 @@ scenarios:
         do: zest.output
         on: zest
         expect:
-          contains: { $.stdout_text: '    func main() { s := "hi" } // note' }
+          matches: { $.stdout_text: '(?s).*(    |◆ \x1b\[mGo code:\n\n\x1b\[6D)func main\(\) \{ s := "hi" \} // note.*' }
       - id: run-ended
         do: zest.output
         on: zest

@@ -599,7 +599,7 @@ scenarios:
         expect: {"equal": {"$.text": "a\n"}}
       - id: wrapper
         do: zest.run
-        with: {"command": "fixture", "args": ["write", "project/sg08-${run.id}.tools/git", "#!/bin/sh\nhere=$(dirname \"$0\")\ncase \" $* \" in *\" ls-files \"*) echo reached >> \"$here/reached\"; while [ ! -e \"$here/go\" ]; do sleep 0.1; done;; esac\nexec /usr/bin/git \"$@\"\n"]}
+        with: {"command": "fixture", "args": ["write", "project/sg08-${run.id}.tools/git", "#!/bin/sh\nhere=$(dirname \"$0\")\ncase \" $* \" in *\" ls-files \"*) echo reached >> \"$here/reached\"; until [ -e \"$here/go\" ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done;; esac\nexec /usr/bin/git \"$@\"\n"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: executable
         do: zest.run

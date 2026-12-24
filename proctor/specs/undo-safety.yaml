@@ -1179,9 +1179,9 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "while [ ! -e end ]; do sleep 0.1; done; printf 'bg\\n' > bg.txt", "background": true} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "until [ -e end ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; printf 'bg\\n' > bg.txt", "background": true} } } }
             - { anthropic: { text: "Started for us10-${run.id}." } }
-            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'two\\n' > a.txt; touch ready; while [ ! -e go ]; do sleep 0.1; done"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'two\\n' > a.txt; touch ready; until [ -e go ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done"} } } }
             - { anthropic: { text: "Waited for us10-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1314,7 +1314,7 @@ scenarios:
           answers:
             - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'b\\n' > b.txt"} } } }
             - { anthropic: { text: "Made for us11-${run.id}." } }
-            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'two\\n' > a.txt; touch ready; while [ ! -e go ]; do sleep 0.1; done"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'two\\n' > a.txt; touch ready; until [ -e go ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done"} } } }
             - { anthropic: { text: "Said for us11-${run.id}." } }
             - { anthropic: { text: "Waited for us11-${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -3414,7 +3414,7 @@ scenarios:
           answers:
             - { anthropic: { tool_use: { name: bash, input: {"command": "n=0; until [ -e end ] || [ $((n+=1)) -gt 900 ]; do sleep 0.1; done; printf 'bg\\n' > bg.txt", "background": true} } } }
             - { anthropic: { text: "Started for us28-${run.id}." } }
-            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'two\\n' > a.txt; touch ready; while [ ! -e go ]; do sleep 0.1; done"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'two\\n' > a.txt; touch ready; until [ -e go ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done"} } } }
             - { anthropic: { text: "Waited for us28-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -3545,9 +3545,9 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: {"command": "while [ ! -e end ]; do sleep 0.1; done; printf 'bg\\n' > bg.txt", "background": true} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "until [ -e end ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; printf 'bg\\n' > bg.txt", "background": true} } } }
             - { anthropic: { text: "Started for us29-${run.id}." } }
-            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'two\\n' > a.txt; touch ready; while [ ! -e go ]; do sleep 0.1; done"} } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'two\\n' > a.txt; touch ready; until [ -e go ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done"} } } }
             - { anthropic: { text: "Waited for us29-${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }

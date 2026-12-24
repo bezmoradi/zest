@@ -2296,7 +2296,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "while [ ! -e ak27-go-${run.id} ]; do sleep 0.1; done", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "until [ -e ak27-go-${run.id} ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done", background: true } } } }
             - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
             - { anthropic: { text: "One two three four five six seven eight for ${run.id}", stream: { pause: 5s } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "git push nowhere-${run.id}" } } } }
