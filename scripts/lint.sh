@@ -88,7 +88,7 @@ check_markdown() {
 check_links() {
 	files '*.md' || return 1
 	xargs -0 sh -c 'for f; do printf "/repo/%s\0" "$f"; done' sh <"$tmp/files" >"$tmp/inputs"
-	xargs -0 docker run --rm --network none -v "$root:/repo:ro" -w /var/empty "$lychee" --offline --include-fragments --no-progress <"$tmp/inputs"
+	xargs -0 docker run --rm --network none -v "$root:/repo:ro" -w /var/empty "$lychee" --config /dev/null --offline --include-fragments --no-progress <"$tmp/inputs"
 }
 
 check_secrets() {
@@ -123,12 +123,12 @@ golangci() {
 
 check_go() {
 	missed=
-	host=$(sh scripts/go-modules.sh host) && wasm=$(sh scripts/go-modules.sh wasm) || return 1
+	host=$(sh scripts/go-modules.sh host) && wasm=$(sh scripts/go-modules.sh wasm) && flags=$(sh scripts/go-modules.sh wasm-flags) || return 1
 	for m in $host; do
 		golangci "GOOS=linux CGO_ENABLED=0" "$m"
 		golangci "GOOS=darwin CGO_ENABLED=0" "$m"
 	done
-	for m in $wasm; do golangci "GOOS=wasip1 GOARCH=wasm" "$m"; done
+	for m in $wasm; do golangci "GOOS=wasip1 GOARCH=wasm GOFLAGS=$flags" "$m"; done
 	[ -z "$missed" ] || {
 		echo "lint: golangci-lint failed in:$missed"
 		return 1
