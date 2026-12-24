@@ -203,6 +203,7 @@ func (m *model) forkOpened(s Session, f *forkOpening) tea.Cmd {
 	if f.keptFiles {
 		m.commitInfo([]span{{"the files stay as they are", m.th.muted}})
 	}
+	m.commitInfo([]span{{"the forked session is saved with its first prompt", m.th.muted}})
 	flushed := m.flushTyped()
 	m.putDraftAway()
 	m.emptyInput()

@@ -160,7 +160,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 		m.next = ""
 		m.switchProvider(msg.session.Provider)
 		m.keepSessionOnly()
-		m.commitDone([]span{{"new session ", m.th.muted}, {m.reveal(msg.session.Info.ID), m.th.accent}},
+		m.commitDone([]span{{"new session ", m.th.muted}, {m.reveal(msg.session.Info.ID), m.th.accent}, {", saved with its first prompt", m.th.muted}},
 			[]span{{"model ", m.th.muted}, {m.friendlyModel(msg.session.Info.Model), m.th.plain}})
 	case msg.session.Resumed:
 		m.keepSessionOnly()
@@ -383,7 +383,7 @@ func (m *model) folderSessions() (mine []session.Summary, folder string) {
 		}
 	}
 	if len(mine) == 0 {
-		m.commitInfo([]span{{"no saved sessions in ", m.th.muted}, {folder, m.th.plain}})
+		m.commitInfo([]span{{"no saved sessions in ", m.th.muted}, {folder, m.th.plain}, {" yet; a session is saved with its first prompt", m.th.muted}})
 	}
 	return mine, folder
 }
