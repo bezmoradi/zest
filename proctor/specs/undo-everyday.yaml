@@ -1307,3 +1307,186 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 9, $.unmatched: 0 }
+
+  - id: un-112-project-folder-gone-for-a-moment
+    name: "after a task that renamed the project folder and once the folder is back, the next task is snapshot and undone as usual, and /undo of the task that renamed it says that the project folder wasn't there"
+    steps:
+      - id: set-a-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/un112-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: a-txt
+        do: files.read
+        with: { root: project, path: "un112-${run.id}/a.txt" }
+        expect:
+          equal: { $.type: file, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "mv ../un112-${run.id} ../un112-${run.id}-moved" } } }] } }
+            - { anthropic: { text: "Moved ${run.id}." } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "echo new > a.txt" } } }] } }
+            - { anthropic: { text: "Changed ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "un112-${run.id}", "120", "50", "un112-${run.id}", "un112-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["un112-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: type-move
+        do: zest.run
+        with: { command: tmux, args: ["type", "un112-${run.id}", "Move the folder"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: enter-move
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "un112-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["un112-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "autopilot asks: "] }
+      - id: allow
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "un112-${run.id}", "y"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: moved-told
+        do: zest.run
+        with: { command: tmux-screen, args: ["un112-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Moved ${run.id}.", "› Ask Zest to do something"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: moved
+        do: files.read
+        with: { root: project, path: "un112-${run.id}-moved/a.txt" }
+        expect:
+          equal: { $.type: file, $.text: "a\n" }
+      - id: put-back
+        do: zest.run
+        with: { command: fixture, args: ["move", "project/un112-${run.id}-moved", "project/un112-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: back
+        do: files.read
+        with: { root: project, path: "un112-${run.id}/a.txt" }
+        expect:
+          equal: { $.type: file, $.text: "a\n" }
+      - id: type-change
+        do: zest.run
+        with: { command: tmux, args: ["type", "un112-${run.id}", "Change the file"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: enter-change
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "un112-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: changed-told
+        do: zest.run
+        with: { command: tmux-screen, args: ["un112-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Changed ${run.id}.", "› Ask Zest to do something"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: changed
+        do: files.read
+        with: { root: project, path: "un112-${run.id}/a.txt" }
+        expect:
+          equal: { $.type: file, $.text: "new\n" }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "un112-${run.id}", "/undo"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: enter-undo
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "un112-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["un112-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["    Task     Change the file\n", "    Restore  a.txt\n"] }
+      - id: type-yes
+        do: zest.run
+        with: { command: tmux, args: ["type", "un112-${run.id}", "/undo yes"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: enter-yes
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "un112-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["un112-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ undid the task ", "back as before: a.txt\n"] }
+      - id: as-before
+        do: files.read
+        with: { root: project, path: "un112-${run.id}/a.txt" }
+        expect:
+          equal: { $.type: file, $.text: "a\n" }
+      - id: type-undo-again
+        do: zest.run
+        with: { command: tmux, args: ["type", "un112-${run.id}", "/undo"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: enter-undo-again
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "un112-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: why-not
+        do: zest.run
+        with: { command: tmux-screen, args: ["un112-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*"Move\s+the\s+folder",\s+can.t\s+be\s+undone:\s+Zest\s+couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+around\s+it\s+\(the\s+project\s+folder\s+wasn.t\s+there\).*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/un112-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

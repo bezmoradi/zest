@@ -133,6 +133,11 @@ func (r *Repo) open(ctx context.Context) (*git, error) {
 	if err := checkSessionID(r.id); err != nil {
 		return nil, err
 	}
+	if _, err := os.Stat(r.root); errors.Is(err, fs.ErrNotExist) {
+		return nil, errRootGone
+	} else if err != nil {
+		return nil, fmt.Errorf("the project folder couldn't be read: %w", err)
+	}
 	if err := os.MkdirAll(r.store, 0o700); err != nil {
 		return nil, fmt.Errorf("creating the snapshots folder: %w", err)
 	}

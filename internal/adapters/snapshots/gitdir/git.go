@@ -40,6 +40,7 @@ const (
 var (
 	ErrNoGit      = errors.New("git isn't installed")
 	ErrGitUnknown = errors.New("it isn't known which git to run")
+	errRootGone   = errors.New("the project folder wasn't there")
 )
 
 var fixedSettings = []string{
