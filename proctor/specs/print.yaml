@@ -1176,6 +1176,61 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
           contains: { "$.entries[1].body.messages[2].content[0].content": "denied" }
 
+  - id: r4q-03-approval-from-the-background
+    name: "zest --print started in the terminal's background denies a call it would have to ask about, says why and how to be asked, tells the model and exits 3, as without a terminal"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch r4q03-${run.id}" } } } }
+            - { anthropic: { text: "Told for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-jobs, "s-${run.id}", "300", "40", "r4q03-${run.id}", version] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*cursor-row=shell>\\n.*\\nzest v.*" } }
+      - id: run
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "(zest --print \"Touch it for ${run.id}\"; echo \"code=$?\") &"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n▶ touch r4q03-${run.id}\n  denied (no-approval-channel): asks: not on your allowlist; approval is unavailable: zest can't ask from the terminal's background, and autopilot is off", "; run it in the foreground (under timeout, with --foreground)", "\nTold for ${run.id}.\n", "\ncode=3\n"] }
+          excludes: { $.stdout_text: ["interrupted system call", "toolu_", "Allow?"] }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "r4q03-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+
 tables:
   - id: prt-04-piped-input-refused
     name: with a prompt argument, input on stdin over 1 MiB or not UTF-8 is a usage error, exit code 2, and sends nothing to the model

@@ -76,9 +76,9 @@ func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoa
 		*exitCode = agentdomain.ExitError
 		return err
 	}
-	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	tty, err := openTerminal("zest key set reads the key from a terminal", "")
 	if err != nil {
-		return usageError{"zest key set reads the key from a terminal, and there is none here; run it in a terminal"}
+		return err
 	}
 	defer func() {
 		if cerr := tty.Close(); cerr != nil {

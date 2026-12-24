@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	ttyPath        = "/dev/tty"
 	waitStep       = 100 * time.Millisecond
 	maxAnswerBytes = 64
 	invalidAnswer  = "\x00"
@@ -42,15 +41,11 @@ func New(cfg Config) *Prompter {
 }
 
 func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domain.Answer, err error) {
-	tty, err := os.OpenFile(ttyPath, os.O_RDWR, 0)
+	tty, err := Open()
 	if err != nil {
-		return domain.Answer{}, fmt.Errorf("%w: %w", domain.ErrNoChannel, err)
+		return domain.Answer{}, err
 	}
-	defer func() {
-		if cerr := tty.Close(); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("closing the terminal: %w", cerr))
-		}
-	}()
+	defer func() { err = errors.Join(err, closeTTY(tty)) }()
 	l := newTTYLine(ctx, tty, p.sanitizer.Width)
 
 	intro := p.describe(req) + l.wrap(p.warnings(req)+p.asker(req)+p.reason(req)+p.others(req))
@@ -176,10 +171,7 @@ func (p *Prompter) Report(_ context.Context, effect domain.Effect) error {
 	if err != nil {
 		err = fmt.Errorf("showing %q on the terminal: %w", text, err)
 	}
-	if cerr := tty.Close(); cerr != nil {
-		err = errors.Join(err, fmt.Errorf("closing the terminal: %w", cerr))
-	}
-	return err
+	return errors.Join(err, closeTTY(tty))
 }
 
 type ttyLine struct {
@@ -235,22 +227,8 @@ func (l ttyLine) write(text string) error {
 }
 
 func (l ttyLine) ask(question string) (string, error) {
-	if err := discardInput(l.fd); err != nil {
-		return "", fmt.Errorf("discard input typed before the prompt: %w", err)
-	}
-	if err := l.write(l.wrap(question)); err != nil {
-		return "", err
-	}
-	text, err := readLine(l.ctx, l.fd, maxAnswerBytes)
-	switch {
-	case l.ctx.Err() != nil:
-		return "", errors.Join(fmt.Errorf("%w: %w", domain.ErrPromptCancelled, l.ctx.Err()), l.write("\n"))
-	case errors.Is(err, errAnswerTooLong):
-		return invalidAnswer, nil
-	case err != nil:
-		return "", fmt.Errorf("%w: read answer: %w", domain.ErrPromptCancelled, err)
-	}
-	return strings.ToLower(strings.TrimSpace(text)), nil
+	text, err := l.line(question, maxAnswerBytes)
+	return strings.ToLower(strings.TrimSpace(text)), err
 }
 
 func readLine(ctx context.Context, fd, most int) (string, error) {

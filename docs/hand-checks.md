@@ -1068,9 +1068,17 @@ A step can't send a command this long.
 - Steps: in a scratch git repository, against the simulator, have the model answer `zest --print --autopilot` with one `bash` call for each of these, made with a short script: 4,000 nested `$(` around `echo a`, and `find . -name '…' -delete` and `find . -path '…' -delete` with 400,000 slashes as the pattern, and 48,000 assignments `GIT_WORK_TREE=aN;`, each with its own number for `N`, before `git clone x`.
 - Expected: each is judged within about 2 seconds on an unloaded machine; the first asks that it runs a command Zest can't read, the two `find` commands that it's too long or too nested or that they delete files, the assignments end in a question of either kind, and none keeps Zest busy after Ctrl+C.
 
+### HC-370: An approval in a script that runs Zest under `timeout`
+
+r4q-03 (`proctor/specs/print.yaml`) checks a run started with `&`. `timeout` puts Zest into the terminal's background in another way, but only from a script, where the shell gives commands no process group of their own, and only a machine that has the program can show it.
+
+- Steps: in a real terminal, against the simulator, have the model ask for `touch a`. Run a script that holds `timeout 25 zest --print "touch it"; echo "code=$?"`, then the same with `timeout --foreground 25`, and answer `y`.
+- Expected: the first denies the command at once, says that Zest can't ask from the terminal's background and names `--foreground`, tells the model, and prints `code=3`; never `interrupted system call`. The second asks, runs the command and prints `code=0`.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
 |---|---|---|---|---|---|
 | HC-340 | eb00cac1 | macOS 27.3.1, arm64 | 2026-12-23 | Pass on a loaded machine (load about 16), three runs each against a local stand-in for the API: the whole `zest --print` run took at most 2.4 s for the nested `$(`, 0.8 s for `-name` and 1.4 s for `-path`, beside 0.6 s for a plain `rm`. The first asked that it runs a command Zest can't read, the two `find` commands that they're too long or too nested. Ctrl+C 0.25 to 0.8 s after the start ended Zest within 0.2 s. | coding agent |
 | HC-26 | 88ead801, with the image of 0.5.0 | macOS 27.3, arm64, Docker Desktop | 2026-12-24 | Pass: the image was downloaded for arm64, the start line named it, and the reply came with exit 0. Linux not run. | coding agent |
+| HC-370 | the commit that adds it | macOS 27.3, arm64, `/usr/bin/timeout` | 2026-12-24 | Pass, with a local stand-in for the API: the first denied the command, printed `code=3` and the model was told; the second asked and ran it, `code=0`. Before the fix the first ended with `interrupted system call`. Linux not run. | coding agent |

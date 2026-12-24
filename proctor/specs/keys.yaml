@@ -123,6 +123,53 @@ tables:
       - [r4q-01-key, key, "zest key set", "API key (input is hidden):", "Stored the API key in ", true]
       - [r4q-01-secret, secret, "zest mcp login app", "Client secret (input is hidden; press Enter if the client has none):", "nothing is listening at http://127.0.0.1:9/mcp", false]
 
+  - id: r4q-02-prompt-from-the-background
+    name: "zest key set, zest acp setup and zest mcp login's question for the client secret, started in the terminal's background, exit 2 at once and say to run them in the foreground"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/r4q02-${row.what}-${run.id}/config.toml", "schema_version = 1\n[mcp.servers.app]\nurl = \"http://127.0.0.1:9/mcp\"\nclient_id = \"app\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: configured
+        do: files.read
+        with: { root: state, path: "keys/r4q02-${row.what}-${run.id}/config.toml" }
+        expect: { contains: { $.text: "client_id" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-jobs, "s-${run.id}", "200", "40", "r4q02-${row.what}-${run.id}", version] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*cursor-row=shell>\\n.*\\nzest v.*" } }
+      - id: run
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "(${row.command}; echo \"code=$?\") &"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["zest: ${row.says}, and it is running in the background here; run it in the foreground${row.also}\ncode=2\n"] }
+    columns: [case, what, command, says, also]
+    rows:
+      - [r4q-02-key, key, "zest key set", "zest key set reads the key from a terminal", ""]
+      - [r4q-02-setup, setup, "zest acp setup", "zest acp setup asks its questions on a terminal", ""]
+      - [r4q-02-secret, secret, "zest mcp login app", "zest mcp login reads the client secret from a terminal", ", or pipe the secret to it"]
+
   - id: k27-keychain-without-secret-service
     name: with key_source = "keychain" and no Secret Service to reach, a run, zest key status, zest key set and zest key rm stop naming the missing D-Bus session bus and the env and file sources, zest config show names the source without a key, no key file is written and nothing is sent
     os: [linux]

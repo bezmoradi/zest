@@ -159,7 +159,9 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 	secret := ""
 	if server.ClientID != "" {
 		if secret, err = clientSecret(ctx, stdin); err != nil {
-			*exitCode = agentdomain.ExitError
+			if _, usage := errors.AsType[usageError](err); !usage {
+				*exitCode = agentdomain.ExitError
+			}
 			return err
 		}
 	}
@@ -212,9 +214,9 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 
 func clientSecret(ctx context.Context, stdin io.Reader) (string, error) {
 	if isTerminal(stdin) {
-		tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+		tty, err := openTerminal("zest mcp login reads the client secret from a terminal", ", or pipe the secret to it")
 		if err != nil {
-			return "", fmt.Errorf("opening the terminal to read the client secret: %w", err)
+			return "", err
 		}
 		secret, err := readHidden(ctx, tty, secretPrompt)
 		if cerr := tty.Close(); cerr != nil {
