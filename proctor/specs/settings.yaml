@@ -3708,3 +3708,188 @@ scenarios:
             "$.entries[0].body.model": gpt-6.2-sol
             "$.entries[1].body.model": gpt-6.2-sol
             "$.entries[2].body.model": gpt-6.2-sol
+
+  - id: r5k-01-key-read-later-hidden
+    name: "a key that reaches its key file only after Zest started, and is first read when /settings switches to that provider, is hidden in the next session, in a command's output and in a message"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"content": [{"tool_use": {"name": "bash", "input": {"command": "cat ${state}/keys/r5k01-${run.id}/api-key; echo; echo read r5k01"}}}]}}
+            - {"anthropic": {"text": "Late key done ${run.id}."}}
+        expect: { equal: { $.active: true } }
+        save: { answers_mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r5k01-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n\n[provider.anthropic]\nkey_source = \"file\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r5k01-${run.id}/here.txt", "here\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "r5k01-${run.id}", "100", "40", "r5k01-${run.id}", "r5k01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k01-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: late-key
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r5k01-${run.id}/api-key", "proctor-late-key-r5k01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: late-key-private
+        do: zest.run
+        with: { command: fixture, args: ["mode", "zest-home/keys/r5k01-${run.id}/api-key", "600"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k01-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k01-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k01-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Provider         ", "› Autopilot"] }
+      - id: to-provider
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k01-${run.id}", "Down", "Down", "Down", "Down", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-open
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k01-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k01-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Anthropic\n› OpenAI\n"] }
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k01-${run.id}", "Up", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: switched
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k01-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ provider Anthropic from the next /new, and saved for new sessions\n"] }
+      - id: close
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k01-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k01-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: new-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k01-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["busy=no\n"] }
+      - id: new
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k01-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k01-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k01-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["provider Anthropic from this session", "cursor-row=› Ask Zest to do something\n"] }
+      - id: ask
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k01-${run.id}", "Print proctor-late-key-r5k01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k01-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k01-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?"] }
+      - id: yes
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "r5k01-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k01-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Late key done ${run.id}."] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${answers_mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[0].content[-1].text": "Print [Zest's API key, hidden]", "$.entries[1].body.messages[-1].content[0].content": ["[Zest's API key, hidden]", "read r5k01"] }
+          excludes: { "$.entries[1].body": "proctor-late-key-r5k01-${run.id}" }
+      - id: key-file-gone
+        do: zest.run
+        with: { command: fixture, args: ["remove", "zest-home/keys/r5k01-${run.id}/api-key", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: nowhere-else
+        do: zest.run
+        with: { command: tree-text, args: ["../zest-home/keys/r5k01-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["config.toml = ", "/sessions/", "listed"] }
+          excludes: { $.stdout_text: "proctor-late-key-r5k01-${run.id}" }
+    cleanup:
+      - id: project-gone
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/r5k01-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

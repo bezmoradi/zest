@@ -35,7 +35,7 @@ func findSkills(ctx context.Context, root string, rules instructionRules) instru
 	return found.With(builtInGuide())
 }
 
-func addSkills(ctx context.Context, registry agentports.ToolRegistry, root string, paths configs.Paths, secrets []string, sanitizer contracts.Sanitizer, sink agentports.EventSink) (agentdomain.Skills, agentports.SkillCommands, error) {
+func addSkills(ctx context.Context, registry agentports.ToolRegistry, root string, paths configs.Paths, secrets func() []string, sanitizer contracts.Sanitizer, sink agentports.EventSink) (agentdomain.Skills, agentports.SkillCommands, error) {
 	found := findSkills(ctx, root, newInstructionRules(paths))
 	for _, notice := range append(slices.Clone(found.Notices), commandClashes(found)...) {
 		if err := sink.Emit(agentdomain.Event{Kind: agentdomain.EventNotice, Text: notice}); err != nil {

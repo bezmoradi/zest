@@ -29,6 +29,12 @@ func (m *keyMemory) add(keys ...string) {
 	}
 }
 
+func (m *keyMemory) all() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Clone(m.keys)
+}
+
 func (m *keyMemory) hideIn(text string) (string, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

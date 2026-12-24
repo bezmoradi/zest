@@ -109,7 +109,7 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 			rn.noteRepeat(call, out)
 			out = out.WithSavedNote()
 		}
-		out = out.WithoutKeys(rn.cfg.HiddenKeys)
+		out = out.WithoutKeys(rn.cfg.HiddenKeys())
 		if out.Status == domain.StatusNotRun && !rn.shown[call.ID] {
 			if err := rn.showUnrun(call); err != nil && h == nil {
 				h = &halt{end: outputError(err), rest: domain.NotRunInterrupted}
@@ -265,7 +265,7 @@ func (rn *run) traceUnrun(call conversation.ToolCall, out domain.Outcome) {
 	}
 	rn.trace("tool", "call_id", call.ID, "tool", name, "status", string(resultStatus(out)), "duration_ms", int64(0),
 		"arguments", rn.tracedArguments(call),
-		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys).Content }))
+		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys()).Content }))
 }
 
 func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall, later []conversation.ToolCall, denied *bool) (*admittedCall, domain.Outcome, *halt) {
@@ -470,7 +470,7 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 	}
 	rn.trace("tool", "call_id", a.id, "tool", a.prepared.Tool, "status", string(resultStatus(out)), "duration_ms", since(r.started),
 		"arguments", rn.tracedArguments(a.call),
-		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys).Content }))
+		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys()).Content }))
 	if err := rn.emitHelperEvents(a.id); err != nil {
 		return out, haltFor(err)
 	}

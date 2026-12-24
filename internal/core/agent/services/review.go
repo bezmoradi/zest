@@ -50,7 +50,7 @@ func (r *Runner) Review(ctx context.Context, req domain.ReviewRequest) domain.Re
 	}
 	defer r.endActiveRun()
 	r.mu.Lock()
-	req.Focus = domain.HideKeysInProse(req.Focus, r.cfg.HiddenKeys)
+	req.Focus = domain.HideKeysInProse(req.Focus, r.cfg.HiddenKeys())
 	req.Prompts = append(append(slices.Clone(r.cfg.EarlierPrompts), req.Prompts...), r.typed...)
 	r.mu.Unlock()
 	end := rn.review(req)
@@ -116,7 +116,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 		}
 		return domain.ReviewEnd{Reason: domain.EndError, Message: "/review couldn't read the change: " + err.Error()}
 	}
-	change.Diff = domain.HideKeysInProse(change.Diff, rn.cfg.HiddenKeys)
+	change.Diff = domain.HideKeysInProse(change.Diff, rn.cfg.HiddenKeys())
 	reviewers, skipped := domain.SelectReviewers(rn.deps.ReviewPrompts, change)
 	diffFile := ""
 	if len(change.Diff) > domain.ReviewInlineMax {

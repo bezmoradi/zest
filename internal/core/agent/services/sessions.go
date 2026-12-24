@@ -42,7 +42,7 @@ type SessionDeps struct {
 type SessionConfig struct {
 	ZestVersion           string
 	ResendInterruptedOnce bool
-	HiddenKeys            []string
+	HiddenKeys            func() []string
 	WaysOn                domain.WaysOn
 }
 

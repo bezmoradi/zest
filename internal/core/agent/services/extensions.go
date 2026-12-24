@@ -108,7 +108,7 @@ func unavailable(e domain.ActiveExtension) error {
 func (rn *run) checkKind(prepared domain.PreparedCall, e domain.ActiveExtension) (domain.CheckInput, bool) {
 	a := prepared.Action
 	in := domain.CheckInput{Tool: prepared.Tool, CallID: prepared.CallID, Root: rn.cfg.SessionRoot}
-	keys := rn.cfg.HiddenKeys
+	keys := rn.cfg.HiddenKeys()
 	switch {
 	case a.Kind == permission.ActionCommand && e.Checks(prepared.Tool):
 		in.Kind = domain.KindCommandCheck
@@ -260,11 +260,11 @@ func (rn *run) filterOutcome(a *admittedCall, r toolRun, ran error, out *domain.
 	}
 	raw := *out.Raw
 	if saveErr == nil && path == "" {
-		path, saveErr = rn.saveOriginal(a.id, domain.HideKeys(raw.Original(), rn.cfg.HiddenKeys))
+		path, saveErr = rn.saveOriginal(a.id, domain.HideKeys(raw.Original(), rn.cfg.HiddenKeys()))
 	}
 	if saveErr != nil {
 		run := domain.ExtensionRun{Entry: r.filters[0].Name, SHA256: r.filters[0].SHA256, Kind: domain.KindOutputFilter, CallID: a.id, Status: domain.RunFailed,
-			Reason: domain.ReasonOriginalNotSaved, Detail: domain.HideKeys("the original couldn't be saved: "+saveErr.Error(), rn.cfg.HiddenKeys)}
+			Reason: domain.ReasonOriginalNotSaved, Detail: domain.HideKeys("the original couldn't be saved: "+saveErr.Error(), rn.cfg.HiddenKeys())}
 		return rn.withhold(out, run)
 	}
 	current := raw
@@ -279,7 +279,7 @@ func (rn *run) filterOutcome(a *admittedCall, r toolRun, ran error, out *domain.
 			if err := rn.snapshotBeforeExtension(f); err != nil {
 				return haltFor(err)
 			}
-			in := domain.FilterInput{Tool: a.prepared.Tool, CallID: a.id, Root: rn.cfg.SessionRoot, Raw: current.ForExtension(rn.cfg.HiddenKeys, f.MaxInputBytes)}
+			in := domain.FilterInput{Tool: a.prepared.Tool, CallID: a.id, Root: rn.cfg.SessionRoot, Raw: current.ForExtension(rn.cfg.HiddenKeys(), f.MaxInputBytes)}
 			scope := rn.doorScope(a.id, domain.KindOutputFilter, a.prepared.Tool)
 			reply, err = rn.deps.Filters.Filter(rn.ctx, scope, rn.doors, f, in)
 			if derr := rn.doorsEnded(scope, f.Name); derr != nil {
@@ -389,5 +389,5 @@ func (rn *run) extensionShown(text string) string {
 }
 
 func (rn *run) hideAsShown(text string) string {
-	return domain.HideAsShown(text, func(text string) string { return domain.HideKeys(text, rn.cfg.HiddenKeys) }, rn.deps.Sanitizer.Sanitize)
+	return domain.HideAsShown(text, func(text string) string { return domain.HideKeys(text, rn.cfg.HiddenKeys()) }, rn.deps.Sanitizer.Sanitize)
 }
