@@ -5,7 +5,7 @@ This page is for working on Zest itself. [CLAUDE.md](../CLAUDE.md) holds the rul
 ## Setup
 
 - Go at the version in `go.mod` (1.27.5). With `GOTOOLCHAIN=auto`, an older Go downloads it on first build.
-- git, and for the specs, a Proctor 0.24 release (`proctor version`) and Docker.
+- git, and for the specs, a Proctor 0.28 release (`proctor version`) and Docker.
 - The Git hooks, once per clone, which its worktrees share:
 
   ```sh
@@ -157,7 +157,7 @@ Bubble Tea draws Zest's input, lists and panels as an inline frame below the con
 | gitleaks | v8.30.1 | `scripts/lint.sh` (image below) |
 | markdownlint-cli2 | v0.24.2 | `scripts/lint.sh` (image below) |
 | typos | 1.53.0 | `scripts/lint.sh`, with the SHA-256 of each download: `x86_64-unknown-linux-musl` `e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace651058e762681`, `aarch64-unknown-linux-musl` `836dc050ba38f728ec8ed35ecb6d47d2959a8a6a9f22003c2dac0e08e605f7e6`, `x86_64-apple-darwin` `5324d78ad8e0ee0579e515fdfb473c5730b5c76ebbc3da99832f5c48bd08e3b2`, `aarch64-apple-darwin` `a4877e9ec7062dcd4115a65184c31452dbdc59f06e42c81e13a2230710d92717` |
-| Proctor | 0.24 (`requires.proctor` in all three suites; CI installs the newest 0.24 release) | `proctor/proctor.yaml`, `proctor-docker/proctor.yaml`, `proctor-macos/proctor.yaml`, `.github/workflows/proctor.yml`, `.github/workflows/claude-code-review.yml` |
+| Proctor | 0.28 (`requires.proctor` in all three suites; CI installs the newest 0.28 release) | `proctor/proctor.yaml`, `proctor-docker/proctor.yaml`, `proctor-macos/proctor.yaml`, `.github/workflows/proctor.yml`, `.github/workflows/claude-code-review.yml` |
 
 Workflow actions are pinned by commit SHA:
 

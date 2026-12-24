@@ -23,7 +23,7 @@ defaults:
     shell: bash
 
 env:
-  PROCTOR_SERIES: "0.24"
+  PROCTOR_SERIES: "0.28"
   OWNER: bezmoradi
   TEST_IMAGE: zest-proctor:tested
 
