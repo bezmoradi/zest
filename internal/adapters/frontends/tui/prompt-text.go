@@ -393,7 +393,7 @@ func (m *model) withdrawPrompt() {
 
 func (m *model) backToAnswers() {
 	m.approval.texting = false
-	m.approval.draft = false
+	m.approval.draft = strings.TrimSpace(m.input.Value()) != ""
 	m.approval.quiet = time.Now()
 	m.input.Blur()
 	m.markApprovalSeen()
@@ -408,6 +408,7 @@ func (m *model) sendText(queue bool) tea.Cmd {
 	if m.run == nil || strings.TrimSpace(m.input.Value()) == "" {
 		m.approval.sent = true
 		m.backToAnswers()
+		m.approval.draft = false
 	}
 	return cmd
 }

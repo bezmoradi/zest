@@ -1173,8 +1173,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Leave read-only mode?\n", "y leave · n or Esc stay"] }
-          excludes: { $.stdout_text: ["read-only: off", "keep it and answer", "your text:"] }
+          contains: { $.stdout_text: ["Leave read-only mode?\n", "y leave · n or Esc stay", "┃ your text: try the tests\n"] }
+          excludes: { $.stdout_text: ["read-only: off", "keep it and answer"] }
       - id: yes-and-more
         do: zest.run
         wait: 1s
