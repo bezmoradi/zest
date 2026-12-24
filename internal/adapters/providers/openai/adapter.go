@@ -6,7 +6,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"net/http"
 	"strings"
 	"sync/atomic"
@@ -21,8 +20,6 @@ import (
 
 const (
 	requestTimeout = 60 * time.Minute
-	minBackoff     = 500 * time.Millisecond
-	maxBackoff     = 8 * time.Second
 	maxRetryAfter  = 60 * time.Second
 	compactTask    = "Write a summary of the conversation so far, so the work can continue from the summary alone."
 	compactClosing = "Answer with the summary only, as text; call no tools."
@@ -222,7 +219,7 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, onT
 			a.trace(scope, "request_failed", "attempt", attempt, "status", pe.Status, "request_id", pe.RequestID, "first_byte_ms", t.firstByte.Milliseconds(), "duration_ms", took.Milliseconds(), "error", pe.Message)
 			return attemptResult{}, pe
 		}
-		wait := backoff(attempt, r.wait)
+		wait := wire.RetryWait(attempt, r.wait)
 		a.trace(scope, "retry", "attempt", attempt, "status", pe.Status, "request_id", pe.RequestID, "wait_ms", wait.Milliseconds(), "error", pe.Message)
 		a.logger.Warn(ctx, "retrying the model request", "session", scope.SessionID, "kind", pe.Kind.String(), "status", pe.Status, "request_id", pe.RequestID, "error", pe.Message, "wait", wait.String())
 		req.Waits(pe.Kind, wait)
@@ -237,14 +234,6 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, onT
 		case <-timer.C:
 		}
 	}
-}
-
-func backoff(attempt int, hint time.Duration) time.Duration {
-	if hint > 0 {
-		return hint
-	}
-	d := min(minBackoff<<(attempt-1), maxBackoff)
-	return d - time.Duration(rand.Float64()*0.25*float64(d))
 }
 
 func (a *Adapter) trace(scope domain.TraceScope, kind string, fields ...any) {

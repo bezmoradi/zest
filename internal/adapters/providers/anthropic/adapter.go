@@ -20,8 +20,6 @@ const (
 	requestTimeout = 60 * time.Minute
 	apiVersion     = "2026-10-21"
 	betaFeatures   = "thinking-binding-controls-2026-08-01"
-	minBackoff     = 500 * time.Millisecond
-	maxBackoff     = 8 * time.Second
 	maxRetryAfter  = 60 * time.Second
 )
 

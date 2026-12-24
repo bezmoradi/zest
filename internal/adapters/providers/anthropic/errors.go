@@ -3,10 +3,8 @@ package anthropic
 import (
 	"encoding/json/v2"
 	"fmt"
-	"math/rand/v2"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -161,13 +159,4 @@ func isSpendLimit(body apiErrorBody) bool {
 		}
 	}
 	return false
-}
-
-func backoff(attempt int, hint time.Duration) time.Duration {
-	if hint > 0 {
-		return hint
-	}
-	d := minBackoff << attempt
-	d -= time.Duration(rand.Float64() * 0.25 * float64(d))
-	return min(max(d, minBackoff), maxBackoff)
 }
