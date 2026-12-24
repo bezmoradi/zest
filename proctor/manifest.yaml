@@ -251,3 +251,5 @@ specifications:
     path: specs/approval-keys.yaml
   - id: undo-everyday
     path: specs/undo-everyday.yaml
+  - id: edit-everyday
+    path: specs/edit-everyday.yaml
