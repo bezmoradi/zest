@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"io/fs"
 	"iter"
 	"path"
 	"path/filepath"
@@ -52,17 +51,18 @@ var (
 	}
 	rsyncOptions = options{
 		exact: true,
-		short: table(map[option][]byte{optValue: []byte("BMTef@"), optCheck: []byte("n")}),
+		short: table(map[option][]byte{optValue: []byte("BMTef@"), optCheck: []byte("n"), optWholePaths: []byte("R")}),
 		long: table(map[option][]string{
 			optCheck: {"dry-run"},
 			optValue: {
 				"address", "backup-dir", "block-size", "bwlimit", "checksum-choice", "checksum-seed", "chmod", "chown", "compare-dest", "compress-choice", "compress-level", "contimeout", "copy-as",
-				"copy-dest", "debug", "early-input", "exclude", "exclude-from", "files-from", "filter", "groupmap", "iconv", "include", "include-from", "info", "link-dest", "log-file",
+				"copy-dest", "debug", "early-input", "exclude", "exclude-from", "filter", "groupmap", "iconv", "include", "include-from", "info", "link-dest", "log-file",
 				"log-file-format", "max-alloc", "max-delete", "max-size", "min-size", "modify-window", "only-write-batch", "out-format", "outbuf", "partial-dir", "password-file", "port",
 				"protocol", "read-batch", "remote-option", "rsh", "rsync-path", "skip-compress", "sockopts", "stop-after", "stop-at", "suffix", "temp-dir", "timeout", "usermap", "write-batch",
 			},
-			optSources: {"remove-sent-files", "remove-source-files"},
-			optExtras:  {"del", "delete", "delete-after", "delete-before", "delete-delay", "delete-during", "delete-excluded", "delete-missing-args"},
+			optWholePaths: {"files-from", "relative"},
+			optSources:    {"remove-sent-files", "remove-source-files"},
+			optExtras:     {"del", "delete", "delete-after", "delete-before", "delete-delay", "delete-during", "delete-excluded", "delete-missing-args"},
 		}),
 	}
 	curlOptions = options{
@@ -165,35 +165,16 @@ func (a arguments) destination() (string, []string) {
 	return a.operands[last], a.operands[:last]
 }
 
-func deletedBy(name string, args []string) ([]string, bool) {
-	if name != "mv" && name != "rsync" {
-		return nil, false
-	}
-	if name == "mv" {
+func (s Spot) deletedBy(name string, args []string, call Call) ([]string, bool) {
+	switch name {
+	case "mv":
 		_, sources := moveOptions.joinedArguments(args).destination()
 		return sources, true
+	case "rsync":
+		given := rsyncOptions.joinedArguments(args)
+		return s.synced(args, call).deletes(), given.has(optSources) || given.has(optExtras)
 	}
-	out, emptied := synced(args)
-	if emptied != "" {
-		out = append(slices.Clone(out), emptied)
-	}
-	given := rsyncOptions.joinedArguments(args)
-	return out, given.has(optSources) || given.has(optExtras)
-}
-
-func synced(args []string) (taken []string, emptied string) {
-	given := rsyncOptions.joinedArguments(args)
-	folder, sources := given.destination()
-	if given.has(optSources) {
-		taken = sources
-	}
-	if given.has(optExtras) && folder != "" && !onOtherMachine(folder) {
-		emptied = folder
-		if !Unread(folder) && !entersFolder(folder) {
-			emptied += "/"
-		}
-	}
-	return taken, emptied
+	return nil, false
 }
 
 func syncPreviews(args []string) bool {
@@ -215,35 +196,6 @@ func hostInVariable(read string) string {
 		return read
 	}
 	return "host"
-}
-
-func excludedFromSync(args []string) []string {
-	var out []string
-	for i, arg := range args {
-		option, value, attached := strings.Cut(arg, "=")
-		switch {
-		case option == "--delete-excluded", strings.HasPrefix(option, "--include"), option == "--filter", shortFlag(arg, 'f', rsyncValues), shortFlag(arg, 'F', rsyncValues):
-			return nil
-		case option == "--exclude" && !attached:
-			out = append(out, wordAt(args, i+1))
-		case option == "--exclude":
-			out = append(out, value)
-		}
-	}
-	return out
-}
-
-func excludes(patterns []string, rel string, entry fs.DirEntry) bool {
-	return slices.ContainsFunc(patterns, func(pattern string) bool {
-		pattern, onlyFolders := strings.CutSuffix(pattern, "/")
-		switch {
-		case onlyFolders && !entry.IsDir():
-			return false
-		case strings.Contains(pattern, "/"):
-			return strings.TrimPrefix(pattern, "/") == rel
-		}
-		return namedExactly(pattern, entry.Name()) == surely
-	})
 }
 
 type writtenPath struct {

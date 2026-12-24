@@ -14,7 +14,10 @@ import (
 	"github.com/bezmoradi/zest/internal/core/permission/ports"
 )
 
-const literalOnlyChars = "\\*?[]{}~#"
+const (
+	literalOnlyChars = "\\*?[]{}~#"
+	maxListFile      = 256 << 10
+)
 
 type IgnoredFiles interface {
 	Ignored(path string, effort *domain.Effort) domain.IgnoreFinding
@@ -54,7 +57,7 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 		return domain.Classification{Unreadable: true}
 	}
 	links := contain.NewResolver()
-	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder, Exists: contain.Exists}
+	out := domain.Classification{Hints: hints(links, file, sessionRoot), RealPath: links.RealPath, IsFolder: contain.IsFolder, Exists: contain.Exists, ReadText: readText}
 	home, homeSet := c.home()
 	w := newWalker(effort, script, home, homeSet)
 	w.walk(file)
@@ -78,6 +81,15 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 		out.QuotedWord = true
 	}
 	return out
+}
+
+func readText(path string) (string, bool) {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxListFile {
+		return "", false
+	}
+	text, err := os.ReadFile(path)
+	return string(text), err == nil
 }
 
 func (c Classifier) userHome(name string) (string, bool) {

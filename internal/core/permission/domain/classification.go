@@ -84,6 +84,7 @@ type Classification struct {
 	RealPath   func(path string) (string, bool)
 	IsFolder   func(path string) bool
 	Exists     func(path string) bool
+	ReadText   func(path string) (text string, ok bool)
 	Ignored    func(path string, effort *Effort) IgnoreFinding
 	WalkFolder FolderWalk
 	Expand     func(pattern string, settings GlobSettings, effort *Effort) (found []string, whole bool)

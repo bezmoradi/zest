@@ -27,6 +27,7 @@ const (
 	optPacks
 	optSources
 	optExtras
+	optWholePaths
 	optCode
 	optCheck
 	optTells

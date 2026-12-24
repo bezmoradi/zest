@@ -433,7 +433,7 @@ func (s Spot) removals(commands []Call) []removal {
 				out = append(out, removal{targets: inner.entered(), folders: true})
 			}
 		}
-		if targets, _ := deletedBy(name, args); len(targets) > 0 {
+		if targets, _ := s.deletedBy(name, args, command); len(targets) > 0 {
 			out = append(out, removal{targets: targets, folders: true, moves: name == "mv"})
 		}
 	}
