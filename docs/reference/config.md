@@ -371,7 +371,7 @@ The notes are sent to the model again, in a `<session-notes>` block framed as th
 
 ## Desktop notifications
 
-In the interactive session, Zest lets you know when it needs you: when an approval prompt appears, and when a run ends and Zest waits for your next prompt. It writes an escape code to the terminal, and the terminal shows the notification; Zest runs no program for it. The text is always `Zest needs your approval` or `Zest finished`, with no command, path or model text, since a notification can show on a locked screen. `--print` and `--output jsonl` never notify.
+In the interactive session, Zest lets you know when it needs you: when an approval prompt appears, when an extension asks you a question, and when a run ends and Zest waits for your next prompt. It writes an escape code to the terminal, and the terminal shows the notification; Zest runs no program for it. The text is always `Zest needs your approval`, `An extension has a question for you` or `Zest finished`, with no command, path or model text, since a notification can show on a locked screen. `--print` and `--output jsonl` never notify.
 
 With `ui.notify = "auto"`, Zest picks the code from the terminal it recognizes by its environment variables:
 
