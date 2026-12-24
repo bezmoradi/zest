@@ -97,14 +97,14 @@ func (m *model) goOn(finished, wake bool) tea.Cmd {
 	if wake {
 		return tea.Batch(next, m.wakeIfDue())
 	}
-	m.holdIfDue()
+	m.holdIfDue(agentdomain.WakeAfterStop)
 	return next
 }
 
-func (m *model) holdIfDue() {
+func (m *model) holdIfDue(why string) {
 	if m.wakeDue() {
-		m.holdNews(cmp.Or(m.session.Runner.WakeRefusal(), agentdomain.WakeAfterStop))
-		m.heldAfterStop = true
+		m.holdNews(cmp.Or(m.session.Runner.WakeRefusal(), why))
+		m.heldBecause = why
 	}
 }
 
@@ -114,11 +114,11 @@ func (m *model) holdNews(why string) {
 }
 
 func (m *model) releaseNews() {
-	m.heldFor, m.heldAfterStop = "", false
+	m.heldFor, m.heldBecause = "", ""
 }
 
 func (m *model) releaseIfLifted() bool {
-	if m.heldFor == "" || m.heldFor == agentdomain.WakeAfterStop || m.session.Runner.WakeRefusal() == m.heldFor {
+	if m.heldFor == "" || m.heldFor == m.heldBecause || m.session.Runner.WakeRefusal() == m.heldFor {
 		return false
 	}
 	m.releaseNews()
@@ -126,12 +126,12 @@ func (m *model) releaseIfLifted() bool {
 }
 
 func (m *model) goOnIfLifted() tea.Cmd {
-	afterStop := m.heldAfterStop
+	why := m.heldBecause
 	if !m.canWake() || !m.releaseIfLifted() {
 		return nil
 	}
-	if afterStop {
-		m.holdIfDue()
+	if why != "" {
+		m.holdIfDue(why)
 		return nil
 	}
 	return m.wakeIfDue()

@@ -10,7 +10,10 @@ import (
 const (
 	wakeHeld         = "a watched background command has news, but no turn starts for it"
 	WakeNoLongerFits = wakeHeld + ": the conversation no longer fits the model's context window. /compact makes room, and the model then gets the news; /new starts a new session."
-	WakeAfterStop    = wakeHeld + " now, because the last request didn't finish. The next turn, such as the one your next message starts, brings the model the news."
+	wakeNextTurn     = ". The next turn, such as the one your next message starts, brings the model the news."
+	WakeAfterStop    = wakeHeld + " now, because the last request didn't finish" + wakeNextTurn
+	WakeAfterOpening = wakeHeld + " now, because it came while the session you stopped was opening" + wakeNextTurn
+	WakeAfterSwitch  = wakeHeld + " now, because it came before you switched the model" + wakeNextTurn
 )
 
 type Budget struct {

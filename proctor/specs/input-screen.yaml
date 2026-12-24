@@ -4326,7 +4326,7 @@ scenarios:
           contains: { "$.entries[0].body.messages[-1].content[-1].text": ["steer line 1\nsteer line 2\n", "steer line 5"] }
 
   - id: ins-63-draft-behind-an-edited-prompt
-    name: "when a run is stopped while an older prompt is being edited, the queued prompt comes back with the draft and the edited prompt, each on its own line, and the pasted text in the draft is sent whole"
+    name: "when a run is stopped while an older prompt is being edited, the queued prompt comes back with the draft and the edited prompt, an empty line between each, and the pasted text in the draft is sent whole"
     steps:
       - id: file-1
         do: zest.run
@@ -4471,7 +4471,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› queued prompt ins63\n  my draft [pasted text, 5 lines]\n", "cursor-row=  old prompt ins63 edited\n"] }
+          contains: { $.stdout_text: ["› queued prompt ins63\n\n  my draft [pasted text, 5 lines]\n\n  old prompt ins63 edited\n", "cursor-row=  old prompt ins63 edited\n"] }
       - id: late
         do: anthropic.respond
         as: late
@@ -4497,7 +4497,7 @@ scenarios:
         with: { after: "${later}", where: { $.route: "messages" } }
         expect:
           equal: { $.count: 1 }
-          contains: { "$.entries[0].body.messages[-1].content[-1].text": ["queued prompt ins63\nmy draft draft line 1\n", "draft line 5\nold prompt ins63 edited"] }
+          contains: { "$.entries[0].body.messages[-1].content[-1].text": ["queued prompt ins63\n\nmy draft draft line 1\n", "draft line 5\n\nold prompt ins63 edited"] }
 
   - id: ins-64-draft-after-an-older-prompt-is-sent
     name: "after an older prompt is sent while a draft waits behind it, Down on the empty input brings the draft back, also when the older prompt was queued during a run"
@@ -5814,7 +5814,7 @@ scenarios:
         expect: {"equal": {"$.unmatched": 0, "$.count": 2}}
 
   - id: ins-71-unsent-text-comes-back
-    name: "when the window closes during a run, the queued message and the draft with its paste are back in the input when the session opens again, one line each, with the API key hidden, and nothing is sent until Enter; the file they waited in is private, stays while they are only back in the input and goes once they are sent, and a later close keeps nothing"
+    name: "when the window closes during a run, the queued message and the draft with its paste are back in the input when the session opens again, an empty line between them, with the API key hidden, and nothing is sent until Enter; the file they waited in is private, stays while they are only back in the input and goes once they are sent, and a later close keeps nothing"
     steps:
       - id: answer
         do: anthropic.respond
@@ -5928,7 +5928,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› queued [Zest's API key, hidden]\n", "cursor-row=  draft [pasted text, 12 lines]\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)  what you hadn't sent is back in the input(?s:\n.*)"}, "excludes": {"$.stdout_text": ["Ctrl+C to stop"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› queued [Zest's API key, hidden]\n\n  draft [pasted text, 12 lines]\n", "cursor-row=  draft [pasted text, 12 lines]\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)  what you hadn't sent is back in the input(?s:\n.*)"}, "excludes": {"$.stdout_text": ["Ctrl+C to stop"]}}
       - id: still-kept
         do: files.read
         with: {"root": "state", "path": "keys/ins71-${run.id}/sessions/${id}.drafts.json"}
@@ -5945,7 +5945,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› queued [Zest's API key, hidden]\n", "cursor-row=  draft [pasted text, 12 lines]\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› queued [Zest's API key, hidden]\n\n  draft [pasted text, 12 lines]\n", "cursor-row=  draft [pasted text, 12 lines]\n"]}}
       - id: again
         do: anthropic.respond
         as: again
@@ -9283,7 +9283,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the queued prompts are back"]}, "matches": {"$.stdout_text": "(?s).*\n› (?:queued\n  mine|mine\n  queued)\n.*"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the queued prompts are back"]}, "matches": {"$.stdout_text": "(?s).*\n› (?:queued\n\n  mine|mine\n\n  queued)\n.*"}}
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}

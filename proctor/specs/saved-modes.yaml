@@ -651,3 +651,225 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["config reloaded\n", "waits for a restart of Zest: agent.builder, agent.autopilot, agent.read_only\n"] }
           excludes: { $.stdout_text: other settings }
+
+  - id: sh-61-reload-after-a-saved-effort-and-builder
+    name: "an effort and builder mode saved from the terminal UI are in use, so /reload has nothing to say about them, also when Zest was started with --effort; the next session's record names the saved effort"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sh61-${run.id}/config.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/sh61-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Answer sh61 for ${run.id}."}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sh61-${run.id}/keep.txt", "keep\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-written
+        do: files.read
+        with: {"root": "project", "path": "sh61-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "keep\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "sh61-${run.id}", "100", "50", "sh61-${run.id}", "sh61-${run.id}", "--effort=high"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}
+      - id: reload-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh61-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: same
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["config reloaded: nothing changed\n", "cursor-row=› Ask Zest to do something\n"]}
+      - id: effort-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh61-${run.id}", "/effort low"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: effort-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: scope
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["effort low"]}
+          excludes: {"$.stdout_text": ["✓ effort low"]}
+      - id: default
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: effort-saved
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["✓ effort low from the next request, and saved for new sessions\n", "cursor-row=› Ask Zest to do something\n"]}
+      - id: settings-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh61-${run.id}", "/settings"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: rows
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["› Autopilot", "  Builder          off\n"]}
+      - id: builder
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["press", "sh61-${run.id}", "150", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: builder-list
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["Builder · ↑↓ to move"]}
+      - id: builder-on
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["press", "sh61-${run.id}", "150", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: builder-scope
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["Builder on · ↑↓ and Enter"]}
+      - id: builder-default
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: builder-saved
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["✓ builder on from the next prompt, and saved for new sessions\n"]}
+      - id: close
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}
+      - id: in-the-file
+        do: files.read
+        with: {"root": "state", "path": "keys/sh61-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["effort = \"low\"", "builder = true"]}}
+      - id: clear
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "C-l"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: again-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh61-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: again-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["✓ new session ", "cursor-row=› Ask Zest to do something\n"]}
+        save: {"sid": {"from": "$.stdout_text", "capture": "new session ([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: reload-2-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh61-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-2-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: nothing
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          matches: {"$.stdout_text": "(?s).*✓ new session .*› /reload\n[^\n]*config reloaded: nothing changed\n.*"}
+          excludes: {"$.stdout_text": ["waits for a restart"]}
+      - id: prompt-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh61-${run.id}", "Prompt sh61 for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["Answer sh61 for ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}
+          excludes: {"$.stdout_text": ["Ctrl+C to stop"]}
+      - id: record
+        do: files.read
+        with: {"root": "state", "path": "keys/sh61-${run.id}/sessions/${sid}.jsonl", "format": "lines"}
+        expect: {"contains": {"$.lines[1]": "{\"name\":\"effort\",\"value\":\"low\"}"}}
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.output_config.effort": "low"}}

@@ -185,13 +185,13 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	if err != nil {
 		return tui.Reloaded{}, err
 	}
-	if r.flagEffort != "" {
-		fresh.Effort = r.flagEffort
-	}
 	s := r.sessions
 	s.mu.Lock()
 	old, tables, active, root := s.cfg, maps.Clone(s.providerTables), s.extensions.active, s.root
 	s.mu.Unlock()
+	if r.flagEffort != "" && old.Effort == r.flagEffort {
+		fresh.Effort = r.flagEffort
+	}
 	if fresh.Shell != old.Shell {
 		if err := locateShell(fresh.Shell, root); err != nil {
 			return tui.Reloaded{}, &tui.FileError{What: "config", Path: fresh.Paths.UserConfig(), Problem: err.Error()}

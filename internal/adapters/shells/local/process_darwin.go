@@ -26,7 +26,11 @@ func processStartTime(pid int) (time.Time, error) {
 	return time.Unix(start.Sec, int64(start.Usec)*int64(time.Microsecond)), nil
 }
 
-func killAdopted(bool, bool) (bool, error) {
+func nextMark() string {
+	return ""
+}
+
+func killAdopted(*endedCommand) (bool, error) {
 	return false, nil
 }
 

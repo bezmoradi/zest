@@ -360,24 +360,22 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return code, err
 	}
-	stopped, err := sessions.stopBackground()
-	if err != nil {
-		if code == agentdomain.ExitSuccess {
-			code = agentdomain.ExitError
-		}
-		return code, err
+	stopped, stopErr := sessions.stopBackground()
+	if stopErr != nil && code == agentdomain.ExitSuccess {
+		code = agentdomain.ExitError
 	}
 	if stopped > 0 {
 		if err := printNotice(stderr, stoppedShells(stopped)); err != nil {
-			return agentdomain.ExitError, err
+			return agentdomain.ExitError, errors.Join(stopErr, err)
 		}
 	}
-	if err := continueLine(out, store, ui.LastSession(), opts.resumeFlag(cfg)); err != nil {
+	last, forkedFrom := ui.LastSession()
+	if err := continueLine(out, store, opts.resumeFlag(cfg), last, forkedFrom); err != nil {
 		if err := printNotice(stderr, "warning: "+sanitizer.Sanitize(err.Error())); err != nil {
-			return agentdomain.ExitError, err
+			return agentdomain.ExitError, errors.Join(stopErr, err)
 		}
 	}
-	return code, nil
+	return code, stopErr
 }
 
 func (s *uiSessions) closer(runner *agentservices.Runner, id string) func() error {
@@ -389,19 +387,22 @@ func (s *uiSessions) closer(runner *agentservices.Runner, id string) func() erro
 	}
 }
 
-func continueLine(out io.Writer, store *jsonl.Store, id, flag string) error {
-	if id == "" {
+func continueLine(out io.Writer, store *jsonl.Store, flag string, ids ...string) error {
+	for _, id := range ids {
+		if id == "" {
+			continue
+		}
+		saved, err := store.Exists(id)
+		if err != nil {
+			return fmt.Errorf("couldn't check whether the journal of session %s was saved, to print how to continue it: %w", id, err)
+		}
+		if !saved {
+			continue
+		}
+		if _, err := fmt.Fprintf(out, "Continue: %s\n", resumeCommand(flag, id)); err != nil {
+			return fmt.Errorf("printing how to continue the session: %w", err)
+		}
 		return nil
-	}
-	saved, err := store.Exists(id)
-	if err != nil {
-		return fmt.Errorf("couldn't check whether the journal of session %s was saved, to print how to continue it: %w", id, err)
-	}
-	if !saved {
-		return nil
-	}
-	if _, err := fmt.Fprintf(out, "Continue: %s\n", resumeCommand(flag, id)); err != nil {
-		return fmt.Errorf("printing how to continue the session: %w", err)
 	}
 	return nil
 }

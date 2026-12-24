@@ -67,6 +67,7 @@ type serverCall struct {
 type webTracker struct {
 	calls map[string]serverCall
 	done  []domain.WebCall
+	clean func(text string) string
 }
 
 func (t *webTracker) see(raw []byte) (domain.WebCall, bool, error) {
@@ -116,7 +117,7 @@ func (t *webTracker) see(raw []byte) (domain.WebCall, bool, error) {
 		if err := json.Unmarshal(head.Content, &failure); err != nil {
 			return domain.WebCall{}, false, fmt.Errorf("a %s block's content can't be decoded: %s", kind.Type, wire.JSONProblem(err))
 		}
-		call.Error = failure.ErrorCode
+		call.Error = t.clean(failure.ErrorCode)
 	}
 	if webKind == domain.WebSearch && call.Error == "" {
 		call.CostMicroUSD = webSearchMicroUSD

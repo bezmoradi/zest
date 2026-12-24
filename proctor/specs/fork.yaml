@@ -2071,3 +2071,182 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 5, $.unmatched: 0 } }
+
+  - id: sh-60-leaving-a-fork-names-its-session
+    name: "leaving Zest right after /fork, before the fork has a prompt, prints the Continue line of the session it was forked from; once a prompt was sent in the fork, the line names the fork"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "First answer for ${run.id}."}}
+            - {"anthropic": {"text": "Second answer for ${run.id}."}}
+            - {"anthropic": {"text": "Fork answer for ${run.id}."}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sh60-${run.id}/keep.txt", "keep\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-written
+        do: files.read
+        with: {"root": "project", "path": "sh60-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "keep\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "sh60-${run.id}", "100", "50", "sh60-${run.id}", "sh60-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}
+      - id: one-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh60-${run.id}", "First sh60 for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["First answer for ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}
+          excludes: {"$.stdout_text": ["Ctrl+C to stop"]}
+      - id: two-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh60-${run.id}", "Second sh60 for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["Second answer for ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}
+          excludes: {"$.stdout_text": ["Ctrl+C to stop"]}
+      - id: fork-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh60-${run.id}", "/fork 2"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: forked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["✓ forked session ", "cursor-row=› Second sh60 for ${run.id}\n"]}
+        save: {"sid": {"from": "$.stdout_text", "capture": "from prompt 2 of ([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: clear
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "C-u"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}
+      - id: leave-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh60-${run.id}", "/exit"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: leave-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: way-back
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          matches: {"$.stdout_text": "(?s).*\\nContinue: zest --resume ${sid}\\n.*"}
+      - id: again
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "sh60-${run.id}", "100", "50", "sh60-${run.id}", "sh60-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: resumed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["resumed session ${sid}", "cursor-row=› Ask Zest to do something\n"]}
+      - id: fork-again-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh60-${run.id}", "/fork 2"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-again-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: forked-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["✓ forked session ", "cursor-row=› Second sh60 for ${run.id}\n"]}
+        save: {"fork": {"from": "$.stdout_text", "capture": "forked session ([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["Fork answer for ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}
+          excludes: {"$.stdout_text": ["Ctrl+C to stop"]}
+      - id: leave-fork-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh60-${run.id}", "/exit"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: leave-fork-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-named
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          matches: {"$.stdout_text": "(?s).*\\nContinue: zest --resume ${fork}\\n.*"}
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}

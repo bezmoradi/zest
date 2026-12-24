@@ -150,6 +150,7 @@ type model struct {
 	sessions     Sessions
 	parent       context.Context
 	session      Session
+	forkedFrom   string
 	next         string
 	sessionOnly  map[settingKind]string
 	providerNext string
@@ -160,7 +161,7 @@ type model struct {
 	stops           chan os.Signal
 	watchStop       chan struct{}
 	heldFor         string
-	heldAfterStop   bool
+	heldBecause     string
 	wakeAfterList   bool
 	unicode         unicodeMode
 	away            bool

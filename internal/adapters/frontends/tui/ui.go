@@ -144,6 +144,7 @@ type UI struct {
 	forced    atomic.Bool
 	forcing   chan struct{}
 	last      string
+	origin    string
 }
 
 func New(cfg Config) *UI {
@@ -257,7 +258,7 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	if closeErr != nil {
 		closeErr = fmt.Errorf("close the session journal: %w", closeErr)
 	}
-	u.last = m.session.Info.ID
+	u.last, u.origin = m.session.Info.ID, m.forkedFrom
 	if u.forced.Load() && errors.Is(runErr, tea.ErrProgramKilled) {
 		return agentdomain.ExitInterrupted, errors.Join(keepErr, closeErr)
 	}
@@ -273,8 +274,8 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	return code, nil
 }
 
-func (u *UI) LastSession() string {
-	return u.last
+func (u *UI) LastSession() (id, forkedFrom string) {
+	return u.last, u.origin
 }
 
 func (u *UI) Done() <-chan struct{} {

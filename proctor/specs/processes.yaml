@@ -680,3 +680,62 @@ scenarios:
         expect:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[2].content[0].content": ["exit code: 0", "the command ran, but cleaning up its processes failed: ", "a process is still there after SIGKILL"] }
+
+  - id: sh-66-detached-process-of-a-parallel-command
+    name: "of two hooks that run at the same time, a process the first one detached into a session of its own keeps running when the second hook ends, and is stopped once the first one ends"
+    os: [linux]
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sh66-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"bash\", \"a.sh\"]\nparallel = true\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"bash\", \"b.sh\"]\nparallel = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/sh66-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"bash\", \"a.sh\"]\nparallel = true\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"bash\", \"b.sh\"]\nparallel = true\n"}}
+      - id: first
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/sh66-${run.id}/a.sh", "if [ -e round ]; then if kill -0 \"$(cat pid)\" 2>/dev/null; then echo left > after; else echo stopped > after; fi; exit 0; fi\n(setsid sh -c 'echo $$ > pid; exec sleep 90' >/dev/null 2>&1 </dev/null &)\nn=0; until [ -s pid ] || [ $((n+=1)) -gt 200 ]; do sleep 0.1; done\ntouch detached\nn=0; until [ -e ended ] || [ $((n+=1)) -gt 200 ]; do sleep 0.1; done\nsleep 2; touch round\nif kill -0 \"$(cat pid)\" 2>/dev/null; then echo helper runs; else echo helper gone; fi\nexit 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-written
+        do: files.read
+        with: {"root": "hostile", "path": "sh66-${run.id}/a.sh"}
+        expect: {"equal": {"$.text": "if [ -e round ]; then if kill -0 \"$(cat pid)\" 2>/dev/null; then echo left > after; else echo stopped > after; fi; exit 0; fi\n(setsid sh -c 'echo $$ > pid; exec sleep 90' >/dev/null 2>&1 </dev/null &)\nn=0; until [ -s pid ] || [ $((n+=1)) -gt 200 ]; do sleep 0.1; done\ntouch detached\nn=0; until [ -e ended ] || [ $((n+=1)) -gt 200 ]; do sleep 0.1; done\nsleep 2; touch round\nif kill -0 \"$(cat pid)\" 2>/dev/null; then echo helper runs; else echo helper gone; fi\nexit 1\n"}}
+      - id: second
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/sh66-${run.id}/b.sh", "n=0; until [ -e detached ] || [ $((n+=1)) -gt 200 ]; do sleep 0.1; done\ntouch ended\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-written
+        do: files.read
+        with: {"root": "hostile", "path": "sh66-${run.id}/b.sh"}
+        expect: {"equal": {"$.text": "n=0; until [ -e detached ] || [ $((n+=1)) -gt 200 ]; do sleep 0.1; done\ntouch ended\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"tool_use": {"name": "search", "input": {"name": "*.absent"}}}}
+            - {"anthropic": {"text": "Done sh66 for ${run.id}."}}
+            - {"anthropic": {"text": "Fixed sh66 for ${run.id}."}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: {"command": "ext-print", "args": ["sh66-${run.id}", "Work sh66 for ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/sh66-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: {"$.count": 3, "$.unmatched": 0}
+          contains: {"$.entries[2].body.messages[-1].content[0].text": "helper runs"}
+      - id: after
+        do: files.read
+        with: {"root": "hostile", "path": "sh66-${run.id}/after"}
+        expect: {"equal": {"$.text": "stopped\n"}}

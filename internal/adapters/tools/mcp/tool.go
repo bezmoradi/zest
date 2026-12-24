@@ -402,8 +402,8 @@ func (t *Tool) capped(text string) (string, bool) {
 		return text, false
 	}
 	half := limit / 2
-	head := strings.ToValidUTF8(text[:half], "")
-	rest := text[len(text)-half:]
+	head := strings.ToValidUTF8(text[:domain.BeforeHiddenKey(text, half)], "")
+	rest := text[domain.AfterHiddenKey(text, len(text)-half):]
 	for len(rest) > 0 && !utf8.RuneStart(rest[0]) {
 		rest = rest[1:]
 	}

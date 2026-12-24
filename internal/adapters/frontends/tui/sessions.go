@@ -115,14 +115,14 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	if msg.err != nil {
 		failed := m.openFailed(o, msg.err)
 		if o.stopping {
-			m.holdIfDue()
+			m.holdIfDue(agentdomain.WakeAfterOpening)
 			return failed
 		}
 		return tea.Batch(failed, m.wakeIfDue())
 	}
 	m.resume = ""
 	old := m.session
-	m.session = msg.session
+	m.session, m.forkedFrom = msg.session, ""
 	m.usage = msg.session.Usage
 	m.edits = map[string]permission.EditChange{}
 	m.skillReads = map[string]permission.SkillRead{}
@@ -152,6 +152,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	var opened tea.Cmd
 	switch {
 	case o.purpose == openFork:
+		m.forkedFrom = o.fork.from
 		m.shareWithFork(o.fork.from, msg.session)
 		m.keepResumedImages(msg.session)
 		opened = m.forkOpened(msg.session, o.fork)
@@ -201,7 +202,7 @@ func (m *model) giveFirstBack() tea.Cmd {
 	m.leavePastPrompt()
 	text := m.cfg.Prompt
 	if typed := m.typedText(); typed != "" {
-		text += "\n" + typed
+		text += betweenTexts + typed
 	}
 	m.setInput(text)
 	return nil
