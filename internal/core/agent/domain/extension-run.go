@@ -371,9 +371,14 @@ func (e *RunError) Started() bool { return e.Reason != ReasonNotStarted && !e.Be
 
 func HideKeys(text string, keys []string) string {
 	for _, key := range keys {
-		if key != "" {
-			text = strings.ReplaceAll(text, key, HiddenKey)
+		if key == "" || !strings.Contains(text, key) {
+			continue
 		}
+		parts := strings.Split(text, HiddenKey)
+		for i, part := range parts {
+			parts[i] = strings.ReplaceAll(part, key, HiddenKey)
+		}
+		text = strings.Join(parts, HiddenKey)
 	}
 	return text
 }

@@ -2108,3 +2108,40 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: r4q-12-key-inside-the-placeholder
+    name: "a key that is a word of the text Zest puts in its place is hidden once, and that text stays whole"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "r4q12-${run.id}.txt" } } } }
+            - { anthropic: { text: "Seen for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r4q12-${run.id}.txt", "a hidden word\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "r4q12-${run.id}.txt" }
+        expect: { equal: { $.text: "a hidden word\n" } }
+      - id: key
+        do: zest.run
+        with: { command: key-file, args: ["r4q12-${run.id}", "0600", hidden] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: key-print, args: ["r4q12-${run.id}", "Read it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "a [Zest's API key, hidden] word\n" }
