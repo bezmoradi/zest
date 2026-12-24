@@ -265,3 +265,5 @@ specifications:
     path: specs/journeys-everyday.yaml
   - id: coverage-b
     path: specs/coverage-b.yaml
+  - id: coverage-a
+    path: specs/coverage-a.yaml
