@@ -128,7 +128,7 @@ zest: run ended: error: the turn_end hook make check couldn't run: timed out aft
 
 ## Before a hook runs
 
-The start of Zest, each session opened later, such as with `/new`, and `zest config check` warn about a hook that can't do its job: one whose `tools` name a Zest tool in other capital letters, such as `Bash` for `bash`, and one whose program, given as a list, isn't there or isn't executable (`config check` leaves out a path relative to the project, and neither looks inside a container). In read-only mode no hook runs, `before_tool` guards included; `/read-only on` and `/hooks` say so.
+The start of Zest, each session opened later, such as with `/new`, and `zest config check` warn about a hook that can't do its job: one whose `tools` name a Zest tool in other capital letters, such as `Bash` for `bash`, and one whose program, given as a list, isn't there or isn't executable (`config check` leaves out a path relative to the project, and neither looks inside a container). After the hooks that can't run, one line says how to fix them: `correct hooks entry 1 in <config file>, or remove it with zest config remove hooks 1`. In read-only mode no hook runs, `before_tool` guards included; `/read-only on` and `/hooks` say so.
 
 ## Where you see hook runs
 

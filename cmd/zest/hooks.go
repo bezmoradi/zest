@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/bezmoradi/zest/configs"
@@ -15,6 +16,7 @@ import (
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 )
 
@@ -66,7 +68,7 @@ func hookWarnings(cfg configs.Config, root string, inContainer bool, off []strin
 	for _, tool := range cfg.User.Tools {
 		names = append(names, tool.Name)
 	}
-	var warnings []string
+	var warnings, broken []string
 	for i, h := range cfg.User.Hooks {
 		if slices.Contains(off, h.Event) {
 			continue
@@ -83,9 +85,21 @@ func hookWarnings(cfg configs.Config, root string, inContainer bool, off []strin
 		}
 		if why := missingProgram(h.Command[0], root); why != "" {
 			warnings = append(warnings, where+" can't run: "+why+hookConsequence(h.Event))
+			broken = append(broken, strconv.Itoa(i+1))
 		}
 	}
+	if len(broken) > 0 {
+		warnings = append(warnings, brokenHookRemedy(cfg, broken))
+	}
 	return warnings
+}
+
+func brokenHookRemedy(cfg configs.Config, numbers []string) string {
+	path, remove := cfg.Paths.UserConfig(), configCommand(cfg, "remove")
+	if len(numbers) == 1 {
+		return fmt.Sprintf("correct hooks entry %s in %s, or remove it with %s hooks %s", numbers[0], path, remove, numbers[0])
+	}
+	return fmt.Sprintf("correct hooks entries %s in %s, or remove them, the last one first, with %s hooks <number>", conversation.JoinAnd(numbers), path, remove)
 }
 
 func hookConsequence(event string) string {
