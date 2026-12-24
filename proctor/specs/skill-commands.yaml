@@ -462,3 +462,58 @@ scenarios:
         expect:
           equal: { $.count: 2 }
           contains: { "$.entries[1].body.messages[-1].content[0].content": "Review body ${run.id}." }
+
+  - id: r4c-12-mistyped-skill-command
+    name: a mistyped slash command that almost spells a skill's name is refused with that skill's command, and nothing is sent
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: skc-fixture, args: [basic, "r4c12-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: skills-ui, args: ["r4c12-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: mistyped
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/write-dosc the UI\r" }
+        expect: { equal: { $.closed: false } }
+      - id: refused
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*unknown command(?:\x1b\[[0-9;:]*m|[ ])+/write-dosc(?:\x1b\[[0-9;:]*m)*; did you mean /write-docs\?.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
+

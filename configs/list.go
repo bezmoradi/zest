@@ -62,7 +62,7 @@ func ParsePattern(text string) (permission.Entry, error) {
 		return permission.Entry{}, &ValueError{Problem: "a rule needs a command, such as npm test, or npm * for every npm command"}
 	}
 	entry := permission.ExactEntry(words...)
-	if words[len(words)-1] == "*" {
+	if words[len(words)-1] == permission.AnyArguments {
 		entry = permission.PrefixEntry(words[:len(words)-1]...)
 	}
 	if err := entry.Validate(); err != nil {
@@ -82,7 +82,7 @@ func AddListEntry(ctx context.Context, src Sources, key, value string) (ListChan
 	change := ListChange{Entry: label}
 	var asked []permission.Entry
 	path, wrote, err := editList(ctx, src, key, func(data []byte, old User, blank bool) ([]byte, error) {
-		if slices.Contains(listLabels(key, old), label) || (name != "" && slices.Contains(entryNames(key, old), name)) {
+		if holdsEntry(key, old, block, label) || (name != "" && slices.Contains(entryNames(key, old), name)) {
 			return nil, &ValueError{Problem: fmt.Sprintf("%s already holds %s; nothing was written", key, label)}
 		}
 		return addEntry(data, blank, key, block)
@@ -149,7 +149,7 @@ func newListEntry(key, value string) (block, label, name string, err error) {
 		if err != nil {
 			return "", "", "", err
 		}
-		return entry.String(), entry.String(), "", nil
+		return entry.String(), entry.Typed(), "", nil
 	}
 	order, fields, err := inlineTable(key, value)
 	if err != nil {
@@ -338,10 +338,10 @@ func findEntry(key, which string, old User, labels []string) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if i := slices.Index(labels, entry.String()); i >= 0 {
+		if i := slices.IndexFunc(rules(key, old), entry.Equal); i >= 0 {
 			return i, nil
 		}
-		return 0, &ValueError{Problem: fmt.Sprintf("%s holds no %s; zest config show lists its entries", key, entry)}
+		return 0, &ValueError{Problem: fmt.Sprintf("%s holds no %s; zest config show lists its entries", key, entry.Typed())}
 	}
 	if key == hooksKey {
 		return 0, &ValueError{Problem: "a hook has no name: give its number as zest config show lists it, such as zest config remove hooks 1"}
@@ -350,6 +350,25 @@ func findEntry(key, which string, old User, labels []string) (int, error) {
 		return i, nil
 	}
 	return 0, &ValueError{Problem: fmt.Sprintf("%s has no entry named %s; zest config show lists them", key, Quote(which))}
+}
+
+func holdsEntry(key string, u User, block, label string) bool {
+	if slices.Contains(patternKeys, key) {
+		return slices.Contains(renderList(key, u), block)
+	}
+	return slices.Contains(listLabels(key, u), label)
+}
+
+func rules(key string, u User) []permission.Entry {
+	switch key {
+	case allowKey:
+		return u.Allow
+	case denyKey:
+		return u.Deny
+	case askKey:
+		return u.Ask
+	}
+	return nil
 }
 
 func entryCount(n int) string {
@@ -361,12 +380,13 @@ func entryCount(n int) string {
 
 func listLabels(key string, u User) []string {
 	switch key {
-	case allowKey:
-		return entryStrings(u.Allow)
-	case denyKey:
-		return entryStrings(u.Deny)
-	case askKey:
-		return entryStrings(u.Ask)
+	case allowKey, denyKey, askKey:
+		list := rules(key, u)
+		out := make([]string, len(list))
+		for i, e := range list {
+			out[i] = e.Typed()
+		}
+		return out
 	case hooksKey:
 		out := make([]string, len(u.Hooks))
 		for i, h := range u.Hooks {
@@ -401,14 +421,6 @@ func entryNames(key string, u User) []string {
 	return out
 }
 
-func entryStrings(list []permission.Entry) []string {
-	out := make([]string, len(list))
-	for i, e := range list {
-		out[i] = e.String()
-	}
-	return out
-}
-
 func renderList(key string, u User) []string {
 	var out []string
 	switch key {
@@ -433,7 +445,9 @@ func renderList(key string, u User) []string {
 			out = append(out, fmt.Sprintf("%#v", s))
 		}
 	default:
-		out = listLabels(key, u)
+		for _, e := range rules(key, u) {
+			out = append(out, e.String())
+		}
 	}
 	return out
 }

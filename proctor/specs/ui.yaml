@@ -1860,6 +1860,83 @@ scenarios:
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.unmatched": 0, "$.count": 4}}
 
+  - id: r4c-04-mistyped-slash-command
+    name: "a mistyped slash command is refused with the command it almost spells, one that spells nothing close keeps the pointer to /help, and nothing is sent"
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "near-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["near-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: swapped
+        do: zest.run
+        with: { command: tmux, args: [type, "near-${run.id}", "/statsu"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: swapped-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "near-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: swapped-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["near-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✗ unknown command /statsu; did you mean /status?\n" }
+      - id: argument
+        do: zest.run
+        with: { command: tmux, args: [type, "near-${run.id}", "/moedl claude-haiku-5-5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: argument-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "near-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: argument-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["near-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✗ unknown command /moedl; did you mean /model?\n" }
+      - id: far
+        do: zest.run
+        with: { command: tmux, args: [type, "near-${run.id}", "/redo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: far-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "near-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: far-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["near-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✗ unknown command /redo; /help lists commands\n" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
+
 tables:
   - id: ui-011-quit
     name: an idle UI quits with exit code 0 on /exit, on Ctrl+D in an empty box and on two Ctrl+C, Ctrl+C first clears a box with text in it, and nothing reaches the model

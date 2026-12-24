@@ -9,6 +9,7 @@ import (
 )
 
 const (
+	AnyArguments       = "*"
 	PrefixCovers       = "any command that starts with "
 	forbiddenWordChars = "'\"$`\\*?[]{}~;|&<>()#"
 	allowEntryWarning  = "%s lets %s run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks"
@@ -103,6 +104,14 @@ func (e Entry) String() string {
 	return list
 }
 
+func (e Entry) Typed() string {
+	rule := strings.Join(e.Words, " ")
+	if e.Prefix {
+		rule += " " + AnyArguments
+	}
+	return rule
+}
+
 func quoteWord(w string) string {
 	var b strings.Builder
 	b.WriteByte('"')
@@ -129,7 +138,7 @@ func AllowEntryWarning(e Entry, ask Asklist) string {
 	if covered == "" {
 		return ""
 	}
-	return fmt.Sprintf(allowEntryWarning, e, covered)
+	return fmt.Sprintf(allowEntryWarning, e.Typed(), covered)
 }
 
 const maxPrefixWords = 64

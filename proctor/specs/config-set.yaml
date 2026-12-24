@@ -424,17 +424,17 @@ scenarios:
         do: zest.run
         with: { command: config-add, args: [permissions.allow, 'npm *'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added { prefix = [\"npm\"] } to permissions.allow in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added npm * to permissions.allow in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
       - id: add-deny
         do: zest.run
         with: { command: config-add, args: [permissions.deny, 'rm -rf'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added [\"rm\", \"-rf\"] to permissions.deny in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added rm -rf to permissions.deny in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
       - id: add-ask
         do: zest.run
         with: { command: config-add, args: [permissions.ask, 'docker *'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added { prefix = [\"docker\"] } to permissions.ask in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Added docker * to permissions.ask in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
       - id: add-hook
         do: zest.run
         with: { command: config-add, args: [hooks, '{event = "turn_end", command = ["make", "check"]}'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
@@ -478,17 +478,17 @@ scenarios:
         do: zest.run
         with: { command: config-remove, args: [permissions.allow, 'npm *'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed { prefix = [\"npm\"] } from permissions.allow in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed npm * from permissions.allow in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
       - id: remove-deny
         do: zest.run
         with: { command: config-remove, args: [permissions.deny, "1"], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed [\"rm\", \"-rf\"] from permissions.deny in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed rm -rf from permissions.deny in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
       - id: remove-ask
         do: zest.run
         with: { command: config-remove, args: [permissions.ask, 'docker *'], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed { prefix = [\"docker\"] } from permissions.ask in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Removed docker * from permissions.ask in ${state}/cfg/cs12-${run.id}/config.toml.\n" }
       - id: remove-hook
         do: zest.run
         with: { command: config-remove, args: [hooks, "1"], env: { ZEST_HOME: "${state}/cfg/cs12-${run.id}" } }
@@ -589,7 +589,7 @@ scenarios:
         with: { command: config-add, args: [permissions.allow, ls], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "permissions.allow already holds [\"ls\"]; nothing was written" }
+          contains: { $.stderr_text: "permissions.allow already holds ls; nothing was written" }
       - id: no-number
         do: zest.run
         with: { command: config-remove, args: [permissions.allow, "2"], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
@@ -601,7 +601,7 @@ scenarios:
         with: { command: config-remove, args: [permissions.allow, 'npm *'], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "permissions.allow holds no { prefix = [\"npm\"] }; zest config show lists its entries" }
+          contains: { $.stderr_text: "permissions.allow holds no npm *; zest config show lists its entries" }
       - id: hook-name
         do: zest.run
         with: { command: config-remove, args: [hooks, check], env: { ZEST_HOME: "${state}/cfg/cs13-${run.id}" } }
@@ -1899,6 +1899,7 @@ tables:
       - [cs-03-runner, runner, shell.runner, vm, "shell.runner must be \"local\" or \"container\", got \"vm\""]
       - [cs-03-key-source, key-source, provider.anthropic.key_source, vault, "provider.anthropic.key_source must be \"file\", \"env\" or \"keychain\", got \"vault\""]
       - [cs-03-base-url, base-url, provider.anthropic.base_url, "http://example.com", "provider.anthropic.base_url is not usable"]
+      - [r4c-01-set-effort-typo, effort-typo, provider.anthropic.effort, ultra, "provider.anthropic.effort must be one of low, medium, high, xhigh, max, got \"ultra\""]
       - [cs-03-provider, provider, provider.name, other, "provider.name \"other\" is not a provider this Zest has"]
 
   - id: cs-04-set-refuses-unknown-keys

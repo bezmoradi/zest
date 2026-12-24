@@ -239,7 +239,7 @@ func (t *Tool) find(lookup permission.ToolboxLookup) string {
 	page := max(lookup.Page, 1)
 	pages := max((len(found)+pageSize-1)/pageSize, 1)
 	var b strings.Builder
-	what := "tools"
+	what := domain.Plural(len(found), "tool", "tools")
 	if lookup.Group != "" {
 		what += " of " + lookup.Group
 	}
@@ -248,13 +248,10 @@ func (t *Tool) find(lookup permission.ToolboxLookup) string {
 		fmt.Fprintf(&b, "No %s match %q. Try other words, or list them all.", what, lookup.Query)
 		return b.String()
 	case page > pages:
-		fmt.Fprintf(&b, "There are %d %s on %d pages, so page %d is empty.", len(found), what, pages, page)
+		fmt.Fprintf(&b, "There %s %d %s on %s, so page %d is empty.", domain.Plural(len(found), "is", "are"), len(found), what, domain.CountOf(pages, "page", "pages"), page)
 		return b.String()
 	case lookup.Operation == permission.ToolboxSearch:
-		match := "match"
-		if len(found) == 1 {
-			what, match = strings.Replace(what, "tools", "tool", 1), "matches"
-		}
+		match := domain.Plural(len(found), "matches", "match")
 		fmt.Fprintf(&b, "%d %s %s %q, best first; page %d of %d:\n", len(found), what, match, lookup.Query, page, pages)
 	default:
 		fmt.Fprintf(&b, "%d %s; page %d of %d:\n", len(found), what, page, pages)

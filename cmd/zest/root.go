@@ -17,6 +17,7 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 type options struct {
@@ -66,7 +67,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			if f := cmd.Flag("config"); f != nil && f.Changed && opts.config == "" {
 				*exitCode = agentdomain.ExitUsage
-				return usageError{"--config needs the path of a config file"}
+				return needsValue("config")
 			}
 			if sendsRequests(cmd) && !opts.version {
 				if err := configs.CheckProxy(os.Getenv); err != nil {
@@ -90,7 +91,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 			opts.readOnlySet = cmd.Flags().Changed("read-only")
 			if cmd.Flags().Changed("resume") && opts.resume == "" {
 				*exitCode = agentdomain.ExitUsage
-				return usageError{"--resume needs a session ID; zest sessions list shows them"}
+				return needsValue("resume")
 			}
 			if err := modelEffortFlags(cmd.Flags().Changed, opts.model, opts.effort); err != nil {
 				*exitCode = agentdomain.ExitUsage
@@ -107,7 +108,11 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 				}
 				prompt := ""
 				if len(args) > 0 {
-					var err error
+					err := mistypedCommand(cmd, args)
+					if err != nil {
+						*exitCode = agentdomain.ExitUsage
+						return err
+					}
 					if prompt, err = readPrompt(args, stdin); err != nil {
 						*exitCode = agentdomain.ExitUsage
 						return err
@@ -147,7 +152,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	flags.BoolVar(&opts.clean, "clean", false, cleanUsage)
 	flags.BoolVar(&opts.trace, "trace", false, traceUsage)
 	flags.BoolVar(&opts.isolate, "isolate", false, isolateFlagUsage)
-	flags.StringVar(&opts.effort, "effort", "", "effort level, such as low, medium or high")
+	flags.StringVar(&opts.effort, "effort", "", effortUsage())
 	flags.StringArrayVar(&opts.images, "image", nil, "attach an image `file` to the --print prompt; repeatable")
 	root.AddCommand(newVersionCommand())
 	root.AddCommand(newUpdateCommand(stdout, stderr, exitCode))
@@ -164,7 +169,48 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	return root
 }
 
-func flagError(_ *cobra.Command, err error) error {
+const mistypedCommandRunes = 6
+
+func mistypedCommand(root *cobra.Command, args []string) error {
+	var names []string
+	for _, c := range root.Commands() {
+		if len(c.Name()) >= mistypedCommandRunes {
+			names = append(names, c.Name())
+		}
+	}
+	near, ok := conversation.Closest(args[0], names)
+	if !ok || near == args[0] {
+		return nil
+	}
+	if len(args) > 1 {
+		if meant, _, err := root.Find([]string{near, args[1]}); err != nil || meant.Name() != args[1] {
+			return nil
+		}
+	}
+	return usageError{fmt.Sprintf("unknown command %q; did you mean %q?", args[0], near)}
+}
+
+func unknownFlag(cmd *cobra.Command, unknown *pflag.NotExistError) error {
+	var names []string
+	cmd.Flags().VisitAll(func(f *pflag.Flag) { names = append(names, f.Name) })
+	lists := cmd.CommandPath() + " --help lists them"
+	if near, ok := conversation.Closest(unknown.GetSpecifiedName(), names); ok && unknown.GetSpecifiedShortnames() == "" {
+		return usageError{fmt.Sprintf("%s; did you mean --%s? %s", unknown.Error(), near, lists)}
+	}
+	return usageError{unknown.Error() + "; " + lists}
+}
+
+func needsValue(flag string) error {
+	switch flag {
+	case "config":
+		return usageError{"--config needs the path of a config file"}
+	case "resume":
+		return usageError{"--resume needs a session ID; zest sessions list shows them, and --continue resumes the latest here"}
+	}
+	return usageError{"--" + flag + " needs a value"}
+}
+
+func flagError(cmd *cobra.Command, err error) error {
 	if invalid, ok := errors.AsType[*pflag.InvalidValueError](err); ok {
 		flag := invalid.GetFlag()
 		switch flag.Value.Type() {
@@ -175,10 +221,14 @@ func flagError(_ *cobra.Command, err error) error {
 		}
 		return usageError{fmt.Sprintf("--%s can't take %q", flag.Name, invalid.GetValue())}
 	}
+	if missing, ok := errors.AsType[*pflag.ValueRequiredError](err); ok {
+		return needsValue(missing.GetFlag().Name)
+	}
 	if unknown, ok := errors.AsType[*pflag.NotExistError](err); ok {
 		if short := unknown.GetSpecifiedShortnames(); short != "" && short[0] >= '0' && short[0] <= '9' {
 			return usageError{fmt.Sprintf("-%s reads as a flag: put -- before a value that starts with -, as in zest config set -- <key> -%s", short, short)}
 		}
+		return unknownFlag(cmd, unknown)
 	}
 	return err
 }
@@ -192,12 +242,29 @@ func newHelpCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			topic, rest, err := cmd.Root().Find(args)
 			if err != nil || len(rest) > 0 {
-				return usageError{fmt.Sprintf("unknown help topic %q", strings.Join(args, " "))}
+				return unknownTopic(topic, args, len(args)-len(rest))
 			}
 			topic.InitDefaultHelpFlag()
 			return topic.Help()
 		},
 	}
+}
+
+func unknownTopic(parent *cobra.Command, args []string, known int) error {
+	problem := fmt.Sprintf("unknown help topic %q", strings.Join(args, " "))
+	var names []string
+	for _, c := range parent.Commands() {
+		names = append(names, c.Name())
+	}
+	near, ok := conversation.Closest(args[known], names)
+	if !ok {
+		return usageError{problem}
+	}
+	meant := slices.Concat(args[:known], []string{near}, args[known+1:])
+	if _, rest, err := parent.Root().Find(meant); err != nil || len(rest) > 0 {
+		meant = meant[:known+1]
+	}
+	return usageError{fmt.Sprintf("%s; did you mean %q?", problem, strings.Join(meant, " "))}
 }
 
 const maxPromptBytes = 1 << 20

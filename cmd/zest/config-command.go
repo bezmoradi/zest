@@ -19,6 +19,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/keys/file"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
 )
 
 const stillWrong = "something else in the config file is still wrong, and Zest doesn't start until you correct it: "
@@ -36,6 +37,14 @@ func configSources(path string) configs.Sources {
 		OwnTools:   ownToolNames(),
 		Startable:  startableAfter,
 	}
+}
+
+func configCommand(cfg configs.Config, verb string) string {
+	command := "zest config " + verb
+	if cfg.Paths.File != "" {
+		command += " " + execution.CommandLine([]string{"--config", cfg.Paths.File})
+	}
+	return command
 }
 
 func loadConfig(path string) (configs.Config, error) {

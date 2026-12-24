@@ -450,7 +450,142 @@ scenarios:
         with: { after: "${mark}", text_contains: "for ${run.id}" }
         expect: { equal: { $.count: 0 } }
 
+  - id: r4c-02-mistyped-command-in-a-terminal
+    name: "in a terminal, zest with one word that is almost a command names the command and exits 2 without a request, while a longer prompt that starts with such a word opens the session and is sent, and --print sends the word itself"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Read the build for ${run.id}." } }
+            - { anthropic: { text: "Printed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: shell
+        do: zest.run
+        with: { command: tmux, args: [start-shell, "typo-${run.id}", "120", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["typo-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=$" }
+      - id: mistyped
+        do: zest.run
+        with: { command: tmux, args: [type, "typo-${run.id}", "zest extensio; echo code=$?"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: mistyped-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "typo-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["typo-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "zest: unknown command \"extensio\"; did you mean \"extension\"?\ncode=2\n" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [start, "prompt-${run.id}", "120", "30", permission, "denied on build, fix it for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["prompt-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Read the build for ${run.id}." }
+      - id: print
+        do: zest.run
+        with: { command: print, args: [extensio] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Printed for ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[0].body.messages[0].content[0].text": "permission denied on build, fix it for ${run.id}"
+            "$.entries[1].body.messages[0].content[0].text": extensio
+
 tables:
+  - id: r4c-05-flag-without-its-value
+    name: "a flag that takes a value and is given none, or is given an empty one where that can't work, is refused with exit code 2 and one line that says what it needs, for zest itself and for its subcommands, and --resume also names --continue"
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: interactive, args: "${row.args}" }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: ${row.says}\n" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, args, says]
+    rows:
+      - [r4c-05-resume, [--resume], "--resume needs a session ID; zest sessions list shows them, and --continue resumes the latest here"]
+      - [r4c-05-resume-empty, [--resume, ""], "--resume needs a session ID; zest sessions list shows them, and --continue resumes the latest here"]
+      - [r4c-05-model, [--print, --model], "--model needs a value"]
+      - [r4c-05-effort, [--print, --effort], "--effort needs a value"]
+      - [r4c-05-output, [--print, --output], "--output needs a value"]
+      - [r4c-05-image, [--print, --image], "--image needs a value"]
+      - [r4c-05-config, [--config], "--config needs the path of a config file"]
+      - [r4c-05-config-empty, ["--config="], "--config needs the path of a config file"]
+      - [r4c-05-config-of-a-subcommand, [sessions, list, --config], "--config needs the path of a config file"]
+      - [r4c-05-model-of-acp, [acp, --model], "--model needs a value"]
+
+  - id: r4c-03-mistyped-command-or-flag
+    name: "zest names the command that one mistyped word, or a mistyped word before one of that command's subcommands, almost spells, and the flag that a mistyped flag almost spells, with exit code 2 and where the flags are listed; words that are ordinary prompts, though close to a short command, stay prompts"
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: interactive, args: "${row.args}" }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: ${row.says}\n" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, args, says]
+    rows:
+      - [r4c-03-swapped-letters, [updaet], "unknown command \"updaet\"; did you mean \"update\"?"]
+      - [r4c-03-capital, [Config], "unknown command \"Config\"; did you mean \"config\"?"]
+      - [r4c-03-before-a-subcommand, [permission, add, allow], "unknown command \"permission\"; did you mean \"permissions\"?"]
+      - [r4c-03-after-a-flag, [--read-only, extensio], "unknown command \"extensio\"; did you mean \"extension\"?"]
+      - [r4c-03-prompt-hello, [hello], "the interactive session needs a terminal; use zest --print \"<prompt>\" to run once"]
+      - [r4c-03-prompt-keep, [keep], "the interactive session needs a terminal; use zest --print \"<prompt>\" to run once"]
+      - [r4c-03-prompt-sentence, [permission, denied, on build], "the interactive session needs a terminal; use zest --print \"<prompt>\" to run once"]
+      - [r4c-03-prompt-quoted, ["permission add allow"], "the interactive session needs a terminal; use zest --print \"<prompt>\" to run once"]
+      - [r4c-03-flag-swapped, [--moedl, x], "unknown flag: --moedl; did you mean --model? zest --help lists them"]
+      - [r4c-03-flag-cut, [--autopilo], "unknown flag: --autopilo; did you mean --autopilot? zest --help lists them"]
+      - [r4c-03-flag-value, [--print, "--outptu=jsonl"], "unknown flag: --outptu; did you mean --output? zest --help lists them"]
+      - [r4c-03-flag-far, [--wxyz], "unknown flag: --wxyz; zest --help lists them"]
+      - [r4c-03-flag-short, [-x], "unknown shorthand flag: 'x' in -x; zest --help lists them"]
+      - [r4c-03-flag-of-a-subcommand, [sessions, list, --clean], "unknown flag: --clean; zest sessions list --help lists them"]
   - id: cli-15-flag-values-plain
     name: a flag given a value it can't take, or a value that starts with - read as a flag, is refused with exit code 2 in Zest's words, saying what the flag takes or to put -- before the value, never Go's strconv text, and sends nothing
     steps:
@@ -550,7 +685,7 @@ tables:
       - [cli-01-interactive-argument, c01-ui, ui-arg]
 
   - id: cli-11-print-flag-refused
-    name: zest --print with a --model that model.id would refuse, or an empty --model or --effort, is refused as a usage error with exit 2 naming the flag and the problem, before any request
+    name: zest --print with a --model that model.id would refuse, an empty --model or --effort, or an --effort that is no level Zest has, is refused as a usage error with exit 2 naming the flag and the problem, before any request
     steps:
       - id: mark
         do: anthropic.received
@@ -572,9 +707,11 @@ tables:
       - [cli-07-print-model-spaced, --model, "a b", "--model must have no spaces or control characters"]
       - [cli-07-print-model-empty, --model, "", "--model must not be empty"]
       - [cli-07-print-effort-empty, --effort, "", "--effort must not be empty"]
+      - [r4c-01-print-effort-typo, --effort, higher, "--effort must be one of low, medium, high, xhigh, max"]
+      - [r4c-01-print-effort-unknown, --effort, ultra, "--effort must be one of low, medium, high, xhigh, max"]
 
   - id: cli-12-acp-flag-refused
-    name: zest acp with a --model that model.id would refuse, or an empty --effort, exits 2 at once with the problem on stderr, answers no message and sends no request
+    name: zest acp with a --model that model.id would refuse, an empty --effort or one that is no level Zest has, exits 2 at once with the problem on stderr, answers no message and sends no request
     steps:
       - id: state
         do: zest.run
@@ -627,6 +764,7 @@ tables:
     rows:
       - [cli-07-acp-model-spaced, c07am, "--model=a b", "--model must have no spaces or control characters"]
       - [cli-07-acp-effort-empty, c07ae, "--effort=", "--effort must not be empty"]
+      - [r4c-01-acp-effort-typo, r4c01, "--effort=higher", "--effort must be one of low, medium, high, xhigh, max"]
 
   - id: cli-13-journal-model-refused
     name: zest --print --resume refuses a session whose journal names a model that model.id would refuse, in its header or in a model_changed record, or holds a record with a field Zest doesn't know, as damaged with exit 1 and a plain reason, sends nothing and leaves the file as it was

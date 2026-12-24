@@ -37,7 +37,6 @@ type providerWiring struct {
 	baseURL string
 	efforts []string
 	models  func() []modelChoice
-	effort  func(level string) string
 	images  func() conversation.ImageLimits
 }
 
@@ -50,8 +49,8 @@ type modelChoice struct {
 }
 
 var providerWirings = map[string]providerWiring{
-	anthropic.Name: {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, ""), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: anthropic.Efforts, models: anthropicModels, effort: anthropic.EffortProblem, images: anthropic.ImageLimits},
-	openai.Name:    {label: "OpenAI", decode: providerFacts(openai.DecodeSettings, openai.DefaultModel), build: newOpenAI, keyEnv: openai.APIKeyEnv, keyFile: "openai-api-key", baseURL: openai.DefaultBaseURL, efforts: openai.Efforts, models: openaiModels, effort: openai.EffortProblem, images: openai.ImageLimits},
+	anthropic.Name: {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, ""), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: anthropic.Efforts, models: anthropicModels, images: anthropic.ImageLimits},
+	openai.Name:    {label: "OpenAI", decode: providerFacts(openai.DecodeSettings, openai.DefaultModel), build: newOpenAI, keyEnv: openai.APIKeyEnv, keyFile: "openai-api-key", baseURL: openai.DefaultBaseURL, efforts: openai.Efforts, models: openaiModels, images: openai.ImageLimits},
 }
 
 func openaiModels() []modelChoice {
@@ -148,7 +147,7 @@ func effortFlag(cfg configs.Config, level string) (configs.Config, error) {
 		return cfg, nil
 	}
 	if wiring, ok := providerWirings[cfg.Provider]; ok {
-		if problem := wiring.effort(level); problem != "" {
+		if problem := wire.EffortProblem(wiring.efforts, level); problem != "" {
 			return cfg, usageError{"--effort " + problem}
 		}
 	}
@@ -271,4 +270,8 @@ func checkExploreModel(cfg configs.Config) error {
 		ids = append(ids, c.id)
 	}
 	return fmt.Errorf("explore.model %q isn't a model of the %s provider; its models are %s", cfg.ExploreModel, cfg.Provider, strings.Join(ids, ", "))
+}
+
+func effortUsage() string {
+	return "effort level: " + conversation.JoinOr(anthropic.Efforts)
 }

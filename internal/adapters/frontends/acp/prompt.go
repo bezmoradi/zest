@@ -105,7 +105,7 @@ func (a *Agent) prompt(id jsontext.Value, params jsontext.Value) {
 
 func (a *Agent) promptJob(params jsontext.Value) (*job, *sess, error) {
 	var p promptParams
-	if err := json.Unmarshal(params, &p); err != nil || p.SessionID == nil {
+	if err := json.Unmarshal(params, &p); err != nil || p.SessionID == nil || p.Prompt == nil {
 		return nil, nil, invalidParams("Invalid params: session/prompt needs sessionId and prompt")
 	}
 	s := a.active(*p.SessionID)

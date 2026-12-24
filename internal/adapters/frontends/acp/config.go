@@ -58,21 +58,13 @@ func (s *sess) modelOption(current string) configOption {
 	return o
 }
 
-func (s *sess) effortChoices(current string) []string {
-	out := append([]string{effortNone}, s.a.cfg.EffortLevels...)
-	if current != "" && !slices.Contains(out, current) {
-		out = append(out, current)
-	}
-	return out
-}
-
 func (s *sess) effortOption(current string) configOption {
 	value := current
 	if value == "" {
 		value = effortNone
 	}
 	o := configOption{ConfigID: configEffort, Name: "Effort", Category: "thought_level", Type: "select", CurrentValue: s.a.cfg.Sanitizer.Reveal(value), Description: "The effort level every request asks for; the API rejects a level the model doesn't support."}
-	for _, c := range s.effortChoices(current) {
+	for _, c := range append([]string{effortNone}, s.a.cfg.EffortLevels...) {
 		choice := configChoice{Value: s.a.cfg.Sanitizer.Reveal(c), Name: s.a.cfg.Sanitizer.Reveal(c)}
 		if c == effortNone {
 			choice.Name, choice.Description = "Model default", "The model's own default effort."

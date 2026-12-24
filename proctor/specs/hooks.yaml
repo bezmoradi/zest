@@ -3292,6 +3292,68 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "hooks entry 1 (before_tool) can't run: its program /nonexistent-hk49/hook wasn't found, so it blocks every call it covers\n" }
 
+  - id: r4c-10-way-out-of-a-broken-hook
+    name: "a start warning about a hook that can't run is followed by one line that says how to fix it: its entry in which config file, or the command that removes it, with every such entry named once; zest config check says the same, and the command works"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/r4c10-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"after_tool\"\ncommand = [\"/nonexistent-r4c10/hook\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "r4c10-${run.id}/config.toml" }
+        expect: { contains: { $.text: "/nonexistent-r4c10/hook" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Say something for ${run.id}"], env: { ZEST_HOME: "${state}/r4c10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: "zest: hooks entry 1 (after_tool) can't run: its program /nonexistent-r4c10/hook wasn't found\nzest: correct hooks entry 1 in ${state}/r4c10-${run.id}/config.toml, or remove it with zest config remove hooks 1\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1 } }
+      - id: check
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/r4c10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "warning: correct hooks entry 1 in ${state}/r4c10-${run.id}/config.toml, or remove it with zest config remove hooks 1\n" }
+      - id: two
+        do: zest.run
+        with: { command: config-add, args: [hooks, '{event = "turn_end", command = ["/nonexistent-r4c10/other"]}'], env: { ZEST_HOME: "${state}/r4c10-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-two
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/r4c10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "warning: correct hooks entries 1 and 2 in ${state}/r4c10-${run.id}/config.toml, or remove them, the last one first, with zest config remove hooks <number>\n" }
+      - id: remove
+        do: zest.run
+        with: { command: config-remove, args: [hooks, "1"], env: { ZEST_HOME: "${state}/r4c10-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-left
+        do: files.read
+        with: { root: state, path: "r4c10-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "/nonexistent-r4c10/other" }
+          excludes: { $.text: "/nonexistent-r4c10/hook" }
+
   - id: hk-60-failed-hook-stays-out-of-the-output
     name: "in the terminal UI a failed after_tool hook's text is neither counted nor shown as the command's output: a command that prints one line says 1 line, one that prints nothing says no output, and one that fails shows only its own lines; the hook's lines come after, and the model still gets both"
     steps:

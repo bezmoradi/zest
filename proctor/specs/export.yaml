@@ -1078,3 +1078,80 @@ scenarios:
         with: { root: state, path: "exports/zest-${id}.md" }
         expect:
           contains: { $.text: ["\n**explore** `explore-1`\n\n```\nWhere is it for ${run.id}?\n\n## You\n\nFaked for ${run.id}\n```\n", "\n**edit** `/", "/pkg-${run.id}/__init__.py`\n"] }
+
+  - id: r4c-06-export-without-tag-lines
+    name: "/export of a session in read-only mode shows the message Zest sent the model about it as plain text under Zest, without the tag lines that frame it in the request, and the model still gets the tags"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Nothing changed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: own-folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r4c06-${run.id}/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "exp-${run.id}", "160", "40", "r4c06-${run.id}", --read-only] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "exp-${run.id}", "Look around for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "exp-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Nothing changed for ${run.id}.", "busy=no\n"] }
+      - id: export
+        do: zest.run
+        with: { command: tmux, args: [type, "exp-${run.id}", "/export r4c06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "exp-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: said
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ exported the conversation to r4c06-${run.id}.md" }
+      - id: exported
+        do: files.read
+        with: { root: project, path: "r4c06-${run.id}/r4c06-${run.id}.md" }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["\n## Zest\n\nThis session is in read-only mode.", "\n\n## You\n\nLook around for ${run.id}\n"] }
+          excludes: { $.text: "read-only-mode>" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": ["<read-only-mode>\nThis session is in read-only mode.", "\n</read-only-mode>"] }

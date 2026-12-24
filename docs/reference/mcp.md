@@ -6,6 +6,8 @@ Zest can give the model more tools through [Model Context Protocol](https://mode
 
 Servers come only from your [config file](config.md), never from the project: a `.mcp.json`, `.zest/config.toml` or anything else in the project adds no server. `zest --clean` starts no server ([`--clean`](commands.md#zest)). An editor that runs [`zest acp`](acp.md#sessions) can add servers of its own for one session; Zest never saves them.
 
+`zest config add mcp.servers '{name = "files", command = "files-mcp"}'` adds one without opening the file, and `zest config remove mcp.servers files` removes it ([Config](config.md#adding-to-and-removing-from-a-list-with-zest-config-add-and-zest-config-remove)). In the file, each server is a table:
+
 ```toml
 [mcp.servers.files]
 command = "npx"

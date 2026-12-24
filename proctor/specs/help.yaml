@@ -13,7 +13,7 @@ scenarios:
               - "--autopilot       run commands and edits without asking (risky ones ask)\n"
               - "--config string   use this config file instead of the default one\n"
               - "--continue        resume this folder's latest session\n"
-              - "--effort string   effort level, such as low, medium or high\n"
+              - "--effort string   effort level: low, medium, high, xhigh or max\n"
               - "--isolate         auto-run commands in an offline container of this folder\n"
               - "--model string    model to use (default: the config's model.id)\n"
               - "--output string   --print output format: text or jsonl (default \"text\")\n"
@@ -118,7 +118,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?:[^\n]{0,80}\n)+' }
-          contains: { $.stdout_text: "Usage:\n  zest acp" }
+          contains: { $.stdout_text: ["Usage:\n  zest acp", "--effort string   effort level: low, medium, high, xhigh or max\n"] }
       - id: extension
         do: zest.run
         with: { command: help-for, args: [extension] }
@@ -150,6 +150,34 @@ scenarios:
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: "zest: unknown help topic \"config bogus\"\n" }
+
+  - id: r4c-14-mistyped-help-topic
+    name: zest help with a mistyped topic names the topic it almost spells, a command, its subcommand or both, on stderr and exits 2, with nothing on stdout, and a known command given words it has no topic for gets no suggestion
+    steps:
+      - id: command
+        do: zest.run
+        with: { command: help-topic, args: [extensio] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown help topic \"extensio\"; did you mean \"extension\"?\n" } }
+      - id: short-command
+        do: zest.run
+        with: { command: help-topic, args: [kye] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown help topic \"kye\"; did you mean \"key\"?\n" } }
+      - id: subcommand
+        do: zest.run
+        with: { command: help-topic, args: [config, gte] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown help topic \"config gte\"; did you mean \"config get\"?\n" } }
+      - id: command-with-subcommand
+        do: zest.run
+        with: { command: help-topic, args: [permission, add] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown help topic \"permission add\"; did you mean \"permissions add\"?\n" } }
+      - id: command-with-unknown
+        do: zest.run
+        with: { command: help-topic, args: [permission, bogus] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown help topic \"permission bogus\"; did you mean \"permissions\"?\n" } }
+      - id: no-topic
+        do: zest.run
+        with: { command: help-topic, args: [version, bogus] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown help topic \"version bogus\"\n" } }
 
   - id: hlp-004-known-topics
     name: zest help, zest help config, zest help config set and zest help help print their help and exit 0

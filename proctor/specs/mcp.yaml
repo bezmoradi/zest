@@ -6899,6 +6899,103 @@ scenarios:
           contains: { $.text: "said that its tools changed" }
           excludes: { $.text: "opened stream 3" }
 
+  - id: r4c-07-how-to-add-a-server
+    name: "zest mcp list with no server set up prints the command that adds one, zest mcp --help names the commands that add and remove one, and the printed command works"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: none
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/r4c07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "no MCP servers in ${state}/r4c07-${run.id}/config.toml; zest config add mcp.servers '{name = \"…\", command = \"…\"}' adds one, or with url = \"…\" a remote one\n" }
+      - id: help
+        do: zest.run
+        with: { command: mcp-cmd, args: [--help], env: { ZEST_HOME: "${state}/r4c07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["zest config add mcp.servers '{name = \"files\", command = \"files-mcp\"}'", "zest config remove mcp.servers files"] }
+      - id: add
+        do: zest.run
+        with: { command: config-add, args: [mcp.servers, '{name = "files", command = "files-mcp"}'], env: { ZEST_HOME: "${state}/r4c07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Added \"files\" to mcp.servers in ${state}/r4c07-${run.id}/config.toml.\n" }
+      - id: added
+        do: files.read
+        with: { root: state, path: "r4c07-${run.id}/config.toml" }
+        expect: { contains: { $.text: "[mcp.servers.files]\ncommand = \"files-mcp\"\n" } }
+
+  - id: r4c-08-program-server-that-says-nothing
+    name: "zest mcp list tells you to run the command yourself when a program server ended without a word before it finished starting, and not when it printed why"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/r4c08-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.silent]\ncommand = "/usr/bin/true"\n\n[mcp.servers.telling]\ncommand = "zest-mcp-fake"\nargs = ["stdio", "--start", "exit"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/r4c08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1 }
+          contains:
+            $.stdout_text:
+              - "silent: off: it closed the connection before it finished starting; run its command yourself to see why\n"
+              - "telling: off: it closed the connection before it finished starting; its last error output: zest-mcp-fake: refusing to start on purpose\n"
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "r4c08-${run.id}/config.toml" }
+        expect: { contains: { $.text: "[mcp.servers.telling]" } }
+
+  - id: r4c-09-one-tool
+    name: "the toolbox counts one tool as 1 tool when the model lists it, also for one server and when it asks for a page that isn't there"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/r4c09-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.fake]\ncommand = "zest-mcp-fake"\nargs = ["stdio"]\ntools = ["echo"]\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "r4c09-${run.id}/config.toml" }
+        expect: { contains: { $.text: "zest-mcp-fake" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: list } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: list, server: fake } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: list, page: 2 } } } }
+            - { anthropic: { text: "One tool for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Count the tools for ${run.id}"], env: { ZEST_HOME: "${state}/r4c09-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "One tool for ${run.id}.\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[1].body.messages[-1].content[0].content": "1 tool; page 1 of 1:\nfake__echo (fake): Echoes the text back.\nOpen a tool to see its input schema before you call it."
+            "$.entries[2].body.messages[-1].content[0].content": "1 tool of fake; page 1 of 1:\nfake__echo (fake): Echoes the text back.\nOpen a tool to see its input schema before you call it."
+            "$.entries[3].body.messages[-1].content[0].content": "There is 1 tool on 1 page, so page 2 is empty."
+
 tables:
   - id: mcp-35-http-loopback-hosts
     name: a remote server's http address is taken on localhost in any letter case and on any loopback address, as mcp.md says
