@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -99,6 +100,9 @@ func hideKeysInJSON(data []byte, keys []string) []byte {
 	}
 	text := string(data)
 	for _, key := range KeysInProse(keys) {
+		if !mayHoldInJSON(text, key) {
+			continue
+		}
 		text = jsonSpellings(key).ReplaceAllStringFunc(text, func(found string) string {
 			if found == jsonBackslash {
 				return found
@@ -107,6 +111,11 @@ func hideKeysInJSON(data []byte, keys []string) []byte {
 		})
 	}
 	return []byte(text)
+}
+
+func mayHoldInJSON(text, key string) bool {
+	escaped := strings.Contains(text, `\u`) || strings.ContainsAny(key, jsonEscapable) && strings.Contains(text, `\`)
+	return escaped || strings.Contains(text, key) || strings.ContainsRune(key, utf8.RuneError)
 }
 
 func HideKeysInAPIText(text string, keys []string) string {
