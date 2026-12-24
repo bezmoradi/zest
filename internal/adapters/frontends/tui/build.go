@@ -56,4 +56,7 @@ func (m *model) commitBuildReport(r *agentdomain.HandoffReport) {
 		}
 		m.commitWrapped(lead, m.sanitize(line), m.th.muted)
 	}
+	if r.Unchanged {
+		m.commitWrapped(lead, agentdomain.BuildUnchanged, m.th.muted)
+	}
 }
