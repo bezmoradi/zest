@@ -151,6 +151,34 @@ scenarios:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: "zest: unknown help topic \"config bogus\"\n" }
 
+  - id: r4c-14-mistyped-help-topic
+    name: zest help with a mistyped topic names the topic it almost spells, a command, its subcommand or both, on stderr and exits 2, with nothing on stdout, and a known command given words it has no topic for gets no suggestion
+    steps:
+      - id: command
+        do: zest.run
+        with: { command: help-topic, args: [extensio] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown help topic \"extensio\"; did you mean \"extension\"?\n" } }
+      - id: short-command
+        do: zest.run
+        with: { command: help-topic, args: [kye] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown help topic \"kye\"; did you mean \"key\"?\n" } }
+      - id: subcommand
+        do: zest.run
+        with: { command: help-topic, args: [config, gte] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown help topic \"config gte\"; did you mean \"config get\"?\n" } }
+      - id: command-with-subcommand
+        do: zest.run
+        with: { command: help-topic, args: [permission, add] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown help topic \"permission add\"; did you mean \"permissions add\"?\n" } }
+      - id: command-with-unknown
+        do: zest.run
+        with: { command: help-topic, args: [permission, bogus] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown help topic \"permission bogus\"; did you mean \"permissions\"?\n" } }
+      - id: no-topic
+        do: zest.run
+        with: { command: help-topic, args: [version, bogus] }
+        expect: { equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown help topic \"version bogus\"\n" } }
+
   - id: hlp-004-known-topics
     name: zest help, zest help config, zest help config set and zest help help print their help and exit 0
     steps:

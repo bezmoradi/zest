@@ -242,12 +242,29 @@ func newHelpCommand() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			topic, rest, err := cmd.Root().Find(args)
 			if err != nil || len(rest) > 0 {
-				return usageError{fmt.Sprintf("unknown help topic %q", strings.Join(args, " "))}
+				return unknownTopic(topic, args, len(args)-len(rest))
 			}
 			topic.InitDefaultHelpFlag()
 			return topic.Help()
 		},
 	}
+}
+
+func unknownTopic(parent *cobra.Command, args []string, known int) error {
+	problem := fmt.Sprintf("unknown help topic %q", strings.Join(args, " "))
+	var names []string
+	for _, c := range parent.Commands() {
+		names = append(names, c.Name())
+	}
+	near, ok := conversation.Closest(args[known], names)
+	if !ok {
+		return usageError{problem}
+	}
+	meant := slices.Concat(args[:known], []string{near}, args[known+1:])
+	if _, rest, err := parent.Root().Find(meant); err != nil || len(rest) > 0 {
+		meant = meant[:known+1]
+	}
+	return usageError{fmt.Sprintf("%s; did you mean %q?", problem, strings.Join(meant, " "))}
 }
 
 const maxPromptBytes = 1 << 20
