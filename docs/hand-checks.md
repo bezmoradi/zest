@@ -174,8 +174,8 @@ Proctor runs the UI under `script(1)` with `TERM=xterm-256color`, and with `COLO
 
 ### HC-23: Themes in real terminals (CFG-06, CLI-03)
 
-- Steps: in a terminal with a light background and one with a dark background, both with true color, open `zest` with no `ui.theme`; then with `ui.theme` naming a theme file whose `appearance` is `light`; then run `/theme calm`, `/theme high-contrast`, `/theme default`, `/theme <file theme>` and `/reload` after editing the theme file's colors; repeat once with `NO_COLOR=1`.
-- Expected: with no theme, the light terminal gets the default's light variant and the dark one its dark variant, and `calm` and `high-contrast` likewise (th-07 sees only their dark variants, since the test terminal reports no background), with every kind of line easy to read on both; a theme file's colors are the same on both backgrounds, in the exact `#RRGGBB` values (true color, not the nearest 256-color one; th-06 checks the 24-bit codes Zest writes under `COLORTERM=truecolor`, and this checks that real terminals report true color and show it); each switch recolors the input box and status line at once and every line drawn after it, while earlier lines keep their colors; with `NO_COLOR=1` nothing is colored and every kind of line is still told apart by its glyph or label.
+- Steps: in a terminal with a light background and one with a dark background, both with true color, open `zest` with no `ui.theme`; then with `ui.theme` naming a theme file whose `appearance` is `light`; then run `/theme calm`, `/theme high-contrast`, `/theme default`, `/theme <file theme>` and `/reload` after editing the theme file's colors; repeat once with `NO_COLOR=1`. Last, with no `ui.theme`, in a terminal whose colors follow the system, switch the system from light to dark while a session with a few answers is open, look at the screen, then run `/theme` and close it, and send one more prompt; repeat with `/reload` in place of `/theme`.
+- Expected: with no theme, the light terminal gets the default's light variant and the dark one its dark variant, and `calm` and `high-contrast` likewise (th-07 sees only their dark variants, since the test terminal reports no background), with every kind of line easy to read on both; a theme file's colors are the same on both backgrounds, in the exact `#RRGGBB` values (true color, not the nearest 256-color one; th-06 checks the 24-bit codes Zest writes under `COLORTERM=truecolor`, and this checks that real terminals report true color and show it); each switch recolors the input box and status line at once and every line drawn after it, while earlier lines keep their colors; with `NO_COLOR=1` nothing is colored and every kind of line is still told apart by its glyph or label. After the switch of the system, text drawn before it can stand in the light variant's colors; note any that can't be read. From `/theme` or `/reload` on, the input box, the status line and every new line have the dark variant's colors, without a restart (th-90 proves it with a stand-in for the terminal's answer).
 
 ## Config file checks
 
@@ -480,8 +480,8 @@ The specs answer with hand-written event streams, so only the real API shows tha
 
 ### HC-73: `AGENTS.md`, the skills list and the summary instructions after a compaction against the real API
 
-- Steps: with a real key, in a scratch git project with an `AGENTS.md` that says "end every answer with the word PINEAPPLE" and a skill in `~/.agents/skills`, start `zest`, ask for two commands that run tests or list files and print a number, then run `/compact keep the exact numbers you saw`. Ask a question and check the answer. Then set `context.compact_at_tokens = 50000` and keep a session going with tool calls (let the model read several large files) until Zest compacts it automatically in the middle of a run. Last, paste a focus that holds an escape sequence, such as the output of `printf 'keep \033[31mthis\n'`, after `/compact` and a space.
-- Expected: every request is accepted, including the one after an automatic compaction whose tool results are followed by a user message of its own with the `AGENTS.md` and skills blocks (the API joins the two user messages into one turn). Answers after each compaction still end with PINEAPPLE. The summary keeps the numbers the commands printed and mentions the focus. In the last step the compaction request's instructions hold `keep [31mthis` with the escape character removed, as a logging proxy set as `ANTHROPIC_BASE_URL` shows.
+- Steps: with a real key, in a scratch git project with an `AGENTS.md` that says "end every answer with the word PINEAPPLE" and a skill in `~/.agents/skills`, start `zest`, ask for two commands that run tests or list files and print a number, then run `/compact keep the exact numbers you saw`. Ask a question and check the answer. Then set `context.compact_at_tokens = 50000` and keep a session going with tool calls (let the model read several large files) until Zest compacts it automatically in the middle of a run. Last, paste a focus that holds an escape sequence, such as the output of `printf 'keep \033[31mthis\n'`, after `/compact` and a space. In a session of its own, in the same project, ask for a change in three files, one message each, then `/undo` and `/undo yes` the last one, run `/compact` twice with a question between, and ask "what did you change today, and what is still open?".
+- Expected: every request is accepted, including the one after an automatic compaction whose tool results are followed by a user message of its own with the `AGENTS.md` and skills blocks (the API joins the two user messages into one turn). Answers after each compaction still end with PINEAPPLE. The summary keeps the numbers the commands printed and mentions the focus. In the last step the compaction request's instructions hold `keep [31mthis` with the escape character removed, as a logging proxy set as `ANTHROPIC_BASE_URL` shows. The answer to the last question agrees with `git diff`: it names the two changes that are there and doesn't list the undone one as done.
 
 ## Command environment checks
 
@@ -583,8 +583,8 @@ The main Proctor suite has no Docker, so the variables Zest adds to an isolated 
 
 ### HC-90: Zed runs Zest over ACP version 2
 
-- Steps: with a Zed build that speaks ACP version 2, add Zest under `agent_servers` as in [Editors over ACP](reference/acp.md#zed), point `ANTHROPIC_BASE_URL` at Proctor's Anthropic simulator with a dummy key in Zed's environment for the agent, open a scratch project, start a Zest thread and send a prompt that makes the simulator answer with a `bash` call, then an `edit`. Allow the command once, choose *Always allow* on the edit, then switch the model and the effort in the thread's settings, send `/compact`, close the thread and reopen it from the history.
-- Expected: Zed shows the answer streaming, the command with its output, the edit as a diff before it is approved, the model, effort and *Edits* selectors with Zest's values, `compact` and `retry` in the command list, and the reopened thread with its history; `zest sessions list` in the project lists the thread's session; Zed's ACP log shows no error from Zest and nothing that isn't JSON on Zest's stdout.
+- Steps: with a Zed build that speaks ACP version 2, add Zest under `agent_servers` as in [Editors over ACP](reference/acp.md#zed), point `ANTHROPIC_BASE_URL` at Proctor's Anthropic simulator with a dummy key in Zed's environment for the agent, open a scratch project, start a Zest thread and send a prompt that makes the simulator answer with a `bash` call, then an `edit`. Allow the command once, choose *Always allow* on the edit, then switch the model and the effort in the thread's settings, send `/compact`, close the thread and reopen it from the history. Last, type a line into an open file of the project without saving it, have the simulator answer with an `edit` of another line of that file, allow it, and then save the file in Zed.
+- Expected: Zed shows the answer streaming, the command with its output, the edit as a diff before it is approved, the model, effort and *Edits* selectors with Zest's values, `compact` and `retry` in the command list, and the reopened thread with its history; `zest sessions list` in the project lists the thread's session; Zed's ACP log shows no error from Zest and nothing that isn't JSON on Zest's stdout. The edit of the unsaved file works on the file as it is on disk, so its diff doesn't show your unsaved line, and that line stays in the editor; at the save Zed says that the file changed on disk and asks what to do, and neither change goes without a word. Note what Zed did.
 
 ### HC-91: The ACP conformance kit, version 2
 
@@ -1006,6 +1006,60 @@ The sign-in waits 5 minutes, longer than a step of the specifications may take.
 
 - Steps, with a fresh `ZEST_HOME` whose config file holds `[mcp.servers.far]` and `url = "https://mcp.invalid/mcp"`: run `nc -lk 127.0.0.1 1080` in one terminal, then `HTTPS_PROXY=socks5://127.0.0.1:1080 zest mcp login far` in another, and wait 5 minutes.
 - Expected: exit code 1 and `signing in to far failed: the connection to the proxy the environment names timed out`; nothing about the browser, which was never opened.
+
+### HC-330: A real /review with both providers
+
+The simulator's reviewers answer with fixed text, so no specification shows whether a real review finds a real mistake.
+
+- Steps, with the maintainer's own keys and a fresh `ZEST_HOME`: in a small git project of about 10 files in a language you know, commit it on `main`, make a branch, and commit a change of about 50 lines that holds two planted mistakes: an error that is ignored, and a value from outside that reaches a shell command or a file path unchecked. Add one odd-looking but correct line, with its reason in the commit message. Run `zest`, then `/review`, and read the report. Then do it again with `provider.name = "openai"`.
+- Expected: with each provider every reviewer ends with a report and none with an error; both planted mistakes are in the findings, each with the right file and line, what goes wrong and a fix that works; the correct line isn't called a mistake, or only with its reason answered; the same finding isn't listed twice; the last line's counts match the list; `/status` shows what the review cost; and `git status` shows no change. Note the findings that are wrong and the cost.
+
+### HC-331: A day's cost against the provider's own bill
+
+Only the provider knows what it billed. HC-312 compares one short session; a day holds the requests that are easy to miss.
+
+- Steps, with the maintainer's own key, one used for nothing else that day: with a fresh `ZEST_HOME`, work for a few hours with explore helpers, `/review`, a web search, builder mode, a `/compact`, an answer stopped with Ctrl+C halfway, and one retried after the network was switched off in the middle of an answer. Before you quit each session, note the cost `/status` shows. The next day, compare the sum with that key's cost for the day in the Claude Console, which counts days in UTC. Do the same with an OpenAI key and its usage page.
+- Expected: the two sums differ by less than 3 percent, and what differs is explained by the stopped and the broken answer, which the provider bills up to where they stopped and Zest estimates. Note both sums and the difference.
+
+### HC-332: Typing through an input method
+
+An input method belongs to the system and the terminal; tmux gets only the finished text.
+
+- Steps, against the simulator, in Terminal.app, iTerm2 and the terminal of VS Code on macOS: turn on a Japanese or Chinese input method, type a sentence, press Enter to accept the conversion, look at the screen, and press Enter again to send. Do the same after `@` with a file whose name is in that script, in `/model`'s list, and at an approval prompt. Then type a sentence in Persian with a half-space.
+- Expected: the first Enter only accepts the conversion, so nothing half converted is sent and no approval is answered; the window with the candidates stands at the cursor, not in a corner; the sentence reaches the model as it stands in the input. Note each terminal that differs, since the first Enter is the terminal's to keep.
+
+### HC-333: A project in a cloud folder, and a disk that goes away
+
+Proctor has no cloud folder and can't pull a disk out.
+
+- Steps, against the simulator, on a Mac:
+  1. In an iCloud Drive folder with *Optimize Mac Storage* on, make a project of a few files of 20 MB in all and use *Remove Download* on them in Finder. Start `zest --autopilot` there, note whether the files are downloaded before you do anything, have the model read one and change another, then `/undo` and `/undo yes`.
+  2. Make a disk image with `hdiutil create -size 50m -fs APFS -volname zestcheck /tmp/zestcheck.dmg` and `hdiutil attach /tmp/zestcheck.dmg`. Start `zest --autopilot` in `/Volumes/zestcheck`, change a file, have the model run `sleep 60`, and meanwhile run `hdiutil detach -force /Volumes/zestcheck`. Send another prompt that edits a file, then `/undo`. Attach the image again and run `/undo` and `/undo yes`.
+- Expected: in the first, a wait for a download is shown as work in progress and Ctrl+C ends it, a file that can't be fetched fails with a plain reason, and the undo brings the file back. In the second, the command ends, the edit and `/undo` fail with one plain message each that names the folder, nothing is made at `/Volumes/zestcheck`, Zest neither hangs nor crashes, and once the disk is back `/undo yes` takes the change back. Note whether the first undo snapshot fetched every file from iCloud, and whether anything said so.
+
+### HC-334: A laptop that sleeps
+
+No specification can put the machine to sleep.
+
+- Steps, on a laptop on battery, with the simulator on another machine or the maintainer's own key:
+  1. Have the model run `sleep 90; echo done`, close the lid after 10 seconds and open it after 10 minutes.
+  2. Close the lid while an answer streams, and open it after 10 minutes; if the run stopped, run `/retry`.
+  3. Leave an approval for a command and, in another session, one for an edit open; close the lid for an hour. Change the edit's file in an editor, then press `y` at both.
+- Expected: in the first, the command ends with `done`, or is stopped at its time limit with a message that is true for the time the machine was awake; the time beside it is one you can believe. In the second, the answer goes on, or the run says within about 90 seconds of waking that the connection was lost, and `/retry` works. In the third, the command runs and the model's next answer arrives over a new connection; the edit writes nothing and says that the file changed.
+
+### HC-335: A session with a screen reader
+
+What a screen reader says can't be read from the screen's text.
+
+- Steps, against the simulator, with VoiceOver in Terminal.app, and with Orca or NVDA where there is one: start `zest`, send a prompt whose answer asks for a command that runs 20 seconds and then for an edit, answer both approvals, choose a model in `/model`, and quit. Then run the same prompt with `zest --print` in the same terminal and answer its approvals.
+- Expected: you hear the answer, each approval's question with the command or the diff and its keys, and in the picker the row you are on; the spinner and the running time aren't read out every second to the point that nothing else can be heard. With `--print` the whole session can be followed line by line. Note what can't be followed in the terminal UI.
+
+### HC-336: An editor whose project is on another machine
+
+It needs an editor with a remote project; [acp.md](reference/acp.md) tells how an editor starts `zest acp`.
+
+- Steps: in Zed, open a project on a server over SSH, with a dummy key and the simulator's address set where the agent runs. Try it with Zest installed only on the server, then only on the laptop. In a thread, have the model run `hostname; pwd` and change a file.
+- Expected: `hostname` names the machine on which `zest acp` runs, the project folder is that machine's, and so are the config, the key and the sessions: `zest sessions list` lists the thread there and nowhere else. Where Zest isn't installed, the editor says that it can't start it. Zest never changes a folder of the same name on the other machine.
 
 ## Results
 
