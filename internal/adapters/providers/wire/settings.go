@@ -27,12 +27,12 @@ type Settings struct {
 }
 
 type SettingsReader struct {
-	Provider      string
-	APIKeyEnv     string
-	BaseURL       string
-	BaseURLEnv    string
-	CheckBaseURL  func(base string) error
-	EffortProblem func(level string) string
+	Provider     string
+	APIKeyEnv    string
+	BaseURL      string
+	BaseURLEnv   string
+	CheckBaseURL func(base string) error
+	Efforts      []string
 }
 
 type BaseURLEnvError struct {
@@ -69,7 +69,7 @@ func (r SettingsReader) Read(table map[string]any, getenv func(string) string) (
 		}
 		s.BaseURL, s.BaseURLFrom = base, fromFile
 	}
-	if s.Effort, err = r.text(table, "effort", r.EffortProblem); err != nil {
+	if s.Effort, err = r.text(table, "effort", func(level string) string { return EffortProblem(r.Efforts, level) }); err != nil {
 		return Settings{}, err
 	}
 	if raw, ok := table["max_retries"]; ok {
@@ -121,6 +121,13 @@ func (r SettingsReader) text(table map[string]any, key string, problem func(stri
 		return "", fmt.Errorf("provider.%s.%s %s, got %q", r.Provider, key, p, value)
 	}
 	return value, nil
+}
+
+func EffortProblem(levels []string, level string) string {
+	if slices.Contains(levels, level) {
+		return ""
+	}
+	return "must be one of " + strings.Join(levels, ", ")
 }
 
 func keyEnvProblem(name string) string {

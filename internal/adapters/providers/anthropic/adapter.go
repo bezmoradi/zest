@@ -71,8 +71,10 @@ func New(cfg Config) (*Adapter, error) {
 	if err != nil {
 		return nil, fmt.Errorf("anthropic provider: the default base URL is not usable: %w", err)
 	}
-	if strings.TrimSpace(cfg.Effort) != cfg.Effort {
-		return nil, fmt.Errorf("anthropic provider: effort %q has surrounding spaces", cfg.Effort)
+	if cfg.Effort != "" {
+		if p := wire.EffortProblem(Efforts, cfg.Effort); p != "" {
+			return nil, fmt.Errorf("anthropic provider: effort %s, got %q", p, cfg.Effort)
+		}
 	}
 	a := &Adapter{
 		server:   server,
@@ -114,8 +116,10 @@ func (a *Adapter) Effort() string {
 }
 
 func (a *Adapter) SetEffort(level string) error {
-	if problem := EffortProblem(level); level != "" && problem != "" {
-		return errors.New("it " + problem)
+	if level != "" {
+		if p := wire.EffortProblem(Efforts, level); p != "" {
+			return errors.New("it " + p)
+		}
 	}
 	a.effort.Store(&level)
 	return nil

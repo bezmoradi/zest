@@ -72,7 +72,7 @@ func New(cfg Config) (*Adapter, error) {
 		return nil, fmt.Errorf("openai provider: the default base URL is not usable: %w", err)
 	}
 	if cfg.Effort != "" {
-		if p := EffortProblem(cfg.Effort); p != "" {
+		if p := wire.EffortProblem(Efforts, cfg.Effort); p != "" {
 			return nil, fmt.Errorf("openai provider: effort %s, got %q", p, cfg.Effort)
 		}
 	}
@@ -129,7 +129,7 @@ func (a *Adapter) Effort() string {
 
 func (a *Adapter) SetEffort(level string) error {
 	if level != "" {
-		if p := EffortProblem(level); p != "" {
+		if p := wire.EffortProblem(Efforts, level); p != "" {
 			return errors.New("it " + p)
 		}
 	}

@@ -1894,6 +1894,7 @@ tables:
       - [cs-03-runner, runner, shell.runner, vm, "shell.runner must be \"local\" or \"container\", got \"vm\""]
       - [cs-03-key-source, key-source, provider.anthropic.key_source, vault, "provider.anthropic.key_source must be \"file\", \"env\" or \"keychain\", got \"vault\""]
       - [cs-03-base-url, base-url, provider.anthropic.base_url, "http://example.com", "provider.anthropic.base_url is not usable"]
+      - [r4c-01-set-effort-typo, effort-typo, provider.anthropic.effort, ultra, "provider.anthropic.effort must be one of low, medium, high, xhigh, max, got \"ultra\""]
       - [cs-03-provider, provider, provider.name, other, "provider.name \"other\" is not a provider this Zest has"]
 
   - id: cs-04-set-refuses-unknown-keys

@@ -1345,6 +1345,7 @@ tables:
       - [cfg-11-base-url-http, base-url-http, 'base_url', "schema_version = 1\n\n[provider.anthropic]\nbase_url = \"http://example.com\"\n"]
       - [cfg-11-base-url-user, base-url-user, 'base_url', "schema_version = 1\n\n[provider.anthropic]\nbase_url = \"https://user:pass@example.com\"\n"]
       - [cfg-11-effort-spaced, effort-spaced, 'effort', "schema_version = 1\n\n[provider.anthropic]\neffort = \" high\"\n"]
+      - [r4c-01-config-effort-typo, effort-typo, 'provider\.anthropic\.effort must be one of low, medium, high, xhigh, max, got \"higher\"\n', "schema_version = 1\n\n[provider.anthropic]\neffort = \"higher\"\n"]
       - [cfg-11-table-case, table-case, 'Agent', "schema_version = 1\n\n[Agent]\nmax_turns = 5\n"]
       - [cfg-11-key-case, key-case, 'Max_Turns', "schema_version = 1\n\n[agent]\nMax_Turns = 5\n"]
       - [cfg-11-agent-unknown, agent-unknown, 'yes', "schema_version = 1\n\n[agent]\nyes = true\n"]

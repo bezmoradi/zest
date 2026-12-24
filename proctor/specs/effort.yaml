@@ -28,7 +28,7 @@ scenarios:
             "$.entries[0].body.output_config.effort": high
 
   - id: eff-002-flag-refused
-    name: an --effort that isn't a lowercase effort level is refused with exit code 2 before anything is sent
+    name: an --effort that is no level Zest has, even one that differs only in case, is refused with exit code 2 before anything is sent
     steps:
       - id: mark
         do: anthropic.received
@@ -40,7 +40,7 @@ scenarios:
         with: { command: print, args: [--effort, LOUD, "Never sent ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: --effort must be an effort level of 1 to 32 lowercase letters or underscores, such as low, medium or high" }
+          contains: { $.stderr_text: "zest: --effort must be one of low, medium, high, xhigh, max" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }

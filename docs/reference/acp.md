@@ -122,7 +122,7 @@ A dismissed request, an answer Zest doesn't recognize and a failed request all c
 | `configId` | Category | Values |
 |---|---|---|
 | `model` | `model` | The models Zest knows, and the session's model if it isn't one of them. |
-| `effort` | `thought_level` | `default` (the model's own), always offered, also when an effort is configured, so the editor can go back to it; then every level the provider accepts, `low`, `medium`, `high`, `xhigh` and `max`; and the configured level if it is another. |
+| `effort` | `thought_level` | `default` (the model's own), always offered, also when an effort is configured, so the editor can go back to it; then every level the provider accepts, `low`, `medium`, `high`, `xhigh` and `max`. |
 | `mode` | `mode` | `ask`, or `autopilot` ([autopilot](commands.md#autopilot)), which the home-folder guard refuses. A session starts in `autopilot` when `agent.autopilot = true` is in the [config file](config.md), unless its folder is your home folder or holds it; then it starts in `ask` with a notice that says why. |
 | `read_only` | `_read_only` | `on` with `zest acp --read-only` or `agent.read_only = true` in the config file (`--read-only=false` overrides it), or `off`; only the current value is offered, since the editor can't switch [read-only mode](commands.md#read-only-mode). In it the model can use only the tools that can't change anything: Zest refuses a call to any other tool, naming the mode, without a permission request. |
 

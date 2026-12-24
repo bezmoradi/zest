@@ -550,7 +550,7 @@ tables:
       - [cli-01-interactive-argument, c01-ui, ui-arg]
 
   - id: cli-11-print-flag-refused
-    name: zest --print with a --model that model.id would refuse, or an empty --model or --effort, is refused as a usage error with exit 2 naming the flag and the problem, before any request
+    name: zest --print with a --model that model.id would refuse, an empty --model or --effort, or an --effort that is no level Zest has, is refused as a usage error with exit 2 naming the flag and the problem, before any request
     steps:
       - id: mark
         do: anthropic.received
@@ -572,9 +572,11 @@ tables:
       - [cli-07-print-model-spaced, --model, "a b", "--model must have no spaces or control characters"]
       - [cli-07-print-model-empty, --model, "", "--model must not be empty"]
       - [cli-07-print-effort-empty, --effort, "", "--effort must not be empty"]
+      - [r4c-01-print-effort-typo, --effort, higher, "--effort must be one of low, medium, high, xhigh, max"]
+      - [r4c-01-print-effort-unknown, --effort, ultra, "--effort must be one of low, medium, high, xhigh, max"]
 
   - id: cli-12-acp-flag-refused
-    name: zest acp with a --model that model.id would refuse, or an empty --effort, exits 2 at once with the problem on stderr, answers no message and sends no request
+    name: zest acp with a --model that model.id would refuse, an empty --effort or one that is no level Zest has, exits 2 at once with the problem on stderr, answers no message and sends no request
     steps:
       - id: state
         do: zest.run
@@ -627,6 +629,7 @@ tables:
     rows:
       - [cli-07-acp-model-spaced, c07am, "--model=a b", "--model must have no spaces or control characters"]
       - [cli-07-acp-effort-empty, c07ae, "--effort=", "--effort must not be empty"]
+      - [r4c-01-acp-effort-typo, r4c01, "--effort=higher", "--effort must be one of low, medium, high, xhigh, max"]
 
   - id: cli-13-journal-model-refused
     name: zest --print --resume refuses a session whose journal names a model that model.id would refuse, in its header or in a model_changed record, or holds a record with a field Zest doesn't know, as damaged with exit 1 and a plain reason, sends nothing and leaves the file as it was
