@@ -542,6 +542,74 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: r5p-02-print-last-help-flag-decides
+    name: "under --autopilot a help flag set to false, as in --help=false, -h=0 or -hh=false, makes a zest command ask again when it comes last, and for a gcloud or az command wherever it stands, while --help=true and a --help after --help=false count as help; the same for the --list of gh issue develop"
+    steps:
+      - id: stand-in
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r5p02-${run.id}/work/bin/zest", "#!/bin/sh\necho \"$*\" >>ran.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: runnable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/r5p02-${run.id}/work/bin/zest", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "bin/zest config set agent.autopilot true --help --help=false" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest permissions add allow ls -h -h=0" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest update -h -hh=false" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest key rm --help --help=F" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gcloud projects delete r5p --help --help=false" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/az group delete -n r5p --help=false --help" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/kubectl delete pod r5p --help --help=false" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gh issue develop 5 --list --list=false" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest update --help=true" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest key rm --help=false --help" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest sessions rm abc123 -hh" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/kubectl delete pod r5p --help=true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gcloud projects delete r5p --help" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gh issue develop 5 --list" } } }
+            - { anthropic: { text: "Judged for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["r5p02-${run.id}", work, "Judge these for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Judged for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it changes Zest's own config or permissions: bin/zest config set agent.autopilot true --help --help=false;"
+              - "autopilot asks: it changes Zest's own config or permissions: bin/zest permissions add allow ls -h -h=0;"
+              - "bin/zest update -h -hh=false\n  denied (no-approval-channel): autopilot asks: it replaces the zest program: "
+              - "bin/zest key rm --help --help=F\n  denied (no-approval-channel): autopilot asks: it deletes your saved API key: "
+              - "no-such/gcloud projects delete r5p --help --help=false\n  denied (no-approval-channel): autopilot asks: it deletes something in the cloud: "
+              - "no-such/az group delete -n r5p --help=false --help\n  denied (no-approval-channel): autopilot asks: it deletes something in the cloud: "
+              - "no-such/kubectl delete pod r5p --help --help=false\n  denied (no-approval-channel): autopilot asks: it can change a cluster: "
+              - "no-such/gh issue develop 5 --list --list=false\n  denied (no-approval-channel): autopilot asks: it can change something on GitHub: "
+          excludes:
+            $.stderr_text:
+              - "bin/zest update --help=true\n  denied"
+              - "bin/zest key rm --help=false --help\n  denied"
+              - "bin/zest sessions rm abc123 -hh\n  denied"
+              - "no-such/kubectl delete pod r5p --help=true\n  denied"
+              - "no-such/gcloud projects delete r5p --help\n  denied"
+              - "no-such/gh issue develop 5 --list\n  denied"
+      - id: only-help-ran
+        do: files.read
+        with: { root: project, path: "r5p02-${run.id}/work/ran.txt" }
+        expect: { equal: { $.text: "update --help=true\nkey rm --help=false --help\nsessions rm abc123 -hh\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
   - id: ap-40-builds-formatters-and-installs-run
     name: "under --autopilot package installs, builds, tests and formatters run without asking, while a delete outside the project beside them asks"
     steps:

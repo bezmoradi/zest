@@ -4,6 +4,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -140,13 +141,23 @@ func configNamed(words []string) (file string, args []string, help bool) {
 		case option == zestConfigOption && i+1 < len(words):
 			i++
 			file = words[i]
-		case slices.Contains(helpFlags, word):
-			help = true
+		case helpOption(option):
+			help = !attached || switchedOn(value)
 		case !strings.HasPrefix(option, "-"):
 			args = append(args, word)
 		}
 	}
 	return file, args, help
+}
+
+func helpOption(option string) bool {
+	letters, short := strings.CutPrefix(option, "-")
+	return slices.Contains(helpFlags, option) || short && letters != "" && strings.Trim(letters, "h") == ""
+}
+
+func switchedOn(value string) bool {
+	on, err := strconv.ParseBool(value)
+	return err == nil && on
 }
 
 func (s Spot) shownConfig(file string) string {
