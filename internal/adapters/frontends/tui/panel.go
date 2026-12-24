@@ -783,15 +783,17 @@ func (m *model) applyModel(id string, save bool) error {
 	if err := m.useModel(id); err != nil {
 		return err
 	}
+	untold := ""
 	if m.releaseIfLifted() {
-		defer m.holdIfDue(agentdomain.WakeAfterSwitch)
+		untold = m.holdUntold(agentdomain.WakeAfterSwitch)
 	}
 	if !save {
 		m.commitChoice(when, span{"model ", m.th.muted}, span{m.friendlyModel(id), m.th.plain}, span{sessionLine(when), m.th.muted})
+		m.tellHeld(untold)
 		return nil
 	}
 	saveModel := m.cfg.SaveModel
-	m.saveChoice(when, []span{{"model ", m.th.muted}, {m.friendlyModel(id), m.th.plain}}, func(ctx context.Context) error { return saveModel(ctx, id) })
+	m.saveChoice(when, []span{{"model ", m.th.muted}, {m.friendlyModel(id), m.th.plain}}, func(ctx context.Context) error { return saveModel(ctx, id) }).then(func() { m.tellHeld(untold) })
 	return nil
 }
 

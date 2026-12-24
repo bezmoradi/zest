@@ -37,6 +37,14 @@ func (m *model) save(work func(ctx context.Context) error, done func(err error))
 	return job
 }
 
+func (job *saveJob) then(next func()) {
+	done := job.done
+	job.done = func(err error) {
+		done(err)
+		next()
+	}
+}
+
 func (m *model) startSave() tea.Cmd {
 	if len(m.saves) == 0 || m.saves[0].started {
 		return nil
@@ -67,8 +75,8 @@ func (m *model) stopSaves() {
 	}
 }
 
-func (m *model) saveChoice(when string, shown []span, save func(ctx context.Context) error) {
-	m.save(save, func(err error) {
+func (m *model) saveChoice(when string, shown []span, save func(ctx context.Context) error) *saveJob {
+	return m.save(save, func(err error) {
 		if err != nil {
 			m.commitWarning(shownText(shown) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
 			return

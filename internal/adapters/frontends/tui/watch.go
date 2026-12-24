@@ -102,9 +102,20 @@ func (m *model) goOn(finished, wake bool) tea.Cmd {
 }
 
 func (m *model) holdIfDue(why string) {
-	if m.wakeDue() {
-		m.holdNews(cmp.Or(m.session.Runner.WakeRefusal(), why))
-		m.heldBecause = why
+	m.tellHeld(m.holdUntold(why))
+}
+
+func (m *model) holdUntold(why string) (untold string) {
+	if !m.wakeDue() {
+		return ""
+	}
+	m.heldFor, m.heldBecause = cmp.Or(m.session.Runner.WakeRefusal(), why), why
+	return m.heldFor
+}
+
+func (m *model) tellHeld(untold string) {
+	if untold != "" && m.heldFor == untold {
+		m.commitNotice(untold)
 	}
 }
 
