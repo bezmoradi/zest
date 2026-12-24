@@ -76,12 +76,11 @@ func statusKind(status int, errType string) domain.ErrorKind {
 
 type apiKey interface {
 	Reveal() string
-	Redact(text string) string
 	String() string
 }
 
 func (a *Adapter) keysBeside(key apiKey) wire.KeyHider {
-	return wire.NewKeyHider(func(text string) string { return a.hideKeys(key.Redact(text)) }, key.String())
+	return wire.NewKeyHider(a.hideKeys, key.String())
 }
 
 func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hidden wire.KeyHider) attemptResult {

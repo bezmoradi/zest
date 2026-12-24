@@ -146,7 +146,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	defer tel.finish(ctx)
 	defer func() { failWith(&code, &err, finishTrace(tw, stderr, sanitizer)) }()
 	secrets := hiddenKeys(ctx, cfg)
-	provider, err := newProvider(cfg, keys, secrets, logger, tracerOf(tw), sanitizer, stderr)
+	provider, err := newProvider(cfg, keys, logger, tracerOf(tw), sanitizer, stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}

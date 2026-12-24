@@ -2080,3 +2080,31 @@ scenarios:
             "$.entries[3].body.messages[6].content[0].content": "bo[Zest's API key, hidden]\n"
           excludes:
             "$.entries[1].body.messages[2].content[0].content": "[Zest's API key, hidden]"
+
+  - id: r4q-11-key-named-like-the-model
+    name: "a placeholder key that is part of the model's name leaves the name in the API's answer whole, so the run is counted at that model's price"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: key
+        do: zest.run
+        with: { command: key-file, args: ["r4q11-${run.id}", "0600", claude] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: key-print, args: ["r4q11-${run.id}", "Say it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["price table", "[Zest's API key, hidden]"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }

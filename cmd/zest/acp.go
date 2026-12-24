@@ -401,7 +401,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		return acpWorkspace{}, err
 	}
 	secrets := hiddenKeys(ctx, cfg)
-	provider, err := buildProvider(cfg, keys, secrets, h.logger, nil, true)
+	provider, err := buildProvider(cfg, keys, h.logger, nil, true)
 	if err != nil {
 		return acpWorkspace{}, err
 	}
