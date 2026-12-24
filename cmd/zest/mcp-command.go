@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/sanitizers/ansi"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -170,7 +171,7 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 		Tokens:       tokens,
 		ClientSecret: secret,
 		Version:      zestVersion,
-		Sanitizer:    sanitizer,
+		Escapes:      ansi.NextInEscape,
 		Show: func(address string) error {
 			text := fmt.Sprintf("To sign in to the MCP server %s, open this address; Zest tries to open it in your browser and waits up to %.0f minutes:\n%s\n", name, signInWait.Minutes(), sanitizer.Sanitize(address))
 			if _, err := io.WriteString(stdout, text); err != nil {

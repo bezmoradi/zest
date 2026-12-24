@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"syscall"
 
@@ -25,6 +26,12 @@ const (
 	afterRejection      = rejection + ": "
 	endedUnanswered     = "request terminated without response"
 )
+
+var addressQuery = regexp.MustCompile(`(https?://[^\s"?]*\?)(?:\\.|[^\s"\\])+`)
+
+func withoutQueries(text string) string {
+	return addressQuery.ReplaceAllString(text, "${1}"+hiddenMark)
+}
 
 func overHTTP(err error, address string) bool {
 	if _, answered := errors.AsType[*foreignAnswerError](err); answered {
@@ -84,7 +91,7 @@ func (e tracedError) Error() string {
 	if refused, ok := tokenRefusal(e.err, e.private); ok {
 		return refused
 	}
-	return e.private.hideAll(e.err.Error())
+	return e.private.hide(withoutQueries(e.err.Error()))
 }
 
 func (e tracedError) Unwrap() error {
@@ -139,13 +146,13 @@ func plain(err error, private *private) string {
 	}
 	post, sent := errors.AsType[*url.Error](err)
 	if sent && strings.HasPrefix(post.Err.Error(), redirectRefused) {
-		return fmt.Sprintf("it redirects to %s, which Zest doesn't follow; if you trust that address, set the server's url to it", private.hideAll(conversation.ShownURL(post.URL)))
+		return fmt.Sprintf("it redirects to %s, which Zest doesn't follow; if you trust that address, set the server's url to it", private.hide(conversation.ShownURL(post.URL)))
 	}
 	if sent {
 		return requestProblem(post, private)
 	}
 	if wire, ok := errors.AsType[*jsonrpc.Error](err); ok && answeredError(err) {
-		return private.hideAll(wire.Message)
+		return private.hide(wire.Message)
 	}
 	if code, ok := answeredStatus(err); ok {
 		return fmt.Sprintf("it answered HTTP %d %s", code, http.StatusText(code))
@@ -160,7 +167,7 @@ func plain(err error, private *private) string {
 	if _, reason, ok := strings.Cut(text, afterRejection); ok {
 		text = reason
 	}
-	return private.hideAll(text)
+	return private.hide(withoutQueries(text))
 }
 
 func closed(err error) bool {
@@ -168,7 +175,7 @@ func closed(err error) bool {
 }
 
 func requestProblem(post *url.Error, private *private) string {
-	shown := private.hideAll(conversation.ShownURL(post.URL))
+	shown := private.hide(conversation.ShownURL(post.URL))
 	if problem, viaProxy := proxyFailure(post); viaProxy {
 		return fmt.Sprintf("Zest couldn't reach %s through the proxy the environment names: %s", shown, problem)
 	}
@@ -177,11 +184,11 @@ func requestProblem(post *url.Error, private *private) string {
 		return "nothing is listening at " + shown
 	case unreachable(post):
 		if dns, isDNS := errors.AsType[*net.DNSError](post); isDNS {
-			return fmt.Sprintf("the host %s wasn't found", private.hideAll(dns.Name))
+			return fmt.Sprintf("the host %s wasn't found", private.hide(dns.Name))
 		}
 		return "Zest couldn't connect to " + shown
 	}
-	return fmt.Sprintf("the request to %s failed: %s", shown, private.hideAll(post.Err.Error()))
+	return fmt.Sprintf("the request to %s failed: %s", shown, private.hide(withoutQueries(post.Err.Error())))
 }
 
 func tokenRefusal(err error, private *private) (string, bool) {
@@ -195,7 +202,7 @@ func tokenRefusal(err error, private *private) (string, bool) {
 	}
 	said := strings.TrimSpace(refused.ErrorCode + " " + refused.ErrorDescription)
 	if said != "" {
-		text += ": " + private.hideAll(said)
+		text += ": " + private.hide(said)
 	}
 	return text, true
 }

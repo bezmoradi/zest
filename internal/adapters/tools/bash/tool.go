@@ -226,9 +226,13 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 		}, nil
 	}
 	if err != nil {
+		why := err.Error()
+		if errors.Is(err, execution.ErrProgramNotFound) {
+			why = execution.MissingProgram(opts.Args[0])
+		}
 		return domain.Outcome{
 			Status:       domain.StatusFailed,
-			Content:      c.Sanitizer.Sanitize("the command could not be started: " + err.Error()),
+			Content:      c.Sanitizer.Sanitize("the command could not be started: " + why),
 			NeverStarted: true,
 			IsError:      true,
 		}, nil

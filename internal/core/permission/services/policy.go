@@ -207,7 +207,7 @@ func (p *Policy) changedTool(a domain.Action) (changed, build string) {
 	case a.Kind == domain.ActionMCP && p.cfg.MCPAllowlist != nil:
 		entry, listed := domain.FindMCPAllow(p.cfg.MCPAllowlist.MCPTools(), a.Tool)
 		if listed && entry.Fingerprint != a.MCP.Fingerprint {
-			return domain.MCPChangedNotice(a.Tool), a.MCP.Fingerprint
+			return domain.MCPChangedNotice(a.MCP, a.Tool), a.MCP.Fingerprint
 		}
 	case a.Kind == domain.ActionExtension && p.extensionAlwaysAllowable(a.Extension):
 		entry, listed := domain.FindExtensionAllow(p.cfg.ExtensionAllowlist.ExtensionTools(), a.Tool)

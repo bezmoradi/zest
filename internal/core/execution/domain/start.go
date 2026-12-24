@@ -17,6 +17,10 @@ var (
 	ErrProgramNotFound = errors.New("the program wasn't found")
 )
 
+func MissingProgram(program string) string {
+	return "its program " + CommandLine([]string{program}) + " wasn't found"
+}
+
 func StartReason(err error, program string) string {
 	text := err.Error()
 	switch {

@@ -113,7 +113,7 @@ func (h *Hooks) Run(ctx context.Context, hook domain.Hook, in domain.HookInput) 
 	case err != nil && ctx.Err() != nil:
 		return domain.HookRun{Status: domain.HookCancelled, Output: "cancelled: the run was cancelled before the hook started"}, nil
 	case errors.Is(err, execution.ErrProgramNotFound):
-		return domain.HookRun{Status: domain.HookNotStarted, Why: execution.StartReason(err, hook.Command[0]), Output: h.cfg.Sanitizer.Sanitize("couldn't start: its program " + execution.CommandLine(hook.Command[:1]) + " wasn't found")}, nil
+		return domain.HookRun{Status: domain.HookNotStarted, Why: execution.StartReason(err, hook.Command[0]), Output: h.cfg.Sanitizer.Sanitize("couldn't start: " + execution.MissingProgram(hook.Command[0]))}, nil
 	case err != nil:
 		return domain.HookRun{Status: domain.HookNotStarted, Why: h.cfg.Sanitizer.Sanitize(execution.StartReason(err, hook.Command[0])), Output: h.cfg.Sanitizer.Sanitize("couldn't start: " + err.Error())}, nil
 	}

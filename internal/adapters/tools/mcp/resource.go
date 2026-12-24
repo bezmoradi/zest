@@ -208,7 +208,7 @@ func (e *metadataFailure) Unwrap() error {
 
 func (e *metadataFailure) describe(private *private) string {
 	if e.err == nil {
-		return private.hideAll(e.Error())
+		return private.hide(e.Error())
 	}
 	problem := requestProblem(&url.Error{Op: http.MethodGet, URL: e.address, Err: e.err}, private)
 	return fmt.Sprintf("couldn't tell %s: %s; try again", e.purpose.unknown, problem)

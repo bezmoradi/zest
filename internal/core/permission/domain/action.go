@@ -69,6 +69,7 @@ type MCPCall struct {
 	Tool        string
 	Arguments   string
 	Fingerprint string
+	FromEditor  bool
 }
 
 type ToolboxLookup struct {

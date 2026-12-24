@@ -71,11 +71,8 @@ func StripBlocks(message string) string {
 func SplitBlocks(message string) (agents, skills, rest string) {
 	rest = message
 	if strings.HasPrefix(rest, blockOpen) {
-		if strings.HasSuffix(rest, "\n"+blockClose) {
-			return rest, "", ""
-		}
-		if block, after, ok := strings.CutLast(rest, "\n"+blockClose+"\n\n"); ok {
-			agents, rest = block+"\n"+blockClose, after
+		if block, after, ok := strings.Cut(rest, "\n"+blockClose); ok {
+			agents, rest = block+"\n"+blockClose, strings.TrimPrefix(after, "\n\n")
 		}
 	}
 	skills, rest = splitSkillsBlock(rest)
