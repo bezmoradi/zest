@@ -312,7 +312,7 @@ scenarios:
         with: { command: isolate-at, args: ["nohooks-${run.id}", plain, "Run without the hooks folder for ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["zest: can't start isolated: ", "nohooks-${run.id}/.githooks-${run.id}", "doesn't exist", "commands never run on this machine instead"] }
+          contains: { $.stderr_text: ["zest: can't start isolated: ", "nohooks-${run.id}/.githooks-${run.id}", "doesn't exist, so a command could create it; create it or change the setting", "commands never run on this machine instead"] }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }

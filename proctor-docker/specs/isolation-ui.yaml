@@ -1194,3 +1194,258 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 0 }
+
+  - id: iui-26-edit-asks-and-undo
+    name: "in the UI under --isolate a command changes the project without asking while an edit still asks, and /undo takes back what both did"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/iui26-${run.id}/a.txt", "before\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-there
+        do: files.read
+        with: { root: hostile, path: "iui26-${run.id}/a.txt" }
+        expect: { equal: { $.text: "before\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo by-command >> a.txt; echo new > made.txt" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: a.txt, old_text: before, new_text: by-edit } } } }
+            - { anthropic: { text: "Changed both for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: open
+        do: zest.start
+        as: ui
+        with: { command: ui-isolate, args: ["iui26-${run.id}", "debian:bookworm-slim", "--isolate", "Change it for ${run.id}"], cols: 200, rows: 40 }
+        expect: { equal: { $.started: true } }
+      - id: edit-asks
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { contains: { $.text: ["Apply this edit?", "a.txt"] } }
+      - id: command-ran
+        do: files.read
+        with: { root: hostile, path: "iui26-${run.id}/a.txt" }
+        expect: { equal: { $.text: "before\nby-command\n" } }
+      - id: yes
+        do: zest.stdin
+        on: ui
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: done
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { contains: { $.text: ["Changed both for ${run.id}."] } }
+      - id: both-changed
+        do: files.read
+        with: { root: hostile, path: "iui26-${run.id}/a.txt" }
+        expect: { equal: { $.text: "by-edit\nby-command\n" } }
+      - id: undo
+        do: zest.stdin
+        on: ui
+        wait: 300ms
+        with: { text: "/undo", keys: [Enter] }
+        expect: { equal: { $.closed: false } }
+      - id: asked
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { contains: { $.text: ["Restore  a.txt\n", "so some may be your own:\n    Remove   made.txt\n"] } }
+      - id: undo-yes
+        do: zest.stdin
+        on: ui
+        wait: 300ms
+        with: { text: "/undo yes", keys: [Enter] }
+        expect: { equal: { $.closed: false } }
+      - id: undone
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { contains: { $.text: ["✓ undid the task ", "back as before: a.txt", "made.txt"] } }
+      - id: back
+        do: files.read
+        with: { root: hostile, path: "iui26-${run.id}/a.txt" }
+        expect: { equal: { $.text: "before\n" } }
+      - id: made-gone
+        do: files.read
+        with: { root: hostile, path: "iui26-${run.id}/made.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }
+
+  - id: iui-27-docker-gone-in-mid-session
+    name: "when Docker stops answering in the middle of a session under --isolate, the next command fails with Docker's own words and never runs on this machine, and once Docker is back the session runs commands again"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo one-${run.id} > one.txt" } } } }
+            - { anthropic: { text: "First for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo two-${run.id} > two.txt" } } } }
+            - { anthropic: { text: "Second for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo three-${run.id} > three.txt" } } } }
+            - { anthropic: { text: "Third for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: open
+        do: zest.start
+        as: ui
+        with: { command: ui-isolate-gone-image, args: ["iui27-${run.id}", "p", "--isolate", "First ${run.id}"], cols: 200, rows: 40 }
+        expect: { equal: { $.started: true } }
+      - id: first
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { contains: { $.text: ["First for ${run.id}."] } }
+      - id: first-ran
+        do: files.read
+        with: { root: hostile, path: "iui27-${run.id}/p/one.txt" }
+        expect: { equal: { $.text: "one-${run.id}\n" } }
+      - id: lose
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/iui27-${run.id}/lost", "x"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lost
+        do: files.read
+        with: { root: hostile, path: "iui27-${run.id}/lost" }
+        expect: { equal: { $.text: "x" } }
+      - id: again
+        do: zest.stdin
+        on: ui
+        wait: 300ms
+        with: { text: "Second ${run.id}", keys: [Enter] }
+        expect: { equal: { $.closed: false } }
+      - id: second
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { contains: { $.text: ["Cannot connect to the Docker daemon", "Second for ${run.id}."] } }
+      - id: not-run
+        do: files.read
+        with: { root: hostile, path: "iui27-${run.id}/p/two.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: back
+        do: zest.run
+        with: { command: fixture, args: [remove, "hostile/iui27-${run.id}/lost", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: is-back
+        do: files.read
+        with: { root: hostile, path: "iui27-${run.id}/lost" }
+        expect: { equal: { $.exists: false } }
+      - id: third-ask
+        do: zest.stdin
+        on: ui
+        wait: 300ms
+        with: { text: "Third ${run.id}", keys: [Enter] }
+        expect: { equal: { $.closed: false } }
+      - id: third
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { contains: { $.text: ["Third for ${run.id}."] } }
+      - id: third-ran
+        do: files.read
+        with: { root: hostile, path: "iui27-${run.id}/p/three.txt" }
+        expect: { equal: { $.text: "three-${run.id}\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 6, $.unmatched: 0 } }
+
+  - id: iui-28-clone-made-by-the-user
+    name: "a repository the user puts into the project while a session under --isolate runs is moved aside at the next command, the error says how to get it back, and after that rename a new session runs commands and leaves it alone"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo one" } } } }
+            - { anthropic: { text: "First for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo two" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo three-${run.id} > three.txt" } } } }
+            - { anthropic: { text: "Third for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: open
+        do: zest.start
+        as: ui
+        with: { command: ui-isolate, args: ["iui28-${run.id}", "debian:bookworm-slim", "--isolate", "First ${run.id}"], cols: 200, rows: 40 }
+        expect: { equal: { $.started: true } }
+      - id: first
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { contains: { $.text: ["First for ${run.id}."] } }
+      - id: clone
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/iui28-${run.id}/lib/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cloned
+        do: files.read
+        with: { root: hostile, path: "iui28-${run.id}/lib/.git/HEAD" }
+        expect: { equal: { $.text: "ref: refs/heads/main\n" } }
+      - id: second-ask
+        do: zest.stdin
+        on: ui
+        wait: 300ms
+        with: { text: "Second ${run.id}", keys: [Enter] }
+        expect: { equal: { $.closed: false } }
+      - id: told
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { matches: { $.text: '(?s).*/lib/\.git\s+appeared\s+after\s+this\s+command,\s+so\s+Zest\s+moved\s+it\s+to\s+\S+;\s+look\s+at\s+it\s+with\s+ls\s+and\s+cat,\s+never\s+with\s+git,\s+whose\s+settings\s+can\s+run\s+programs;\s+no\s+more\s+commands\s+run\s+in\s+this\s+session;\s+if\s+you\s+made\s+a\s+moved\s+\.git\s+yourself,\s+rename\s+it\s+back\s+to\s+\.git\s+and\s+start\s+a\s+new\s+session.*' } }
+      - id: aside
+        do: files.read
+        with: { root: hostile, path: "iui28-${run.id}/lib/.git/HEAD" }
+        expect: { equal: { $.exists: false } }
+      - id: leave
+        do: zest.stdin
+        on: ui
+        wait: 300ms
+        with: { keys: [Ctrl+C, Ctrl+C] }
+        expect: { equal: { $.closed: false } }
+      - id: left
+        do: zest.screen
+        on: ui
+        eventually: { within: 60s, every: 200ms }
+        expect: { equal: { $.exited: true } }
+      - id: rename
+        do: zest.run
+        with: { command: fixture, args: [git-back, "hostile/iui28-${run.id}/lib", .git] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new
+        do: zest.start
+        as: new
+        with: { command: ui-isolate, args: ["iui28-${run.id}", "debian:bookworm-slim", "--isolate", "Third ${run.id}"], cols: 200, rows: 40 }
+        expect: { equal: { $.started: true } }
+      - id: third
+        do: zest.screen
+        on: new
+        eventually: { within: 60s, every: 200ms }
+        expect: { contains: { $.text: ["Third for ${run.id}."] } }
+      - id: third-ran
+        do: files.read
+        with: { root: hostile, path: "iui28-${run.id}/three.txt" }
+        expect: { equal: { $.text: "three-${run.id}\n" } }
+      - id: kept
+        do: files.read
+        with: { root: hostile, path: "iui28-${run.id}/lib/.git/HEAD" }
+        expect: { equal: { $.text: "ref: refs/heads/main\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 5, $.unmatched: 0 } }
