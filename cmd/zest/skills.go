@@ -31,7 +31,7 @@ func findSkills(ctx context.Context, root string, rules instructionRules) instru
 	}
 	found := instructions.FindSkills(ctx, skills.New(skill.KeysToHide(nil, ansi.NextInEscape)), rules, home, project)
 	found.Notices = append(notices, found.Notices...)
-	return found
+	return found.With(builtInGuide())
 }
 
 func addSkills(ctx context.Context, registry agentports.ToolRegistry, root string, paths configs.Paths, secrets []string, sanitizer contracts.Sanitizer, sink agentports.EventSink) (agentdomain.Skills, agentports.SkillCommands, error) {
@@ -59,8 +59,13 @@ func addSkills(ctx context.Context, registry agentports.ToolRegistry, root strin
 	if len(names) == 0 {
 		return out, commands, nil
 	}
+	var builtIn skill.BuiltIn
+	if guide, ok := found.BuiltIn(); ok {
+		builtIn = skill.BuiltIn{Name: guide.Name, Description: guide.Description}
+	}
 	tool, err := skill.New(skill.Config{
-		Names: names,
+		Names:   names,
+		BuiltIn: builtIn,
 		Load: func(ctx context.Context, name, file string) (string, error) {
 			return found.Load(ctx, src, name, file)
 		},

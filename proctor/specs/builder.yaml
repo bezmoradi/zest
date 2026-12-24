@@ -38,7 +38,7 @@ scenarios:
             $.unmatched: 0
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
-          length: { "$.entries[0].body.tools": 13, "$.entries[0].body.messages": 1 }
+          length: { "$.entries[0].body.tools": 14, "$.entries[0].body.messages": 1 }
           excludes: { "$.entries[0].body.messages[0].content[0].text": "builder-mode" }
 
   - id: bm-02-on-offers-only-planning-tools
@@ -81,17 +81,17 @@ scenarios:
             $.unmatched: 0
             "$.entries[0].body.tools[2].name": read
             "$.entries[0].body.tools[3].name": search
-            "$.entries[0].body.tools[4].name": explore
-            "$.entries[0].body.tools[8].name": notes
-            "$.entries[0].body.tools[9].name": build
-            "$.entries[0].body.tools[10].name": build_diff
-            "$.entries[0].body.tools[11].name": web_search
-            "$.entries[0].body.tools[12].name": web_fetch
+            "$.entries[0].body.tools[5].name": explore
+            "$.entries[0].body.tools[9].name": notes
+            "$.entries[0].body.tools[10].name": build
+            "$.entries[0].body.tools[11].name": build_diff
+            "$.entries[0].body.tools[12].name": web_search
+            "$.entries[0].body.tools[13].name": web_fetch
             "$.entries[1].body.messages[2].content[0].is_error": true
-          length: { "$.entries[0].body.tools": 13 }
+          length: { "$.entries[0].body.tools": 14 }
           contains:
             "$.entries[0].body.messages[0].content[0].text": "This session is in builder mode"
-            "$.entries[1].body.messages[2].content[0].content": "bash can't be used now: builder mode is on and doesn't allow it here, so nothing ran; the tools are read, search, explore, notes, build, build_diff"
+            "$.entries[1].body.messages[2].content[0].content": "bash can't be used now: builder mode is on and doesn't allow it here, so nothing ran; the tools are read, search, skill, explore, notes, build, build_diff"
       - id: never-ran
         do: files.read
         with: { root: hostile, path: "bm02-${run.id}/bm02-ran" }
@@ -527,10 +527,10 @@ scenarios:
             $.count: 6
             $.unmatched: 0
             "$.entries[1].body.messages[2].content[0].content": "no changes in this prompt"
-            "$.entries[0].body.tools[10].name": build_diff
+            "$.entries[0].body.tools[11].name": build_diff
           contains:
             "$.entries[5].body.messages[-1].content[0].content": ["diff --git a/keep.txt b/keep.txt", "-old line", "+new line"]
-            "$.entries[0].body.tools[10].description": "It only reads. When nothing changed it answers no changes in this prompt."
+            "$.entries[0].body.tools[11].description": "It only reads. When nothing changed it answers no changes in this prompt."
 
   - id: bm-10-resume-brings-back-the-builder
     name: a resumed session rebuilds the builder from the journal, so the next build's request holds the earlier task and the builder's earlier report
@@ -1015,9 +1015,9 @@ scenarios:
           equal:
             $.count: 9
             $.unmatched: 0
-            "$.entries[0].body.tools[9].name": build
+            "$.entries[0].body.tools[10].name": build
             "$.entries[4].body.tools[0].name": bash
-            "$.entries[5].body.tools[9].name": build
+            "$.entries[5].body.tools[10].name": build
             "$.entries[6].body.messages[1].content[0].text": "First builder report bm03."
           contains:
             "$.entries[4].body.messages[-1].content[0].text": ["<builder-mode>\nThe user turned builder mode off before this prompt.", "Second prompt ${run.id}"]
@@ -1503,8 +1503,8 @@ scenarios:
             $.count: 4
             $.unmatched: 0
             "$.entries[0].body.tools[2].name": read
-            "$.entries[0].body.tools[9].name": build
-            "$.entries[0].body.tools[10].name": build_diff
+            "$.entries[0].body.tools[10].name": build
+            "$.entries[0].body.tools[11].name": build_diff
             "$.entries[1].body.tools[0].name": bash
             "$.entries[1].body.tools[1].name": edit
             "$.entries[3].body.input[3].type": function_call_output

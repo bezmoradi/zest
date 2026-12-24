@@ -2,6 +2,7 @@ package tui
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -36,7 +37,8 @@ func (m *model) skillsCommand(args []string) {
 	skills := m.session.Skills
 	userFolder := shortPath(m.reveal(skills.UserFolder), m.home)
 	projectFolder := shortPath(m.reveal(skills.ProjectFolder), m.home)
-	if len(skills.Entries) == 0 {
+	builtIn := m.builtInSkills(skills)
+	if !slices.ContainsFunc(skills.Entries, func(e agentdomain.SkillEntry) bool { return !e.BuiltIn() }) {
 		var where []reportRow
 		if skills.UserFolder != "" {
 			where = append(where, m.skillFolderRow("Yours", userFolder))
@@ -46,7 +48,7 @@ func (m *model) skillsCommand(args []string) {
 		}
 		m.commitReport(report{
 			heading: "Skills",
-			groups:  [][]reportRow{where, m.skillWarnings(skills)},
+			groups:  [][]reportRow{builtIn, where, m.skillWarnings(skills)},
 			closing: "No skills found: put a skill's folder, holding its SKILL.md, in one of these, and the next new session finds it",
 		})
 		return
@@ -66,7 +68,21 @@ func (m *model) skillsCommand(args []string) {
 			groups = append(groups, group)
 		}
 	}
-	m.commitReport(report{heading: "Skills", groups: append(groups, m.skillWarnings(skills))})
+	m.commitReport(report{heading: "Skills", groups: append(groups, builtIn, m.skillWarnings(skills))})
+}
+
+func (m *model) builtInSkills(skills agentdomain.Skills) []reportRow {
+	var rows []reportRow
+	for _, e := range skills.Entries {
+		if !e.BuiltIn() {
+			continue
+		}
+		if rows == nil {
+			rows = append(rows, reportRow{value: []span{{"Built into Zest", m.th.muted}}})
+		}
+		rows = append(rows, m.skillRow(e, ""))
+	}
+	return rows
 }
 
 func (m *model) skillFolderRow(label, folder string) reportRow {
@@ -78,7 +94,7 @@ func (m *model) skillRow(e agentdomain.SkillEntry, scopeFolder string) reportRow
 	if e.CommandOnly {
 		value = append(value, span{separator + commandOnlyMark, m.th.muted})
 	}
-	if folder, err := filepath.Rel(scopeFolder, e.Folder); err == nil && folder != e.Name {
+	if folder, err := filepath.Rel(scopeFolder, e.Folder); err == nil && !e.BuiltIn() && folder != e.Name {
 		value = append(value, span{separator + "folder " + m.reveal(folder), m.th.muted})
 	}
 	return reportRow{cols: []span{{m.reveal(e.Name), m.th.accentRegular}}, value: value}

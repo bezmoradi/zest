@@ -42,6 +42,7 @@ type SkillScope int
 const (
 	ScopeUser SkillScope = iota + 1
 	ScopeProject
+	ScopeBuiltIn
 )
 
 func (s SkillScope) String() string {
@@ -50,6 +51,8 @@ func (s SkillScope) String() string {
 		return "user"
 	case ScopeProject:
 		return "project"
+	case ScopeBuiltIn:
+		return "built in"
 	}
 	return "unknown"
 }

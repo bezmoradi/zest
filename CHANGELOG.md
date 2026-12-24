@@ -702,6 +702,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Text that looks like one of Zest's own messages to the model, such as a `<zest-notice>` tag in a file, a command's output or an MCP server's answer, no longer passes as Zest's: the model gets the tag marked as `<not-zest:zest-notice>`, with a note. Files keep their text, and an edit that copies the marked tag works ([security.md](docs/security.md)).
 - In builder mode, `turn_end` hooks that passed when the builder finished don't run again after the main answer when no file changed since; before, a slow check ran twice ([hooks.md](docs/reference/hooks.md#when-turn_end-hooks-run)).
 - Web addresses in answers are links: a terminal that supports links opens them with a click, also when an address wraps onto more rows ([commands.md](docs/reference/commands.md#the-models-answers)).
+- Zest brings a skill of its own, `zest`: a guide to its commands, settings and keys, written from the help of the version you run. The model opens it when you ask about Zest, and `/zest` starts it. A skill of yours named `zest` replaces it, and `zest --clean` leaves it out ([The built-in skill](docs/reference/skills.md#the-built-in-skill)).
 
 ## 0.4.0 (2026-12-18)
 
