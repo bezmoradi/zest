@@ -3429,7 +3429,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n▸ /verbosity " }
+          contains: { $.stdout_text: "\n▸ /zest " }
           excludes: { $.stdout_text: "▸ /allowlist-defaults" }
       - id: down
         do: zest.run
@@ -3442,7 +3442,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n▸ /allowlist-defaults " }
-          excludes: { $.stdout_text: "▸ /verbosity" }
+          excludes: { $.stdout_text: "▸ /zest" }
 
   - id: ins-42-theme-hint-sees-new-theme-file
     name: a theme file added while Zest runs shows in the /theme argument hint as soon as /theme and a space are typed, without /help or the picker

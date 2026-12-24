@@ -3150,6 +3150,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: type-make-it
         do: zest.run
+        wait: 300ms
         with: { command: "tmux", args: ["type", "tb29-${run.id}", "Make it"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -3772,7 +3773,7 @@ scenarios:
           excludes: { $.stdout_text: ["tb35-hidden-word"] }
       - id: press-enter
         do: zest.run
-        wait: 300ms
+        wait: 600ms
         with: { command: "tmux", args: ["keys", "tb35-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -5374,7 +5375,7 @@ scenarios:
           contains: { $.stdout_text: ["doc.pdf", "pic.heic", "text.docx"] }
       - id: press-enter
         do: zest.run
-        wait: 300ms
+        wait: 600ms
         with: { command: "tmux", args: ["keys", "tb50-${run.id}", "Enter"] }
         expect:
           equal: { $.exit_code: 0 }

@@ -1,4 +1,71 @@
 scenarios:
+  - id: ak-90-answer-key-with-text-behind-it
+    name: "at an approval prompt, y with an arrow key and more text right behind it, all at one moment, answers nothing: the prompt stays open, shows every letter as text for you, and the command does not run"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ak90-${run.id}/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-there
+        do: files.read
+        with: { root: project, path: "ak90-${run.id}/a.txt" }
+        expect: { equal: { $.text: "a\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ran.txt" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "ak90-${run.id}", "120", "40", "ak90-${run.id}", "ak90-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["ak90-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "ak90-${run.id}", "Touch it"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "ak90-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["ak90-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Run this command?", "touch ran.txt"] } }
+      - id: together
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["hex-string", "ak90-${run.id}", "791b5b426d6f7265"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-asked
+        do: zest.run
+        wait: 1500ms
+        with: { command: tmux-screen, args: ["ak90-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Run this command?", "touch ran.txt", "your text: ymore\n"] } }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "ak90-${run.id}/ran.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
   - id: ak-01-sentence-across-the-opening
     name: "a sentence typed at 90 ms a letter while the reply arrives and its approval prompt opens never answers the prompt: nothing runs, no letter is lost, and Enter right after it sends the whole sentence as a steer"
     steps:
