@@ -246,6 +246,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Undoable:              sess.State.Undoable,
 		Undone:                sess.State.Undone,
 		PassedOver:            sess.State.PassedOver,
+		ReviewRan:             sess.State.ReviewRan,
 		Worked:                sess.State.Worked,
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,

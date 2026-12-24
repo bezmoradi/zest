@@ -756,6 +756,10 @@ func (s *rowSink) Emit(ev domain.Event) error {
 		s.typing = false
 		doing := reviewDoing(ev.Action)
 		s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing = doing })
+	case domain.EventDecision:
+		if ev.Decision.Allowed && ev.Action.Kind == permission.ActionCommand {
+			s.rv.rn.reviewRan.Store(true)
+		}
 	case domain.EventActionResult:
 		s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing = "thinking" })
 	case domain.EventTextDelta:

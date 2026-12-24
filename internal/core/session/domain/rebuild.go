@@ -43,6 +43,7 @@ type Resumed struct {
 	Policy                       *Policy
 	Undone                       bool
 	PassedOver                   bool
+	ReviewRan                    bool
 	ToldBefore                   conversation.Told
 	DropThinking                 bool
 	System                       string
@@ -186,6 +187,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := nested.apply(e); err != nil {
 				return Resumed{}, err
 			}
+			r.ReviewRan = r.ReviewRan || e.Type == RecordToolLaunched
 			continue
 		}
 		undo.apply(e)

@@ -1490,3 +1490,138 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [remove, "project/un112-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: un-113-undo-after-a-reviewers-command
+    name: "after an approved command of a reviewer changed a file, /undo says that no task changed files and that it does not cover what the commands of /review changed, and says so again once the session is reopened"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "un113-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "un113-${run.id}", base] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "un113-${run.id}", main] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "un113-${run.id}", feature] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "project/un113-${run.id}/notes.txt", "before\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-there
+        do: files.read
+        with: { root: project, path: "un113-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "before\n" } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "echo by-reviewer >> notes.txt" } } }] } }
+            - { anthropic: { text: "Report of the adversarial reviewer un113.\n\n## Findings table\n\nNo findings.\n" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "200", "50", "un113-${run.id}", "un113-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" } }
+      - id: review
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: review-enter
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "30s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["The adversarial reviewer asks: Run this command?", "echo by-reviewer >> notes.txt"] } }
+      - id: yes
+        do: zest.run
+        wait: "1s"
+        with: { command: tmux, args: [keys, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "60s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Ask Zest to do something\n"] } }
+      - id: changed
+        do: files.read
+        with: { root: project, path: "un113-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "before\nby-reviewer\n" } }
+      - id: undo
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-enter
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "\n› /undo\n  no task in this session changed files, so there is nothing to undo; /undo doesn't cover what the commands of a /review changed\n" } }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/quit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quit-enter
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: left
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "exited=1" } }
+      - id: reopen
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "r-${run.id}", "200", "50", "un113-${run.id}", "un113-${run.id}", "--continue"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reopened
+        do: zest.run
+        with: { command: tmux-screen, args: ["r-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" } }
+      - id: undo-again
+        do: zest.run
+        with: { command: tmux, args: [type, "r-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undo-again-enter
+        do: zest.run
+        wait: "300ms"
+        with: { command: tmux, args: [keys, "r-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: said-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["r-${run.id}"] }
+        eventually: { within: "20s", every: "200ms" }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "\n› /undo\n  no task in this session changed files, so there is nothing to undo; /undo doesn't cover what the commands of a /review changed\n" } }
+      - id: reviewer-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 2 } }

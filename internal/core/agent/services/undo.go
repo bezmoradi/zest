@@ -170,7 +170,7 @@ func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 	}
 	i, running := r.undoOffered()
 	if i < 0 && running < 0 {
-		return session.Undoable{}, nil, &session.NothingToUndoError{Undone: r.undone, PassedOver: r.passed, Ran: len(r.undoable) > 0}
+		return session.Undoable{}, nil, &session.NothingToUndoError{Undone: r.undone, PassedOver: r.passed, Ran: len(r.undoable) > 0, ReviewRan: r.reviewRan.Load()}
 	}
 	if i < 0 {
 		return session.Undoable{}, nil, &session.CantUndoError{Target: r.undoable[running], Reason: stillRunning(r.waiting[r.undoable[running].ID])}

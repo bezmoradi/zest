@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- When there is nothing to undo and a [`/review`](docs/reference/review.md) ran commands, [`/undo`](docs/reference/commands.md#undo) also says that it doesn't cover what those changed; before, it only said that no task had changed files.
 - After the project folder was away for a moment, for instance because a command renamed it, [`/undo`](docs/reference/commands.md#undo) works again for the tasks after it is back; before, Zest took no more snapshots in that session and blamed `PATH`.
 - A notice about [telemetry](docs/reference/telemetry.md) that got no answer says `nothing answered in time`, or that the collector closed the connection; before, it blamed HTTP 429, 502, 503 or 504, which nobody had sent.
 - Under `--isolate`, the first line says that commands can read every file in the folder, secrets such as `.env` included, and the model is told that nothing outside a command's container reaches a server started in it. A hook or [command tool](docs/reference/command-tools.md) whose program isn't in the container says so; before, it said only that the program wasn't found ([isolation.md](docs/reference/isolation.md)).

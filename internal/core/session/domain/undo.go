@@ -454,10 +454,21 @@ type NothingToUndoError struct {
 	Undone     bool
 	PassedOver bool
 	Ran        bool
+	ReviewRan  bool
 	NotCovered []string
 }
 
 func (e *NothingToUndoError) Error() string {
+	switch {
+	case e.ReviewRan && e.Ran:
+		return e.tasks() + " Nor does it cover what the commands of a /review changed."
+	case e.ReviewRan:
+		return e.tasks() + "; /undo doesn't cover what the commands of a /review changed"
+	}
+	return e.tasks()
+}
+
+func (e *NothingToUndoError) tasks() string {
 	switch {
 	case !e.Ran && e.PassedOver:
 		return "nothing is left to undo: every task in this session that changed files is undone, or /undo passed over it since none of its changes could go back"

@@ -113,6 +113,7 @@ type Config struct {
 	Undoable              []session.Undoable
 	Undone                bool
 	PassedOver            bool
+	ReviewRan             bool
 	Worked                bool
 	EarlierPrompts        []string
 	HiddenKeys            []string
@@ -187,6 +188,7 @@ type Runner struct {
 	lastPolicy       *session.Policy
 	undone           bool
 	passed           bool
+	reviewRan        atomic.Bool
 	passedOver       map[string]bool
 	edited           []string
 	opened           <-chan *session.TooBigError
@@ -260,6 +262,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		changedTools:     newChangedTools(cfg.ChangedTools),
 	}
 	r.worked.Store(cfg.Worked)
+	r.reviewRan.Store(cfg.ReviewRan)
 	return r
 }
 
