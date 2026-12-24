@@ -207,10 +207,11 @@ jobs:
           PROCTOR_BIN: ${{ steps.proctor.outputs.bin }}
           APPROVED_HEAD: ${{ needs.approval.outputs.approved_head }}
           IMAGE_ID: ${{ needs.build.outputs.image_id }}
-          TMPDIR: ${{ runner.temp }}/proctor-path-as-long-as-on-macos
+          TMPDIR: /private/var/folders/zz/a-folder-named-just-like-macos/T
         run: |
           set -u
-          mkdir -m 700 "$TMPDIR"
+          sudo install -d -m 755 /private/var/folders/zz
+          sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" "$(dirname "$TMPDIR")" "$TMPDIR"
           set --
           if [ -n "$APPROVED_HEAD" ]; then
             set -- --approved-head "$APPROVED_HEAD"
@@ -224,10 +225,11 @@ jobs:
           ZEST_IMAGE: ${{ env.TEST_IMAGE }}
           ZEST_BUILT_DIGEST: ${{ needs.build.outputs.image_id }}
           PROCTOR_BIN: ${{ steps.proctor.outputs.bin }}
-          TMPDIR: ${{ runner.temp }}/proctor-path-as-long-as-on-macos
+          TMPDIR: /private/var/folders/zz/a-folder-named-just-like-macos/T
         run: |
           set -u
-          mkdir -m 700 "$TMPDIR"
+          sudo install -d -m 755 /private/var/folders/zz
+          sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" "$(dirname "$TMPDIR")" "$TMPDIR"
           "$PROCTOR_BIN/proctor" run --instances 8 --config proctor/proctor.yaml --no-progress --report "$RUNNER_TEMP/report-$GITHUB_RUN_ATTEMPT.json"
       - name: Attest the pull request's passing report, so main's push can tell it came from this workflow at the tested commit
         if: startsWith(github.event_name, 'pull_request')

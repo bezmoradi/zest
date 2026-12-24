@@ -12,7 +12,9 @@ case ${ZEST_SLOW_GIT:-} in
 esac
 if [ -z "${ZEST_SUITE_DIR:-}" ]; then
 	instance_path=$(cd "${PROCTOR_INSTANCE_DIR:?PROCTOR_INSTANCE_DIR is not set}" && pwd -P)
-	[ "${#instance_path}" = 88 ] || fail "$instance_path has ${#instance_path} characters, not 88 as on a Mac, so long lines on the screen would wrap elsewhere; set TMPDIR to a folder outside /tmp whose real path has 56 characters"
+	macos_shape=/xxxxxxx/xxx/xxxxxxx/xx/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx/x/xxxxxxxxxxxxxxxxx/xxxx/xx/xxxxx
+	shape=$(printf '%s' "$instance_path" | sed 's/[^/]/x/g')
+	[ "$shape" = "$macos_shape" ] || fail "$instance_path doesn't have its slashes where a Mac's path has them, so long lines on the screen would wrap elsewhere; on a Mac, leave TMPDIR as the system sets it; on Linux, create /private/var/folders/zz/a-folder-named-just-like-macos/T with sudo, owned by you and with mode 700, and set TMPDIR to it"
 fi
 if [ -n "${ZEST_IMAGE:-}" ] || [ "${ZEST_PROCTOR_TOPOLOGY:-loopback}" = container ]; then
 	[ -z "${ZEST_SLOW_GIT:-}" ] || fail "ZEST_SLOW_GIT works on loopback only"
