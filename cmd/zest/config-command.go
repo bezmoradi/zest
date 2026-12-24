@@ -330,7 +330,7 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 	if err != nil {
 		return err
 	}
-	if _, err := loadTheme(newThemeFiles(cfg.Paths), cfg.Theme); err != nil {
+	if _, err := themeAtStart(cfg); err != nil {
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}

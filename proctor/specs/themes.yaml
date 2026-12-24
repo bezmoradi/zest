@@ -35,7 +35,7 @@ tables:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: true, $.exit_code: 2 }
-          contains: { $.stdout_text: ["theme bad", "${state}/${row.home}-${run.id}/themes/bad.json", "${row.problem}"] }
+          contains: { $.stdout_text: ["theme bad", "${state}/${row.home}-${run.id}/themes/bad.json", "${row.problem}", "zest config set ui.theme default"] }
           excludes: { $.stdout_text: "Ask Zest to do something" }
       - id: nothing-sent
         do: anthropic.received

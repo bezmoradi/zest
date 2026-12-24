@@ -88,7 +88,7 @@ func offerSetup(ctx context.Context, configFile string, cfg configs.Config, in, 
 }
 
 func runWelcome(ctx context.Context, cfg configs.Config, src configs.Sources, in, out *os.File, closing string) (*tui.Welcomed, int, error) {
-	theme, err := loadTheme(newThemeFiles(cfg.Paths), cfg.Theme)
+	theme, err := themeAtStart(cfg)
 	if err != nil {
 		return nil, agentdomain.ExitUsage, err
 	}

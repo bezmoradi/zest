@@ -2009,7 +2009,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› Autopilot        off\n", "\n  Spending limit   no limit\n  Theme            calm\n", "\n↑↓ to move · Enter to change · Esc to\nclose\n"] }
+          contains: { $.stdout_text: ["\n› Autopilot        off\n", "\n  Spending limit   no limit\n  Theme            calm\n", "\n  Advanced         less common settings\n", "\n↑↓ to move · Enter to change · Esc to\nclose\n"] }
       - id: press-escape
         do: zest.run
         wait: 300ms

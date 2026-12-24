@@ -423,7 +423,7 @@ func (m *model) leadRows() []string {
 func (m *model) leadWindow() (rows []string, visible int) {
 	p := m.panel
 	rows = m.leadRows()
-	room := m.approvalRoom() - max(len(m.confirmTitle(keysExtensionLead)), len(m.confirmTitle(panelListKeys))) - linesIn(choiceRows(m.th, p.choices, p.pick, m.width))
+	room := m.approvalRoom() - max(len(m.confirmTitle(keysExtensionLead)), len(m.confirmTitle(panelListKeys))) - len(choiceRows(m.th, p.choices, p.pick, m.width).all())
 	if p.ext.busy {
 		room -= len(wrapSpans([]span{{extensionWorking, m.th.muted}}, m.width))
 	}
@@ -472,10 +472,7 @@ func (m *model) confirmLines() []string {
 		lines = append(lines, m.leadNote(f.leadTop+1, f.leadTop+visible, len(rows), hint)...)
 	}
 	lines = append(lines, m.confirmTitle(keys)...)
-	for _, row := range choiceRows(th, choices, p.pick, m.width) {
-		lines = append(lines, row...)
-	}
-	return lines
+	return append(lines, choiceRows(th, choices, p.pick, m.width).all()...)
 }
 
 func (m *model) extensionWork(work func(ctx context.Context) func(*model)) tea.Cmd {
@@ -787,16 +784,16 @@ func (m *model) extensionLines() []string {
 	return lines
 }
 
-func (m *model) markedChoices(rows [][]string, head int) []string {
+func (m *model) markedChoices(rows rowList, head int) []string {
 	shown := m.visibleChoices(rows, head)
-	if len(shown) == linesIn(rows) {
+	if len(shown) == len(rows.all()) {
 		return shown
 	}
 	shown = m.visibleChoices(rows, head+1)
 	above := m.panel.top
-	below := len(rows) - above
+	below := len(rows.drawn) - above
 	for lines := 0; lines < len(shown); below-- {
-		lines += len(rows[len(rows)-below])
+		lines += len(rows.row(len(rows.drawn) - below))
 	}
 	var marks []string
 	if above > 0 {

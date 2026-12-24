@@ -92,6 +92,7 @@ func (m *model) fileItems() []string {
 
 func (m *model) listFiles() tea.Cmd {
 	if _, ok := m.atToken(); !ok {
+		m.at.token = ""
 		if m.at.state == filesListed {
 			m.at.state = filesNotListed
 		}

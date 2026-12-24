@@ -10,7 +10,6 @@ import (
 
 const (
 	advancedTitle   = "Advanced"
-	advancedRow     = "timeouts, limits and other less common settings"
 	keyDefault      = "\x00default"
 	keyFieldMax     = 2048
 	panelKeyText    = "Enter to save, an empty value removes the key so its default applies · Esc to go back"
@@ -18,6 +17,8 @@ const (
 	keyDefaultAbout = "remove the key from the file, so its default applies"
 	keyChecking     = "checking that it works · Esc to stop"
 )
+
+var advancedRow = []string{"timeouts, limits and other less common settings", "less common settings"}
 
 type ConfigKey struct {
 	Key     string
