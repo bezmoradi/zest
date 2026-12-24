@@ -586,6 +586,10 @@ tables:
       - [r4c-03-flag-far, [--wxyz], "unknown flag: --wxyz; zest --help lists them"]
       - [r4c-03-flag-short, [-x], "unknown shorthand flag: 'x' in -x; zest --help lists them"]
       - [r4c-03-flag-of-a-subcommand, [sessions, list, --clean], "unknown flag: --clean; zest sessions list --help lists them"]
+      - [r4c-03-flag-of-acp, [acp, --prnt], "unknown flag: --prnt; zest acp --help lists them"]
+      - [r4c-03-flag-of-acp-cut, [acp, --isolat], "unknown flag: --isolat; did you mean --isolate? zest acp --help lists them"]
+      - [r4c-03-flag-of-acp-setup, [acp, setup, --moedl=x], "unknown flag: --moedl; zest acp setup --help lists them"]
+      - [r4c-03-flag-acp-leaves-to-the-editor, [acp, --autopilot], "zest acp doesn't take --autopilot: the editor turns autopilot on for each session with its mode option"]
   - id: cli-15-flag-values-plain
     name: a flag given a value it can't take, or a value that starts with - read as a flag, is refused with exit code 2 in Zest's words, saying what the flag takes or to put -- before the value, never Go's strconv text, and sends nothing
     steps:
