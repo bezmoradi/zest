@@ -157,9 +157,12 @@ func interpreterOf(name string) (interpreter, bool) {
 func (in interpreter) reads(args []string) program {
 	var p program
 	verbs, known := in.runs, true
-	words := make([]string, len(args))
+	words, takenBack := make([]string, len(args)), 0
 	for i, arg := range args {
 		words[i] = Written(arg)
+		if in.takesBackCheck(words[i]) {
+			takenBack = i
+		}
 	}
 	for i := 0; i < len(args); {
 		word := words[i]
@@ -187,6 +190,7 @@ func (in interpreter) reads(args []string) program {
 		for _, option := range found {
 			known = known && option.kind != optUnknown && option.kind != optCode
 			switch {
+			case i < takenBack:
 			case known && option.kind == optCheck:
 				return program{idle: onlyChecks}
 			case known && option.kind == optTells:
@@ -201,6 +205,12 @@ func (in interpreter) reads(args []string) program {
 	}
 	p.fromInput = len(p.code) == 0
 	return p
+}
+
+func (in interpreter) takesBackCheck(word string) bool {
+	name, _, _ := strings.Cut(strings.ReplaceAll(word, "_", "-"), "=")
+	name, negated := strings.CutPrefix(name, "--no-")
+	return negated && slices.Contains([]option{optCheck, optTells}, in.long[name])
 }
 
 func Downloader(commands []Call) (string, bool) {

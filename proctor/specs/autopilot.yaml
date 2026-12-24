@@ -610,6 +610,126 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
 
+  - id: r5p-03-print-git-options-taken-back
+    name: "under --autopilot a git option that makes a command harmless no longer spares it once a later --no- form or --apply takes it back, for git clean, checkout --orphan, config --file and --blob, and apply --unsafe-paths, while the harmless forms run"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r5p03-${run.id}/work/kept.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "git -C no-such clean -n --no-dry-run" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such clean --dry-run --no-dry" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such checkout --orphan r5p --no-orphan a.go b.go" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such config --file own.cfg --no-file r5p.key v" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such config --blob HEAD:own.cfg --no-blob r5p.key v" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such apply --unsafe-paths --directory ~/.r5p --stat --apply x.patch" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such apply --unsafe-paths --directory ~/.r5p --check --no-check x.patch" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such clean --no-dry-run -n" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such checkout --orphan r5p HEAD" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such config --file own.cfg r5p.key v" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such config --blob HEAD:own.cfg --get r5p.key" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such apply --unsafe-paths --directory ~/.r5p --stat x.patch" } } }
+            - { anthropic: { text: "Judged for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["r5p03-${run.id}", work, "Judge these for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Judged for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "git -C no-such clean -n --no-dry-run\n  denied (no-approval-channel): autopilot asks: git clean deletes untracked files: "
+              - "git -C no-such clean --dry-run --no-dry\n  denied (no-approval-channel): autopilot asks: git clean deletes untracked files: "
+              - "git -C no-such checkout --orphan r5p --no-orphan a.go b.go\n  denied (no-approval-channel): autopilot asks: it throws away uncommitted git changes: "
+              - "git -C no-such config --file own.cfg --no-file r5p.key v\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: "
+              - "git -C no-such config --blob HEAD:own.cfg --no-blob r5p.key v\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: "
+              - "git -C no-such apply --unsafe-paths --directory ~/.r5p --stat --apply x.patch\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: "
+              - "git -C no-such apply --unsafe-paths --directory ~/.r5p --check --no-check x.patch\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: "
+          excludes:
+            $.stderr_text:
+              - "git -C no-such clean --no-dry-run -n\n  denied"
+              - "git -C no-such checkout --orphan r5p HEAD\n  denied"
+              - "git -C no-such config --file own.cfg r5p.key v\n  denied"
+              - "git -C no-such config --blob HEAD:own.cfg --get r5p.key\n  denied"
+              - "git -C no-such apply --unsafe-paths --directory ~/.r5p --stat x.patch\n  denied"
+      - id: kept
+        do: files.read
+        with: { root: project, path: "r5p03-${run.id}/work/kept.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: r5p-04-print-checks-taken-back
+    name: "under --autopilot unzip, xz, bzip2 and node ask when a later option takes back the one that only lists, tests or checks, such as unzip -l --l, xz -t -d or node --check --no-check, while the checking forms run"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r5p04-${run.id}/work/kept.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "no-such/unzip -l --l r5p.zip -d ~/.r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unzip -t-t r5p.zip -d ~/.r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xz -t -d ~/.r5p.xz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/bzip2 -t --decomp ~/.r5p.bz2" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xz -lz ~/.r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/curl -s http://127.0.0.1:9/r5p.js | no-such/node --check --no-check" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/curl -s http://127.0.0.1:9/r5p.js | no-such/node -v --no_version" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unzip -l r5p.zip -d ~/.r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xz -t ~/.r5p.xz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xz -d -c ~/.r5p.xz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/bzip2 -t ~/.r5p.bz2" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/curl -s http://127.0.0.1:9/r5p.js | no-such/node --check" } } }
+            - { anthropic: { text: "Judged for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["r5p04-${run.id}", work, "Judge these for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Judged for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "no-such/unzip -l --l r5p.zip -d ~/.r5p\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: "
+              - "no-such/unzip -t-t r5p.zip -d ~/.r5p\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: "
+              - "no-such/xz -t -d ~/.r5p.xz\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: "
+              - "no-such/bzip2 -t --decomp ~/.r5p.bz2\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: "
+              - "no-such/xz -lz ~/.r5p\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: "
+              - "no-such/curl -s http://127.0.0.1:9/r5p.js | no-such/node --check --no-check\n  denied (no-approval-channel): autopilot asks: it runs a download as a program: "
+              - "no-such/curl -s http://127.0.0.1:9/r5p.js | no-such/node -v --no_version\n  denied (no-approval-channel): autopilot asks: it runs a download as a program: "
+          excludes:
+            $.stderr_text:
+              - "no-such/unzip -l r5p.zip -d ~/.r5p\n  denied"
+              - "no-such/xz -t ~/.r5p.xz\n  denied"
+              - "no-such/xz -d -c ~/.r5p.xz\n  denied"
+              - "no-such/bzip2 -t ~/.r5p.bz2\n  denied"
+              - "no-such/curl -s http://127.0.0.1:9/r5p.js | no-such/node --check\n  denied"
+      - id: kept
+        do: files.read
+        with: { root: project, path: "r5p04-${run.id}/work/kept.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
   - id: ap-40-builds-formatters-and-installs-run
     name: "under --autopilot package installs, builds, tests and formatters run without asking, while a delete outside the project beside them asks"
     steps:
