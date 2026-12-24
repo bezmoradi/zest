@@ -60,7 +60,7 @@ Use the newest tag that `git tag` lists. `make build` writes `./zest`; copy it t
 
 ## Store the API key
 
-Zest needs an API key for its provider: Anthropic's by default, or OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)). The first time you run `zest` with no key, its welcome screen asks for the provider, Anthropic or OpenAI, then for its key, which it hides behind `********` and a count of its characters, and stores it in the key file, then lets you pick the default model; `/settings` in a session changes the rest. To store only the key, use Zest's key file:
+Zest needs an API key for its provider: Anthropic's by default, or OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)). The first time you run `zest` with no key, its welcome screen asks for the provider, Anthropic or OpenAI, then for its key, which it hides behind `********` and a count of its characters, and stores it in the key file, then lets you pick the default model; `/settings` in a session changes the rest, and asks for the other provider's key when you switch to it and it has none. To store only the key, use Zest's key file:
 
 ```sh
 zest key set

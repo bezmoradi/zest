@@ -120,6 +120,13 @@ func (m *model) forgetPictures() {
 }
 
 func (m *model) hold(msg tea.Msg) (tea.Cmd, bool) {
+	if m.takesKey() && asksUser(msg) {
+		if !m.runAsks() {
+			m.notify(notifyApproval)
+		}
+		m.keepHeld(msg)
+		return nil, true
+	}
 	if m.panelBusy() && !m.quitting && m.pictures == 0 {
 		return nil, m.holdForPanel(msg)
 	}
@@ -180,12 +187,35 @@ func typedByUser(msg tea.Msg) bool {
 	return false
 }
 
+func (m *model) takesKey() bool {
+	return m.keyFieldOpen() && !m.quitting && !m.quitAfterRun
+}
+
+func asksUser(msg tea.Msg) bool {
+	switch msg.(type) {
+	case approvalMsg, approvalGoneMsg, questionMsg, questionGoneMsg:
+		return true
+	}
+	return false
+}
+
+func (m *model) runAsks() bool {
+	return slices.ContainsFunc(m.held, func(h heldMsg) bool { return asksUser(h.msg) })
+}
+
+func (m *model) releasable(h heldMsg) bool {
+	if typedByUser(h.msg) {
+		return m.approval == nil && !m.panelBusy()
+	}
+	return !m.takesKey() || !asksUser(h.msg)
+}
+
 func (m *model) releaseHeld() tea.Cmd {
 	var cmds []tea.Cmd
 	m.replaying = true
 	defer func() { m.replaying = false }()
 	for m.pictures == 0 {
-		next := slices.IndexFunc(m.held, func(h heldMsg) bool { return !typedByUser(h.msg) || (m.approval == nil && !m.panelBusy()) })
+		next := slices.IndexFunc(m.held, m.releasable)
 		if next < 0 {
 			break
 		}

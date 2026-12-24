@@ -1543,7 +1543,7 @@ scenarios:
         expect: { equal: { $.exists: false } }
 
   - id: st-07-settings-provider
-    name: /settings has a Provider row listing Anthropic and OpenAI; a provider with no API key is refused with what to do and nothing is written; one with a key is saved as provider.name, model.id goes since it is no model of the new provider, this conversation keeps its provider, and the next /new runs on the new provider with its default model
+    name: /settings has a Provider row listing Anthropic and OpenAI; choosing a provider with no API key asks for one and nothing is written; one with a key is saved as provider.name, model.id goes since it is no model of the new provider, this conversation keeps its provider, and the next /new runs on the new provider with its default model
     steps:
       - id: state
         do: zest.run
@@ -1608,18 +1608,19 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Provider · ↑↓ to move · Enter to choose · Esc to go back\n", "› Anthropic\n", "  OpenAI\n", "a new provider takes effect from the next /new\n"] }
+          contains: { $.stdout_text: ["Provider · ↑↓ to move · Enter to choose · Esc to go back\n", "› Anthropic\n", "  OpenAI      no API key\n", "a new provider takes effect from the next /new\n"] }
       - id: no-key-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st7-${run.id}", Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: no-key-refused
+      - id: key-asked
         do: zest.run
         with: { command: tmux-screen, args: ["st7-${run.id}"] }
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✗ no OpenAI API key: set $ST07_NO_KEY and start Zest again, or run zest config set provider.name openai, then zest config unset model.id, then zest key set; nothing was written\n", "› OpenAI\n"] }
+          contains: { $.stdout_text: "Provider · Paste your OpenAI API key and press Enter · Esc to go back\n›" }
+          excludes: { $.stdout_text: "✗" }
       - id: nothing-written
         do: files.read
         with: { root: state, path: "keys/st07-${run.id}/config.toml" }
@@ -1628,6 +1629,17 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/keys/st07-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-sonnet-5-5\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: field-left
+        do: zest.run
+        with: { command: tmux, args: [keys, "st7-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  Anthropic\n› OpenAI" }
       - id: key-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st7-${run.id}", Enter] }
@@ -2061,7 +2073,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
       - id: no-key-config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/st12-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\napi_key_env = \"ST12_NO_KEY\"\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/st12-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\nkey_source = \"env\"\napi_key_env = \"ST12_NO_KEY\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: server
         do: zest.start
@@ -2108,7 +2120,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Anthropic\n", "  OpenAI\n"] }
+          contains: { $.stdout_text: ["› Anthropic\n", "  OpenAI      no API key\n"] }
       - id: no-key-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st12-${run.id}", Down, Enter] }
@@ -2119,11 +2131,11 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  Anthropic\n› OpenAI\na new provider takes effect from the\nnext /new\n✗ no OpenAI API key: set $ST12_NO_KEY\n  and start Zest again, or run zest\n  config set provider.name openai, then\n  zest key set; nothing was written\n" }
+          contains: { $.stdout_text: "  Anthropic\n› OpenAI      no API key\na new provider takes effect from the\nnext /new\n✗ OpenAI's API key comes only from\n  $ST12_NO_KEY: set it and start Zest\n  again\n" }
       - id: nothing-written
         do: files.read
         with: { root: state, path: "keys/st12-${run.id}/config.toml" }
-        expect: { equal: { $.text: "schema_version = 1\n\n[provider.openai]\napi_key_env = \"ST12_NO_KEY\"\n" } }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider.openai]\nkey_source = \"env\"\napi_key_env = \"ST12_NO_KEY\"\n" } }
 
   - id: st-13-settings-web
     name: /settings has a Web search row; choosing off saves web.enabled = false exactly as zest config set web.enabled false writes it, the line says it applies from the next prompt and the row shows it, and choosing on again turns it back on
@@ -2982,8 +2994,8 @@ scenarios:
         with: { root: state, path: "keys/st18-${run.id}/config.toml" }
         expect: { contains: { $.text: "\nmax_run_cost_usd = 0\n" } }
 
-  - id: st-19-anthropic-key-steps
-    name: "at 80 columns, choosing Anthropic in /settings while OpenAI is the provider and Anthropic's key comes only from its key file, which isn't there, is refused with the commands that work: set the provider first, then store its key"
+  - id: st-19-anthropic-key-asked
+    name: "at 80 columns, choosing Anthropic in /settings while OpenAI is the provider and Anthropic's key comes only from its key file, which isn't there, asks for the key, and Esc goes back with the provider unchanged"
     steps:
       - id: config
         do: zest.run
@@ -3041,19 +3053,32 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Anthropic\n› OpenAI\n"] }
+          contains: { $.stdout_text: ["  Anthropic   no API key\n› OpenAI\n"] }
       - id: pick
         do: zest.run
         wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Up", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: refused
+      - id: key-asked
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✗ no Anthropic API key in its key file: run zest config set provider.name\n  anthropic, then zest key set; nothing was written\n"] }
+          contains: { $.stdout_text: ["Provider · Paste your Anthropic API key and press Enter · Esc to go back\n›"] }
+          excludes: { $.stdout_text: "✗" }
+      - id: field-left
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Anthropic   no API key\n  OpenAI\n"] }
       - id: nothing-written
         do: files.read
         with: { root: state, path: "keys/st19-${run.id}/config.toml" }
@@ -3892,4 +3917,1288 @@ scenarios:
       - id: project-gone
         do: zest.run
         with: { command: fixture, args: ["remove", "project/r5k01-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: r5k-02-key-asked-and-saved
+    name: "the provider list of /settings marks a provider without an API key; choosing it opens a field that shows only a count of characters, Enter checks the key, stores it and switches the provider, this conversation goes on with its own provider and hides the new key, the next /new runs on it, and the key is nowhere but in its key file"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Still Anthropic ${run.id}."}}
+        expect: { equal: { $.active: true } }
+        save: { answers_mark: $.last_seq }
+      - id: openai
+        do: anthropic.respond
+        as: openai
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"OpenAI with the new key ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"OpenAI with the new key ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":10,"output_tokens":5}}}
+        expect: { equal: { $.active: true } }
+        save: { openai_mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r5k02-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-sonnet-5-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "r5k02-${run.id}", "180", "40", "r5k02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k02-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: settings
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k02-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k02-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k02-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Provider         ", "› Autopilot"] }
+      - id: to-provider
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k02-${run.id}", "Down", "Down", "Down", "Down", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-open
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k02-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k02-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Anthropic\n  OpenAI      no API key\na new provider takes effect from the next /new\n"] }
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k02-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k02-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Paste your OpenAI API key and press Enter · Esc to go back\n›"] }
+          excludes: { $.stdout_text: ["then zest key set", "✗"] }
+      - id: type-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k02-${run.id}", "proctor-new-openai-key-r5k02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k02-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Paste your OpenAI API key and press Enter · Esc to go back\n› ******** ", " characters\n"] }
+          excludes: { $.stdout_text: ["proctor-new-openai"] }
+      - id: not-yet
+        do: files.read
+        with: { root: state, path: "keys/r5k02-${run.id}/openai-api-key" }
+        expect: { equal: { $.exists: false } }
+      - id: key-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k02-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k02-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ OpenAI key saved; OpenAI starts with the next /new; model.id is removed, so OpenAI's default model is used\n", "› Provider         OpenAI, from the next /new\n"] }
+          excludes: { $.stdout_text: ["proctor-new-openai", "couldn't check"] }
+      - id: key-file
+        do: files.read
+        with: { root: state, path: "keys/r5k02-${run.id}/openai-api-key" }
+        expect: { equal: { $.mode: "0600", $.text: "proctor-new-openai-key-r5k02-${run.id}\n" } }
+      - id: config-saved
+        do: files.read
+        with: { root: state, path: "keys/r5k02-${run.id}/config.toml" }
+        expect: { contains: { $.text: "[provider]\nname = \"openai\"\n" }, excludes: { $.text: "claude-sonnet" } }
+      - id: close
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k02-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k02-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: here
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k02-${run.id}", "Keep proctor-new-openai-key-r5k02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: here-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k02-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: here-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k02-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Keep [Zest's API key, hidden]", "Still Anthropic ${run.id}."] }
+          excludes: { $.stdout_text: ["proctor-new-openai"] }
+      - id: here-sent
+        do: anthropic.received
+        with: { after: "${answers_mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.model": claude-sonnet-5-5 }
+          excludes: { "$.entries[0].body": proctor-new-openai }
+      - id: new-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k02-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["busy=no\n"] }
+      - id: new
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k02-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k02-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k02-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["provider OpenAI from this session, as provider.name says\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: there
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k02-${run.id}", "Hello OpenAI ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k02-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k02-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["OpenAI with the new key ${run.id}."] }
+      - id: there-sent
+        do: anthropic.received
+        with: { after: "${openai_mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.model": gpt-6.2-sol, "$.entries[0].headers.authorization": ["[redacted]"] }
+      - id: checked-once
+        do: anthropic.received
+        with: { after: "${openai_mark}", where: { $.route: models } }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": /v1/models, "$.entries[0].headers.authorization": ["[redacted]"] }
+      - id: history
+        do: zest.run
+        with: { command: tmux-history, args: ["r5k02-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Still Anthropic ${run.id}."] }
+          excludes: { $.stdout_text: ["proctor-new-openai"] }
+      - id: key-file-gone
+        do: zest.run
+        with: { command: fixture, args: ["remove", "zest-home/keys/r5k02-${run.id}/openai-api-key", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: nowhere-else
+        do: zest.run
+        with: { command: tree-text, args: ["../zest-home/keys/r5k02-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["config.toml = ", "/sessions/", "listed"] }
+          excludes: { $.stdout_text: "proctor-new-openai" }
+
+  - id: r5k-03-key-in-a-narrow-window
+    name: "in a window of 40 columns, from an OpenAI session, /settings takes an Anthropic key pasted with a line break after it, and the next /new gets its answer from Anthropic with it"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Hi r5k03."}}
+        expect: { equal: { $.active: true } }
+        save: { answers_mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r5k03-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n\n[provider.anthropic]\nkey_source = \"file\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "r5k03-${run.id}", "40", "40", "r5k03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: settings
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k03-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k03-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Provider         ", "› Autopilot"] }
+      - id: to-provider
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k03-${run.id}", "Down", "Down", "Down", "Down", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-open
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k03-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Anthropic   no API key\n› OpenAI\n"] }
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k03-${run.id}", "Up", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k03-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Paste your Anthropic API key\nand press Enter · Esc to go back\n›"] }
+      - id: paste-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["paste", "r5k03-${run.id}", "proctor-new-anthropic-key-r5k03-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pasted
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k03-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["and press Enter · Esc to go back\n› ******** "] }
+          excludes: { $.stdout_text: ["proctor-new"] }
+      - id: key-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "r5k03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k03-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ Anthropic key saved; Anthropic starts\n  with the next /new\n"] }
+          excludes: { $.stdout_text: ["proctor-new"] }
+      - id: key-file
+        do: files.read
+        with: { root: state, path: "keys/r5k03-${run.id}/api-key" }
+        expect: { equal: { $.mode: "0600", $.text: "proctor-new-anthropic-key-r5k03-${run.id}\n" } }
+      - id: config-saved
+        do: files.read
+        with: { root: state, path: "keys/r5k03-${run.id}/config.toml" }
+        expect: { contains: { $.text: "name = \"anthropic\"" } }
+      - id: close
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k03-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k03-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: new-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k03-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["busy=no\n"] }
+      - id: new
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k03-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["provider Anthropic", "cursor-row=› Ask Zest to do something\n"] }
+      - id: ask
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k03-${run.id}", "Hello r5k03"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Hi r5k03."] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${answers_mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].headers.x-api-key": ["[redacted]"] }
+      - id: key-file-gone
+        do: zest.run
+        with: { command: fixture, args: ["remove", "zest-home/keys/r5k03-${run.id}/api-key", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: nowhere-else
+        do: zest.run
+        with: { command: tree-text, args: ["../zest-home/keys/r5k03-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["config.toml = ", "/sessions/", "listed"] }
+          excludes: { $.stdout_text: "proctor-new-anthropic" }
+
+  - id: r5k-04-refused-then-accepted
+    name: "in the key field of /settings, an empty or malformed key and one the provider refuses show the problem and store nothing, and another key can be typed right after"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: models
+          answers:
+            - {"status": 401, "json": {"error": {"message": "Incorrect API key provided: proctor-refused-r5k04"}}}
+            - {"json": {"object": "list", "data": []}}
+        expect: { equal: { $.active: true } }
+        save: { answers_mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r5k04-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "r5k04-${run.id}", "100", "40", "r5k04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: settings
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k04-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k04-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k04-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Provider         ", "› Autopilot"] }
+      - id: to-provider
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k04-${run.id}", "Down", "Down", "Down", "Down", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-open
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k04-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k04-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Anthropic\n  OpenAI"] }
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k04-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k04-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Paste your OpenAI API key and press Enter · Esc to go back\n"] }
+      - id: empty
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k04-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: empty-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k04-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✗ paste your API key first\n"] }
+      - id: spaced
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k04-${run.id}", "two words"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: spaced-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k04-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: spaced-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k04-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Paste your OpenAI API key and press Enter · Esc to go back\n", "✗ the API key is empty or contains spaces or control characters\n"] }
+          excludes: { $.stdout_text: ["********"] }
+      - id: not-asked
+        do: anthropic.received
+        with: { after: "${answers_mark}", where: { $.route: models } }
+        expect:
+          equal: { $.count: 0 }
+      - id: bad
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k04-${run.id}", "proctor-refused-r5k04"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bad-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k04-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bad-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k04-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Paste your OpenAI API key and press Enter · Esc to go back\n", "✗ OpenAI refused this key\n"] }
+          excludes: { $.stdout_text: ["proctor-refused", "********", "Incorrect"] }
+      - id: nothing-stored
+        do: files.read
+        with: { root: state, path: "keys/r5k04-${run.id}/openai-api-key" }
+        expect: { equal: { $.exists: false } }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "keys/r5k04-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: good
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k04-${run.id}", "proctor-accepted-r5k04"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k04-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› ******** 22 characters\n"] }
+          excludes: { $.stdout_text: ["refused this key"] }
+      - id: good-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k04-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k04-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ OpenAI key saved; OpenAI starts with the next /new\n"] }
+      - id: key-file
+        do: files.read
+        with: { root: state, path: "keys/r5k04-${run.id}/openai-api-key" }
+        expect: { equal: { $.text: "proctor-accepted-r5k04\n" } }
+
+  - id: r5k-05-esc-stores-nothing
+    name: "Esc in the key field of /settings goes back to the provider list, Esc or Ctrl+C while the key is checked stops the check and keeps the field, and none of them stores a key or changes the config file"
+    steps:
+      - id: slow
+        do: anthropic.respond
+        as: slow
+        with:
+          route: models
+          answers:
+            - {"json": {"object": "list", "data": []}, "delay": "8s"}
+            - {"json": {"object": "list", "data": []}, "delay": "8s"}
+        expect: { equal: { $.active: true } }
+        save: { slow_mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r5k05-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "r5k05-${run.id}", "100", "40", "r5k05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: settings
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k05-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k05-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k05-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Provider         ", "› Autopilot"] }
+      - id: to-provider
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k05-${run.id}", "Down", "Down", "Down", "Down", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-open
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k05-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k05-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Anthropic\n  OpenAI"] }
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k05-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k05-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Paste your OpenAI API key and press Enter · Esc to go back\n"] }
+      - id: typed-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k05-${run.id}", "proctor-stopped-r5k05"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k05-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› ******** 21 characters\n"] }
+      - id: esc
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k05-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k05-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Anthropic\n› OpenAI      no API key\n"] }
+          excludes: { $.stdout_text: ["Paste your"] }
+      - id: again
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k05-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k05-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Paste your OpenAI API key and press Enter · Esc to go back\n"] }
+          excludes: { $.stdout_text: ["********"] }
+      - id: key-one
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k05-${run.id}", "proctor-stopped-r5k05"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-one
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k05-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: checking-one
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k05-${run.id}"] }
+        eventually: { within: 6s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Esc to stop\n› checking\n"] }
+          excludes: { $.stdout_text: ["proctor-stopped"] }
+      - id: stop-one
+        do: zest.run
+        wait: 100ms
+        with: { command: tmux, args: ["keys", "r5k05-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped-one
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k05-${run.id}"] }
+        eventually: { within: 6s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Paste your OpenAI API key and press Enter · Esc to go back\n"] }
+          excludes: { $.stdout_text: ["checking", "✗", "********"] }
+      - id: key-two
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k05-${run.id}", "proctor-stopped-r5k05"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-two
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k05-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: checking-two
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k05-${run.id}"] }
+        eventually: { within: 6s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Esc to stop\n› checking\n"] }
+          excludes: { $.stdout_text: ["proctor-stopped"] }
+      - id: stop-two
+        do: zest.run
+        wait: 100ms
+        with: { command: tmux, args: ["keys", "r5k05-${run.id}", "C-c"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped-two
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k05-${run.id}"] }
+        eventually: { within: 6s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Paste your OpenAI API key and press Enter · Esc to go back\n"] }
+          excludes: { $.stdout_text: ["checking", "✗", "********"] }
+      - id: stays
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k05-${run.id}"] }
+        consistently: { for: 9s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Paste your OpenAI API key and press Enter · Esc to go back\n"] }
+          excludes: { $.stdout_text: ["saved;", "********"] }
+      - id: nothing-stored
+        do: files.read
+        with: { root: state, path: "keys/r5k05-${run.id}/openai-api-key" }
+        expect: { equal: { $.exists: false } }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "keys/r5k05-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: checks
+        do: anthropic.received
+        with: { after: "${slow_mark}", where: { $.route: models } }
+        expect:
+          equal: { $.count: 2, "$.entries[0].path": /v1/models, "$.entries[1].path": /v1/models }
+      - id: leave
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k05-${run.id}", "C-c"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: left
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k05-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› OpenAI      no API key\n"] }
+
+  - id: r5k-06-key-only-from-the-variable
+    name: "with key_source = \"env\" for a provider whose variable isn't set, choosing it in /settings opens no key field, and one sentence names the variable and says to start Zest again"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r5k06-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\nkey_source = \"env\"\napi_key_env = \"R5K06_NO_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "r5k06-${run.id}", "100", "40", "r5k06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k06-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: settings
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k06-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k06-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k06-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Provider         ", "› Autopilot"] }
+      - id: to-provider
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k06-${run.id}", "Down", "Down", "Down", "Down", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-open
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k06-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k06-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Anthropic\n  OpenAI"] }
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k06-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: told
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k06-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› OpenAI      no API key\n", "✗ OpenAI's API key comes only from $R5K06_NO_KEY: set it and start Zest again\n"] }
+          excludes: { $.stdout_text: ["Paste your", "then zest key set"] }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "keys/r5k06-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider.openai]\nkey_source = \"env\"\napi_key_env = \"R5K06_NO_KEY\"\n" } }
+
+  - id: r5k-07-unchecked-key-stored
+    name: "when the check of a key typed in /settings can't finish, here because the connection is reset, Zest stores the key and switches as the welcome screen does, and a warning says why it wasn't checked"
+    steps:
+      - id: reset
+        do: anthropic.fail
+        as: reset
+        with: { route: models, reset: true, times: 1 }
+        expect: { equal: { $.active: true } }
+        save: { reset_mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r5k07-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "r5k07-${run.id}", "180", "40", "r5k07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k07-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: settings
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k07-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k07-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k07-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Provider         ", "› Autopilot"] }
+      - id: to-provider
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k07-${run.id}", "Down", "Down", "Down", "Down", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-open
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k07-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k07-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Anthropic\n  OpenAI"] }
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k07-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k07-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Paste your OpenAI API key and press Enter · Esc to go back\n"] }
+      - id: key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k07-${run.id}", "proctor-unchecked-r5k07"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k07-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k07-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ OpenAI key saved; OpenAI starts with the next /new\n", "! Zest couldn't check the OpenAI key: "] }
+          excludes: { $.stdout_text: ["proctor-unchecked"] }
+      - id: tried
+        do: anthropic.received
+        with: { after: "${reset_mark}", where: { $.route: models } }
+        expect:
+          equal: { $.count: 1, "$.entries[0].path": /v1/models }
+      - id: key-file
+        do: files.read
+        with: { root: state, path: "keys/r5k07-${run.id}/openai-api-key" }
+        expect: { equal: { $.text: "proctor-unchecked-r5k07\n" } }
+      - id: config-saved
+        do: files.read
+        with: { root: state, path: "keys/r5k07-${run.id}/config.toml" }
+        expect: { contains: { $.text: "name = \"openai\"" } }
+
+  - id: r5k-08-key-stored-config-not-written
+    name: "when the key typed in /settings is stored but the config file can't be changed, the provider list says that the key is saved and the switch isn't, and the provider has no mark any more"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r5k08-${run.id}/config.toml", "schema_version = 1\nprovider = { openai = { key_source = \"file\" } }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "r5k08-${run.id}", "180", "40", "r5k08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k08-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: settings
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k08-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k08-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k08-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Provider         ", "› Autopilot"] }
+      - id: to-provider
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k08-${run.id}", "Down", "Down", "Down", "Down", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-open
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k08-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k08-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Anthropic\n  OpenAI"] }
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k08-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k08-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Paste your OpenAI API key and press Enter · Esc to go back\n"] }
+      - id: key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k08-${run.id}", "proctor-half-r5k08"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k08-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: told
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k08-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Anthropic\n› OpenAI\n", "✗ OpenAI key saved, but not the switch to OpenAI: "] }
+          excludes: { $.stdout_text: ["no API key", "✓ OpenAI", "proctor-half"] }
+      - id: key-file
+        do: files.read
+        with: { root: state, path: "keys/r5k08-${run.id}/openai-api-key" }
+        expect: { equal: { $.text: "proctor-half-r5k08\n" } }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "keys/r5k08-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\nprovider = { openai = { key_source = \"file\" } }\n" } }
+
+  - id: r5k-09-run-asks-while-a-key-is-typed
+    name: "when a watched background shell ends and wakes the model while a key is typed in /settings, the model's question waits until the field is left, so no part of the key answers it or lands in the input, and the field says that the run waits"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "for i in $(seq 900); do [ -e go ] && break; sleep 0.1; done", "background": true}}}}
+            - {"anthropic": {"tool_use": {"name": "shell_watch", "input": {"id": "bg1", "watch": true}}}}
+            - {"anthropic": {"text": "Waiting r5k09."}}
+            - {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch made-r5k09"}}}}
+            - {"anthropic": {"text": "Denied r5k09."}}
+        expect: { equal: { $.active: true } }
+        save: { answers_mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r5k09-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r5k09-${run.id}/here.txt", "here\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "r5k09-${run.id}", "100", "40", "r5k09-${run.id}", "r5k09-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: ask
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k09-${run.id}", "Watch it r5k09"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k09-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k09-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command"] }
+      - id: yes
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "r5k09-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: watching
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Waiting r5k09.", "busy=no\n"] }
+      - id: settings
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k09-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k09-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k09-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Provider         ", "› Autopilot"] }
+      - id: to-provider
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k09-${run.id}", "Down", "Down", "Down", "Down", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: provider-open
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k09-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k09-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Anthropic\n  OpenAI"] }
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k09-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: field
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k09-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Paste your OpenAI API key and press Enter · Esc to go back\n"] }
+          excludes: { $.stdout_text: ["the run waits"] }
+      - id: half
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k09-${run.id}", "yyy-proctor-r5k09"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: half-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k09-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› ******** 17 characters\n"] }
+      - id: shell-ends
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r5k09-${run.id}/go", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: waits
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k09-${run.id}"] }
+        eventually: { within: 25s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Provider · Paste your OpenAI API key and press Enter · Esc to go back\n", "› ******** 17 characters\n", "the run waits for your answer; Esc shows what it asks\n"] }
+          excludes: { $.stdout_text: ["Run this command?"] }
+      - id: rest
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5k09-${run.id}", "-yyy"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k09-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› ******** 21 characters\n", "the run waits for your answer"] }
+          excludes: { $.stdout_text: ["Run this command?"] }
+      - id: esc
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5k09-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: question
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k09-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Run this command?", "touch made-r5k09"] }
+          excludes: { $.stdout_text: ["proctor-r5k09", "********"] }
+      - id: no
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: ["keys", "r5k09-${run.id}", "n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Denied r5k09."] }
+          excludes: { $.stdout_text: ["proctor-r5k09"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${answers_mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+          excludes: { "$.entries[4].body": proctor-r5k09 }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "keys/r5k09-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: nothing-made
+        do: zest.run
+        with: { command: tree-text, args: ["r5k09-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "./here.txt = here" }
+          excludes: { $.stdout_text: made-r5k09 }
+    cleanup:
+      - id: project-gone
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/r5k09-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }

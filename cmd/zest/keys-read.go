@@ -18,15 +18,22 @@ type keyMemory struct {
 	keys []string
 }
 
-func (m *keyMemory) add(keys ...string) {
+func (m *keyMemory) add(keys ...string) (added bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.read = true
 	for _, key := range keys {
 		if !slices.Contains(m.keys, key) {
-			m.keys = append(m.keys, key)
+			m.keys, added = append(m.keys, key), true
 		}
 	}
+	return added
+}
+
+func (m *keyMemory) forget(key string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.keys = slices.DeleteFunc(m.keys, func(known string) bool { return known == key })
 }
 
 func (m *keyMemory) all() []string {

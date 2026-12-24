@@ -1096,6 +1096,11 @@ r4c-03 (`proctor/specs/cli-hardening.yaml`) checks which words count as a mistyp
 - Steps: on macOS, since Linux takes at most 128 KiB in one argument, run `/usr/bin/time -l zest "$(head -c 900000 /dev/zero | tr '\0' a)" </dev/null` three times.
 - Expected: each run ends with exit code 2 and says that the interactive session needs a terminal. After the first, a run takes about 0.03 s and 25 MiB, as `zest hello </dev/null` does. Before this check existed, it took about 0.9 s and 200 MiB.
 
+### HC-381: Switching to a provider whose key belongs in the keychain
+
+- Steps: on the Mac of HC-263, with Anthropic in use from its key file, `provider.openai.key_source = "keychain"` and no entry for `openai`, start `zest`, open `/settings` and its Provider row; choose OpenAI, paste a test key and press Enter; then `/new` and send a prompt. Repeat with the login keychain locked.
+- Expected: opening the list raises no keychain prompt and OpenAI has no mark; choosing it opens the key field; the key lands in the entry with account `openai`, no file is written, and the next `/new` uses it. With the keychain locked, macOS asks to unlock it only once OpenAI is chosen; when that is refused, the list says why the keychain can't be used and the config file is unchanged.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |

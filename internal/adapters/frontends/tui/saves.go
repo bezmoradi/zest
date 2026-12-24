@@ -96,19 +96,28 @@ func shownText(parts []span) string {
 
 func (m *model) saveInPanel(note string, work func(ctx context.Context) error, done func()) {
 	p := m.panel
+	var job *saveJob
+	job = m.saveInPanelOr(note, work, done, func(err error) {
+		if job.ctx.Err() == nil {
+			p.problem = m.sanitize(err.Error())
+		}
+	})
+}
+
+func (m *model) saveInPanelOr(note string, work func(ctx context.Context) error, done func(), failed func(err error)) *saveJob {
+	p := m.panel
 	before := p.note
 	job := m.save(work, nil)
 	p.stopSaving, p.problem, p.note = job.stop, "", note
 	job.done = func(err error) {
-		stopped := job.ctx.Err() != nil
 		p.stopSaving, p.note = nil, before
-		switch {
-		case err == nil:
-			done()
-		case !stopped:
-			p.problem = m.sanitize(err.Error())
+		if err != nil {
+			failed(err)
+			return
 		}
+		done()
 	}
+	return job
 }
 
 func (m *model) panelBusy() bool {

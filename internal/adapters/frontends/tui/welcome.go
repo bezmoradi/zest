@@ -17,20 +17,14 @@ import (
 )
 
 const (
-	welcomeTitle    = "Welcome to Zest"
-	welcomeChecking = "checking"
-	welcomeSaving   = "saving in the config file"
-	welcomeRefused  = "%s refused this key"
-	welcomeKeyHint  = "Paste your %s API key and press Enter; Ctrl+C quits without storing it."
-	welcomeLabel    = 8
-	welcomeKeyMax   = 4096
-	blankTopRow     = "\r\n"
+	welcomeTitle   = "Welcome to Zest"
+	welcomeSaving  = "saving in the config file"
+	welcomeKeyHint = "Paste your %s API key and press Enter; Ctrl+C quits without storing it."
+	welcomeLabel   = 8
+	blankTopRow    = "\r\n"
 )
 
-var (
-	ErrWelcomeStopped = errors.New("setup stopped: what it already wrote stays, and nothing more was written")
-	ErrKeyRejected    = errors.New("the key was refused")
-)
+var ErrWelcomeStopped = errors.New("setup stopped: what it already wrote stays, and nothing more was written")
 
 var welcomeListKeys = []string{"↑↓ to move · Enter to choose", "↑↓ · Enter", "Enter"}
 
@@ -41,19 +35,10 @@ type ModelChoice struct {
 	Rates string
 }
 
-type WelcomeKey struct {
-	From    string
-	Problem string
-	Where   string
-	Valid   func(value string) error
-	Check   func(ctx context.Context, value string) error
-	Save    func(value string) error
-}
-
 type WelcomeProvider struct {
 	Name     string
 	Label    string
-	Key      WelcomeKey
+	Key      ProviderKey
 	Models   []ModelChoice
 	Model    string
 	Defaults string
@@ -80,11 +65,6 @@ const (
 	stepDone
 )
 
-type keyCheckedMsg struct {
-	value string
-	err   error
-}
-
 type welcomeSavedMsg struct {
 	then func() tea.Cmd
 	err  error
@@ -101,8 +81,7 @@ type welcome struct {
 	savedProvider string
 	switched      bool
 	providerLine  string
-	field         lineField
-	checking      bool
+	field         *keyField
 	saving        bool
 	behind        []tea.Msg
 	keyLine       string
@@ -146,7 +125,6 @@ func Welcome(ctx context.Context, cfg WelcomeConfig) (*Welcomed, error) {
 	defer stopChecks()
 	w := &welcome{cfg: cfg, checks: checks, width: 80, dark: true, convert: func(c color.Color) color.Color { return c }}
 	w.th = newTheme(cfg.Theme, w.dark, w.convert)
-	w.field = lineField{hidden: true, limit: welcomeKeyMax}
 	w.savedProvider = cfg.Provider
 	for i, p := range cfg.Providers {
 		if p.Name == cfg.Provider {
@@ -264,9 +242,8 @@ func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return w, w.onKey(msg)
 	case tea.PasteMsg:
-		if w.step == stepKey && !w.checking {
-			w.field.insert(msg.Content)
-			w.edited()
+		if w.step == stepKey {
+			w.field.paste(msg.Content)
 		}
 	case welcomeSavedMsg:
 		return w, w.saved(msg)
@@ -353,7 +330,7 @@ func (w *welcome) providerChosen(line string) tea.Cmd {
 	w.providerLine = line
 	w.chosen, w.problem = w.pick, ""
 	w.keyLine, w.keyNote = "", ""
-	w.field.set("")
+	w.field = newKeyField(w.provider().Label, w.provider().Key, w.cfg.Sanitizer)
 	w.choice = w.currentModel()
 	if !w.keySaved() {
 		w.keyLine = w.keptKey()
@@ -364,61 +341,31 @@ func (w *welcome) providerChosen(line string) tea.Cmd {
 }
 
 func (w *welcome) keyKey(k tea.KeyPressMsg) tea.Cmd {
-	if w.checking {
-		return nil
-	}
-	if k.Keystroke() == "esc" {
-		w.step, w.problem = stepProvider, ""
-		w.field.set("")
-		return nil
-	}
-	if k.Keystroke() != "enter" {
-		w.field.key(k)
-		w.edited()
-		return nil
-	}
-	key := w.provider().Key
-	value := strings.TrimSpace(w.field.text())
-	w.field.set("")
-	if value == "" && key.From != "" {
+	stroke := k.Keystroke()
+	switch {
+	case w.field.checking:
+	case stroke == "esc":
+		w.step = stepProvider
+	case stroke != "enter":
+		w.field.press(k)
+	case w.field.blank() && w.provider().Key.From != "":
 		w.keyLine, w.keyNote = w.keptKey(), ""
-		w.problem = ""
+		w.field.line.set("")
+		w.field.problem = ""
 		return w.toModels()
+	default:
+		return w.field.submit(w.checks)
 	}
-	if value == "" {
-		w.problem = "paste your API key first"
-		return nil
-	}
-	if err := key.Valid(value); err != nil {
-		w.problem = w.cfg.Sanitizer.Sanitize(err.Error())
-		return nil
-	}
-	w.problem = ""
-	w.checking = true
-	check, ctx := key.Check, w.checks
-	return func() tea.Msg {
-		return keyCheckedMsg{value: value, err: check(ctx, value)}
-	}
-}
-
-func (w *welcome) edited() {
-	if w.problem != "" && w.provider().Key.Valid(strings.TrimSpace(w.field.text())) == nil {
-		w.problem = ""
-	}
+	return nil
 }
 
 func (w *welcome) checked(msg keyCheckedMsg) tea.Cmd {
-	if w.step != stepKey || !w.checking {
-		return nil
-	}
-	w.checking = false
-	if errors.Is(msg.err, ErrKeyRejected) {
-		w.problem = fmt.Sprintf(welcomeRefused, w.reveal(w.provider().Label))
+	if w.step != stepKey || !w.field.passed(msg) {
 		return nil
 	}
 	key := w.provider().Key
-	if err := key.Save(msg.value); err != nil {
-		w.problem = w.cfg.Sanitizer.Sanitize(err.Error())
+	if err := key.Save(w.checks, msg.value); err != nil {
+		w.field.fail(err)
 		return nil
 	}
 	stored := "stored in " + w.reveal(key.Where)
@@ -504,17 +451,16 @@ func (w *welcome) lines() []string {
 		lines = append(lines, w.providerRows()...)
 	case stepKey:
 		lines = append(lines, w.providerRow())
-		value := w.field.view(w.width-welcomeLabel-4, th.plain.Reverse(true))
-		if w.checking {
-			value = th.muted.Render(welcomeChecking)
-		}
-		lines = append(lines, w.row(span{"? ", th.accent}, "API key", value))
+		lines = append(lines, w.row(span{"? ", th.accent}, "API key", w.field.view(th, w.width-welcomeLabel-4)))
 		key := w.provider().Key
 		hint := fmt.Sprintf(welcomeKeyHint, w.reveal(w.provider().Label))
 		if key.From != "" {
 			hint = "Enter keeps the key from " + w.reveal(key.From) + "; type a new one to replace it."
 		}
 		lines = append(lines, w.indented(hint, th.muted)...)
+		if w.field.problem != "" {
+			lines = append(lines, problemRows(th, w.field.problem, w.width)...)
+		}
 	case stepModel:
 		lines = append(lines, w.providerRow())
 		lines = append(lines, w.keyRows()...)

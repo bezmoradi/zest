@@ -90,6 +90,10 @@ func (m *model) saveKey(value string) tea.Cmd {
 		p.problem = keyDuringRun
 		return nil
 	}
+	if key == providerNameKey && value != keyDefault {
+		m.saveProvider(value)
+		return nil
+	}
 	if key == readOnlyKey && value != "true" && m.readOnly {
 		m.panel = nil
 		return m.askLeave(func() tea.Cmd {
