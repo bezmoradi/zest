@@ -21,6 +21,7 @@ vendors:
   go-keyring: { in: github.com/zalando/go-keyring }
   otel:       { in: [go.opentelemetry.io/otel, go.opentelemetry.io/otel/**, github.com/go-logr/logr] }
   wazero:     { in: [github.com/tetratelabs/wazero, github.com/tetratelabs/wazero/**] }
+  yaml:       { in: go.yaml.in/yaml/v3 }
   charm-ui:   { in: [charm.land/bubbletea/v2, charm.land/bubbletea/v2/**, charm.land/lipgloss/v2, charm.land/lipgloss/v2/**, charm.land/bubbles/v2/textarea, charm.land/bubbles/v2/viewport] }
 
 components:
@@ -170,3 +171,5 @@ deps:
     anyVendorDeps: true
   proctor-tools:
     canUse: [jsonschema]
+  repo-tools:
+    canUse: [yaml]
