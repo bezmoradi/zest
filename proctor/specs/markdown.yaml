@@ -148,7 +148,7 @@ tables:
         - ["|---", "| bare"]
 
   - id: r4v-04-many-links-in-a-paragraph
-    name: a paragraph of thousands of brackets, links or images, open, nested or with code in them, is shown to the end of the answer within seconds, with what never closes as text
+    name: a paragraph of thousands of brackets, links or images, open, nested or with code in them, or behind a web address, is shown to the end of the answer within seconds, with what never closes as text
     steps:
       - id: text
         do: zest.run
@@ -204,6 +204,7 @@ tables:
       - [r4v-04-images, images, "![word1 ![word2 "]
       - [r4v-04-code, code, "*word1 "]
       - [r4v-04-nested, nested, "(x)"]
+      - [r4v-06-address-end, address-end, "https://example.com/"]
 
 scenarios:
   - id: md-013-streamed
