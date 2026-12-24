@@ -311,11 +311,7 @@ func parseLine(loaded *domain.Loaded, lineNo int, line []byte) error {
 		loaded.Header = h
 		return nil
 	}
-	var prevSeq int64
-	prevID := ""
-	if n := len(loaded.Entries); n > 0 {
-		prevSeq, prevID = loaded.Entries[n-1].Seq, loaded.Entries[n-1].ID
-	}
+	prevSeq, prevID := lastEntry(loaded.Entries)
 	e, err := checkedEntry(lineNo, line, prevSeq, prevID, entryDecoder(loaded.Header))
 	if err != nil {
 		return err
@@ -430,11 +426,7 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 			break
 		}
 		if l.truncated {
-			var prevSeq int64
-			prevID := ""
-			if n := len(loaded.Entries); n > 0 {
-				prevSeq, prevID = loaded.Entries[n-1].Seq, loaded.Entries[n-1].ID
-			}
+			prevSeq, prevID := lastEntry(loaded.Entries)
 			e, err := longEnvelope(lineNo, l, prevSeq, prevID)
 			if err != nil {
 				sum.Unreadable = err.Error()
