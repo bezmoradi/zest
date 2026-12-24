@@ -1,4 +1,4 @@
-name: release
+name: Release
 
 on:
   push:
@@ -12,7 +12,7 @@ concurrency:
 
 defaults:
   run:
-    shell: bash --noprofile --norc -euo pipefail {0}
+    shell: bash
 
 env:
   OWNER: bezmoradi
@@ -33,6 +33,7 @@ jobs:
           ACTOR: ${{ github.actor }}
           TRIGGERING_ACTOR: ${{ github.triggering_actor }}
         run: |
+          set -u
           if [ "$ACTOR" != "$OWNER" ] || [ "$TRIGGERING_ACTOR" != "$OWNER" ]; then
             echo "::error::Only $OWNER starts a release; this run was started by $TRIGGERING_ACTOR for a push by $ACTOR."
             exit 1
@@ -46,6 +47,7 @@ jobs:
         env:
           TAG: ${{ github.ref_name }}
         run: |
+          set -u
           if ! printf '%s\n' "$TAG" | grep -Eqx 'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?' || [ "$GITHUB_REF" != "refs/tags/$TAG" ]; then
             echo "::error::$GITHUB_REF isn't a release tag vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-PRERELEASE."
             exit 1
@@ -105,11 +107,11 @@ jobs:
       - name: Wait for the Proctor run that main's push of this commit started, and require its verdict to have passed
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/require-run-passed.sh proctor.yml "Proctor verdict"
-      - name: Wait for the CI run that main's push of this commit started, and require its verify job to have passed
+        run: scripts/require-run-passed.sh proctor.yml verdict
+      - name: Wait for the CI run that main's push of this commit started, and require it and its static checks to have passed
         env:
           GH_TOKEN: ${{ github.token }}
-        run: scripts/require-run-passed.sh ci.yml verify
+        run: scripts/require-run-passed.sh ci.yml "Static checks"
 
   build:
     needs: [owner, patch, passed]
@@ -130,46 +132,10 @@ jobs:
         env:
           VERSION: ${{ needs.owner.outputs.version }}
         run: scripts/release.sh "$VERSION" "$RUNNER_TEMP/dist"
-      - name: Check the archives
+      - name: Check the archives and install.sh
         env:
           VERSION: ${{ needs.owner.outputs.version }}
-        run: |
-          dist="$RUNNER_TEMP/dist"
-          (cd "$dist" && sha256sum --strict -c SHA256SUMS)
-          read -r -a platforms <<< "$TARGETS"
-          for target in "${platforms[@]}"; do
-            name="zest-$VERSION-$target"
-            grep -qx "[0-9a-f]\{64\}  $name.tar.gz" "$dist/SHA256SUMS"
-            check="$RUNNER_TEMP/check/$name"
-            mkdir -p "$check"
-            tar -xzf "$dist/$name.tar.gz" -C "$check" --no-same-owner
-            (cd "$check/$name" && sha256sum --strict -c SHA256SUMS && test -x zest && test -f LICENSE && test -f NOTICES.txt)
-          done
-          got=$("$RUNNER_TEMP/check/zest-$VERSION-linux-amd64/zest-$VERSION-linux-amd64/zest" version)
-          if [ "$got" != "zest v$VERSION" ]; then
-            echo "::error::The linux/amd64 zest reports '$got', not version v$VERSION."
-            exit 1
-          fi
-      - name: Check install.sh
-        env:
-          VERSION: ${{ needs.owner.outputs.version }}
-        run: |
-          dist="$RUNNER_TEMP/dist"
-          install="$dist/install.sh"
-          grep -qx "[0-9a-f]\{64\}  install.sh" "$dist/SHA256SUMS"
-          if grep -q '@[A-Z0-9_]*@' "$install" || ! sh -n "$install" || [ "$(grep -cxF "version='$VERSION'" "$install")" != 1 ]; then
-            echo "::error::install.sh still holds a placeholder, doesn't parse, or doesn't carry version $VERSION."
-            exit 1
-          fi
-          read -r -a platforms <<< "$TARGETS"
-          for target in "${platforms[@]}"; do
-            sum=$(awk -v n="zest-$VERSION-$target.tar.gz" 'NF == 2 && $2 == n { print $1 }' "$dist/SHA256SUMS")
-            key=$(printf '%s' "$target" | tr - _)
-            if ! printf '%s\n' "$sum" | grep -Eqx '[0-9a-f]{64}' || [ "$(grep -cxF "sha256_$key='$sum'" "$install")" != 1 ]; then
-              echo "::error::install.sh doesn't carry the SHA256SUMS checksum of zest-$VERSION-$target.tar.gz."
-              exit 1
-            fi
-          done
+        run: scripts/check-release.sh "$VERSION" "$RUNNER_TEMP/dist"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: dist
@@ -226,6 +192,7 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.owner.outputs.version }}
         run: |
+          set -u
           [ "$TAG" = "v$VERSION" ]
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::error::A release for $TAG already exists. A pushed tag is never moved or released twice; fix a failed release with a new patch version."
@@ -299,6 +266,7 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.owner.outputs.version }}
         run: |
+          set -u
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,tagName,assets > "$RUNNER_TEMP/release.json"
           if [ "$(jq -r '.isDraft' "$RUNNER_TEMP/release.json")" != true ]; then
             echo "::error::The release for $TAG isn't a draft any more; it was published before it was checked."
@@ -345,6 +313,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          set -u
           if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" != true ]; then
             echo "::error::The release for $TAG isn't a draft any more."
             exit 1
@@ -366,6 +335,7 @@ jobs:
           TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.owner.outputs.version }}
         run: |
+          set -u
           if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" != false ]; then
             echo "::error::The release for $TAG isn't published."
             exit 1

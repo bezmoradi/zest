@@ -17,4 +17,4 @@ Dependencies point inward: `cmd → adapters → services → ports ← domain`.
 
 ## Fixing a violation
 
-`make arch-check` (go-arch-lint, deny by default) names the component and the import. Move the code to the layer it belongs to, or add a port so the dependency points inward. Never add a `mayDependOn` entry or a component just to make the check pass: a new cross-aggregate pair is a design decision, so raise it instead of adding it quietly.
+`scripts/check-arch.sh` (go-arch-lint, deny by default) names the component and the import. Move the code to the layer it belongs to, or add a port so the dependency points inward. Never add a `mayDependOn` entry or a component just to make the check pass: a new cross-aggregate pair is a design decision, so raise it instead of adding it quietly.

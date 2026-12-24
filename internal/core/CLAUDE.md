@@ -21,4 +21,4 @@ Create a package only when its code is written. A new file belongs to its aggreg
 
 ## No serialization tags
 
-Core types carry no struct tags at all. The journal, the JSONL output and the provider's wire format are adapters' work; an adapter maps core types to its own wire types. `make arch-check` fails on any tag under this folder, and on an import of `encoding/json` (any version), `encoding/xml`, `encoding/gob` or `reflect`.
+Core types carry no struct tags at all. The journal, the JSONL output and the provider's wire format are adapters' work; an adapter maps core types to its own wire types. `scripts/check-arch.sh` fails on any tag under this folder, and on an import of `encoding/json` (any version), `encoding/xml`, `encoding/gob` or `reflect`.

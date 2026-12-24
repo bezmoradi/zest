@@ -30,3 +30,12 @@ updates:
     groups:
       base-images:
         patterns: ["*"]
+  - package-ecosystem: docker-compose
+    directory: /proctor/environments
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      compose-images:
+        patterns: ["*"]

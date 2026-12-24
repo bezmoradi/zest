@@ -22,7 +22,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: repocheck comments <root> < file-list | repocheck tags <dir> | repocheck pins <root> | repocheck changelog <root> | repocheck instructions <root> <max-bytes> | repocheck wasm <dir>")
+		fmt.Fprintln(os.Stderr, "usage: repocheck comments <root> < file-list | repocheck tags <dir> | repocheck pins <root> | repocheck required <root> | repocheck changelog <root> | repocheck instructions <root> <max-bytes> | repocheck wasm <dir>")
 		os.Exit(2)
 	}
 	var problems []string
@@ -46,6 +46,12 @@ func main() {
 			os.Exit(2)
 		}
 		problems, err = checkPins(os.Args[2])
+	case "required":
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "usage: repocheck required <root>")
+			os.Exit(2)
+		}
+		problems, err = checkRequired(os.Args[2])
 	case "changelog":
 		if len(os.Args) != 3 {
 			fmt.Fprintln(os.Stderr, "usage: repocheck changelog <root>")
@@ -160,7 +166,7 @@ func commentCheck(path string) (func(string, []byte) []string, bool) {
 		return gitConfigSyntax.comments, true
 	case base == "Makefile":
 		return makefileComments, true
-	case ext == ".sh", base == "pre-commit", strings.HasPrefix(base, "Dockerfile"):
+	case ext == ".sh", base == "pre-commit", base == "pre-push", strings.HasPrefix(base, "Dockerfile"):
 		return shellSyntax.comments, true
 	case base == ".gitignore", base == ".dockerignore", base == "CODEOWNERS", base == ".gitattributes":
 		return plainSyntax.comments, true
@@ -360,9 +366,9 @@ func checkTags(dir string) ([]string, error) {
 }
 
 var (
-	actionSHA   = regexp.MustCompile(`@([0-9a-f]{40})\b`)
-	sha256Hex   = regexp.MustCompile(`\b([0-9a-f]{64})\b`)
-	makeVersion = regexp.MustCompile(`(?m)^[A-Z_]+_VERSION[ \t]*:=[ \t]*(\S+)`)
+	actionSHA     = regexp.MustCompile(`@([0-9a-f]{40})\b`)
+	sha256Hex     = regexp.MustCompile(`\b([0-9a-f]{64})\b`)
+	scriptVersion = regexp.MustCompile(`(?m)^[a-z_]+_version=(\S+)$`)
 )
 
 func filesNamed(dir, pattern string) ([]string, error) {
@@ -386,7 +392,13 @@ func checkPins(root string) ([]string, error) {
 	for _, w := range workflows {
 		sources[w] = []*regexp.Regexp{actionSHA, sha256Hex}
 	}
-	sources[filepath.Join(root, "Makefile")] = []*regexp.Regexp{makeVersion, sha256Hex}
+	scripts, err := filesNamed(filepath.Join(root, "scripts"), "*.sh")
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range scripts {
+		sources[s] = []*regexp.Regexp{scriptVersion, sha256Hex}
+	}
 	for _, f := range []string{
 		filepath.Join("proctor", "environments", "image", "Dockerfile"),
 		filepath.Join("proctor", "environments", "compose.yaml"),
@@ -550,7 +562,7 @@ func checkInstructions(root string, max int) ([]string, error) {
 		return nil, err
 	}
 	if len(data) > max {
-		problems = append(problems, fmt.Sprintf("%s: %d bytes, over its budget of %d (INSTRUCTIONS_MAX_BYTES in the Makefile); move scoped rules to %s/ or a folder's own CLAUDE.md", rootInstructions, len(data), max, rulesDir))
+		problems = append(problems, fmt.Sprintf("%s: %d bytes, over its budget of %d (instructions_max_bytes in scripts/lint.sh); move scoped rules to %s/ or a folder's own CLAUDE.md", rootInstructions, len(data), max, rulesDir))
 	}
 	linked := map[string]bool{}
 	for _, m := range ruleLink.FindAllStringSubmatch(string(data), -1) {

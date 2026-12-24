@@ -21,10 +21,9 @@ while IFS= read -r f; do
 done <"$tmp/list" >"$tmp/problems"
 
 tr '[:upper:]' '[:lower:]' <"$tmp/list" | sort | uniq -d | sed 's|$|: two paths differ only by case|' >>"$tmp/problems"
-grep -E '(^|/)testdata(/|$)|_test\.go$' "$tmp/list" | sed 's|$|: Proctor specifications are the only tests, so no Go test file or testdata folder|' >>"$tmp/problems"
 
 if [ -s "$tmp/problems" ]; then
 	cat "$tmp/problems"
 	exit 1
 fi
-echo "Files: none over 512 KiB, no CRLF, no conflict markers, no paths differing only by case, and no Go test files."
+echo "Files: none over 512 KiB, no CRLF, no conflict markers, and no paths differing only by case."
