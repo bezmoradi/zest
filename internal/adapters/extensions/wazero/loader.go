@@ -15,6 +15,7 @@ import (
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
@@ -32,6 +33,7 @@ type Loader struct {
 	lateMu   sync.Mutex
 	late     error
 	slots    chan struct{}
+	declared sync.Map
 	proxy    ProxyFunc
 	named    ProxyNaming
 }
@@ -138,7 +140,16 @@ func (l *Loader) load(ctx context.Context, name string, file moduleFile, hash st
 	if pages := uint64(description.Resources.MemoryMiB) * pagesPerMiB; err == nil && uint64(info.initialPages) > pages {
 		err = domain.RefuseExtension(name, "its memory starts at %d MiB, more than its memory_mib of %d", uint64(info.initialPages)/pagesPerMiB, description.Resources.MemoryMiB)
 	}
+	if err == nil {
+		l.declared.Store(hash, description.Doors)
+	}
 	return domain.LoadedExtension{Description: description, SHA256: hash, Module: file.data, ModTime: file.modTime}, compiled, err
+}
+
+func (l *Loader) Declared(hash string) ([]permission.Door, bool) {
+	kept, _ := l.declared.Load(hash)
+	doors, known := kept.([]permission.Door)
+	return doors, known
 }
 
 func refusal(name string, err error) error {

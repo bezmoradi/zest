@@ -1791,3 +1791,71 @@ scenarios:
         do: files.read
         with: { root: state, path: "wx/r4e-08-${run.id}/config.toml" }
         expect: { equal: { $.exists: false } }
+  - id: r5e-02-list-shows-the-doors-it-gets
+    name: "zest extension list shows under doors only what the module declares and the entry grants, names a grant the module doesn't declare under unused, shows the grants of an entry that is off as written, and says why a module that is on doesn't load"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["r5e-02-${run.id}", some, "wasm:door-exec", pin, "grants = [\"clock\", \"exec\", \"state\"]\noutput_filter = { tools = [\"bash\"] }\n\n[[extensions]]\n@wasm:filter@\ngrants = [\"clock\"]\noutput_filter = { tools = [\"bash\"] }\n\n[[extensions]]\n@wasm:exec@\ngrants = [\"exec\"]\noutput_filter = { tools = [\"bash\"] }\n\n[[extensions]]\n@wasm:keep@\nenabled = false\ngrants = [\"clock\"]\noutput_filter = { tools = [\"bash\"] }\n\n[[extensions]]\n@wasm:traps@\ngrants = [\"clock\"]\ncommand_check = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: wx, args: ["r5e-02-${run.id}", list] }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains:
+            $.stdout_text:
+              - "some  on\n  kinds   output_filter (bash)\n  doors   exec\n  unused  clock, state (granted, but not declared by the module)\n  module  "
+              - "filter  on\n  kinds   output_filter (bash)\n  doors   none\n  unused  clock (granted, but not declared by the module)\n  module  "
+              - "exec  on\n  kinds   output_filter (bash)\n  doors   exec\n  module  "
+              - "keep  off\n  kinds   output_filter (bash)\n  doors   clock\n  module  "
+              - "traps  on\n  kinds   command_check (bash)\n  doors   clock\n  module  "
+              - ", didn't answer describe: it crashed: unreachable\n"
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/r5e-02-${run.id}/config.toml" }
+        expect: { contains: { $.text: "grants = [\"clock\", \"exec\", \"state\"]\n" } }
+  - id: r5e-03-panel-shows-the-doors-it-gets
+    name: "/extensions shows under doors only what the module declares and the entry grants, and names a grant the module doesn't declare under unused"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["r5e-03-${run.id}", x, "wasm:door-exec", pin, "grants = [\"clock\", \"exec\"]\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["start-wx", "s-${run.id}", "100", "40", "r5e-03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "›" }
+      - id: type
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "/extensions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n    doors        exec\n    unused       clock (granted, but not declared by the module)\n    module " }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "wx/r5e-03-${run.id}/config.toml" }
+        expect: { contains: { $.text: "grants = [\"clock\", \"exec\"]\n" } }

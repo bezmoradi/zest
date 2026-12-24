@@ -75,8 +75,9 @@ or whose module changed, since it doesn't load the module.`
 Zest's copy of its module when the entry uses one; never your own file. It
 says what it deleted.`
 	extensionListLong = `zest extension list shows each extension in the config file: whether it is on,
-what it is used for, its doors, its module and short hash, whether the file
-changed since it was pinned, and the size of its data.`
+what it is used for, its doors, the doors it is granted but doesn't declare,
+its module and short hash, whether the file changed since it was pinned, and
+the size of its data.`
 	grantUsage = "confirm this `door` with no terminal; once per door"
 	yesUsage   = "confirm the new build with no terminal"
 )
@@ -96,6 +97,7 @@ type extensionManager struct {
 	loader    agentports.ExtensionLoader
 	sanitizer contracts.Sanitizer
 	words     managerWords
+	declared  func(configs.Extension) ([]permission.Door, bool, error)
 }
 
 type managerWords struct {
@@ -137,7 +139,9 @@ type addOptions struct {
 
 func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load configLoader, sources func() configs.Sources) *cobra.Command {
 	m := func(cmd *cobra.Command) *extensionManager {
-		return &extensionManager{ctx: cmd.Context(), stdin: stdin, stdout: stdout, exitCode: exitCode, load: load, sources: sources, loader: processExtensionLoader(), sanitizer: newSanitizer(), words: commandWords}
+		manager := &extensionManager{ctx: cmd.Context(), stdin: stdin, stdout: stdout, exitCode: exitCode, load: load, sources: sources, loader: processExtensionLoader(), sanitizer: newSanitizer(), words: commandWords}
+		manager.declared = manager.declaredWhenLoaded
+		return manager
 	}
 	cmd := &cobra.Command{
 		Use:   "extension",
@@ -870,6 +874,7 @@ type listedExtension struct {
 	on     bool
 	kinds  string
 	doors  string
+	unused string
 	module string
 	copied bool
 	hash   string
@@ -883,18 +888,50 @@ func (m *extensionManager) listed() ([]listedExtension, configs.Config, error) {
 	}
 	listed := make([]listedExtension, 0, len(cfg.User.Extensions))
 	for _, e := range cfg.User.Extensions {
+		file := fileState(e)
+		doors, unused := e.Grants, []permission.Door(nil)
+		if e.Enabled && file == "" {
+			declared, known, err := m.declared(e)
+			if err != nil {
+				failed, ok := errors.AsType[*agentdomain.ExtensionError](err)
+				if !ok {
+					return nil, configs.Config{}, err
+				}
+				file = ", " + m.sanitizer.Reveal(failed.Problem)
+			}
+			if known {
+				unused = permission.UngrantedDoors(e.Grants, declared)
+				doors = permission.UngrantedDoors(e.Grants, unused)
+			}
+		}
 		listed = append(listed, listedExtension{
 			name:   e.Name,
 			on:     e.Enabled,
 			kinds:  useText(e.Use),
-			doors:  m.sanitizer.Reveal(doorsText(e.Grants)),
+			doors:  m.sanitizer.Reveal(doorsText(doors)),
+			unused: m.sanitizer.Reveal(unusedText(unused)),
 			module: m.sanitizer.Reveal(e.Module),
 			copied: zestCopy(cfg, e.Module),
 			hash:   e.SHA256[:shortHashDigits],
-			file:   fileState(e),
+			file:   file,
 		})
 	}
 	return listed, cfg, nil
+}
+
+func unusedText(doors []permission.Door) string {
+	if len(doors) == 0 {
+		return ""
+	}
+	return doorsText(doors) + " (granted, but not declared by the module)"
+}
+
+func (m *extensionManager) declaredWhenLoaded(e configs.Extension) ([]permission.Door, bool, error) {
+	loaded, err := m.loader.Load(m.ctx, e.Name, e.Module, e.SHA256)
+	if err != nil {
+		return nil, false, err
+	}
+	return loaded.Description.Doors, true, nil
 }
 
 func (m *extensionManager) list() error {
@@ -914,6 +951,9 @@ func (m *extensionManager) list() error {
 		fmt.Fprintf(&b, "%s  %s\n", e.name, onOff(e.on))
 		fmt.Fprintf(&b, "  kinds   %s\n", e.kinds)
 		fmt.Fprintf(&b, "  doors   %s\n", e.doors)
+		if e.unused != "" {
+			fmt.Fprintf(&b, "  unused  %s\n", e.unused)
+		}
 		module := e.module
 		if e.copied {
 			module += " (Zest's copy)"
