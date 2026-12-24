@@ -1068,9 +1068,17 @@ A step can't send a command this long.
 - Steps: in a scratch git repository, against the simulator, have the model answer `zest --print --autopilot` with one `bash` call for each of these, made with a short script: 4,000 nested `$(` around `echo a`, and `find . -name '…' -delete` and `find . -path '…' -delete` with 400,000 slashes as the pattern, and 48,000 assignments `GIT_WORK_TREE=aN;`, each with its own number for `N`, before `git clone x`.
 - Expected: each is judged within about 2 seconds on an unloaded machine; the first asks that it runs a command Zest can't read, the two `find` commands that it's too long or too nested or that they delete files, the assignments end in a question of either kind, and none keeps Zest busy after Ctrl+C.
 
+### HC-360: A code block that was slow to color only once
+
+How long coloring takes depends on the machine, so a step can't make it slow once and fast the next time.
+
+- Steps: in an interactive session against the simulator, with an answer that holds a `rust` block of about 14 KiB, slow Zest down while the answer is drawn, by sending its process `SIGSTOP` for 45 ms and `SIGCONT` for 4 ms in turns until the text behind the block shows. Then leave it alone for 3 seconds and change the window's width.
+- Expected: the block first shows in the code color alone; after the change of width its keywords, numbers and comments have their colors.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
 |---|---|---|---|---|---|
 | HC-340 | eb00cac1 | macOS 27.3.1, arm64 | 2026-12-23 | Pass on a loaded machine (load about 16), three runs each against a local stand-in for the API: the whole `zest --print` run took at most 2.4 s for the nested `$(`, 0.8 s for `-name` and 1.4 s for `-path`, beside 0.6 s for a plain `rm`. The first asked that it runs a command Zest can't read, the two `find` commands that they're too long or too nested. Ctrl+C 0.25 to 0.8 s after the start ended Zest within 0.2 s. | coding agent |
 | HC-26 | 88ead801, with the image of 0.5.0 | macOS 27.3, arm64, Docker Desktop | 2026-12-24 | Pass: the image was downloaded for arm64, the start line named it, and the reply came with exit 0. Linux not run. | coding agent |
+| HC-360 | 5374562f with the fix for it | macOS 27.3, arm64 | 2026-12-24 | Pass against a local stand-in for the API: no keyword colored while slowed, all 200 `fn` colored after the change of width. A build of f22de996 still showed none. | coding agent |

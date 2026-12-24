@@ -16,6 +16,7 @@ const (
 	maxHighlightBytes   = 16 << 10
 	highlightTimeLimit  = 50 * time.Millisecond
 	highlightMatchLimit = 20 * time.Millisecond
+	highlightRetry      = time.Second
 	tokenCacheEntries   = 128
 )
 
@@ -27,6 +28,11 @@ type tokenKey struct {
 type tokenResult struct {
 	tokens []chroma.Token
 	ok     bool
+	at     time.Time
+}
+
+func (r tokenResult) stands() bool {
+	return r.ok || time.Since(r.at) < highlightRetry
 }
 
 type tokenCache struct {
@@ -40,9 +46,9 @@ var tokenized = &tokenCache{results: map[tokenKey]tokenResult{}}
 func (c *tokenCache) get(lexer chroma.Lexer, lang, code string, keep bool) ([]chroma.Token, bool) {
 	key := tokenKey{lang: lang, code: code}
 	c.mu.Lock()
-	result, found := c.results[key]
+	result := c.results[key]
 	c.mu.Unlock()
-	if found {
+	if result.stands() {
 		return result.tokens, result.ok
 	}
 	tokens, ok := tokenize(lexer, code)
@@ -57,8 +63,8 @@ func (c *tokenCache) get(lexer chroma.Lexer, lang, code string, keep bool) ([]ch
 			c.order = c.order[1:]
 		}
 		c.order = append(c.order, key)
-		c.results[key] = tokenResult{tokens: tokens, ok: ok}
 	}
+	c.results[key] = tokenResult{tokens: tokens, ok: ok, at: time.Now()}
 	return tokens, ok
 }
 
