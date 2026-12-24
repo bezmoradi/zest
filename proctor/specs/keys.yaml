@@ -46,6 +46,166 @@ tables:
       - [k23-group-readable, "0640"]
       - [k23-others-writable, "0606"]
 
+  - id: r4q-01-suspend-at-a-hidden-prompt
+    name: "Ctrl+Z at a hidden prompt neither gives the terminal to the shell nor ends up in the answer, so the key or client secret typed after it never shows"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/r4q01-${row.what}-${run.id}/config.toml", "schema_version = 1\n[mcp.servers.app]\nurl = \"http://127.0.0.1:9/mcp\"\nclient_id = \"app\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-jobs, "s-${run.id}", "160", "24", "r4q01-${row.what}-${run.id}", version] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*cursor-row=shell>\\n.*\\nzest v.*" } }
+      - id: run
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "${row.command}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=${row.prompt}\n" } }
+      - id: ctrl-z
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-z] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        consistently: { for: 2s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=${row.prompt}\n" } }
+      - id: answer
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "r4q-typed-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hidden
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        consistently: { for: 1s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=${row.prompt}\n" }
+          excludes: { $.stdout_text: "r4q-typed" }
+      - id: answer-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=shell>\n", "${row.end}"] }
+          excludes: { $.stdout_text: "r4q-typed" }
+      - id: stored
+        do: files.read
+        with: { root: state, path: "keys/r4q01-${row.what}-${run.id}/api-key" }
+        expect: { equal: { $.exists: "${row.stored}" } }
+    columns: [case, what, command, prompt, end, stored]
+    rows:
+      - [r4q-01-key, key, "zest key set", "API key (input is hidden):", "Stored the API key in ", true]
+      - [r4q-01-secret, secret, "zest mcp login app", "Client secret (input is hidden; press Enter if the client has none):", "nothing is listening at http://127.0.0.1:9/mcp", false]
+
+  - id: r4q-02-prompt-from-the-background
+    name: "zest key set, zest acp setup and zest mcp login's question for the client secret, started in the terminal's background, exit 2 at once and say to run them in the foreground"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/r4q02-${row.what}-${run.id}/config.toml", "schema_version = 1\n[mcp.servers.app]\nurl = \"http://127.0.0.1:9/mcp\"\nclient_id = \"app\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: configured
+        do: files.read
+        with: { root: state, path: "keys/r4q02-${row.what}-${run.id}/config.toml" }
+        expect: { contains: { $.text: "client_id" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-jobs, "s-${run.id}", "200", "40", "r4q02-${row.what}-${run.id}", version] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*cursor-row=shell>\\n.*\\nzest v.*" } }
+      - id: run
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "(${row.command}; echo \"code=$?\") &"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["zest: ${row.says}, and it is running in the background here; run it in the foreground${row.also}\ncode=2\n"] }
+    columns: [case, what, command, says, also]
+    rows:
+      - [r4q-02-key, key, "zest key set", "zest key set reads the key from a terminal", ""]
+      - [r4q-02-setup, setup, "zest acp setup", "zest acp setup asks its questions on a terminal", ""]
+      - [r4q-02-secret, secret, "zest mcp login app", "zest mcp login reads the client secret from a terminal", ", or pipe the secret to it"]
+
+  - id: r4q-07-short-key-stored
+    name: "zest key set stores a key shorter than 16 characters and says how short it is, and says nothing about a key of 16"
+    steps:
+      - id: start
+        do: zest.start
+        as: set
+        with: { command: key-set-tty, args: ["r4q07-${row.what}-${run.id}"] }
+        expect: { equal: { $.started: true } }
+      - id: prompt
+        do: zest.output
+        on: set
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exited: false }, contains: { $.stdout_text: "API key (input is hidden): " } }
+      - id: type
+        do: zest.stdin
+        on: set
+        wait: 500ms
+        with: { text: "${row.key}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: said
+        do: zest.output
+        on: set
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nStored the API key in [^\n]*/r4q07-${row.what}-${run.id}/api-key[^\n]*\.\r\n${row.notice}' }
+      - id: stored
+        do: files.read
+        with: { root: state, path: "keys/r4q07-${row.what}-${run.id}/api-key" }
+        expect: { equal: { $.exists: true, $.text: "${row.key}\n" } }
+    columns: [case, what, key, notice]
+    rows:
+      - [r4q-07-one, one, z, 'zest: the key is only 1 character long; check that you pasted all of it\r\n']
+      - [r4q-07-fifteen, fifteen, r4q-fifteen-key, 'zest: the key is only 15 characters long; check that you pasted all of it\r\n']
+      - [r4q-07-sixteen, sixteen, r4q-sixteen-keys, '']
+
   - id: k27-keychain-without-secret-service
     name: with key_source = "keychain" and no Secret Service to reach, a run, zest key status, zest key set and zest key rm stop naming the missing D-Bus session bus and the env and file sources, zest config show names the source without a key, no key file is written and nothing is sent
     os: [linux]
@@ -1874,3 +2034,189 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+
+  - id: r4q-08-short-key-leaves-refusals-readable
+    name: "with a key of one letter, Zest's own words about a call it refused stay readable on stderr and for the model, while a file's text that holds the letter still has it hidden"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { bogus: 1 } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch r4q08-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: "r4q08-${run.id}.txt" } } } }
+            - { anthropic: { text: "Tried for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r4q08-${run.id}.txt", "box\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "r4q08-${run.id}.txt" }
+        expect: { equal: { $.text: "box\n" } }
+      - id: key
+        do: zest.run
+        with: { command: key-file, args: ["r4q08-${run.id}", "0600", x] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: key-print, args: ["r4q08-${run.id}", "Try it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Tried for ${run.id}.\n" }
+          contains: { $.stderr_text: "rejected: invalid input for explore" }
+          excludes: { $.stderr_text: "[Zest's API key, hidden]" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "invalid input for explore, so nothing ran"
+            "$.entries[2].body.messages[4].content[0].content": "Not run (no-approval-channel): this call needed approval and nobody could give it in this non-interactive run, so it never ran."
+            "$.entries[3].body.messages[6].content[0].content": "bo[Zest's API key, hidden]\n"
+          excludes:
+            "$.entries[1].body.messages[2].content[0].content": "[Zest's API key, hidden]"
+
+  - id: r4q-11-key-named-like-the-model
+    name: "a placeholder key that is part of the model's name leaves the name in the API's answer whole, so the run is counted at that model's price"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Said for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: key
+        do: zest.run
+        with: { command: key-file, args: ["r4q11-${run.id}", "0600", claude] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: key-print, args: ["r4q11-${run.id}", "Say it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Said for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["price table", "[Zest's API key, hidden]"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: r4q-12-key-inside-the-placeholder
+    name: "a key that is a word of the text Zest puts in its place is hidden once, and that text stays whole"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "r4q12-${run.id}.txt" } } } }
+            - { anthropic: { text: "Seen for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r4q12-${run.id}.txt", "a hidden word\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "r4q12-${run.id}.txt" }
+        expect: { equal: { $.text: "a hidden word\n" } }
+      - id: key
+        do: zest.run
+        with: { command: key-file, args: ["r4q12-${run.id}", "0600", hidden] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: key-print, args: ["r4q12-${run.id}", "Read it for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Seen for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "a [Zest's API key, hidden] word\n" }
+
+  - id: r4q-13-ctrl-c-at-the-client-secret
+    name: "Ctrl+C at zest mcp login's question for the client secret exits 130, saves no sign-in and shows nothing of what was typed"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/r4q13-${run.id}/config.toml", "schema_version = 1\n[mcp.servers.app]\nurl = \"http://127.0.0.1:9/mcp\"\nclient_id = \"app\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-jobs, "s-${run.id}", "200", "40", "r4q13-${run.id}", version] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*cursor-row=shell>\\n.*\\nzest v.*" } }
+      - id: run
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "zest mcp login app"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=Client secret (input is hidden; press Enter if the client has none):\n"] }
+      - id: half
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "r4q-half"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ctrl-c
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=shell>\n", "nothing was stored"] }
+      - id: code
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "echo \"code=$?\""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: code-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: interrupted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\ncode=130\n"] }
+          excludes: { $.stdout_text: ["r4q-half"] }
+      - id: no-tokens
+        do: files.read
+        with: { root: state, path: "keys/r4q13-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.exists: false } }

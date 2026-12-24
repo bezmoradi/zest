@@ -187,8 +187,8 @@ func providerKeyVariables(cfg configs.Config) []string {
 	return vars
 }
 
-func newProvider(cfg configs.Config, keys keyports.KeyStore, secrets []string, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
-	provider, err := buildProvider(cfg, keys, secrets, logger, tracer, false)
+func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
+	provider, err := buildProvider(cfg, keys, logger, tracer, false)
 	if err != nil {
 		return nil, err
 	}
@@ -200,7 +200,7 @@ func newProvider(cfg configs.Config, keys keyports.KeyStore, secrets []string, l
 	return provider, nil
 }
 
-func buildProvider(cfg configs.Config, keys keyports.KeyStore, secrets []string, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (wiredProvider, error) {
+func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (wiredProvider, error) {
 	wiring, ok := providerWirings[cfg.Provider]
 	if !ok {
 		return nil, fmt.Errorf("unknown provider %q; registered providers: %s", cfg.Provider, strings.Join(slices.Sorted(maps.Keys(providerWirings)), ", "))
@@ -208,7 +208,7 @@ func buildProvider(cfg configs.Config, keys keyports.KeyStore, secrets []string,
 	if err := checkExploreModel(cfg); err != nil {
 		return nil, err
 	}
-	inAPIText := func(text string) string { return agentdomain.HideKeysInAPIText(text, secrets) }
+	inAPIText := func(text string) string { return agentdomain.HideKeysInAPIText(text, keysRead.inProse()) }
 	sanitize := newSanitizer().Sanitize
 	hideKeys := func(text string) string { return agentdomain.HideAsShown(text, inAPIText, sanitize) }
 	return wiring.build(cfg, rememberedKeys{KeyStore: keys}, logger, tracer, hideKeys, personPauses)
@@ -233,7 +233,7 @@ func modelWarning(ctx context.Context, cfg configs.Config) string {
 	case err != nil:
 		return notChecked("the API key can't be read: " + err.Error())
 	}
-	provider, err := buildProvider(cfg, store, nil, nil, nil, false)
+	provider, err := buildProvider(cfg, store, nil, nil, false)
 	if err != nil {
 		return notChecked(err.Error())
 	}

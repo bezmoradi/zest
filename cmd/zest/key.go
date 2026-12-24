@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
@@ -25,7 +26,7 @@ const (
 
 var errKeyInterrupted = errors.New("interrupted; nothing was stored")
 
-func newKeyCommand(stdout io.Writer, exitCode *int, load configLoader) *cobra.Command {
+func newKeyCommand(stdout, stderr io.Writer, exitCode *int, load configLoader) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "key",
 		Short: "Store, check or remove the API key",
@@ -40,7 +41,7 @@ func newKeyCommand(stdout io.Writer, exitCode *int, load configLoader) *cobra.Co
 		Short: "Store the API key, read without echo",
 		Args:  exactArgs(0, "zest key set takes no arguments: it reads the key from the terminal, so the key stays out of your shell history and the process list"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return setKey(cmd.Context(), stdout, exitCode, load)
+			return setKey(cmd.Context(), stdout, stderr, exitCode, load)
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -62,7 +63,7 @@ func newKeyCommand(stdout io.Writer, exitCode *int, load configLoader) *cobra.Co
 	return cmd
 }
 
-func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) (err error) {
+func setKey(ctx context.Context, stdout, stderr io.Writer, exitCode *int, load configLoader) (err error) {
 	cfg, err := load()
 	if err != nil {
 		return err
@@ -76,9 +77,9 @@ func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoa
 		*exitCode = agentdomain.ExitError
 		return err
 	}
-	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	tty, err := openTerminal("zest key set reads the key from a terminal", "")
 	if err != nil {
-		return usageError{"zest key set reads the key from a terminal, and there is none here; run it in a terminal"}
+		return err
 	}
 	defer func() {
 		if cerr := tty.Close(); cerr != nil {
@@ -106,8 +107,13 @@ func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoa
 		*exitCode = agentdomain.ExitError
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "Stored the API key in %s.\n", writer.Describe())
-	return err
+	if _, err := fmt.Fprintf(stdout, "Stored the API key in %s.\n", writer.Describe()); err != nil {
+		return err
+	}
+	if !agentdomain.ShortKey(value) {
+		return nil
+	}
+	return printNotice(stderr, fmt.Sprintf("the key is only %s long; check that you pasted all of it", agentdomain.CountOf(utf8.RuneCountInString(value), "character", "characters")))
 }
 
 type keyLine struct {
@@ -124,6 +130,9 @@ func readHidden(ctx context.Context, tty *os.File, prompt string) (value string,
 	hidden := *saved
 	hidden.Lflag &^= unix.ECHO
 	hidden.Lflag |= unix.ICANON | unix.ISIG
+	for _, key := range suspendKeys {
+		hidden.Cc[key] = noControlKey
+	}
 	if err := unix.IoctlSetTermios(fd, setTermiosFlush, &hidden); err != nil {
 		return "", fmt.Errorf("turning off the terminal's echo: %w", err)
 	}
@@ -160,8 +169,17 @@ func readHidden(ctx context.Context, tty *os.File, prompt string) (value string,
 		if len(line.text) > maxKeyLength {
 			return "", fmt.Errorf("the answer is longer than %d bytes", maxKeyLength)
 		}
-		return strings.TrimSpace(line.text), nil
+		return strings.TrimSpace(withoutSuspendKeys(line.text, saved)), nil
 	}
+}
+
+func withoutSuspendKeys(text string, settings *unix.Termios) string {
+	for _, key := range suspendKeys {
+		if typed := settings.Cc[key]; typed != noControlKey {
+			text = strings.ReplaceAll(text, string([]byte{typed}), "")
+		}
+	}
+	return text
 }
 
 func keyStatus(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {

@@ -169,7 +169,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		return agentdomain.ExitUsage, err
 	}
 	secrets := hiddenKeys(ctx, cfg)
-	provider, err := buildProvider(cfg, keys, secrets, logger, tracerOf(tw), true)
+	provider, err := buildProvider(cfg, keys, logger, tracerOf(tw), true)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}

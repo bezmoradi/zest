@@ -11,6 +11,9 @@ import (
 
 	"github.com/charmbracelet/x/term"
 	"golang.org/x/sys/unix"
+
+	prompter "github.com/bezmoradi/zest/internal/adapters/prompters/terminal"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const terminalModesOff = "\x1b[m\x1b[?25h\x1b[?2004l\x1b[?1004l\x1b[<u\x1b[>4;0m\x1b[0 q\r\n"
@@ -61,8 +64,19 @@ func endEchoedKeyLine(stderr, out io.Writer) error {
 	return err
 }
 
-func isTerminal(r io.Reader) bool {
-	f, ok := r.(*os.File)
+func openTerminal(what, otherwise string) (*os.File, error) {
+	tty, err := prompter.Open()
+	switch {
+	case errors.Is(err, permission.ErrInBackground):
+		return nil, usageError{what + ", and it is running in the background here; run it in the foreground" + otherwise}
+	case errors.Is(err, permission.ErrNoChannel):
+		return nil, usageError{what + ", and there is none here; run it in a terminal" + otherwise}
+	}
+	return tty, err
+}
+
+func isTerminal(stream any) bool {
+	f, ok := stream.(*os.File)
 	return ok && term.IsTerminal(f.Fd())
 }
 

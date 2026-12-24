@@ -99,13 +99,6 @@ k08 (`proctor/specs/keys.yaml`) checks that Ctrl+C at the key prompt exits 130, 
 - Steps: with a published release newer than the build, and no `ZEST_RELEASES_URL`, open `zest` in a terminal with a fresh `ZEST_HOME`, quit, and open it again; repeat with `CI=1`.
 - Expected: each session shows the one-line notice inside the UI soon after it opens; nothing is printed at exit and no `release-check` file is written; with `CI=1` nothing is asked. Proctor's spec 22 points the check at a simulator over http, so the default URL and TLS to GitHub are covered only here.
 
-### HC-10: Approval prompts in `--print` with a terminal
-
-Proctor runs `--print` without a controlling terminal, so the line prompter is never reached.
-
-- Steps: in a scratch folder with the simulator from `make proctor`, run `zest --print` from a terminal with a reply that asks for an inside edit, an outside edit (`../x.txt`), and `curl -s http://127.0.0.1:9 > /tmp/x`.
-- Expected: the inside edit shows its absolute path, `inside the project` and the unified diff; the outside edit shows `outside the project` with `old text:` and `new text:`; the command shows `note:    uses the network · writes outside the project`. Each asks `[y]es once / [n]o or Enter`; the line prompter doesn't offer always allow for them.
-
 ### HC-11: Always allow with an unusual config file
 
 - Steps: in the UI, answer `a`, then `y`, at a simple command's prompt three times: with `config.toml` a symbolic link to a file elsewhere; with the config folder made read-only (`chmod 0500`); and with `config.toml` holding `[permissions]` as an inline table (`permissions = { allow = [] }`).
@@ -905,14 +898,14 @@ Proctor runs one build, so it can't compare builds from different git states, an
 
 ### HC-284: An extension's command asks in every front end
 
-Proctor's `--print` runs have no terminal, so they reach only "nobody can answer"; the prompt itself needs a terminal or an editor.
+`proctor/specs/wasm-exec-http.yaml` checks the prompt in the terminal UI; `--print` in a terminal and an editor are checked by hand.
 
 - Steps: install a filter on `bash` that holds `exec` and runs `["git","push"]` through `zest.exec`; in the terminal UI, with `--print` in a terminal, and under `zest acp` with an editor, have the model run `echo hi`, with autopilot on, then answer `n`, then `y`.
 - Expected: each shows the command prompt for `git push` with the line `asked by the extension <name> (a filter on bash)` and the why line `git push` asks under autopilot, offers no `a` or `s`, and the door answers `denied` after `n` and runs the command after `y`; the waiting time isn't counted against the extension's `timeout_seconds`.
 
 ### HC-285: An extension's file change and secret-looking open ask in every front end
 
-Proctor's `--print` runs have no terminal, so they reach only "nobody can answer"; the prompts themselves need a terminal or an editor.
+`proctor/specs/wasm-files.yaml` checks the prompt for a change in the terminal UI; the one for a read, `--print` in a terminal and an editor are checked by hand.
 
 - Steps: install `door-tool-files` (a tool holding `files.write:{project}`) and a filter on `bash` holding `files.write:{project}`; in the terminal UI, with `--print` in a terminal, and under `zest acp` with an editor, autopilot off, have the filter write `.github/workflows/ci.yml` and the tool read the project's `.env`, answering `n`, then `y`.
 - Expected: the write shows *Change this file?* with the path, its location and `change: write` (or `create`), the line `asked by the extension <name> (a filter on bash)` and `asks: a protected path`; the open shows *Read this file?* naming the extension and `.env`; both offer only `y` and `n`; `n` fails the operation with "permission denied" and a refused record, `y` lets it through; the waiting time isn't counted against the extension's `timeout_seconds`.
@@ -1089,6 +1082,13 @@ A step can't tell whether a module was compiled again, only how long that takes,
 - Steps: add two extensions from copies of a module of about 6 MB, start Zest, and in another terminal run `zest extension off` for the second. In the session, run `/reload`, then `/new`, and time the `/new`. Then change a byte of the first extension's file and run `/reload` and `/new` again.
 - Expected: the first `/new` takes no longer than one without extensions, since the first extension is unchanged. The second one refuses the changed file, with the pinned and the new hash.
 
+### HC-370: An approval in a script that runs Zest under `timeout`
+
+r4q-03 (`proctor/specs/print.yaml`) checks a run started with `&`. `timeout` puts Zest into the terminal's background in another way, but only from a script, where the shell gives commands no process group of their own, and only a machine that has the program can show it.
+
+- Steps: in a real terminal, against the simulator, have the model ask for `touch a`. Run a script that holds `timeout 25 zest --print "touch it"; echo "code=$?"`, then the same with `timeout --foreground 25`, and answer `y`.
+- Expected: the first denies the command at once, says that Zest can't ask from the terminal's background and names `--foreground`, tells the model, and prints `code=3`; never `interrupted system call`. The second asks, runs the command and prints `code=0`.
+
 ## Results
 
 | Check | Commit | Platform | Date | Result | By |
@@ -1098,3 +1098,4 @@ A step can't tell whether a module was compiled again, only how long that takes,
 | HC-350 | 1d9a19d2 | macOS 27.3.1, arm64 | 2026-12-24 | Pass with Go 1.27.5: it built as written, `zest extension add` added it without a question, `echo terraform apply` didn't run and the model read the denial as given, and `echo hello` ran. | coding agent |
 | HC-360 | 5374562f with the fix for it | macOS 27.3, arm64 | 2026-12-24 | Pass against a local stand-in for the API: no keyword colored while slowed, all 200 `fn` colored after the change of width. A build of f22de996 still showed none. | coding agent |
 | HC-361 | 5374562f with the fix for it | macOS 27.3, arm64 | 2026-12-24 | Pass, three rounds: `/new` was drawn after 43 to 58 ms, and the changed file was refused with both hashes. A build of f22de996 took 189 to 284 ms and refused it too. | coding agent |
+| HC-370 | 663bf968 | macOS 27.3, arm64, `/usr/bin/timeout` | 2026-12-24 | Pass, with a local stand-in for the API: the first denied the command, printed `code=3` and the model was told; the second asked and ran it, `code=0`. Before the fix the first ended with `interrupted system call`. Linux not run. | coding agent |

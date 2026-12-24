@@ -37,7 +37,7 @@ One word that is a slip in the name of `config`, `update`, `version`, `sessions`
 
 | Flag | What it does |
 |---|---|
-| `-p`, `--print` | Run once, without the full-screen UI, and print the final answer on stdout. Actions and their results go to stderr. Approval prompts go to the controlling terminal; without one, calls that need approval are denied. |
+| `-p`, `--print` | Run once, without the full-screen UI, and print the final answer on stdout. Actions and their results go to stderr. Approval prompts go to the controlling terminal; without one, or when Zest runs in the terminal's background, as with `&` or in a script under `timeout` without `--foreground`, calls that need approval are denied. While a prompt, or an [extension](extensions.md)'s question, waits for your answer and stderr isn't a terminal, such as a log file, stderr gets the line `zest: waiting for your answer on the terminal`. |
 | `--output text\|jsonl` | With `--print` only. `text` (the default) prints the final answer; `jsonl` writes the run as JSON Lines on stdout ([JSONL output](jsonl.md)). |
 | `--autopilot` | Start with [autopilot](#autopilot) on: commands and edits run without asking, except the few autopilot still asks for and a command [the deny list](config.md#the-deny-list) refuses. The model can then run most commands as you. Never use it on input you don't control. Refused with exit code 2, before anything is sent, when the session root is your home folder or holds it: start Zest in a project folder. `agent.autopilot = true` in the [config file](config.md) does the same for every start; `--autopilot=false` overrides it. |
 | `--read-only` | Start in [read-only mode](#read-only-mode): the model can use only the tools that can't change your files or run commands, and no command, edit, command tool, MCP tool or hook runs. An [extension's tools](extensions.md#tool) still run, with their `exec`, `files.write`, `http` and `net` doors closed. Also with `--print` and `zest acp`. `agent.read_only = true` in the [config file](config.md) does the same for every start; `--read-only=false` overrides it. |
@@ -117,7 +117,7 @@ The agent an editor starts: it speaks the Agent Client Protocol, version 2, on s
 zest acp setup
 ```
 
-Opens the [welcome screen](#the-welcome-screen) on the terminal, for an editor's sign-in, and ends with `Setup is done.` It needs a terminal and exits 2 without one, and takes no arguments.
+Opens the [welcome screen](#the-welcome-screen) on the terminal, for an editor's sign-in, and ends with `Setup is done.` It exits 2 without a terminal or in the terminal's background, and takes no arguments.
 
 ## The welcome screen
 
@@ -135,7 +135,7 @@ Zest reads the API key from the provider's own key file in the config folder, `a
 
 | Command | What it does |
 |---|---|
-| `zest key set` | Read the key from the terminal without echo and store it in the current provider's key file with mode 0600. It never reads an argument or standard input, and exits 2 without a terminal. |
+| `zest key set` | Read the key from the terminal without echo and store it in the current provider's key file with mode 0600. It never reads an argument or standard input, and exits 2 without a terminal or in the terminal's background. |
 | `zest key status` | Say where the key comes from, without printing it. Exits 0 when a usable key exists, 2 when none does. |
 | `zest key rm` | Delete the current provider's stored key: its key file, or its keychain entry with `key_source = "keychain"`. Exits 0 whether or not there was one. |
 
@@ -496,7 +496,7 @@ The first message of a session that starts read-only, and the first prompt after
 | 0 | Success, and quitting the interactive UI however you quit: `/exit`, Ctrl+D, or Ctrl+C twice on an empty input, which is a quit, not an interruption. For a run it means that the run ended normally, not that the task succeeded: the model may have said that it failed. |
 | 1 | A runtime or provider error, a failed write to stdout (such as a pipe whose reader went away, which Zest reports on stderr as `zest: run ended: error: writing output: …`), a broken response, a [`turn_end` hook](hooks.md#what-a-hooks-result-does) that still fails after Zest sent the model back 3 times or, with `--print`, that couldn't run or didn't finish, or a reply that hit the output limit for the third time in the run: Zest discards a reply cut off at the output limit and asks the model to continue in smaller steps, at most twice per run. |
 | 2 | A usage or config error, such as an unknown flag, a subcommand given arguments it doesn't take, an invalid config file or no API key, a bad `OTEL_*` or `ZEST_RELEASES_URL` variable, a session ID for `--resume` or `zest sessions rm` that no session has, `--continue` in a folder with no session to continue, a folder `--isolate` refuses ([Isolation](isolation.md)), or a `--print` prompt too large for the model's context window ([Compaction](config.md#compaction)). |
-| 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal, and the action not one autopilot runs), also when a [watched background shell](background-shells.md) started another turn after it. |
+| 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal or in the terminal's background, and the action not one autopilot runs), also when a [watched background shell](background-shells.md) started another turn after it. |
 | 4 | The run stopped at a limit: turns, tool calls or cost (`agent.*` in the config file), or the model asked for the same tool call with the same input 6 times within 10 tool calls while the first 5 all got the same result (the 6th doesn't run); the shell or helper ID in the result of a background start or an `explore` call doesn't make it a different one, so a reply that starts the same background command 6 times stops too, even on purpose. At a turn, tool-call or cost limit, Zest first asks the model, with no tool allowed, for a short summary of what is done, what isn't and what to do next, and shows it as the final answer; the exit code stays 4 whether or not a summary came. |
 | 5 | The model refused, or the conversation can't continue (the context limit, or a failed compaction). |
 | 130 | Interrupted, with Ctrl+C or a signal, such as a `--print` run stopped that way, also while it waits for a [watched background shell](background-shells.md), Zest while it starts, or the welcome screen or a session still opening stopped with Ctrl+C; quitting the terminal UI with Ctrl+C twice is a quit, with code 0, and so is one signal while no run is in progress there. |

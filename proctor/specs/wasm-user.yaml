@@ -279,3 +279,132 @@ scenarios:
           equal: { $.count: 2 }
           contains:
             "$.entries[1].body.messages[2].content[0].content": ["\"answer\":\"production\"", "\"code\":\"no_user\""]
+  - id: r4q-04-question-from-the-background
+    name: "an extension's question from a zest --print in the terminal's background is answered no_user at once, saying that Zest runs in the background, and the run goes on to its end"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "user {\"op\":\"ask\",\"question\":\"Which one for ${run.id}?\"}\n" } } } }
+            - { anthropic: { text: "Unasked ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["r4q-04-${run.id}", x, "wasm:door-tool-user", pin, "grants = [\"user\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-jobs, "s-${run.id}", "200", "40", "r4q04-${run.id}", version] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*cursor-row=shell>\\n.*\\nzest v.*" } }
+      - id: run
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "(zest --print --autopilot --config=../zest-home/wx/r4q-04-${run.id}/config.toml \"Ask it for ${run.id}\"; echo \"code=$?\") &"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unasked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n⚑ x asked: Which one for ${run.id}? (no_user: nobody can answer: zest can't ask from the terminal's background)\n", "\nUnasked ${run.id}.\n", "\ncode=0\n"] }
+          excludes: { $.stdout_text: ["cancelled", "interrupted system call"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "\"code\":\"no_user\"" }
+  - id: r4q-09-question-says-it-waits-on-stderr
+    name: "while an extension's question waits on the terminal, a stderr that isn't a terminal gets one line saying so"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: x_x__run, input: { lines: "user {\"op\":\"ask\",\"question\":\"Which one for ${run.id}?\"}\n" } } } }
+            - { anthropic: { text: "Asked ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["r4q-09-${run.id}", x, "wasm:door-tool-user", pin, "grants = [\"user\"]\ntool = {}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-jobs, "s-${run.id}", "200", "40", "r4q09-${run.id}", version] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*cursor-row=shell>\\n.*\\nzest v.*" } }
+      - id: run
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "zest --print --autopilot --config=../zest-home/wx/r4q-09-${run.id}/config.toml \"Ask it for ${run.id}\" 2>../zest-home/wx/r4q-09-${run.id}/err.txt"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Question from the extension x: Which one for ${run.id}?\n", "Your answer, then Enter:"] }
+      - id: said-while-waiting
+        do: files.read
+        with: { root: state, path: "wx/r4q-09-${run.id}/err.txt" }
+        eventually: { within: 5s, every: 100ms }
+        expect: { matches: { $.text: "(?s).*\\nzest: waiting for your answer on the terminal\\n" } }
+      - id: reply
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "this one"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reply-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\nAsked ${run.id}.\n", "cursor-row=shell>\n"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "\"answer\":\"this one\"" }

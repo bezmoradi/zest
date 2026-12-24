@@ -45,6 +45,8 @@ func (q lineQuestioner) AskQuestion(ctx context.Context, question agentdomain.Do
 	defer promptOpen.Store(false)
 	answer, err := q.prompter.AskLine(ctx, line)
 	switch {
+	case errors.Is(err, permission.ErrInBackground):
+		return "", fmt.Errorf("%w: %w", agentdomain.ErrNoUser, permission.ErrInBackground)
 	case errors.Is(err, permission.ErrNoChannel):
 		return "", fmt.Errorf("%w: there's no terminal", agentdomain.ErrNoUser)
 	case errors.Is(err, permission.ErrPromptCancelled):

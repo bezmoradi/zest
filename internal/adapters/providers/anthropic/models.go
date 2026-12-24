@@ -97,7 +97,7 @@ func (a *Adapter) modelPage(ctx context.Context, key apiKey, after string) (_ mo
 		if ctxErr := ctx.Err(); ctxErr != nil && !wire.NamesProxy(err) {
 			return modelPage{}, ctxErr
 		}
-		return modelPage{}, fmt.Errorf("the model list request failed: %s", key.Redact(wire.ConnectionFailure(err)))
+		return modelPage{}, fmt.Errorf("the model list request failed: %s", a.hideKeys(wire.ConnectionFailure(err)))
 	}
 	defer func() {
 		if cerr := res.Body.Close(); cerr != nil {

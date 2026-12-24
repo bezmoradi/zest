@@ -317,7 +317,7 @@ These are the values version 1 writes. Expect new ones.
 | `allowlist` | an allowlist entry in the user's config matched, or for an `mcp` call, the tool is in `permissions.allow_mcp_tools` with the fingerprint its server offers, or for an `extension` call, the tool is in `permissions.allow_extension_tools` with its module's SHA-256; `detail` names the entry or the tool |
 | `session-grant` | the user allowed this exact command for the session with `s` at an earlier prompt ([commands.md](commands.md#allowing-a-command-for-this-session)); `detail` names the entry |
 | `autopilot` | [autopilot](commands.md#autopilot) was on, from `--autopilot` or the session's switch, and the action isn't one autopilot still asks for; `detail` is there only for a tool that [isn't as you allowed it any more](mcp.md#fingerprints) and says so |
-| `no-approval-channel` | nobody could be asked (no terminal, and no `--autopilot` or one autopilot still asks for), so the action was denied; `detail` says why it needed asking |
+| `no-approval-channel` | nobody could be asked (no terminal, or Zest in the terminal's background, and no `--autopilot` or one autopilot still asks for), so the action was denied; `detail` says why it needed asking |
 | `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
 | `isolated` | the command ran without a prompt in a container under `--isolate` ([isolation.md](isolation.md)) |
 | `read-only` | a `skill` call, which only reads files inside a skill's folder, or an `explore` call, whose helper only reads and searches inside the project, so neither asks ([skills.md](skills.md), [explore.md](explore.md)) |

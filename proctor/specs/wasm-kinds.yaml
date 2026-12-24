@@ -593,7 +593,7 @@ scenarios:
         with: { command: wx-print, args: ["ext-43-${run.id}", project, --autopilot, "Clean up for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3 }
-          contains: { $.stderr_text: ["rm ../project/ext43-${run.id}/keep.txt", "not run: no-approval-channel"] }
+          contains: { $.stderr_text: ["rm ../project/ext43-${run.id}/keep.txt", "denied (no-approval-channel)"] }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1408,7 +1408,7 @@ scenarios:
         with: { command: wx-print, args: ["ext-34-${run.id}", project, --autopilot, "Fix it for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3 }
-          contains: { $.stderr_text: ["⚑ filtered by rh: ", "rm -rf ~/x", "not run: no-approval-channel"] }
+          contains: { $.stderr_text: ["⚑ filtered by rh: ", "rm -rf ~/x", "denied (no-approval-channel)"] }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1822,7 +1822,7 @@ scenarios:
         with: { command: wx-print, args: ["ext-33-${run.id}", project, --autopilot, "Cat it without a terminal for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3 }
-          contains: { $.stderr_text: "not run: no-approval-channel" }
+          contains: { $.stderr_text: "denied (no-approval-channel)" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

@@ -33,7 +33,6 @@ const (
 	notifyKey       = "ui.notify"
 	providerKey     = "provider.name"
 	webKey          = "web.enabled"
-	setupNoTTY      = "zest acp setup asks its questions on a terminal, and there is none here; run it in a terminal"
 	setupDone       = "Setup is done."
 	setupSettings   = "Change these later with /settings."
 	keyFileName     = "the key file"
@@ -52,10 +51,9 @@ func newSetupCommand(exitCode *int, load configLoader, sources func() configs.So
 				*exitCode = agentdomain.ExitUsage
 				return err
 			}
-			tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+			tty, err := openTerminal("zest acp setup asks its questions on a terminal", "")
 			if err != nil {
-				*exitCode = agentdomain.ExitUsage
-				return usageError{setupNoTTY}
+				return err
 			}
 			defer func() {
 				if cerr := tty.Close(); cerr != nil {
@@ -209,7 +207,7 @@ func checkTypedKey(ctx context.Context, cfg configs.Config, value string) error 
 	if err != nil {
 		return err
 	}
-	provider, err := buildProvider(cfg, typedKey{key: k}, nil, nil, nil, false)
+	provider, err := buildProvider(cfg, typedKey{key: k}, nil, nil, false)
 	if err != nil {
 		return err
 	}

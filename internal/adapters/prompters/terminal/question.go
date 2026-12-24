@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 
 	"github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -18,15 +17,11 @@ type LineQuestion struct {
 }
 
 func (p *Prompter) AskLine(ctx context.Context, q LineQuestion) (_ string, err error) {
-	tty, err := os.OpenFile(ttyPath, os.O_RDWR, 0)
+	tty, err := p.open()
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", domain.ErrNoChannel, err)
+		return "", err
 	}
-	defer func() {
-		if cerr := tty.Close(); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("closing the terminal: %w", cerr))
-		}
-	}()
+	defer func() { err = errors.Join(err, closeTTY(tty)) }()
 	l := newTTYLine(ctx, tty, p.sanitizer.Width)
 	if err := l.write(l.wrap(q.Text)); err != nil {
 		return "", err
@@ -52,8 +47,8 @@ func (p *Prompter) Sanitize(text string) string {
 }
 
 func (l ttyLine) line(prompt string, most int) (string, error) {
-	if err := discardInput(l.fd); err != nil {
-		return "", fmt.Errorf("discard input typed before the question: %w", err)
+	if err := discardTyped(l.fd); err != nil {
+		return "", err
 	}
 	if err := l.write(l.wrap(prompt)); err != nil {
 		return "", err

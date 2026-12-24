@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -19,9 +20,17 @@ import (
 	"github.com/bezmoradi/zest/internal/core/permission/services"
 )
 
-func newApprover(sanitizer contracts.Sanitizer, store *userConfig, cfg configs.Config, home bool) *services.Policy {
-	prompter := terminal.New(terminal.Config{Sanitizer: sanitizer})
+func newApprover(prompter permissionports.Prompter, store *userConfig, cfg configs.Config, home bool) *services.Policy {
 	return services.NewPolicy(policyConfig(store, home, cfg), openPrompter{prompter})
+}
+
+func newLinePrompter(sanitizer contracts.Sanitizer, stderr io.Writer) *terminal.Prompter {
+	return terminal.New(terminal.Config{Sanitizer: sanitizer, Waiting: func() error {
+		if isTerminal(stderr) {
+			return nil
+		}
+		return printNotice(stderr, "waiting for your answer on the terminal")
+	}})
 }
 
 type openPrompter struct {

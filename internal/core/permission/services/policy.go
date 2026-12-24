@@ -13,10 +13,12 @@ import (
 )
 
 const (
-	detailNoChannel     = "approval is unavailable: no terminal to ask on, and autopilot is off (--autopilot or agent.autopilot turns it on)"
-	detailNoTerminal    = "approval is unavailable: no terminal to ask on"
-	detailOffNoAsking   = "approval is unavailable: no terminal to ask on (--autopilot or agent.autopilot turns autopilot on)"
-	detailRepeat        = "approval is unavailable: this action repeats one whose outcome is unknown, so it needs a person's approval even under autopilot, and there is no terminal to ask on"
+	detailUnavailable   = "approval is unavailable: "
+	detailNoTerminal    = "no terminal to ask on"
+	detailAutopilotOff  = ", and autopilot is off (--autopilot or agent.autopilot turns it on)"
+	detailOffNoAsking   = " (--autopilot or agent.autopilot turns autopilot on)"
+	detailRepeat        = "this action repeats one whose outcome is unknown, so it needs a person's approval even under autopilot, and "
+	detailToForeground  = "; run it in the foreground (under timeout, with --foreground)"
 	detailCancelled     = "the approval prompt was cancelled"
 	detailStopped       = "cancelled while Zest was judging it"
 	detailReadOnly      = "the skill tool only reads files inside a skill's folder"
@@ -558,7 +560,7 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 		return cancelled(req.Reason), nil
 	}
 	if p.prompter == nil {
-		return noChannel(req, p.autopilotWouldRun(req)), nil
+		return noChannel(req, p.autopilotWouldRun(req), domain.ErrNoChannel), nil
 	}
 	turn := p.waitTurn(ctx)
 	if turn == turnCancelled {
@@ -582,9 +584,9 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 		decision.Prompted = true
 		return decision, nil
 	case errors.Is(err, domain.ErrNoChannel):
-		return noChannel(req, p.autopilotWouldRun(req)), nil
+		return noChannel(req, p.autopilotWouldRun(req), err), nil
 	case err != nil:
-		return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+		return domain.Decision{}, fmt.Errorf("asking for approval: %w", err)
 	}
 	decision, err := p.answered(ctx, req, answer)
 	decision.Prompted = err == nil
@@ -600,42 +602,42 @@ func (p *Policy) answered(ctx context.Context, req domain.ApprovalRequest, answe
 	case domain.ChoiceAlwaysAllow:
 		if req.Action.Kind == domain.ActionMCP {
 			if !req.Offer.AlwaysAllow {
-				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: always allowing this tool wasn't offered", req.CallID)
+				return domain.Decision{}, errors.New("asking for approval: always allowing this tool wasn't offered")
 			}
 			if err := p.addMCPTool(ctx, domain.MCPAllowEntry{Tool: req.Action.Tool, Fingerprint: req.Action.MCP.Fingerprint}); err != nil {
-				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+				return domain.Decision{}, fmt.Errorf("asking for approval: %w", err)
 			}
 			return userDecision(true, req.Reason), nil
 		}
 		if req.Action.Kind == domain.ActionExtension {
 			if !req.Offer.AlwaysAllow {
-				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: always allowing this tool wasn't offered", req.CallID)
+				return domain.Decision{}, errors.New("asking for approval: always allowing this tool wasn't offered")
 			}
 			if err := p.addExtensionTool(ctx, domain.ExtensionAllowEntry{Tool: req.Action.Tool, SHA256: req.Action.Extension.SHA256}); err != nil {
-				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+				return domain.Decision{}, fmt.Errorf("asking for approval: %w", err)
 			}
 			return userDecision(true, req.Reason), nil
 		}
 		if !req.Offer.AlwaysAllow || !slices.ContainsFunc(req.Offer.Entries, answer.Entry.Equal) || answer.Entry.Validate() != nil {
-			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: the answer's allowlist entry %s wasn't offered for this command", req.CallID, answer.Entry)
+			return domain.Decision{}, fmt.Errorf("asking for approval: the answer's allowlist entry %s wasn't offered for this command", answer.Entry)
 		}
 		if err := p.addEntry(ctx, answer.Entry); err != nil {
-			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+			return domain.Decision{}, fmt.Errorf("asking for approval: %w", err)
 		}
 		return userDecision(true, req.Reason), nil
 	case domain.ChoiceAllowSession:
 		d, err := p.grantSession(ctx, req)
 		if err != nil {
-			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+			return domain.Decision{}, fmt.Errorf("asking for approval: %w", err)
 		}
 		return d, nil
 	case domain.ChoiceAllowBatch, domain.ChoiceDenyBatch:
 		if len(req.Batch) == 0 {
-			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: allowing or denying several calls together wasn't offered for this call", req.CallID)
+			return domain.Decision{}, errors.New("asking for approval: allowing or denying several calls together wasn't offered for this call")
 		}
 		return p.answerBatch(req, answer.Choice == domain.ChoiceAllowBatch), nil
 	}
-	return domain.Decision{}, fmt.Errorf("ask for approval of call %s: unknown choice %d", req.CallID, answer.Choice)
+	return domain.Decision{}, fmt.Errorf("asking for approval: unknown choice %d", answer.Choice)
 }
 
 type turn int
@@ -724,16 +726,21 @@ func (p *Policy) autopilotWouldRun(req domain.ApprovalRequest) bool {
 	return !req.MustAsk() && req.Asker == "" && !p.cfg.RootHoldsHome && p.hold(req) == ""
 }
 
-func noChannel(req domain.ApprovalRequest, autopilotWouldRun bool) domain.Decision {
-	detail := detailNoChannel
+func noChannel(req domain.ApprovalRequest, autopilotWouldRun bool, cause error) domain.Decision {
+	why, there, advice := detailNoTerminal, "there is ", ""
+	if errors.Is(cause, domain.ErrInBackground) {
+		why, there, advice = domain.ErrInBackground.Error(), "", detailToForeground
+	}
 	switch {
 	case req.OutcomeUnknownRepeat:
-		detail = detailRepeat
+		why = detailRepeat + there + why
 	case req.Autopilot, !autopilotWouldRun:
-		detail = detailNoTerminal
 	case req.Reason == domain.AsksAutopilotOff:
-		detail = detailOffNoAsking
+		why += detailOffNoAsking
+	default:
+		why += detailAutopilotOff
 	}
+	detail := detailUnavailable + why + advice
 	return domain.Decision{Allowed: false, Source: domain.SourceNoChannel, Detail: joinNotices(joinNotices(req.Notice, req.Reason), detail), Reason: req.Reason}
 }
 
