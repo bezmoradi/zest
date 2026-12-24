@@ -14,4 +14,5 @@ version=$(sed -n 's/^const VERSION = "v\([^"]*\)"$/\1/p' cmd/zest/version.go)
 	exit 1
 }
 git tag "v$version" || exit 1
+scripts/release-notes.sh "$version" bezmoradi/zest "$commit" "$work/notes.md" || exit 1
 scripts/release.sh "$version" "$work/dist" && scripts/check-release.sh "$version" "$work/dist"

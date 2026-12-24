@@ -180,7 +180,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          sparse-checkout: CHANGELOG.md
+          sparse-checkout: |
+            CHANGELOG.md
+            scripts/release-notes.sh
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -202,47 +204,7 @@ jobs:
           (cd "$dist" && sha256sum --strict -c SHA256SUMS)
           set --
           case "$VERSION" in *-*) set -- --prerelease ;; esac
-          fence='```'
-          awk -v h="## $VERSION (" 'index($0, h) == 1 { on = 1; next } on && /^## / { exit } on { print }' CHANGELOG.md > "$RUNNER_TEMP/section.md"
-          if ! grep -q '^- ' "$RUNNER_TEMP/section.md"; then
-            echo "::error::CHANGELOG.md has no entries under '## $VERSION (…)'."
-            exit 1
-          fi
-          grep '^- \*\*Breaking:\*\* ' "$RUNNER_TEMP/section.md" > "$RUNNER_TEMP/breaking.md" || true
-          grep -v '^- \*\*Breaking:\*\* ' "$RUNNER_TEMP/section.md" > "$RUNNER_TEMP/changes.md" || true
-          if [ ! -s "$RUNNER_TEMP/breaking.md" ]; then
-            echo 'None.' > "$RUNNER_TEMP/breaking.md"
-          fi
-          verify="gh attestation verify zest-$VERSION-linux-amd64.tar.gz -R $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/release.yml --source-ref refs/tags/$TAG"
-          {
-            printf '## Breaking changes\n\n'
-            cat "$RUNNER_TEMP/breaking.md"
-            printf '\n## Changes\n'
-            cat "$RUNNER_TEMP/changes.md"
-            printf '\n## Install\n\n'
-          } > "$RUNNER_TEMP/notes.md"
-          cat >> "$RUNNER_TEMP/notes.md" <<EOF
-          Zest $TAG for linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64; on Windows, use WSL 2 and the Linux build. Each archive holds \`zest\`, \`LICENSE\`, \`NOTICES.txt\` (the licences of what is built into it) and a \`SHA256SUMS\` of its files.
-
-          Install this version into \`~/.local/bin\` (or \`ZEST_INSTALL_DIR\`), without sudo, with curl, tar and sha256sum or shasum:
-
-          ${fence}sh
-          curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/install.sh | sh
-          ${fence}
-
-          The install script checks the archive for your platform against the SHA-256 it carries and the archive's own \`SHA256SUMS\`. That catches a damaged download, not a replaced release. What ties a download to this repository's release workflow is its attestation: download the archive for your platform, then check it with a signed-in \`gh\`, for example for linux/amd64:
-
-          ${fence}sh
-          curl -fsSLO https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/zest-$VERSION-linux-amd64.tar.gz
-          $verify
-          ${fence}
-
-          To check \`install.sh\` the same way before running it, download it and run \`gh attestation verify install.sh -R $GITHUB_REPOSITORY --signer-workflow $GITHUB_REPOSITORY/.github/workflows/release.yml --source-ref refs/tags/$TAG\`, then \`sh install.sh\`.
-
-          The archives, \`install.sh\`, \`SHA256SUMS\` and the notices carry build provenance signed keylessly with Sigstore by this repository's release workflow for $TAG, from commit $GITHUB_SHA.
-
-          SSE chunk handling and the allowlist classifier are checked by hand and by the classifier's corpus, not by automated fuzzing.
-          EOF
+          sh scripts/release-notes.sh "$VERSION" "$GITHUB_REPOSITORY" "$GITHUB_SHA" "$RUNNER_TEMP/notes.md"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag "$@" \
             --title "Zest $TAG" --notes-file "$RUNNER_TEMP/notes.md" \
             "$dist"/*.tar.gz "$dist"/*-NOTICES.txt "$dist/SHA256SUMS" "$dist/install.sh"
