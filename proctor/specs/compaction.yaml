@@ -1268,6 +1268,80 @@ scenarios:
         expect:
           equal: { $.count: 4, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "First question r4u08 ${run.id}" }
 
+  - id: r4u-14-blank-summary-then-only-thinking
+    name: "a reply of a blank compaction block and thinking says nothing, so the next request leaves the whole reply out"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_r4u14","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":40,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":""}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":"","signature":""}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":1,"delta":{"type":"thinking_delta","thinking":"Hm."}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":1,"delta":{"type":"signature_delta","signature":"sig-r4u14-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":1}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":9,"iterations":[{"type":"compaction","input_tokens":155000,"output_tokens":2},{"type":"message","input_tokens":40,"output_tokens":9}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Second answer r4u14-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: ext-print, args: ["r4u14-${run.id}", "First r4u14"], env: { ZEST_HOME: "${state}/r4u14-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: "automatic compaction came back without a summary" }
+      - id: second
+        do: zest.run
+        with: { command: ext-print, args: ["r4u14-${run.id}", "--continue", "Second r4u14"], env: { ZEST_HOME: "${state}/r4u14-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].role": user
+            "$.entries[1].body.messages[1].role": user
+            "$.entries[1].body.messages[1].content[0].text": "Second r4u14"
+          contains: { "$.entries[1].body.messages[0].content[0].text": "First r4u14" }
+          length: { "$.entries[1].body.messages": 2 }
+      - id: journal
+        do: files.tree
+        with: { root: state, path: "r4u14-${run.id}/sessions", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.(jsonl|lock)' } }
+
 tables:
   - id: c19-03-bad-trigger
     name: a context.compact_at_tokens below 50000 or that isn't a whole number stops zest with exit 2 naming the key and its minimum, before any request
