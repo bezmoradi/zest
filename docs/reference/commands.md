@@ -330,7 +330,7 @@ Every approval prompt has one muted line under the command or edit that says why
 - `asks: outside the project`, `asks: a protected path` or `asks: a secret-looking file`;
 - `asks: a read-only file, which the edit replaces anyway`, for an edit of a file that nobody has write permission for, or `asks: outside the project; a read-only file, which the edit replaces anyway` for one outside the project, or `asks: a protected path; a read-only file, which the edit replaces anyway` for a protected or secret-looking one;
 - `asks: more than one hard link, may be outside the project`, for a read or search of a file inside the project that has another name, which may be outside it ([read.md](read.md));
-- `asks: the MCP tool <name> isn't always allowed`, or `asks: the MCP tool <name> changed since you allowed it: …`;
+- `asks: the MCP tool <name> isn't always allowed`, `asks: the MCP tool <name> changed since you allowed it: …`, or, for an editor's server, `asks: the MCP tool <name> isn't what Zest saved when you allowed it: …`;
 - `asks: git push always asks`, `asks: zest extension always asks` and the like, `asks: it changes Zest's own config or permissions`, or `asks: <entry> is on your ask list (permissions.ask)`, for a [command that always asks](#commands-that-always-ask);
 - `asks: it repeats an action whose outcome is unknown`, for a command, an edit, an MCP call or an extension's tool a crash interrupted, an MCP call that timed out, that you stopped or during which the connection broke ([mcp.md](mcp.md#results)), or an extension's tool that timed out or that you stopped ([extensions.md](extensions.md#tool));
 - `asks: autopilot is off` for anything else, such as an edit inside the project.

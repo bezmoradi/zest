@@ -54,6 +54,13 @@ type toolIdentity struct {
 	InputSchema  any                  `json:"inputSchema"`
 	OutputSchema any                  `json:"outputSchema"`
 	Annotations  *sdk.ToolAnnotations `json:"annotations"`
+	Editor       *editorServer        `json:"editorServer,omitzero"`
+}
+
+type editorServer struct {
+	Command string   `json:"command"`
+	Args    []string `json:"args"`
+	URL     string   `json:"url"`
 }
 
 var _ ports.Tool = (*Tool)(nil)
@@ -89,7 +96,7 @@ func (c *Client) newTool(server Server, l *link, t *sdk.Tool) (*Tool, string) {
 	if description == "" {
 		description = "(no description)"
 	}
-	fingerprint, err := identify(t)
+	fingerprint, err := identify(server, t)
 	if err != nil {
 		return nil, "its fingerprint can't be computed: " + err.Error()
 	}
@@ -118,15 +125,19 @@ func toolSchema(schema any, private *private) (jsontext.Value, error) {
 	return reword(data, func(_ int, text string) string { return private.hide(text, values) })
 }
 
-func identify(t *sdk.Tool) (string, error) {
-	data, err := json.Marshal(toolIdentity{
+func identify(server Server, t *sdk.Tool) (string, error) {
+	identity := toolIdentity{
 		Name:         t.Name,
 		Title:        t.Title,
 		Description:  t.Description,
 		InputSchema:  t.InputSchema,
 		OutputSchema: t.OutputSchema,
 		Annotations:  t.Annotations,
-	})
+	}
+	if server.Editor {
+		identity.Editor = &editorServer{Command: server.Command, Args: server.Args, URL: server.URL}
+	}
+	data, err := json.Marshal(identity)
 	if err != nil {
 		return "", err
 	}
@@ -176,7 +187,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 	action := permission.Action{
 		Kind: permission.ActionMCP,
 		Tool: t.name,
-		MCP:  permission.MCPCall{Server: t.server.Name, Tool: t.remote, Arguments: string(raw), Fingerprint: t.fingerprint},
+		MCP:  permission.MCPCall{Server: t.server.Name, Tool: t.remote, Arguments: string(raw), Fingerprint: t.fingerprint, FromEditor: t.server.Editor},
 	}
 	if t.link.broken.Load() {
 		return domain.PreparedCall{}, &domain.RejectedError{Text: notSentPrefix + t.notSent(), Reason: t.notSent(), Action: action}
