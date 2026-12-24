@@ -100,7 +100,40 @@ func (c Classifier) home() (string, bool) {
 
 func parse(command string) (*syntax.File, error) {
 	parser := syntax.NewParser(syntax.Variant(syntax.LangBash), syntax.KeepComments(true))
-	return parser.Parse(strings.NewReader(command), "")
+	file, err := parser.Parse(strings.NewReader(command), "")
+	if err != nil {
+		return nil, err
+	}
+	syntax.Walk(file, func(n syntax.Node) bool {
+		if s, ok := n.(*syntax.Stmt); ok {
+			endAtBody(s)
+		}
+		return true
+	})
+	return file, nil
+}
+
+func endAtBody(s *syntax.Stmt) {
+	declared, ok := s.Cmd.(*syntax.FuncDecl)
+	if !ok || declared.Body == nil {
+		return
+	}
+	list, ok := declared.Body.Cmd.(*syntax.BinaryCmd)
+	if !ok {
+		return
+	}
+	first := list
+	for {
+		inner, ok := first.X.Cmd.(*syntax.BinaryCmd)
+		if !ok {
+			break
+		}
+		first = inner
+	}
+	own := *declared
+	own.Body = first.X
+	first.X = &syntax.Stmt{Position: s.Position, Cmd: &own}
+	s.Cmd = list
 }
 
 type commandShape int

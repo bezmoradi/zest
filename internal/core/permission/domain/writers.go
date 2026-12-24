@@ -99,14 +99,17 @@ var (
 		}),
 	}
 	tarOptions = options{
-		short: table(map[option][]byte{optValue: []byte("bfgHIKLNTVX"), optFolder: []byte("C"), optMakes: []byte("x"), optCheck: []byte("O")}),
+		short: table(map[option][]byte{optValue: []byte("bgHIKLNTVX"), optFolder: []byte("C"), optMakes: []byte("x"), optPacks: []byte("cru"), optTarget: []byte("f"), optCheck: []byte("O")}),
 		long: table(map[option][]string{
 			optCheck:     {"to-stdout"},
 			optMakes:     {"extract", "get"},
 			optFolder:    {"cd", "directory"},
+			optPacks:     {"append", "create", "update"},
+			optSources:   {"remove-files"},
+			optTarget:    {"file"},
 			optTopFolder: {"one-top-level"},
 			optValue: {
-				"blocking-factor", "exclude", "exclude-from", "file", "files-from", "format", "group", "listed-incremental", "mode", "newer", "newer-mtime", "owner", "starting-file", "strip-components",
+				"blocking-factor", "exclude", "exclude-from", "files-from", "format", "group", "listed-incremental", "mode", "newer", "newer-mtime", "owner", "starting-file", "strip-components",
 				"suffix", "transform", "use-compress-program", "xform",
 			},
 		}),
@@ -310,6 +313,8 @@ func writtenBy(name string, given arguments) []writtenPath {
 	switch {
 	case name == "sort":
 		return pathsBelow("", given.values(optTarget))
+	case slices.Contains(tarPrograms, name) && given.has(optPacks):
+		return slices.DeleteFunc(pathsBelow("", given.values(optTarget)), toScreen)
 	case slices.Contains(tarPrograms, name) && !given.has(optMakes):
 		return nil
 	case slices.Contains(tarPrograms, name):
@@ -355,7 +360,11 @@ func downloadedTo(name string, given arguments) []writtenPath {
 		paths = append(paths, writtenPath{name: folder})
 	}
 	paths = append(paths, pathsBelow(folder, files)...)
-	return slices.DeleteFunc(paths, func(w writtenPath) bool { return slices.Contains(screenNames, w.name) })
+	return slices.DeleteFunc(paths, toScreen)
+}
+
+func toScreen(w writtenPath) bool {
+	return slices.Contains(screenNames, w.name)
 }
 
 func downloadedName(address string) string {

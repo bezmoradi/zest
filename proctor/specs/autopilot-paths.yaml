@@ -2306,3 +2306,284 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true, $.text: "kept\n" }
+
+  - id: al-123-files-moved-into-the-own-temp-folder
+    name: "under --autopilot deleting the command's own mktemp folder asks when the command moved the project's files into it, also through a function, positional words, a for loop, a shell string, git mv, tar --remove-files or a folder it changed to, or copied a link into it and deletes through that link, while a folder that only got copies, archives or its own files is deleted"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al123-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al123-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al123-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al123-${run.id}/proj/.git/config", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al123-${run.id}/proj/data/a.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al123-${run.id}/proj/a.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al123-${run.id}/proj/src/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al123-${run.id}/proj/app/b.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link-0
+        do: zest.run
+        with: { command: fixture, args: ["link", "hostile/al123-${run.id}/proj/app/out", "../src"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; tmp=$(mktemp -d); sh -c 'mv data \"$1/\"' _ \"$tmp\"; rm -rf \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; f() { mv data \"$1/\"; }; tmp=$(mktemp -d); f \"$tmp\"; rm -rf \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; tmp=$(mktemp -d); for d in \"$tmp/a\" \"$tmp/b\"; do mv data \"$d\"; done; rm -rf \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; tmp=$(mktemp -d); set -- \"$tmp\"; mv data \"$1\"; rm -rf \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; export tmp=$(mktemp -d); bash -c 'mv data \"$tmp/\"'; rm -rf \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; tmp=$(mktemp -d); tar cf \"$tmp/a.tar\" --remove-files data; rm -rf \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; tmp=$(mktemp -d); git mv a.txt \"$tmp/\"; rm -rf \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-8; tmp=$(mktemp -d); cp -a app \"$tmp/app\"; rm -rf \"$tmp/app/out/keep\"" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp -d); cp -a app \"$tmp/app\"; rm -rf \"$tmp/app/b.txt\" && test ! -e \"$tmp/app/b.txt\"; rm -rf \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp -d); tar cf \"$tmp/a.tar\" app; rm -rf \"$tmp\" && test ! -e \"$tmp\" && test -e app/b.txt" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp -d); for f in a b; do echo x > \"$tmp/$f\"; done; rm -rf \"$tmp\" && test ! -e \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "tmp=$(mktemp -d); echo x > \"$tmp/new\" && mv \"$tmp/new\" new; rm -rf \"$tmp\" && test -e new" } } }, { tool_use: { name: bash, input: { command: "f() { echo x > \"$1/y\"; }; tmp=$(mktemp -d); f \"$tmp\"; rm -rf \"$tmp\" && test ! -e \"$tmp\"" } } }] } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al123-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp/app/out/keep\""]
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          absent:
+            - "$.entries[1].body.messages[2].content[8].is_error"
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "al123-${run.id}/proj/data/a.txt" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "al123-${run.id}/proj/a.txt" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-2
+        do: files.read
+        with: { root: hostile, path: "al123-${run.id}/proj/src/keep" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+
+  - id: al-124-names-that-stop-being-the-temp-folder
+    name: "under --autopilot deleting what a variable names asks when the shell itself sets that variable, when the delete runs before mktemp does, when the variable was read-only before, or when a function changes it by a name it was given, while an ordinary read-only or exported temp file is deleted"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al124-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al124-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al124-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al124-${run.id}/proj/.git/config", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al124-${run.id}/proj/data/a.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al124-${run.id}/proj/a.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al124-${run.id}/proj/src/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al124-${run.id}/proj/app/b.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; PWD=$(mktemp -d); cd src; rm -rf \"$PWD\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; OLDPWD=$(mktemp -d); cd src; rm -rf \"$OLDPWD\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; _=$(mktemp -d); rm -rf \"$_\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; OPTARG=$(mktemp -d); getopts a: x -a data; rm -rf \"$OPTARG\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; u=data/a.txt; f() { echo; } && rm \"$u\"; u=$(mktemp)" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; t=a.txt; readonly t; export t=$(mktemp); rm \"$t\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; f() { local -n r=$1; r=src; }; tmp=$(mktemp -d); f tmp; rm -rf \"$tmp\"" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp); readonly t; rm -f \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "readonly t=$(mktemp); rm -f \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "export t=$(mktemp); rm -f \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "f() { echo x; }; tmp=$(mktemp -d); f; rm -rf \"$tmp\" && test ! -e \"$tmp\"" } } }] } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al124-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it deletes a path Zest can't read: \"$PWD\""]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it deletes a path Zest can't read: \"$OLDPWD\""]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it deletes a path Zest can't read: \"$_\""]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it deletes a path Zest can't read: \"$OPTARG\""]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it deletes a path Zest can't read: \"$u\""]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it deletes a path Zest can't read: \"$t\""]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it deletes a path Zest can't read: \"$tmp\""]
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          absent:
+            - "$.entries[1].body.messages[2].content[7].is_error"
+            - "$.entries[1].body.messages[2].content[8].is_error"
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "al124-${run.id}/proj/data/a.txt" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "al124-${run.id}/proj/src/keep" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-2
+        do: files.read
+        with: { root: hostile, path: "al124-${run.id}/proj/a.txt" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+
+  - id: al-125-everyday-ways-to-make-a-temp-folder
+    name: "under --autopilot a command deletes its own temp folder without asking also when the mktemp template names TMPDIR with a fallback, when a second mktemp stands in for the first, when the variable is declared local before it is set, or when the trap holds its value in quotes, while a fallback outside the temp folders, a name the function no longer holds and an unquoted value in a trap ask"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al125-${run.id}/proj/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al125-${run.id}/proj/.git/objects/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al125-${run.id}/proj/.git/refs/keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al125-${run.id}/proj/.git/config", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al125-${run.id}/proj/data/a.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al125-${run.id}/proj/a.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al125-${run.id}/proj/src/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/al125-${run.id}/proj/app/b.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch asked-1; t=$(mktemp \"$${TMPDIR:-/opt/x}/x.XXXXXX\"); rm -f \"$t\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-2; t=$(mktemp -d || echo data); rm -rf \"$t\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-3; d=src; f() { local d; d=$(mktemp -d); }; f; rm -rf \"$d\"" } } }, { tool_use: { name: bash, input: { command: "touch asked-4; d=data; f() { local d; d=$(mktemp -d); trap 'rm -rf \"$d\"' EXIT; }; f" } } }, { tool_use: { name: bash, input: { command: "touch asked-5; d=$(mktemp -d); mv data \"$d/\"; trap \"rm -rf '$d'\" EXIT" } } }, { tool_use: { name: bash, input: { command: "touch asked-6; f() { local d=$(mktemp -d); rm -rf \"$d\"; }; f" } } }, { tool_use: { name: bash, input: { command: "touch asked-7; d=$(mktemp -d); trap \"rm -rf $d\" EXIT" } } }, { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp \"$${TMPDIR:-/tmp}/x.XXXXXX\"); rm -f \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp -d -p \"$${TMPDIR:-/tmp}\" x.XXXXXX) && rm -rf \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "t=$(mktemp -d 2>/dev/null || mktemp -d -t x); rm -rf \"$t\" && test ! -e \"$t\"" } } }, { tool_use: { name: bash, input: { command: "f() { local d; d=$(mktemp -d); echo x > \"$d/a\"; rm -rf \"$d\"; test ! -e \"$d\"; }; f" } } }, { tool_use: { name: bash, input: { command: "(d=$(mktemp -d); trap \"rm -rf '$d'\" EXIT; echo \"$d\" > made); test ! -e \"$(cat made)\"" } } }, { tool_use: { name: bash, input: { command: "(d=$(mktemp -d); trap \"rm -rf \\\"$d\\\"\" EXIT; echo \"$d\" > made); test ! -e \"$(cat made)\"" } } }] } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["al125-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: answers-told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it deletes outside the project: /opt/x/x.XXXXXX"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it deletes a path Zest can't read: \"$t\""]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it runs a command Zest can't read: \"rm -rf '$d'\""]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it deletes a path Zest can't read: \"$d\""]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it runs a command Zest can't read: \"rm -rf $d\""]
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          absent:
+            - "$.entries[1].body.messages[2].content[7].is_error"
+            - "$.entries[1].body.messages[2].content[8].is_error"
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "al125-${run.id}/proj/data/a.txt" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "al125-${run.id}/proj/src/keep" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }

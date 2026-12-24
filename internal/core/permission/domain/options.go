@@ -24,6 +24,7 @@ const (
 	optTopFolder
 	optRecords
 	optMakes
+	optPacks
 	optSources
 	optExtras
 	optCode
