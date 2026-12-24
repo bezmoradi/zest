@@ -167,7 +167,7 @@ func (r *Runner) resolve() (string, error) {
 		return "", fmt.Errorf("resolve session root: %w", err)
 	}
 	for _, p := range []string{abs, path} {
-		if contain.Within(root, p) || contain.UnderByIdentity(p, rootInfo) {
+		if contain.Holds(root, rootInfo, p) {
 			return "", fmt.Errorf("refusing shell %s: it is inside the session root %s", p, root)
 		}
 	}

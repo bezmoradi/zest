@@ -54,10 +54,7 @@ func (o ownFolders) holds(path string) bool {
 			folders = append(folders, info)
 		}
 	}
-	spellings := []string{filepath.Clean(path)}
-	if real, ok := contain.RealPath(path); ok {
-		spellings = append(spellings, real)
-	}
+	spellings := contain.Spellings(filepath.Clean(path))
 	return slices.ContainsFunc(folders, func(f os.FileInfo) bool {
 		return slices.ContainsFunc(spellings, func(p string) bool { return contain.UnderByIdentity(p, f) })
 	})
