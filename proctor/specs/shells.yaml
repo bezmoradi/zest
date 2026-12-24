@@ -5268,7 +5268,7 @@ scenarios:
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)^ID .*?\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} ' }
+          matches: { $.stdout_text: '(?s)^ID .*?\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} .*' }
         save: { watched: { from: $.stdout_text, capture: '(?s)^ID .*?\n([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' } }
       - id: crash
         do: zest.run

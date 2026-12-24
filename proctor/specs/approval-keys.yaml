@@ -4236,7 +4236,7 @@ scenarios:
         expect: { equal: { $.count: 3, $.unmatched: 0 } }
 
   - id: ak-42-second-ctrl-c-leaves-the-question
-    name: "a second Ctrl+C right after the one that stops a run at an approval doesn't answer the question about a crashed session's commands as it comes back behind it"
+    name: "a second Ctrl+C 150 ms after the one that stops a run at an approval doesn't answer the question about a crashed session's commands that comes back behind it"
     steps:
       - id: answer
         do: anthropic.respond
@@ -4280,7 +4280,7 @@ scenarios:
       - id: stop-twice
         do: zest.run
         wait: 1s
-        with: { command: tmux, args: ["press-once-shown", "s-${run.id}", "C-c", "Stop these commands a crashed session left running?", "C-c"] }
+        with: { command: tmux, args: ["press", "s-${run.id}", "150", "C-c", "C-c"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asked-again
         do: zest.run

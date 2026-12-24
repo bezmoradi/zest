@@ -4064,6 +4064,18 @@ scenarios:
         do: zest.run
         with: {"command": "img-fixture", "args": ["slow", "project/i67-${run.id}", "${run.id}"]}
         expect: {"equal": {"$.exit_code": 0}}
+      - id: git-stand-in
+        do: zest.run
+        with: { command: fixture, args: [write, "project/i67-${run.id}.tools/git", "#!/bin/sh\nexit 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-stand-in-runs
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/i67-${run.id}.tools/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-stand-in-there
+        do: files.read
+        with: { root: project, path: "i67-${run.id}.tools/git" }
+        expect: { equal: { $.text: "#!/bin/sh\nexit 1\n" } }
       - id: images-there
         do: files.read
         with: {"root": "project", "path": "i67-${run.id}/h/cut.png"}
@@ -4081,7 +4093,7 @@ scenarios:
         expect: {"equal": {"$.started": true}}
       - id: start
         do: zest.run
-        with: {"command": "tmux", "args": ["start-in", "s-${run.id}", "200", "40", "i67-${run.id}"]}
+        with: {"command": "tmux", "args": ["start-in-with-tools", "s-${run.id}", "200", "40", "i67-${run.id}"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: ready
         do: zest.run
