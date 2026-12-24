@@ -290,3 +290,62 @@ The answer is `{"abi":1,"<request>":{…}}` or `{"abi":1,"error":{"message":"…
 - **C**: wasi-sdk with `--target=wasm32-wasip1`, `__attribute__((export_name("zest_abi_1")))` and `__attribute__((import_module("zest")))`.
 
 A guest that does TLS itself needs the `clock` door for certificate times, and should hold `random`.
+
+### An example
+
+A complete extension in Go, a `command_check` that blocks `terraform apply`. In an empty folder, save this as `main.go`:
+
+```go
+package main
+
+import (
+    "bufio"
+    "encoding/json"
+    "fmt"
+    "os"
+    "strings"
+)
+
+const describe = `{"abi":1,"describe":{"built_revision":0,"min_revision":0,` +
+    `"resources":{"memory_mib":64,"timeout_seconds":10,"max_input_bytes":1048576},` +
+    `"kinds":{"command_check":{}},"doors":[]}}`
+
+type request struct {
+    Request      string `json:"request"`
+    CommandCheck struct {
+        Line string `json:"line"`
+    } `json:"command_check"`
+}
+
+//go:wasmexport zest_abi_1
+func marker() {}
+
+func main() {
+    var r request
+    line, err := bufio.NewReader(os.Stdin).ReadBytes('\n')
+    if err == nil {
+        err = json.Unmarshal(line, &r)
+    }
+    switch {
+    case err != nil:
+        fmt.Fprintln(os.Stderr, "reading the request:", err)
+        os.Exit(1)
+    case r.Request == "describe":
+        fmt.Println(describe)
+    case strings.Contains(r.CommandCheck.Line, "terraform apply"):
+        fmt.Println(`{"abi":1,"command_check":{"action":"block","reason":"apply is for a human"}}`)
+    default:
+        fmt.Println(`{"abi":1,"command_check":{"action":"pass"}}`)
+    }
+}
+```
+
+Build it and add it to Zest:
+
+```sh
+go mod init no-apply
+GOOS=wasip1 GOARCH=wasm go build -o no-apply.wasm .
+zest extension add ./no-apply.wasm --command-check bash
+```
+
+It asks for no door, so `add` asks nothing. From the next session on, a `bash` call whose command holds `terraform apply` doesn't run, and the model reads `Not run (denied): the extension no-apply blocked this call, so it never ran. Its reason: apply is for a human`. A command that hides the words, such as a script, gets past it.
