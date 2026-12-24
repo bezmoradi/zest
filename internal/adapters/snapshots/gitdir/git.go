@@ -28,6 +28,7 @@ const (
 	statPrefix     = "fatal: unable to stat '"
 	openPrefix     = "error: open(\""
 	loopSuffix     = ": Too many levels of symbolic links"
+	muslLoopSuffix = ": Symbolic link loop"
 	takeTimeout    = 5 * time.Second
 	goneTimeout    = 2 * time.Second
 	goneWait       = 100 * time.Millisecond
@@ -214,7 +215,7 @@ func unreadableLine(line string) bool {
 	if strings.HasPrefix(line, fatalPrefix) {
 		return false
 	}
-	return strings.HasSuffix(line, deniedSuffix) || strings.HasSuffix(line, loopSuffix) || strings.HasPrefix(line, "error: unable to index file ")
+	return strings.HasSuffix(line, deniedSuffix) || strings.HasSuffix(line, loopSuffix) || strings.HasSuffix(line, muslLoopSuffix) || strings.HasPrefix(line, "error: unable to index file ")
 }
 
 func (e *gitError) metGoneFile() bool {

@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- On Alpine Linux, `/undo` works out its plan at the first try when a folder became a link to itself, as on other systems.
 - A long answer shows sooner: while only its words arrive, Zest draws the whole screen at most every 50 ms, not only the answer. A 37 KB answer that took 12 seconds on a slow Linux machine now takes 3.
 - With thousands of lines in the input, a key pressed while Zest still takes them in, such as Ctrl+C, no longer waits for the screen to be drawn first.
 - While a switch to another provider waits for `/new`, an effort or `max_retries` saved in the Advanced row of `/settings` for the provider in use applies to the open session as saved; before, the session took the other provider's value.
