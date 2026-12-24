@@ -58,6 +58,7 @@ run "" sh scripts/check-arch.sh
 run "" sh scripts/check-build.sh
 run "$no_commit" sh scripts/rehearse-release.sh
 run "$no_proctor" make --no-print-directory proctor
+run "${no_proctor:-$no_docker}" make --no-print-directory proctor-container
 [ "$system" != Darwin ] || run "$no_proctor" make --no-print-directory proctor-macos
 run "${no_proctor:-$no_vm}" make --no-print-directory proctor-docker
 

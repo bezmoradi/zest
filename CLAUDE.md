@@ -15,9 +15,10 @@ Zest is a minimalist coding agent for the terminal, written in Go: one binary, `
 
 ```text
 make build        build ./zest
-make proctor      build, then run the main Proctor suite
-make proctor-macos  run the Mac-only suite
-make proctor-docker  run the Docker suite (the isolation specs); needs Docker
+make proctor      build, then run the main suite
+make proctor-container  the main suite as in CI; needs Docker
+make proctor-macos  the Mac-only suite
+make proctor-docker  the isolation specs; needs Docker
 sh scripts/verify.sh   every check and suite, with PASS, FAIL or NOT RUN
 sh scripts/lint.sh NAME   one static check, golangci-lint (go) included; no name lists them
 sh scripts/check-go.sh modules|cross|vulnerabilities

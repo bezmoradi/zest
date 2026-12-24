@@ -2,13 +2,22 @@
 set -eu
 umask 077
 here=$(cd "$(dirname "$0")" && pwd -P)
-if [ -n "${ZEST_IMAGE:-}" ] || [ "${ZEST_PROCTOR_TOPOLOGY:-loopback}" = container ]; then
-	exec "$here/ci-up.sh"
-fi
 fail() {
 	echo "up: $*" >&2
 	exit 1
 }
+case ${ZEST_SLOW_GIT:-} in
+'' | 1) ;;
+*) fail "ZEST_SLOW_GIT is '$ZEST_SLOW_GIT'; it must be 1 or unset" ;;
+esac
+if [ -z "${ZEST_SUITE_DIR:-}" ]; then
+	instance_path=$(cd "${PROCTOR_INSTANCE_DIR:?PROCTOR_INSTANCE_DIR is not set}" && pwd -P)
+	[ "${#instance_path}" = 88 ] || fail "$instance_path has ${#instance_path} characters, not 88 as on a Mac, so long lines on the screen would wrap elsewhere; set TMPDIR to a folder outside /tmp whose real path has 56 characters"
+fi
+if [ -n "${ZEST_IMAGE:-}" ] || [ "${ZEST_PROCTOR_TOPOLOGY:-loopback}" = container ]; then
+	[ -z "${ZEST_SLOW_GIT:-}" ] || fail "ZEST_SLOW_GIT works on loopback only"
+	exec "$here/ci-up.sh"
+fi
 home=${PROCTOR_INSTANCE_DIR:?PROCTOR_INSTANCE_DIR is not set}
 shared=${PROCTOR_SHARED_DIR:?PROCTOR_SHARED_DIR is not set}
 name=${PROCTOR_INSTANCE_NAME:?PROCTOR_INSTANCE_NAME is not set}
@@ -37,6 +46,11 @@ done
 printf 'loopback\n' >"$home/topology"
 mkdir -p "$home/bin" "$home/run/home" "$home/run/zest-home" "$home/run/project" "$home/run/hostile" "$home/run/schemas" "$home/run/docs" "$home/run/bin"
 cp "$shared/bin/zest" "$shared/bin/zest-jsonl-check" "$shared/bin/zest-mcp-fake" "$shared/bin/zest-acp-client" "$shared/bin/zest-split-proxy" "$shared/bin/zest-tls-echo" "$home/bin/"
+if [ -n "${ZEST_SLOW_GIT:-}" ]; then
+	real_git=$(command -v git) || fail "git isn't on PATH"
+	printf '%s\n' '#!/bin/sh' 'for word in "$@"; do' '	[ "$word" != add ] || sleep 1.5' 'done' "exec \"$real_git\" \"\$@\"" >"$home/bin/git"
+	chmod 755 "$home/bin/git"
+fi
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$home/run/schemas/"
 cp "$checkout/docs/guides/install.md" "$home/run/docs/"
 cp "$here/zest-tty.sh" "$home/run/bin/zest-tty"

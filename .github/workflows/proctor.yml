@@ -207,7 +207,7 @@ jobs:
           PROCTOR_BIN: ${{ steps.proctor.outputs.bin }}
           APPROVED_HEAD: ${{ needs.approval.outputs.approved_head }}
           IMAGE_ID: ${{ needs.build.outputs.image_id }}
-          TMPDIR: ${{ runner.temp }}/proctor
+          TMPDIR: ${{ runner.temp }}/proctor-path-as-long-as-on-macos
         run: |
           set -u
           mkdir -m 700 "$TMPDIR"
@@ -224,7 +224,7 @@ jobs:
           ZEST_IMAGE: ${{ env.TEST_IMAGE }}
           ZEST_BUILT_DIGEST: ${{ needs.build.outputs.image_id }}
           PROCTOR_BIN: ${{ steps.proctor.outputs.bin }}
-          TMPDIR: ${{ runner.temp }}/proctor
+          TMPDIR: ${{ runner.temp }}/proctor-path-as-long-as-on-macos
         run: |
           set -u
           mkdir -m 700 "$TMPDIR"

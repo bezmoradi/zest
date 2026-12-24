@@ -1,4 +1,4 @@
-.PHONY: build run fix proctor proctor-macos proctor-docker
+.PHONY: build run fix proctor proctor-container proctor-macos proctor-docker
 
 build:
 	@go build -ldflags "-X main.stamp=$$(git describe --tags --match 'v[0-9]*' --dirty 2>/dev/null)" -o zest ./cmd/zest
@@ -12,6 +12,9 @@ fix:
 
 proctor: build
 	@proctor run --config proctor/proctor.yaml --instances 4 $(PROCTOR_FLAGS)
+
+proctor-container:
+	@ZEST_PROCTOR_TOPOLOGY=container proctor run --config proctor/proctor.yaml --instances 4 $(PROCTOR_FLAGS)
 
 proctor-macos:
 	@proctor run --config proctor-macos/proctor.yaml
