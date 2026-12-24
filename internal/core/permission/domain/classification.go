@@ -44,6 +44,10 @@ type Context struct {
 	LastStaysIn bool
 	KeepsTraps  bool
 	Globs       GlobSettings
+
+	WrittenOut bool
+	Pick       int
+	Given      *Given
 }
 
 type Call struct {
@@ -84,6 +88,8 @@ type Classification struct {
 	Calls      []Call
 	TooDeep    bool
 	Writes     []Write
+	Gives      bool
+	Ways       int
 	RealRoot   string
 	RealPath   func(path string) (string, bool)
 	IsFolder   func(path string) bool

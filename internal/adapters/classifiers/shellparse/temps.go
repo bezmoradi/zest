@@ -36,6 +36,7 @@ type tempSetting struct {
 func (w *walker) change(name string) {
 	w.values.Change(name)
 	w.spoil(name)
+	w.forgets(name)
 }
 
 func (w *walker) spoil(name string) {

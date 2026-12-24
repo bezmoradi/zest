@@ -1,0 +1,308 @@
+package shellparse
+
+import (
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"mvdan.cc/sh/v3/syntax"
+
+	"github.com/bezmoradi/zest/internal/core/permission/domain"
+)
+
+const (
+	fieldMark  = "\x02"
+	allValues  = "@"
+	readsPlain = "rse"
+	maxGiven   = 1 << 16
+)
+
+var valueParam = regexp.MustCompile(`^\$(?:(\w+|@)|\{(\w+|@)(?:\[(\d+|@)\])?\})$`)
+
+func (w *walker) holds(name string, values ...string) {
+	known := name != homeVariable && !domain.Unread(name) && !domain.SetByShell(name) && slices.ContainsFunc(values, func(value string) bool { return !domain.Unread(value) })
+	if !w.script.WrittenOut {
+		w.valued = w.valued || known
+		return
+	}
+	if size := givenSize(values); known && size <= maxGiven && w.effort.Spend(1+size/bytesPerStep) {
+		w.given = w.given.With(name, values)
+		return
+	}
+	w.forgets(name)
+}
+
+func givenSize(values []string) int {
+	size := len(values)
+	for _, value := range values {
+		size += len(value)
+	}
+	return size
+}
+
+func (w *walker) forgets(name string) {
+	if w.given != nil {
+		w.given = w.given.With(name)
+	}
+}
+
+func (w *walker) restores(outer *domain.Given, names []string) {
+	for _, name := range names {
+		if w.given != outer {
+			w.given = w.given.With(name, outer.Of(w.effort, name)...)
+		}
+	}
+}
+
+func (w *walker) assigns(a *syntax.Assign) {
+	switch {
+	case a.Name == nil || a.Naked:
+	case a.Array != nil:
+		var values []string
+		if a.Append {
+			values = slices.Clone(w.way(a.Name.Value))
+		}
+		for _, element := range a.Array.Elems {
+			if element.Index != nil || element.Value == nil {
+				w.holds(a.Name.Value)
+				return
+			}
+			values = append(values, w.fields(element.Value)...)
+		}
+		w.holds(a.Name.Value, values...)
+	case a.Index != nil:
+		w.holds(a.Name.Value)
+	default:
+		value := ""
+		if a.Value != nil {
+			value = w.value(a.Value)
+		}
+		if a.Append && !domain.Unread(value) {
+			before := w.way(a.Name.Value)
+			if len(before) != 1 || domain.Unread(before[0]) {
+				w.holds(a.Name.Value)
+				return
+			}
+			value = before[0] + value
+		}
+		w.holds(a.Name.Value, value)
+	}
+}
+
+func (w *walker) way(name string) []string {
+	ways := w.given.Of(w.effort, name)
+	if len(ways) == 0 {
+		return nil
+	}
+	w.ways = max(w.ways, len(ways))
+	way := ways[w.script.Pick%len(ways)]
+	if !w.effort.Spend(1 + givenSize(way)/bytesPerStep) {
+		return nil
+	}
+	return way
+}
+
+func (w *walker) valuesOf(p *syntax.ParamExp) (values []string, all, known bool) {
+	if w.given == nil || !w.script.WrittenOut {
+		return nil, false, false
+	}
+	named := valueParam.FindStringSubmatch(w.written(p))
+	if named == nil {
+		return nil, false, false
+	}
+	name, index := named[1]+named[2], named[3]
+	if at, err := strconv.Atoi(name); err == nil && at > 0 {
+		name, index = domain.PositionalValues, strconv.Itoa(at-1)
+	} else if name == domain.PositionalValues {
+		index = allValues
+	}
+	values = w.way(name)
+	if values == nil || index == allValues {
+		return values, true, values != nil
+	}
+	at := 0
+	if index != "" {
+		parsed, err := strconv.Atoi(index)
+		if err != nil {
+			return nil, false, false
+		}
+		at = parsed
+	}
+	if at >= len(values) || domain.Unread(values[at]) {
+		return nil, false, false
+	}
+	return values[at : at+1], false, true
+}
+
+func (w *walker) valueGiven(p *syntax.ParamExp) (string, bool) {
+	values, all, known := w.valuesOf(p)
+	if !known || all && (len(values) != 1 || domain.Unread(values[0])) {
+		return "", false
+	}
+	return values[0], true
+}
+
+func (w *walker) fields(word *syntax.Word) []string {
+	if !w.script.WrittenOut {
+		return []string{w.value(word)}
+	}
+	if len(word.Parts) == 1 {
+		if p, ok := onlyParam(word.Parts[0]); ok {
+			if values, all, known := w.valuesOf(p); known && all {
+				return values
+			}
+		}
+	}
+	w.splits = true
+	text := w.value(word)
+	w.splits = false
+	if domain.Unread(text) || !strings.Contains(text, fieldMark) {
+		if _, param := word.Parts[0].(*syntax.ParamExp); text == "" && param && len(word.Parts) == 1 {
+			return nil
+		}
+		return []string{text}
+	}
+	return slices.DeleteFunc(strings.Split(text, fieldMark), func(field string) bool { return field == "" })
+}
+
+func onlyParam(part syntax.WordPart) (*syntax.ParamExp, bool) {
+	if quoted, ok := part.(*syntax.DblQuoted); ok && !quoted.Dollar && len(quoted.Parts) == 1 {
+		part = quoted.Parts[0]
+	}
+	p, ok := part.(*syntax.ParamExp)
+	return p, ok
+}
+
+func (w *walker) unquoted(value string) string {
+	if !w.splits || !strings.ContainsAny(value, " \t\n") {
+		return value
+	}
+	out := strings.Join(strings.Fields(value), fieldMark)
+	if strings.TrimLeft(value, " \t\n") != value {
+		out = fieldMark + out
+	}
+	if strings.TrimRight(value, " \t\n") != value {
+		out += fieldMark
+	}
+	return out
+}
+
+func (w *walker) spread(args []*syntax.Word) (words []string, from []*syntax.Word) {
+	for _, arg := range args {
+		for _, field := range w.fields(arg) {
+			words, from = append(words, field), append(from, arg)
+		}
+	}
+	if len(words) == 0 && len(args) > 0 {
+		return []string{""}, args[:1]
+	}
+	return words, from
+}
+
+func (w *walker) forEach(loop syntax.Loop, read func()) {
+	words, ok := loop.(*syntax.WordIter)
+	if !ok || words.Name == nil {
+		w.sometimes(func() { w.round(read) })
+		return
+	}
+	var items []string
+	if words.InPos.IsValid() {
+		items, _ = w.spread(words.Items)
+	} else {
+		items = w.way(domain.PositionalValues)
+	}
+	name, start, known := words.Name.Value, w.place, false
+	w.holds(name)
+	for _, item := range items {
+		if domain.Unread(item) {
+			continue
+		}
+		w.holds(name, item)
+		if known = w.script.WrittenOut; !known {
+			break
+		}
+		w.place = start
+		read()
+	}
+	if !known {
+		w.sometimes(func() { w.round(read) })
+	}
+}
+
+func (w *walker) sometimes(read func()) {
+	before := w.given
+	read()
+	w.given = before.Either(w.effort, before, w.given)
+}
+
+func (w *walker) readGiven(args []string) {
+	var names []string
+	for _, arg := range args {
+		switch letters, option := strings.CutPrefix(arg, "-"); {
+		case option && (letters == "" || strings.Trim(letters, readsPlain) != ""):
+			return
+		case !option:
+			names = append(names, arg)
+		}
+	}
+	text, known := w.hereString()
+	if !known || len(names) == 0 {
+		return
+	}
+	line, _, _ := strings.Cut(text, "\n")
+	if len(names) == 1 {
+		w.holds(names[0], strings.TrimSpace(line))
+		return
+	}
+	words := strings.Fields(line)
+	for i, name := range names {
+		switch {
+		case i >= len(words):
+			w.holds(name, "")
+		case i+1 == len(names):
+			w.holds(name, strings.Join(words[i:], " "))
+		default:
+			w.holds(name, words[i])
+		}
+	}
+}
+
+func (w *walker) hereString() (string, bool) {
+	if w.current.stmt == nil {
+		return "", false
+	}
+	for _, r := range slices.Backward(w.current.stmt.Redirs) {
+		if r.Op == syntax.WordHdoc && r.N == nil {
+			text := w.value(r.Word)
+			return text, !domain.Unread(text)
+		}
+	}
+	return "", false
+}
+
+func (w *walker) setsArguments(words []string) {
+	args := words[1:]
+	if len(args) == 0 || args[0] != "--" && strings.IndexByte("-+", (args[0] + "-")[0]) >= 0 {
+		return
+	}
+	if args[0] == "--" {
+		args = args[1:]
+	}
+	w.holds(domain.PositionalValues, args...)
+}
+
+func (w *walker) shifts(words []string) {
+	count := 1
+	if len(words) > 1 {
+		given, err := strconv.Atoi(words[1])
+		if err != nil {
+			w.forgets(domain.PositionalValues)
+			return
+		}
+		count = given
+	}
+	if values := w.way(domain.PositionalValues); len(values) >= count && count >= 0 {
+		w.given = w.given.With(domain.PositionalValues, values[count:])
+	}
+}

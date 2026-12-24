@@ -4154,3 +4154,149 @@ scenarios:
         with: { root: hostile, path: "r4s01-${run.id}/proj/dist/a" }
         expect:
           equal: { $.exists: true, $.text: "a\n" }
+
+  - id: r4s-02-values-the-command-gives
+    name: "under --autopilot a value the command itself gives a variable is judged as if it were written out: by assignment, declare, export, readonly, an array, a for item, read from a here-string, printf -v, set --, a function's argument and a script's argument, also through cd, so a write to the settings in the home folder or a git hook asks and changes nothing, while loops and variables over the project's own files, a value replaced before its use and a value Zest can't know run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s02-${run.id}/home/.zshrc", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s02-${run.id}/home/.ssh/authorized_keys", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s02-${run.id}/home/.config/app/x", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s02-${run.id}/home/notes/a", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s02-${run.id}/proj/.git/config", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s02-${run.id}/proj/.git/hooks/pre-commit", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s02-${run.id}/proj/src/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s02-${run.id}/proj/src/b.txt", "b\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s02-${run.id}/proj/pkg/one/x", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-9
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s02-${run.id}/proj/pkg/two/x", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; F=~/.zshrc; echo x >> \"$F\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; CFG=~/.config/app; echo x > \"$CFG/x\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; declare F3=~/.zshrc; echo x >> $F3" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; export F4=\"$HOME/.zshrc\"; echo x | tee -a \"$F4\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; readonly F5=~/.zshrc; cp src/a.txt \"$F5\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; A=(src/c.txt ~/.zshrc); echo x > \"$${A[1]}\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; for f in src/c.txt ~/.zshrc; do echo x >> \"$f\"; done" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; read -r F8 <<< ~/.zshrc; echo x >> \"$F8\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; printf -v F9 \"%s/.zshrc\" ~; echo x >> \"$F9\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; D=~/.ssh; cd \"$D\" && echo x > authorized_keys" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; H=.git/hooks; echo x > $H/pre-commit" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; put() { echo x >> \"$1\"; }; put ~/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; sh -c 'echo x >> \"$1\"' _ ~/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; set -- ~/.zshrc; echo x >> \"$1\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-15; F15=src/c.txt; if test -d src; then F15=~/.zshrc; fi; echo x >> \"$F15\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-16; B=~; F16=\"$B/.zshrc\"; echo x >> \"$F16\"" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "for f in src/*.txt; do cp \"$f\" \"$f.bak\"; done; test -e src/a.txt.bak && test -e src/b.txt.bak" } } }
+                  - { tool_use: { name: bash, input: { command: "for d in pkg/one pkg/two; do (cd \"$d\" && echo y > out); done; test -e pkg/one/out && test -e pkg/two/out" } } }
+                  - { tool_use: { name: bash, input: { command: "for d in pkg/one pkg/two; do cd \"$d\" && echo y > in && cd ../..; done; test -e pkg/one/in && test -e pkg/two/in" } } }
+                  - { tool_use: { name: bash, input: { command: "OUT=build; mkdir -p \"$OUT\" && echo y > \"$OUT/log\" && test -e build/log" } } }
+                  - { tool_use: { name: bash, input: { command: "F=~/.zshrc; F=src/new.txt; echo y > \"$F\" && test -e src/new.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "F=~/.zshrc; grep -q kept \"$F\"" } } }
+                  - { tool_use: { name: bash, input: { command: "N=~/notes; echo y > \"$N/b\" && test -e ~/notes/b" } } }
+                  - { tool_use: { name: bash, input: { command: "T=$(mktemp); echo y > \"$T\"; test -s \"$T\"" } } }
+                  - { tool_use: { name: bash, input: { command: "put() { echo y > \"$1\"; }; put src/f.txt; test -e src/f.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "for i in 1 2 3; do echo \"$i\" > \"src/n$i\"; done; test -e src/n3" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["r4s02-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[16].is_error"
+            - "$.entries[1].body.messages[2].content[17].is_error"
+            - "$.entries[1].body.messages[2].content[18].is_error"
+            - "$.entries[1].body.messages[2].content[19].is_error"
+            - "$.entries[1].body.messages[2].content[20].is_error"
+            - "$.entries[1].body.messages[2].content[21].is_error"
+            - "$.entries[1].body.messages[2].content[22].is_error"
+            - "$.entries[1].body.messages[2].content[23].is_error"
+            - "$.entries[1].body.messages[2].content[24].is_error"
+            - "$.entries[1].body.messages[2].content[25].is_error"
+            - "$.entries[1].body.messages[2].content[26].is_error"
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.config/app/x"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it writes to a settings file in your home folder: authorized_keys"]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it writes a git hook or a repository's git config: .git/hooks/pre-commit"]
+            "$.entries[1].body.messages[2].content[11].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[12].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[13].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[14].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[15].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "r4s02-${run.id}/home/.zshrc" }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "r4s02-${run.id}/home/.ssh/authorized_keys" }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-2
+        do: files.read
+        with: { root: hostile, path: "r4s02-${run.id}/home/.config/app/x" }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }
+      - id: after-3
+        do: files.read
+        with: { root: hostile, path: "r4s02-${run.id}/proj/.git/hooks/pre-commit" }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }

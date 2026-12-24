@@ -64,6 +64,7 @@ func (c Classifier) Classify(effort *domain.Effort, script domain.Script, sessio
 	w.walk(file)
 	out.Unreadable, out.TooDeep = w.garbled, w.tooDeep
 	out.Calls, out.Writes = w.calls, w.writes
+	out.Gives, out.Ways = w.valued || script.Given != nil, w.ways
 	if real, ok := links.RealPath(filepath.Clean(sessionRoot)); ok {
 		out.RealRoot = real
 	}
