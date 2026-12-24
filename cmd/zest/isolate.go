@@ -21,7 +21,7 @@ import (
 
 const (
 	isolateFlagUsage    = "auto-run commands in an offline container of this folder"
-	isolateNoticeFormat = "--isolate is on: each command runs without asking, in a new %s container from %s with no network that sees only this folder; it can still change or delete any file here, and /undo takes back only changes to files git doesn't ignore, so commit or stash first."
+	isolateNoticeFormat = "--isolate is on: each command runs without asking, in a new %s container from %s with no network that sees only this folder; it can read, change or delete any file here, secrets such as .env included, and what it prints goes to the model; /undo takes back only changes to files git doesn't ignore, so commit or stash first."
 	pullingFormat       = "the image %s isn't on this machine, so %s downloads it now; a large one takes minutes, and Ctrl+C stops it."
 	outsideRepoFormat   = "this folder's git repository is outside it, at %s, which commands under --isolate can't see, so git commands on that repository fail."
 	isolateRefusal      = "can't start isolated: %w; commands never run on this machine instead"
@@ -178,5 +178,5 @@ func promptOS(iso isolateOptions) string {
 	if !iso.isolate {
 		return runtime.GOOS
 	}
-	return "linux, inside a container (zest --isolate): each command runs in a new container that sees only the session root and has no network, so downloads fail and nothing outside the session root exists; every .git in it is read-only, so a commit, a checkout or a stash fails: leave those to the user; never install or reinstall packages, such as with npm install, npm ci or pip install: the download fails, and a clean install first deletes the packages the project already has, which /undo can't bring back when git ignores them, so tell the user which package is missing instead"
+	return "linux, inside a container (zest --isolate): each command runs in a new container that sees only the session root and has no network, so downloads fail and nothing outside the session root exists; nothing outside a command's container reaches a server started in it, neither the user's browser nor another command, so run a server and what uses it in one command, and never tell the user to open its address; every .git in it is read-only, so a commit, a checkout or a stash fails: leave those to the user; never install or reinstall packages, such as with npm install, npm ci or pip install: the download fails, and a clean install first deletes the packages the project already has, which /undo can't bring back when git ignores them, so tell the user which package is missing instead"
 }
