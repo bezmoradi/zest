@@ -438,6 +438,7 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 			case optUnset:
 				call.Values = call.Values.Over()
 				call.Values.Remove(Written(option.value))
+				call.Given = call.Given.With(Written(option.value))
 			case optUnknown:
 				guesses = true
 			}
@@ -509,6 +510,11 @@ func (c *Call) assigns(word string) {
 	name, _ := AssignedName(word)
 	c.Values.Hold(name, c.origin([]string{word}))
 	c.Values.Assign(name, AssignedValue(word))
+	if value := AssignedValue(word); !Unread(name) && !Unread(value) {
+		c.Given = c.Given.With(name, []string{value})
+	} else {
+		c.Given = c.Given.With(name)
+	}
 	c.LastStaysIn, c.KeepsTraps = c.LastStaysIn || ShellSettings(name), c.KeepsTraps || ShellSettings(name)
 	c.Globs = c.Globs.With(GlobSettingsFrom(name))
 }
@@ -604,6 +610,9 @@ func (u *unwrapper) shell(name string, call Call) {
 		return
 	}
 	call.Context = call.Holding(PositionalValues, call.origin(args[run.at+1:]))
+	if call.Args.Kind == InputNone && !call.Found {
+		call.Context = call.binds(args[run.at+1:])
+	}
 	u.script(call.script(args[run.at]))
 }
 

@@ -27,6 +27,7 @@ type gitWords struct {
 var (
 	gitOwnValues = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--list-cmds", "--attr-source"}
 	gitSyntaxes  = map[string]gitSyntax{
+		"apply":        {values: "Cp", long: []string{"--build-fake-ancestor", gitFolderOption, "--exclude", "--include", "--whitespace"}},
 		"archive":      {values: "o"},
 		"branch":       {values: "u", long: []string{"--format", "--points-at", "--set-upstream-to", "--sort"}},
 		"checkout":     {values: "bB", long: []string{"--conflict", "--orphan"}},

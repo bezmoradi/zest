@@ -58,7 +58,7 @@ func (s Spot) originalCandidates(word string, place Place) []string {
 	default:
 		candidates = place.paths(s.Root, word)
 	}
-	if s.RealPath != nil {
+	if s.onDisk != nil {
 		for _, path := range candidates {
 			if real, ok := s.RealPath(path); ok && real != path {
 				candidates = append(candidates, real)

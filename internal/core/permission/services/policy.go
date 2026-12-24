@@ -314,10 +314,33 @@ func (p *Policy) classify(ctx context.Context, req domain.ApprovalRequest) domai
 	out.OtherConfig = spot.OtherConfig(out)
 	spot.Effort = domain.NewEffort(ctx.Done())
 	out.Hold = p.commandHold(out, spot)
+	if out.Hold == "" && out.GivesValues() {
+		out.Hold = p.writtenOutHold(ctx, req)
+	}
 	if !p.autopilotApplies(req) {
 		out.LostWork = lostWork(out, spot)
 	}
 	return out
+}
+
+func (p *Policy) writtenOutHold(ctx context.Context, req domain.ApprovalRequest) string {
+	script := req.Action.Script()
+	script.WrittenOut = true
+	reading, judging := domain.NewEffort(ctx.Done()), domain.NewEffort(ctx.Done())
+	for ways := 1; script.Pick < ways; script.Pick++ {
+		read := surveyed(reading, p.cfg.Classifier, script, req.SessionRoot)
+		spot := domain.NewSpot(req.SessionRoot, p.cfg.Places, read.Classification, ctx.Done())
+		spot.Effort = judging
+		hold := p.commandHold(read, spot)
+		if hold == domain.HoldExhausted || hold == "" && reading.Spent() {
+			return ""
+		}
+		if hold != "" {
+			return hold
+		}
+		ways = max(ways, read.WaysGiven())
+	}
+	return ""
 }
 
 func lostWork(s domain.Survey, spot domain.Spot) string {
@@ -361,7 +384,9 @@ func (p *Policy) commandHold(s domain.Survey, spot domain.Spot) string {
 	if hold := domain.PipeHold(s.Steps); hold != "" {
 		return hold
 	}
-	for _, step := range s.Steps {
+	made := make([]int, len(s.Steps))
+	for i, step := range s.Steps {
+		made[i] = spot.LinksMade()
 		if hold := domain.HoldBuiltin(step.Words()); hold != "" {
 			return hold
 		}
@@ -371,17 +396,19 @@ func (p *Policy) commandHold(s domain.Survey, spot domain.Spot) string {
 		if hold := spot.CallHold(step); hold != "" {
 			return hold
 		}
-		for i, script := range step.Scripts {
+		for j, script := range step.Scripts {
 			if hold := script.Hold(); hold != "" {
 				return hold
 			}
-			if hold := p.commandHold(step.Inner[i], spot); hold != "" {
+			if hold := p.commandHold(step.Inner[j], spot); hold != "" {
 				return hold
 			}
 		}
+		spot.Notes(step)
 	}
+	made = append(made, spot.LinksMade())
 	for _, w := range s.Writes {
-		if hold := spot.WriteHold(w); hold != "" {
+		if hold := spot.WithFirstLinks(made[min(w.After, len(s.Steps))]).WriteHold(w); hold != "" {
 			return hold
 		}
 	}

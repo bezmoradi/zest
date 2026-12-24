@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"iter"
 	"path"
 	"path/filepath"
@@ -128,6 +129,16 @@ var (
 	unzipOptions = options{
 		short: table(map[option][]byte{optValue: []byte("P"), optFolder: []byte("d"), optCheck: []byte("Zclptvz")}),
 	}
+	patchOptions = options{
+		short: table(map[option][]byte{optValue: []byte("BDFVYgipxz"), optFolder: []byte("d"), optTarget: []byte("o"), optRecords: []byte("r"), optCheck: []byte("C")}),
+		long: table(map[option][]string{
+			optCheck:   {"check", "dry-run"},
+			optFolder:  {"directory"},
+			optTarget:  {"output"},
+			optRecords: {"reject-file"},
+			optValue:   {"basename-prefix", "fuzz", "get", "ifdef", "input", "prefix", "quoting-style", "read-only", "reject-format", "strip", "suffix", "version-control"},
+		}),
+	}
 	tarPrograms    = []string{"bsdtar", "tar"}
 	copiers        = []string{"cp", "install", "ln", "mv", "rsync"}
 	screenNames    = []string{"-", "%"}
@@ -139,6 +150,7 @@ var (
 		"install":  {installOptions, installSuffixOptions},
 		"ln":       {moveOptions},
 		"mv":       {moveOptions},
+		"patch":    {patchOptions},
 		"rsync":    {rsyncOptions},
 		"sort":     {sortOptions},
 		"tar":      {tarOptions},
@@ -299,6 +311,8 @@ func writtenBy(name string, given arguments) []writtenPath {
 		return unpackedTo(given, given.operands[min(1, len(given.operands)):])
 	case slices.Contains(downloaders, name):
 		return downloadedTo(name, given)
+	case name == "patch":
+		return patchedBy(given)
 	case name == "tee", name == "touch", name == "truncate", given.has(optMakes):
 		return pathsBelow("", given.operands)
 	}
@@ -319,6 +333,20 @@ func writtenBy(name string, given arguments) []writtenPath {
 		}
 	}
 	return paths
+}
+
+func patchedBy(given arguments) []writtenPath {
+	if given.has(optCheck) {
+		return nil
+	}
+	folder, files := given.last(optFolder), given.values(optTarget)
+	if len(files) == 0 {
+		files = given.operands[:min(1, len(given.operands))]
+	}
+	if len(files) == 0 {
+		return []writtenPath{{name: cmp.Or(folder, currentFolder)}}
+	}
+	return slices.DeleteFunc(pathsBelow(folder, append(files, given.values(optRecords)...)), toScreen)
 }
 
 func downloadedTo(name string, given arguments) []writtenPath {
