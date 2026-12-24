@@ -25,6 +25,7 @@ const (
 type compactionBlock struct {
 	signed   bool
 	summary  bool
+	blank    bool
 	recorded bool
 	changes  []toolChange
 }
@@ -42,9 +43,11 @@ func readCompaction(b domain.Block) (compactionBlock, bool) {
 		return compactionBlock{}, false
 	}
 	_, signed := obj.get("signature")
-	content, ok := obj.get("content")
+	content, _ := obj.get("content")
+	text, err := obj.str("content")
+	written := err == nil && strings.TrimSpace(text) != ""
 	changes, recorded := obj.get("tool_changes")
-	return compactionBlock{signed: signed, summary: ok && content.Kind() == '"', recorded: recorded, changes: readToolChanges(changes)}, true
+	return compactionBlock{signed: signed, summary: written, blank: !written && content.Kind() == '"', recorded: recorded, changes: readToolChanges(changes)}, true
 }
 
 func onDemandBlock(m domain.Message) bool {
@@ -127,6 +130,11 @@ func failedCompaction(m domain.Message) bool {
 		}
 	}
 	return false
+}
+
+func blankCompaction(b domain.Block) bool {
+	c, ok := readCompaction(b)
+	return ok && c.blank
 }
 
 func betaHeader(features ...string) string {

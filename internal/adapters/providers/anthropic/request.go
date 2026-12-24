@@ -234,7 +234,7 @@ func sendable(m domain.Message) domain.Message {
 		return kept
 	}
 	for _, b := range m.Blocks {
-		if b.Kind != domain.BlockText || b.Text != "" {
+		if (b.Kind != domain.BlockText || b.Text != "") && !blankCompaction(b) {
 			kept.Blocks = append(kept.Blocks, b)
 		}
 	}
