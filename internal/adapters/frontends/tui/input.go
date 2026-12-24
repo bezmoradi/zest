@@ -447,9 +447,11 @@ func unixLineEndings(text string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n")
 }
 
+const typedPasteLines = 1000
+
 func (m *model) paste(text string) bool {
 	lines := pastedLines(text)
-	if m.fits(text) && lines <= m.cfg.Display.PasteChipLines && utf8.RuneCountInString(text) <= m.cfg.Display.PasteChipChars {
+	if m.fits(text) && lines <= min(m.cfg.Display.PasteChipLines, typedPasteLines) && utf8.RuneCountInString(text) <= m.cfg.Display.PasteChipChars {
 		return false
 	}
 	m.input.DeleteSelection()
