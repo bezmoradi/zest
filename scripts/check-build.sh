@@ -11,12 +11,13 @@ tree() {
 before=$(tree) || exit 2
 make --no-print-directory build || exit 1
 declared=$(sed -n 's/^const VERSION = "\(v[^"]*\)"$/\1/p' cmd/zest/version.go)
+tagged=$(git describe --tags --match 'v[0-9]*' --dirty 2>/dev/null)
 got=$(ZEST_HOME="$home" ./zest version) || exit 1
 echo "$got"
-case $got in
-"zest $declared" | "zest $declared-"*) ;;
+case $tagged:$got in
+"$tagged:zest $tagged" | ":zest $declared+unstamped"*) ;;
 *)
-	echo "check-build: zest reports '$got', but cmd/zest/version.go declares $declared"
+	echo "check-build: zest reports '$got', but this commit is '${tagged:-$declared+unstamped}'"
 	exit 1
 	;;
 esac
