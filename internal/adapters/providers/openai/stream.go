@@ -8,10 +8,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
@@ -115,12 +113,8 @@ var errRequestTimeout = errors.New("the request ran past its time limit")
 func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte, key apiKey, onText domain.OnText, t *timing) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
 	defer cancelAttempt(nil)
-	var idle atomic.Bool
-	timer := time.AfterFunc(idleTimeout, func() {
-		idle.Store(true)
-		cancelAttempt(wire.Silence{For: idleTimeout})
-	})
-	defer timer.Stop()
+	silence := wire.WatchSilence(cancelAttempt)
+	defer silence.Stop()
 	httpReq, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, a.endpoint, bytes.NewReader(body))
 	if err != nil {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "creating the HTTP request: " + err.Error()}}
@@ -131,7 +125,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	res, err := a.client.Do(httpReq)
 	t.firstByte = time.Since(t.start)
 	if err != nil {
-		pe := interrupted(ctx, reqCtx, idle.Load(), err)
+		pe := interrupted(ctx, reqCtx, silence.Silent(), err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
 	}
 	hidden := a.keysBeside(key)
@@ -157,7 +151,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 		return attemptResult{err: pe}
 	}
 	capped := wire.NewCappedReader(res.Body)
-	answer := bufio.NewReader(&activityReader{r: capped, timer: timer, idle: idleTimeout})
+	answer := bufio.NewReader(silence.Reader(capped))
 	if note, foreign := wire.ForeignAnswer(answer, hidden, a.sanitizer.Sanitize); foreign {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorMalformedStream, Status: res.StatusCode, RequestID: requestID, Message: note, CustomEndpoint: a.custom}}
 	}
@@ -190,7 +184,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	case errors.Is(err, wire.ErrReplyTooLarge):
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	case err != nil:
-		return fail(interrupted(ctx, reqCtx, idle.Load(), err))
+		return fail(interrupted(ctx, reqCtx, silence.Silent(), err))
 	case asm.terminal == "" && sawDone:
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: "the stream ended with " + doneMarker + " before its response.completed event"})
 	case asm.terminal == "":
@@ -234,20 +228,6 @@ func (s *assembled) forwardWeb(call domain.WebCall, onText domain.OnText) {
 	}
 	s.webSent[call.ID] = true
 	onText(domain.TextDelta{Web: call})
-}
-
-type activityReader struct {
-	r     io.Reader
-	timer *time.Timer
-	idle  time.Duration
-}
-
-func (r *activityReader) Read(p []byte) (int, error) {
-	n, err := r.r.Read(p)
-	if n > 0 {
-		r.timer.Reset(r.idle)
-	}
-	return n, err
 }
 
 func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError {
@@ -471,7 +451,7 @@ func interrupted(ctx, reqCtx context.Context, idle bool, cause error) *domain.Pr
 	pe := &domain.ProviderError{Kind: domain.ErrorTransport, Message: wire.ConnectionFailure(cause)}
 	switch {
 	case idle:
-		pe.Message = wire.Silence{For: idleTimeout}.Problem(cause)
+		pe.Message = wire.Silence{}.Problem(cause)
 	case ctx.Err() != nil:
 		pe.Kind, pe.Message = domain.ErrorCancelled, "the request was cancelled"
 	case errors.Is(context.Cause(reqCtx), errRequestTimeout):
