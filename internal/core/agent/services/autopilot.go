@@ -17,7 +17,7 @@ func (r *Runner) StoreAutopilot(on bool) {
 
 func (r *Runner) endActiveRun() {
 	r.mu.Lock()
-	r.activeRun = ""
+	r.activeRun, r.awaitsRun = "", false
 	unheard := r.steers
 	r.steers = nil
 	r.mu.Unlock()

@@ -153,6 +153,7 @@ type Runner struct {
 	readOnly         bool
 	recordedReadOnly bool
 	activeRun        string
+	awaitsRun        bool
 	steers           []string
 	steerWake        chan struct{}
 	lastEnd          string
@@ -425,6 +426,11 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	rn.asked = append(rn.asked[:0], prompt.Text)
 	rn.addTyped(domain.ReviewPromptLine(prompt.Shown(), len(prompt.Images)))
 	rn.worked.Store(false)
+	if rn.ctx.Err() == nil {
+		if end, ok, _ := rn.applySteers(); !ok {
+			return end
+		}
+	}
 	return rn.turns()
 }
 

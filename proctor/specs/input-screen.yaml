@@ -662,7 +662,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    /clear {19}Clear the screen; the session goes on, and /new starts a new one\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    /clear {15}Clear the screen; the session goes on, and /new starts a new one\n.*' }
       - id: before
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Before clear ${run.id}"] }
@@ -1998,7 +1998,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n +/export \[<file>\] +Save the conversation as Markdown, by default in Zest''s exports/ folder\n.*\n +Ctrl\+V +Attach the clipboard''s image\n.*' }
+          matches: { $.stdout_text: '(?s).*\n +/export +Save the conversation as Markdown, by default in Zest''s exports/ folder\n.*\n +Ctrl\+V +Attach the clipboard''s image\n.*' }
 
   - id: ins-25-at-file-completion
     name: "@ and part of a path lists the project's files whose path holds it, those starting with it first, leaving out what .gitignore lists and secret-looking files; Down moves, Tab fills in the path after the @ and closes the list, Esc closes it"
@@ -3236,7 +3236,7 @@ scenarios:
           matches: { $.stdout_text: '(?s).*\n {2}(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;142;145;135m/autopilot {11}(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*Run most commands.*' }
 
   - id: ins-36-argument-hint
-    name: when the input is exactly a command that takes arguments and one space, its arguments show dimmed after the cursor, as /help writes them, and go away once anything follows the space; a command without arguments shows none
+    name: when the input is exactly a command that takes arguments and one space, its arguments show dimmed after the cursor and go away once anything follows the space; a command without arguments shows none
     steps:
       - id: server
         do: zest.start

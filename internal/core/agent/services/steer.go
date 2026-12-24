@@ -21,7 +21,7 @@ func (r *Runner) Steer(text string) bool {
 func (r *Runner) queueSteer(text string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.activeRun == "" {
+	if r.activeRun == "" && !r.awaitsRun {
 		return false
 	}
 	r.steers = append(r.steers, text)

@@ -427,6 +427,7 @@ const (
 	pastNotice
 	pastHook
 	pastWeb
+	pastBuild
 )
 
 type pastText struct {
@@ -436,21 +437,24 @@ type pastText struct {
 	web  conversation.WebCall
 }
 
-func resumedTexts(history []conversation.Message, typed map[int]string, fromZest map[int]session.ZestMessage, web map[int][]conversation.WebCall, shown int) ([]pastText, int) {
+func resumedTexts(s Session, shown int) ([]pastText, int) {
 	var all []pastText
-	for i, msg := range history {
-		if z, ok := fromZest[i]; ok {
+	for i, msg := range s.History {
+		if z, ok := s.FromZest[i]; ok {
 			if past, shown := zestText(z); shown {
 				all = append(all, past)
 			}
 			continue
 		}
-		for _, call := range web[i] {
+		for _, call := range s.WebCalls[i] {
 			all = append(all, pastText{kind: pastWeb, web: call})
+		}
+		if s.EmptyBuilds[i] {
+			all = append(all, pastText{kind: pastBuild})
 		}
 		user := msg.Role == conversation.RoleUser
 		text := msg.Text()
-		if line, ok := typed[i]; ok {
+		if line, ok := s.Typed[i]; ok {
 			text = line
 		} else if user {
 			text = typedText(text)
@@ -498,7 +502,7 @@ func tokensInContext(n int64) string {
 func (m *model) commitResumed(s Session) {
 	id := m.reveal(s.Info.ID)
 	model := m.friendlyModel(s.Info.Model)
-	texts, earlier := resumedTexts(s.History, s.Typed, s.FromZest, s.WebCalls, m.cfg.Display.ResumedMessages)
+	texts, earlier := resumedTexts(s, m.cfg.Display.ResumedMessages)
 	draws := make([]func() []string, 0, len(texts))
 	for _, t := range texts {
 		draws = append(draws, m.pastLines(t))
@@ -528,6 +532,9 @@ func (m *model) pastLines(t pastText) func() []string {
 	}
 	if t.kind == pastWeb {
 		return m.webLines(t.web)
+	}
+	if t.kind == pastBuild {
+		return m.unchangedBuildLines
 	}
 	if t.kind == pastNotice {
 		text := m.sanitize(t.text)

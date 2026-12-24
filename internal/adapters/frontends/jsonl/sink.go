@@ -246,7 +246,7 @@ func (s *Sink) actionResult(ev domain.Event) error {
 }
 
 func (s *Sink) buildReport(h *domain.HandoffReport) *buildReport {
-	out := &buildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Tasks: []reportedTask{}, Missing: []string{}, Unknown: s.texts(h.Gaps.Unknown),
+	out := &buildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Unchanged: h.Unchanged, Tasks: []reportedTask{}, Missing: []string{}, Unknown: s.texts(h.Gaps.Unknown),
 		Repeated: s.texts(h.Gaps.Repeated), NoEvidence: s.texts(h.Gaps.NoEvidence), Decisions: []string{}, Found: []string{}, OutsideChanges: []string{}}
 	if h.Report == nil {
 		for _, t := range h.Tasks {

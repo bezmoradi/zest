@@ -4129,8 +4129,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["/review [<focus>]", "cursor-row=› Ask Zest to do something\n"] }
-          matches: { $.stdout_text: '(?s).*\n */review \[<focus>\] +Review uncommitted work, or else this branch, with several reviewers *\n.*' }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          matches: { $.stdout_text: '(?s).*\n */review +Review uncommitted work, or else this branch, with several reviewers *\n.*' }
       - id: focused
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review look at notes.txt first rv20 ${run.id}"] }
