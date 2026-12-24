@@ -13,7 +13,7 @@ import (
 
 const hintImageGone = " isn't attached: paste it, drop it or name the file with @ to send it again"
 
-var imageLabels = regexp.MustCompile(`\[image (\d{1,9}): .+?, [\d.]+ (?:B|KB|MB)\]`)
+var imageLabels = regexp.MustCompile(`\[image (\d{1,9}): .+?, [\d.]+ (?:B|KiB|MiB)\]`)
 
 type pastPrompt struct {
 	text      string

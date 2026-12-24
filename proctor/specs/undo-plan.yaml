@@ -1221,7 +1221,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: up-11-too-big-said-at-start
-    name: "in a project over the 200 MB limit, Zest says before any prompt that /undo is off in this session, names the largest folder with its size and says to add it to .gitignore"
+    name: "in a project over the 200 MiB limit, Zest says before any prompt that /undo is off in this session, names the largest folder with its size and says to add it to .gitignore"
     steps:
       - id: write-notestxt
         do: zest.run
@@ -1254,7 +1254,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*cursor-row=› Ask Zest to do something\n.*/undo\s+is\s+off\s+in\s+this\s+session:\s+the\s+project.s\s+files\s+that\s+git\s+doesn.t\s+ignore\s+are\s+over\s+200\s+MB\.\s+The\s+largest\s+is\s+assets/video\.bin,\s+219\s+MB\.\s+To\s+have\s+/undo,\s+add\s+what\s+it\s+needn.t\s+cover\s+to\s+\.gitignore,\s+then\s+start\s+a\s+new\s+session\s+with\s+/new\.\n.*' }
+          matches: { $.stdout_text: '(?s).*cursor-row=› Ask Zest to do something\n.*/undo\s+is\s+off\s+in\s+this\s+session:\s+the\s+project.s\s+files\s+that\s+git\s+doesn.t\s+ignore\s+are\s+over\s+200\s+MiB\.\s+The\s+largest\s+is\s+assets/video\.bin,\s+219\s+MiB\.\s+To\s+have\s+/undo,\s+add\s+what\s+it\s+needn.t\s+cover\s+to\s+\.gitignore,\s+then\s+start\s+a\s+new\s+session\s+with\s+/new\.\n.*' }
     cleanup:
       - id: remove-big
         do: zest.run

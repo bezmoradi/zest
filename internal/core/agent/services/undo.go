@@ -371,11 +371,11 @@ func (r *Runner) warmSnapshots(ctx context.Context) {
 }
 
 func undoOffNotice(tooBig *session.TooBigError, largest session.Largest, err error) string {
-	named := fmt.Sprintf("The largest is %s, %d MB.", largest.Path, largest.Size>>20)
+	named := fmt.Sprintf("The largest is %s, %d MiB.", largest.Path, largest.Size>>20)
 	if err != nil {
 		named = fmt.Sprintf("Zest couldn't find the largest (%v).", err)
 	}
-	return fmt.Sprintf("/undo is off in this session: the project's files that git doesn't ignore are over %d MB. %s To have /undo, add what it needn't cover to .gitignore, then start a new session with /new.", tooBig.Limit>>20, named)
+	return fmt.Sprintf("/undo is off in this session: the project's files that git doesn't ignore are over %d MiB. %s To have /undo, add what it needn't cover to .gitignore, then start a new session with /new.", tooBig.Limit>>20, named)
 }
 
 func (r *Runner) Opened(ctx context.Context) string {

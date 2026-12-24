@@ -4,6 +4,9 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- An editor's [permission request](docs/reference/acp.md) for an edit that creates a file is titled `Apply this edit?`, as in the terminal; before, it said `Write this file?`.
+- The welcome screen shows a spending limit with cents, such as `$0.50`, as `/settings` does; before, it showed `$0.5`.
+- File and image sizes read KiB and MiB everywhere, such as `[image 1: shot.png, 84.2 KiB]`; before, some said KB and MB for the same units.
 - An [extension](docs/reference/extensions.md) without the `clock` door that sleeps goes on at once, whatever the length; before, a sleep of 5 seconds took about a quarter of a second of work, and a much longer one ran into the extension's time limit.
 - In a long list, such as [`/resume`](docs/reference/commands.md) in a folder with hundreds of sessions, the selection moves without delay; before, each press of an arrow key drew every row of the list.
 - When the theme that `ui.theme` names can't be used, the message also says how to [go back to the default](docs/reference/themes.md).
@@ -378,7 +381,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/undo yes` with every file under Leave alone says that nothing was undone and names `/undo overwrite`, and the task stays undoable; before, it said `undid the task`, told the model so, and `/undo overwrite` was no longer possible.
 - `/undo` takes back a rename that changes only the letter case of a name, such as `mv readme.md Readme.md`, on a disk that takes both for one name; before, macOS users' undo missed it.
 - `/undo`'s plan says that commits and staged changes stay as they are when `HEAD` or the index changed since the task began.
-- In a project too big for `/undo`, over 200 MB, Zest says so as the session opens, names the largest file or folder and suggests `.gitignore`; before, only the first task that changed files said it.
+- In a project too big for `/undo`, over 200 MiB, Zest says so as the session opens, names the largest file or folder and suggests `.gitignore`; before, only the first task that changed files said it.
 - An `edit`, `read`, `search` or `build_diff` path that is `~` or starts with `~/` is refused with what to give instead; before, an edit created a folder named `~` in the project, and a read said the file doesn't exist. `/export ~/talk` writes into your home folder; before, it created a folder named `~` too.
 - A failed edit gives its reason in plain words, such as `the disk is full` or `your account has no permission to write in its folder`; before, it named a system call and a temporary file.
 - `/export` takes a file name with spaces, with or without quotes, and puts a reply that is only a tool call under the model's name; before, the call stood under `You`.

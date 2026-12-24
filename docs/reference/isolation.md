@@ -47,7 +47,7 @@ Each `bash` call runs `docker run --rm` (or `podman run --rm`) with:
 | Container's own files | `--read-only`: outside the project and `/tmp`, a command can't write the image's files, so it can't fill the runtime's disk there |
 | Processes | `--pids-limit 1024`: at most 1024 processes and threads at once, so a fork bomb stops there. It is lower than the 2048 that Podman's `containers.conf` sets by default; Docker has none by default |
 | Cgroup namespace | `--cgroupns private`, so the probe reads the container's own `pids.max` even when the daemon's default is the host's cgroup namespace (`default-cgroupns-mode: host`) |
-| `/tmp` | a 512 MB tmpfs |
+| `/tmp` | a 512 MiB tmpfs |
 | User | your user and group ID on rootful Docker and Podman (`--user`), `--userns=keep-id` on rootless Podman, and the container's root user on rootless Docker, which maps to you |
 | Environment | `HOME=/tmp`, `LANG=C.UTF-8`, `TERM=dumb`, `GIT_TERMINAL_PROMPT=0`, `GIT_EDITOR=false`, `GIT_SEQUENCE_EDITOR=false`, `AGENT=zest`, `ZEST=1`, plus the image's own variables such as `PATH`. Your variables, the API key among them, never enter the container. The time zone is the image's, UTC unless it sets another, whatever your machine has |
 | Logs | `--log-driver none`, so the runtime keeps no copy of the output |
@@ -151,7 +151,7 @@ Commands run as your user ID, not as the image's user (except on rootless Docker
 - **Extensions' commands.** A command an extension runs through its `exec` door runs in a container like a `bash` call, but doesn't skip approval: the deny list, the allowlist and what autopilot would ask about apply to it as without `--isolate`.
 - **Extensions' files.** An extension's `files` grants are mounted only when they name `{project}`, and what the container keeps read-only (every `.git`, its hooks and the config files its settings name) is read-only through the door too, so an extension can't plant a git hook that later runs on your machine. Its other folders aren't there for it at all.
 - **Edits.** The `edit` tool writes from Zest itself on your machine, with the normal approval rules: each asks, unless autopilot is on and the edit isn't on [its short list](commands.md#autopilot).
-- **Resources.** Zest sets no CPU or memory limit; a command can use as much of them as the runtime allows. Only the number of processes is limited, to 1024, and `/tmp` to 512 MB; the container's own files are read-only.
+- **Resources.** Zest sets no CPU or memory limit; a command can use as much of them as the runtime allows. Only the number of processes is limited, to 1024, and `/tmp` to 512 MiB; the container's own files are read-only.
 
 ## Recovery after a crash
 

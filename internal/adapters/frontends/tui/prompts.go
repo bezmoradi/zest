@@ -99,8 +99,6 @@ func (m *model) actionTitle() string {
 		return "Always allow this command?"
 	case a.session:
 		return sessionAsk
-	case a.isEdit() && a.req.Action.Edit.Create && a.req.Action.Edit.Change == "":
-		return "Apply this edit?"
 	}
 	return a.req.Action.AskTitle()
 }

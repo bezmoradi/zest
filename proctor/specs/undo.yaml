@@ -656,7 +656,7 @@ scenarios:
         expect: { equal: { $.type: file, $.text: "locked\n" } }
 
   - id: un-06-too-big-project
-    name: in a project whose files git doesn't ignore are over 200 MB, Zest says before the approval that it takes no snapshots, still runs the edit once approved, records the task's snapshot_before without a snapshot and its snapshot_after with the reason, and /undo says the task can't be undone, names why, and changes nothing
+    name: in a project whose files git doesn't ignore are over 200 MiB, Zest says before the approval that it takes no snapshots, still runs the edit once approved, records the task's snapshot_before without a snapshot and its snapshot_after with the reason, and /undo says the task can't be undone, names why, and changes nothing
     steps:
       - id: notes
         do: zest.run
@@ -708,7 +708,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+before\s+this\s+task\s+\(the\s+project.s\s+files\s+that\s+git\s+doesn.t\s+ignore\s+are\s+over\s+200\s+MB,\s+so\s+Zest\s+takes\s+no\s+snapshots\s+in\s+this\s+session\),\s+so\s+/undo\s+can.t\s+take\s+this\s+task\s+back\n\n┃ Apply this edit\?.*' }
+          matches: { $.stdout_text: '(?s).*couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+before\s+this\s+task\s+\(the\s+project.s\s+files\s+that\s+git\s+doesn.t\s+ignore\s+are\s+over\s+200\s+MiB,\s+so\s+Zest\s+takes\s+no\s+snapshots\s+in\s+this\s+session\),\s+so\s+/undo\s+can.t\s+take\s+this\s+task\s+back\n\n┃ Apply this edit\?.*' }
       - id: not-yet
         do: files.read
         with: { root: project, path: "un06-${run.id}/notes.txt" }
@@ -750,7 +750,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n  the last task that changed files, "Edit for ${run.id}",\s+can.t\s+be\s+undone:\s+Zest\s+couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+around\s+it\s+\(the\s+project.s\s+files\s+that\s+git\s+doesn.t\s+ignore\s+are\s+over\s+200\s+MB,\s+so\s+Zest\s+takes\s+no\s+snapshots\s+in\s+this\s+session\)\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n  the last task that changed files, "Edit for ${run.id}",\s+can.t\s+be\s+undone:\s+Zest\s+couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+around\s+it\s+\(the\s+project.s\s+files\s+that\s+git\s+doesn.t\s+ignore\s+are\s+over\s+200\s+MiB,\s+so\s+Zest\s+takes\s+no\s+snapshots\s+in\s+this\s+session\)\n.*' }
       - id: still-edited
         do: files.read
         with: { root: project, path: "un06-${run.id}/notes.txt" }
@@ -765,7 +765,7 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/un06-${run.id}/sessions/${journal}" }
         expect:
-          matches: { $.text: '(?s).*"type":"snapshot_before","run_id":"[0-9a-f]{16}","text":"Edit for ${run.id}"\}\n.*"type":"tool_completed",[^\n]*\n.*"type":"snapshot_after","run_id":"[0-9a-f]{16}","text":"the project.s files that git doesn.t ignore are over 200 MB, so Zest takes no snapshots in this session"\}\n.*' }
+          matches: { $.text: '(?s).*"type":"snapshot_before","run_id":"[0-9a-f]{16}","text":"Edit for ${run.id}"\}\n.*"type":"tool_completed",[^\n]*\n.*"type":"snapshot_after","run_id":"[0-9a-f]{16}","text":"the project.s files that git doesn.t ignore are over 200 MiB, so Zest takes no snapshots in this session"\}\n.*' }
           excludes: { $.text: '"type":"undo"' }
       - id: requests
         do: anthropic.received
@@ -1435,7 +1435,7 @@ scenarios:
           equal: { $.count: 4, $.unmatched: 0 }
 
   - id: un-12-grows-past-limit
-    name: when a task's command makes the project's files that git doesn't ignore grow past 200 MB, Zest says after the task that it takes no snapshots in the session, and /undo says that task can't be undone, names why, and changes nothing
+    name: when a task's command makes the project's files that git doesn't ignore grow past 200 MiB, Zest says after the task that it takes no snapshots in the session, and /undo says that task can't be undone, names why, and changes nothing
     steps:
       - id: notes
         do: zest.run
@@ -1486,7 +1486,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+after\s+this\s+task\s+\(the\s+project.s\s+files\s+that\s+git\s+doesn.t\s+ignore\s+are\s+over\s+200\s+MB,\s+so\s+Zest\s+takes\s+no\s+snapshots\s+in\s+this\s+session\),\s+so\s+/undo\s+can.t\s+take\s+this\s+task\s+back\n.*' }
+          matches: { $.stdout_text: '(?s).*couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+after\s+this\s+task\s+\(the\s+project.s\s+files\s+that\s+git\s+doesn.t\s+ignore\s+are\s+over\s+200\s+MiB,\s+so\s+Zest\s+takes\s+no\s+snapshots\s+in\s+this\s+session\),\s+so\s+/undo\s+can.t\s+take\s+this\s+task\s+back\n.*' }
           contains: { $.stdout_text: "Grew for un12 ${run.id}." }
       - id: edited
         do: files.read
@@ -1513,7 +1513,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n  the last task that changed files, "Grow for ${run.id}",\s+can.t\s+be\s+undone:\s+Zest\s+couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+around\s+it\s+\(the\s+project.s\s+files\s+that\s+git\s+doesn.t\s+ignore\s+are\s+over\s+200\s+MB,\s+so\s+Zest\s+takes\s+no\s+snapshots\s+in\s+this\s+session\)\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n  the last task that changed files, "Grow for ${run.id}",\s+can.t\s+be\s+undone:\s+Zest\s+couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+around\s+it\s+\(the\s+project.s\s+files\s+that\s+git\s+doesn.t\s+ignore\s+are\s+over\s+200\s+MiB,\s+so\s+Zest\s+takes\s+no\s+snapshots\s+in\s+this\s+session\)\n.*' }
       - id: still-edited
         do: files.read
         with: { root: project, path: "un12-${run.id}/notes.txt" }
@@ -2306,7 +2306,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: un-19-resume-snapshot-fails
-    name: when the snapshot Zest takes on resume to end the task it stopped in fails, because the project grew past 200 MB while Zest was down, /undo refuses that task and names why the snapshot failed, and the journal's snapshot_after keeps the reason
+    name: when the snapshot Zest takes on resume to end the task it stopped in fails, because the project grew past 200 MiB while Zest was down, /undo refuses that task and names why the snapshot failed, and the journal's snapshot_after keeps the reason
     steps:
       - id: keep
         do: zest.run
@@ -2383,7 +2383,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /undo\n  the last task that changed files, "Crash for ${run.id}",\s+can.t\s+be\s+undone:\s+Zest\s+couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+around\s+it\s+\(the\s+project.s\s+files\s+that\s+git\s+doesn.t\s+ignore\s+are\s+over\s+200\s+MB,\s+so\s+Zest\s+takes\s+no\s+snapshots\s+in\s+this\s+session\)\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /undo\n  the last task that changed files, "Crash for ${run.id}",\s+can.t\s+be\s+undone:\s+Zest\s+couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+around\s+it\s+\(the\s+project.s\s+files\s+that\s+git\s+doesn.t\s+ignore\s+are\s+over\s+200\s+MiB,\s+so\s+Zest\s+takes\s+no\s+snapshots\s+in\s+this\s+session\)\n.*' }
       - id: still-new
         do: files.read
         with: { root: project, path: "un19-${run.id}/keep.txt" }
@@ -2398,7 +2398,7 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/un19-${run.id}/sessions/${journal}" }
         expect:
-          matches: { $.text: '(?s).*"type":"recovery",[^\n]*\n[^\n]*"type":"snapshot_after","run_id":"[0-9a-f]{16}","text":"the project.s files that git doesn.t ignore are over 200 MB, so Zest takes no snapshots in this session"\}\n.*' }
+          matches: { $.text: '(?s).*"type":"recovery",[^\n]*\n[^\n]*"type":"snapshot_after","run_id":"[0-9a-f]{16}","text":"the project.s files that git doesn.t ignore are over 200 MiB, so Zest takes no snapshots in this session"\}\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

@@ -493,7 +493,7 @@ type TooBigError struct {
 }
 
 func (e *TooBigError) Error() string {
-	return fmt.Sprintf("the project's files that git doesn't ignore are over %d MB, so Zest takes no snapshots in this session", e.Limit>>20)
+	return fmt.Sprintf("the project's files that git doesn't ignore are over %d MiB, so Zest takes no snapshots in this session", e.Limit>>20)
 }
 
 type Largest struct {

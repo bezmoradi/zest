@@ -66,9 +66,6 @@ func (a Action) AskTitle() string {
 		if a.Edit.Change != "" {
 			return "Change this file?"
 		}
-		if a.Edit.Create {
-			return "Write this file?"
-		}
 		return "Apply this edit?"
 	case ActionMCP:
 		return "Call this MCP tool?"

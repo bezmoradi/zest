@@ -682,6 +682,7 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_json.exit_code: 0
+            $.stdout_json.got.perm.params.title: Apply this edit?
             $.stdout_json.got.pending.params.update.kind: edit
             "$.stdout_json.got.pending.params.update.locations": [{ path: "${proj}/note-${run.id}.txt" }]
             "$.stdout_json.got.pending.params.update.content[0].type": diff
@@ -5141,7 +5142,7 @@ scenarios:
         expect: { equal: { $.count: 3 } }
 
   - id: acp-112-too-big-for-undo
-    name: "in a project over the 200 MB limit, an editor is told before the first change that Zest takes no snapshots and why, and the change still runs once allowed"
+    name: "in a project over the 200 MiB limit, an editor is told before the first change that Zest takes no snapshots and why, and the change still runs once allowed"
     steps:
       - id: state
         do: zest.run
@@ -5194,7 +5195,7 @@ scenarios:
         with: { command: acp, args: ["zest-home/acp101-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/acp101-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.exit_code: 0, $.stdout_json.got.idle.params.update.stopReason: end_turn }
-          matches: { $.stdout_text: '(?s).*couldn.t take a snapshot of the project before this task \(the project.s files that git doesn.t ignore are over 200 MB, so Zest takes no snapshots in this session\), so /undo can.t take this task back.*session/request_permission.*' }
+          matches: { $.stdout_text: '(?s).*couldn.t take a snapshot of the project before this task \(the project.s files that git doesn.t ignore are over 200 MiB, so Zest takes no snapshots in this session\), so /undo can.t take this task back.*session/request_permission.*' }
           absent: [$.stdout_json.error]
       - id: written
         do: files.read

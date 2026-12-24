@@ -1404,3 +1404,69 @@ scenarios:
           equal: { $.exit_code: 0 }
           excludes: { $.stdout_text: ["too narrow"] }
           matches: { $.stdout_text: '(?s).*\n\? Provider ↑↓ to move · Enter to choose\n  › Anthropic\n    OpenAI\n.*' }
+
+  - id: wl-18-spending-limit-with-cents
+    name: "with a spending limit of half a dollar in the config file, the welcome screen of a first run shows it as $0.50, as /settings does"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/wl18-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 0.5\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/wl18-${run.id}/config.toml" }
+        expect: { contains: { $.text: "max_run_cost_usd = 0.5" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-nokey", "w18-${run.id}", "100", "40", "wl18-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: providers
+        do: zest.run
+        with: { command: tmux-screen, args: ["w18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  › Anthropic\n    OpenAI\n"] }
+      - id: keep-provider
+        do: zest.run
+        with: { command: tmux, args: ["keys", "w18-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-step
+        do: zest.run
+        with: { command: tmux-screen, args: ["w18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["? API key"] }
+      - id: type-key
+        do: zest.run
+        with: { command: tmux, args: ["type", "w18-${run.id}", "proctor-welcome-key-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "w18-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: models
+        do: zest.run
+        with: { command: tmux-screen, args: ["w18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› 4 Claude Opus 5.6"] }
+      - id: keep-model
+        do: zest.run
+        with: { command: tmux, args: ["keys", "w18-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: session
+        do: zest.run
+        with: { command: tmux-screen, args: ["w18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  Spending limit $0.50 per run · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "› Ask Zest to do something\n"] }

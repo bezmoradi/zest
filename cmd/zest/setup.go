@@ -269,7 +269,7 @@ func modelDisplayName(id string) string {
 func welcomeDefaults(cfg configs.Config) string {
 	limit := "No spending limit"
 	if cfg.MaxRunCostMicroUSD > 0 {
-		limit = "Spending limit $" + configs.FormatUSD(cfg.MaxRunCostMicroUSD) + " per run"
+		limit = "Spending limit " + conversation.FormatDollars(cfg.MaxRunCostMicroUSD) + " per run"
 	}
 	effort := cfg.Effort
 	if effort == "" {

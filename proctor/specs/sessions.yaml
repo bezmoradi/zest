@@ -842,7 +842,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/id01-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
-          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT\n[0-9a-f-]+ [^\n]* UTC +Opus 5\.6 +[23]\.[0-9] MB +/[^\n]*/id01-${run.id}-big\n[0-9a-f-]+ [^\n]* UTC +Opus 5\.6 +[0-9]+\.[0-9] KB +/[^\n]*/id01-${run.id}-small\n$' }
+          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT\n[0-9a-f-]+ [^\n]* UTC +Opus 5\.6 +[23]\.[0-9] MiB +/[^\n]*/id01-${run.id}-big\n[0-9a-f-]+ [^\n]* UTC +Opus 5\.6 +[0-9]+\.[0-9] KiB +/[^\n]*/id01-${run.id}-small\n$' }
       - id: closed
         do: zest.run
         with: { command: fixture, args: [mode, "zest-home/keys/id01-${run.id}/snapshots", "0000"] }
