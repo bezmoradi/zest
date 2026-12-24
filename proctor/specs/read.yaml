@@ -1245,6 +1245,50 @@ scenarios:
         expect: { contains: { $.text: "<zest-notice>\nThe user turned builder mode on." } }
 
 tables:
+  - id: r4p-05-near-names-read-unasked
+    name: "inside the project, files whose names only resemble a credential file, auth.json outside .codex, hosts.yml outside gh, secrets.yaml, gradle.properties, local.properties and a source file with secret in its name, are read without asking"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r4p05-${run.id}-${row.key}/proj/${row.path}", "plain r4p05-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "r4p05-${run.id}-${row.key}/proj/${row.path}" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: { path: "${row.path}" } } } }
+            - { anthropic: { text: "Read ${row.key} for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["r4p05-${run.id}-${row.key}", "Read ${row.key} for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='decision'].source": inside-project
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "plain r4p05-${run.id}" }
+    columns: [case, key, path]
+    rows:
+      - [auth-json, auth-json, src/auth.json]
+      - [hosts-yml, hosts-yml, ansible/hosts.yml]
+      - [secrets-yaml, secrets-yaml, chart/secrets.yaml]
+      - [gradle-properties, gradle-properties, gradle.properties]
+      - [local-properties, local-properties, local.properties]
+      - [secret-source, secret-source, src/secret_store.go]
+
   - id: rd-12-secret-name-list
     name: inside the project, a read of each secret-looking name, SSH keys, credential files, key stores, Terraform state, .git/config and anything in .ssh or .gnupg included, and one spelled with an invisible format character that a file system can ignore, asks, so with no approval channel it is not run, and the file's text never reaches the model
     steps:
@@ -1311,3 +1355,15 @@ tables:
       - [secret-tfstate, tfstate, terraform.tfstate]
       - [secret-tfstate-backup, tfstate-backup, terraform.tfstate.backup]
       - [secret-tfvars, tfvars, prod.tfvars]
+      - [secret-vault-token, vault-token, .vault-token]
+      - [secret-credentials-db, credentials-db, gcloud/credentials.db]
+      - [secret-credentials-toml, credentials-toml, .cargo/credentials.toml]
+      - [secret-credentials-tfrc, credentials-tfrc, .terraform.d/credentials.tfrc.json]
+      - [secret-adc, adc, application_default_credentials.json]
+      - [secret-access-tokens, access-tokens, .azure/accessTokens.json]
+      - [secret-msal-cache, msal-cache, .azure/msal_token_cache.json]
+      - [secret-service-account, service-account, service-account.json]
+      - [secret-kdbx, kdbx, team.kdbx]
+      - [secret-ovpn, ovpn, office.ovpn]
+      - [secret-gh-hosts, gh-hosts, .config/gh/hosts.yml]
+      - [secret-codex-auth, codex-auth, .codex/auth.json]
