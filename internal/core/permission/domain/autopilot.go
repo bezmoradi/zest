@@ -249,6 +249,7 @@ func (s Spot) commandHold(name string, call Call) string {
 	words, args := call.Words, call.Words[1:]
 	fed := call.Args.Kind != InputNone
 	files, rewrites := rewritten(name, args)
+	packer, packs := compressors[name]
 	switch {
 	case call.Read && slices.ContainsFunc(call.ownText(), Unread):
 		return call.script(call.ownText()...).Hold()
@@ -317,6 +318,8 @@ func (s Spot) commandHold(name string, call Call) string {
 			return hold
 		}
 		return s.contentsHold(name, args, call)
+	case packs:
+		return s.compressorHold(packer, args, call)
 	case rewrites:
 		return s.writesHold(slices.Values(files), call)
 	case slices.Contains(shells, name):

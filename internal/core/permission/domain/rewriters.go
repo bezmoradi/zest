@@ -8,15 +8,10 @@ import (
 type rewriter struct {
 	when   []string
 	spares []string
-	checks []string
+	report options
 }
 
 var (
-	compressorSpares = []string{"-c", "--stdout", "--to-stdout", "-k", "--keep"}
-	compressorChecks = []string{"-l", "--list", "-t", "--test"}
-	compressorModes  = []string{"-d", "--decompress", "--uncompress", "-z", "--compress"}
-	lineEndSpares    = []string{"-i", "--info", "-n", "--newfile"}
-
 	vims       = []string{"nvim", "vi", "vim"}
 	vimOptions = options{
 		short: table(map[option][]byte{optValue: []byte("TiqtuwW"), optCode: []byte("Scs")}),
@@ -24,43 +19,51 @@ var (
 		exact: true,
 	}
 
+	ruffReport = options{
+		short: table(map[option][]byte{optTarget: []byte("o")}),
+		long:  table(map[option][]string{optTarget: {"output-file"}}),
+		exact: true,
+	}
+
 	rewriters = map[string]rewriter{
 		"autopep8":     {when: []string{"-i", "--in-place"}},
 		"awk":          {when: []string{"inplace"}},
 		"black":        {spares: []string{"--check", "--diff"}},
-		"bunzip2":      {spares: compressorSpares, checks: compressorChecks},
-		"bzip2":        {spares: compressorSpares, checks: compressorChecks},
 		"clang-format": {when: []string{"-i"}},
-		"dos2unix":     {spares: lineEndSpares},
 		"ed":           {},
 		"ex":           {},
-		"gunzip":       {spares: compressorSpares, checks: compressorChecks},
-		"gzip":         {spares: compressorSpares, checks: compressorChecks},
 		"isort":        {spares: []string{"-c", "--check", "--check-only", "--diff"}},
-		"mac2unix":     {spares: lineEndSpares},
-		"ruff":         {when: []string{"format", "--fix"}, spares: []string{"--check", "--diff"}},
+		"ruff":         {when: []string{"format", "--fix"}, spares: []string{"--check", "--diff"}, report: ruffReport},
 		"shfmt":        {when: []string{"-w", "--write"}},
 		"sponge":       {},
-		"unix2dos":     {spares: lineEndSpares},
-		"unix2mac":     {spares: lineEndSpares},
-		"unxz":         {spares: compressorSpares, checks: compressorChecks},
-		"xz":           {spares: compressorSpares, checks: compressorChecks},
 		"yapf":         {when: []string{"-i", "--in-place"}},
 	}
 )
+
+func rewritesFiles(name string) bool {
+	_, rewrites := rewritten(name, nil)
+	return rewrites
+}
 
 func rewritten(name string, args []string) (files []string, rewrites bool) {
 	if slices.Contains(vims, name) {
 		return editedByVim(args)
 	}
+	if slices.Contains(lineEnders, name) {
+		return converted(args), true
+	}
+	if c, packs := compressors[name]; packs {
+		return c.writes(args), true
+	}
 	r, known := rewriters[name]
 	if !known {
 		return nil, false
 	}
-	if slices.ContainsFunc(args, r.spared) || slices.ContainsFunc(args, r.checked) && !slices.ContainsFunc(args, setsMode) || len(r.when) > 0 && !slices.ContainsFunc(args, func(arg string) bool { return slices.Contains(r.when, arg) }) {
-		return nil, true
+	reports := r.report.joinedArguments(args).values(optTarget)
+	if slices.ContainsFunc(args, r.spared) || len(r.when) > 0 && !slices.ContainsFunc(args, func(arg string) bool { return slices.Contains(r.when, arg) }) {
+		return reports, true
 	}
-	return operands(args), true
+	return append(operands(args), reports...), true
 }
 
 func editedByVim(args []string) (files []string, edits bool) {
@@ -85,19 +88,7 @@ func editedByVim(args []string) (files []string, edits bool) {
 }
 
 func (r rewriter) spared(arg string) bool {
-	return givesOne(arg, r.spares)
-}
-
-func (r rewriter) checked(arg string) bool {
-	return givesOne(arg, r.checks)
-}
-
-func setsMode(arg string) bool {
-	return givesOne(arg, compressorModes) || slices.ContainsFunc(compressorModes, func(option string) bool { return shortened(arg, option) })
-}
-
-func givesOne(arg string, options []string) bool {
-	return slices.ContainsFunc(options, func(option string) bool {
+	return slices.ContainsFunc(r.spares, func(option string) bool {
 		return arg == option || option[1] != '-' && shortFlag(arg, option[1], "")
 	})
 }
