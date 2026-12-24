@@ -804,6 +804,10 @@ scenarios:
         with: { command: fixture, args: [path, zest-home, "-"] }
         expect: { equal: { $.exit_code: 0 } }
         save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/bm03-${run.id}/keep.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -828,7 +832,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-home, "bm03-${run.id}", "100", "40", "bm03-${run.id}"] }
+        with: { command: tmux, args: [start-in-home, "bm03-${run.id}", "160", "40", "bm03-${run.id}", "bm03-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -1528,6 +1532,14 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/bm11-${run.id}/config.toml" }
         expect: { equal: { $.type: file }, contains: { $.text: "builder = true" } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/bm11-${run.id}/keep.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "bm11-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "old\n" } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -1547,7 +1559,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-home, "bm11-${run.id}", "140", "40", "bm11-${run.id}", --autopilot] }
+        with: { command: tmux, args: [start-in-home, "bm11-${run.id}", "140", "40", "bm11-${run.id}", "bm11-${run.id}", --autopilot] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -2194,7 +2206,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: telemetry.run
-        with: { command: otel-print, args: ["Build bm18-${run.id}"], env: { ZEST_HOME: "${state}/bm18-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}" } }
+        with: { command: otel-print-in, args: ["bm18-${run.id}", "Build bm18-${run.id}"], env: { ZEST_HOME: "${state}/bm18-${run.id}", OTEL_SERVICE_NAME: "zest-${run.id}" } }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Built for ${run.id}." } }
       - id: tool
         do: otel.spans
@@ -2705,11 +2717,11 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run-complete
         do: telemetry.run
-        with: { command: otel-print, args: ["Build bm37-${run.id}"], env: { ZEST_HOME: "${state}/bm37-${run.id}", OTEL_SERVICE_NAME: "zest-a-${run.id}" } }
+        with: { command: otel-print-in, args: ["bm37-${run.id}", "Build bm37-${run.id}"], env: { ZEST_HOME: "${state}/bm37-${run.id}", OTEL_SERVICE_NAME: "zest-a-${run.id}" } }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Complete for ${run.id}." } }
       - id: run-incomplete
         do: telemetry.run
-        with: { command: otel-print, args: ["Build again bm37-${run.id}"], env: { ZEST_HOME: "${state}/bm37-${run.id}", OTEL_SERVICE_NAME: "zest-b-${run.id}" } }
+        with: { command: otel-print-in, args: ["bm37-${run.id}", "Build again bm37-${run.id}"], env: { ZEST_HOME: "${state}/bm37-${run.id}", OTEL_SERVICE_NAME: "zest-b-${run.id}" } }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Incomplete for ${run.id}." } }
       - id: complete-span
         do: otel.spans

@@ -512,7 +512,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			}
 			return nil
 		}
-		return m.takePaste(msg)
+		return tea.Batch(m.takePaste(msg), m.listFiles())
 	case picturesMsg:
 		return m.onPictures(msg)
 	case afterOpenMsg:

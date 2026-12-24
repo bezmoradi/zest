@@ -80,6 +80,7 @@ func (m *model) syncMenu() {
 	case len(m.menuItems()) > 0:
 		m.menuFor, m.menuSel, m.menuTop = typed, 0, 0
 	case !strings.HasPrefix(typed, "/theme "):
+		m.menuFor = ""
 		return
 	}
 	err := m.refreshThemeNames()

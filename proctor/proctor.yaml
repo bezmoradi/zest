@@ -3761,6 +3761,20 @@ drivers:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-print-in:
+          program: /bin/sh
+          args: [-c, 'case "$1" in "" | *[!A-Za-z0-9_-]*) echo "otel-print-in: a folder name is letters, digits, - and _, not $1" >&2; exit 64;; esac; mkdir -p "$1"; cd "$1" || exit; shift; exec zest --print --autopilot "$@"', otel-print-in]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_HEADERS, OTEL_BSP_SCHEDULE_DELAY]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         otel-leave:
           program: zest
           args: [--print]

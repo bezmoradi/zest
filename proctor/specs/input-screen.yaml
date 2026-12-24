@@ -3429,7 +3429,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n▸ /verbosity " }
+          contains: { $.stdout_text: "\n▸ /zest " }
           excludes: { $.stdout_text: "▸ /allowlist-defaults" }
       - id: down
         do: zest.run
@@ -3442,7 +3442,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n▸ /allowlist-defaults " }
-          excludes: { $.stdout_text: "▸ /verbosity" }
+          excludes: { $.stdout_text: "▸ /zest" }
 
   - id: ins-42-theme-hint-sees-new-theme-file
     name: a theme file added while Zest runs shows in the /theme argument hint as soon as /theme and a space are typed, without /help or the picker
@@ -10382,3 +10382,183 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.unmatched": 0, "$.count": 1}, "matches": {"$.entries[0].body.messages[0].content[0].text": "^(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){99}1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\nEND(?:1\\n2\\n3\\n4\\n5\\n6\\n7\\n8\\n9\\n0\\n){100}END$"}}
+
+  - id: ins-191-pasted-list-starts-at-its-first-row
+    name: "the / list and the @ list start at their first row again when the same text is pasted after the input was cleared, whatever row was selected before"
+    steps:
+      - id: file-a
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ins191-${run.id}/zz/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-a-there
+        do: files.read
+        with: { root: project, path: "ins191-${run.id}/zz/a.txt" }
+        expect: { equal: { $.text: "a\n" } }
+      - id: file-b
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ins191-${run.id}/zz/b.txt", "b\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-b-there
+        do: files.read
+        with: { root: project, path: "ins191-${run.id}/zz/b.txt" }
+        expect: { equal: { $.text: "b\n" } }
+      - id: file-c
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ins191-${run.id}/zz/c.txt", "c\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-c-there
+        do: files.read
+        with: { root: project, path: "ins191-${run.id}/zz/c.txt" }
+        expect: { equal: { $.text: "c\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "ins191-${run.id}", "120", "50", "ins191-${run.id}", "ins191-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["ins191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: slash
+        do: zest.run
+        with: { command: tmux, args: ["paste", "ins191-${run.id}", "/re"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: slash-list
+        do: zest.run
+        with: { command: tmux-screen, args: ["ins191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n▸ /read-only"] } }
+      - id: slash-down
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "ins191-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: slash-second
+        do: zest.run
+        with: { command: tmux-screen, args: ["ins191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n▸ /reload"] } }
+      - id: slash-clear
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "ins191-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: slash-cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["ins191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: slash-again
+        do: zest.run
+        with: { command: tmux, args: ["paste", "ins191-${run.id}", "/re"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: slash-first
+        do: zest.run
+        with: { command: tmux-screen, args: ["ins191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n▸ /read-only"] } }
+      - id: slash-clear-again
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "ins191-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: slash-gone
+        do: zest.run
+        with: { command: tmux-screen, args: ["ins191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: at
+        do: zest.run
+        with: { command: tmux, args: ["paste", "ins191-${run.id}", "@zz/"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: at-list
+        do: zest.run
+        with: { command: tmux-screen, args: ["ins191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n▸ zz/a.txt"] } }
+      - id: at-down
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "ins191-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: at-second
+        do: zest.run
+        with: { command: tmux-screen, args: ["ins191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n▸ zz/b.txt"] } }
+      - id: at-clear
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "ins191-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: at-cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["ins191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: at-again
+        do: zest.run
+        with: { command: tmux, args: ["paste", "ins191-${run.id}", "@zz/"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: at-first
+        do: zest.run
+        with: { command: tmux-screen, args: ["ins191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n▸ zz/a.txt"] } }
+      - id: at-clear-again
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "ins191-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: at-gone
+        do: zest.run
+        with: { command: tmux-screen, args: ["ins191-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+
+  - id: ins-107-keys-that-reach-zest-together
+    name: "Enter, the down arrow and Enter that reach Zest at one moment, as over a slow connection, open the panel and choose its second row: an Enter with a key behind it that types nothing is a key press, not a pasted line break"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "ins107-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: command
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /settings\n" }
+      - id: together
+        do: zest.run
+        with: { command: tmux, args: [hex-string, "s-${run.id}", "0d1b5b420d"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-row-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Builder · ↑↓ to move · Enter to choose · Esc to go back" }

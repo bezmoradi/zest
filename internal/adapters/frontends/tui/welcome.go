@@ -582,10 +582,8 @@ func (w *welcome) modelRows() []string {
 
 func (w *welcome) indentedChoices(choices []settingChoice, pick int) []string {
 	var out []string
-	for _, row := range choiceRows(w.th, choices, pick, w.width-2) {
-		for _, line := range row {
-			out = append(out, "  "+line)
-		}
+	for _, line := range choiceRows(w.th, choices, pick, w.width-2).all() {
+		out = append(out, "  "+line)
 	}
 	return out
 }

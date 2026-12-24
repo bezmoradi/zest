@@ -263,7 +263,7 @@ func (m *model) settingRows() []settingRow {
 		rows = append(rows, settingRow{kind: settingNotify, value: m.cfg.Notify.setting})
 	}
 	slices.SortStableFunc(rows, func(a, b settingRow) int { return byName(settingLabels[a.kind], settingLabels[b.kind]) })
-	return append(rows, settingRow{kind: settingAdvanced, value: advancedRow})
+	return append(rows, settingRow{kind: settingAdvanced})
 }
 
 func byName(a, b string) int {
@@ -1051,15 +1051,19 @@ func (m *model) panelLines() []string {
 		rows := m.settingRows()
 		p.row = min(p.row, len(rows)-1)
 		lines = append(lines, wrapSpans([]span{{"Settings", th.strong}, {separator + "saved in ", th.muted}, {shortPath(m.reveal(m.cfg.Settings.File()), m.home), th.muted}}, m.width)...)
-		shown := make([][]string, 0, len(rows))
-		for i, r := range rows {
+		shown := newRowList(len(rows), func(i int) []string {
+			r := rows[i]
 			lead, style := span{"  ", th.plain}, th.plain
 			if i == p.row {
 				lead, style = span{glyphUser + " ", th.accentRegular}, th.accentRegular
 			}
 			label := settingLabels[r.kind]
-			shown = append(shown, []string{fit(spans(lead, span{label + strings.Repeat(" ", panelLabel-cellWidth(label)), style}, span{r.value, th.plain}), m.width)})
-		}
+			value := r.value
+			if r.kind == settingAdvanced {
+				value = firstFitting(advancedRow, m.width-2-panelLabel)
+			}
+			return []string{fit(spans(lead, span{label + strings.Repeat(" ", panelLabel-cellWidth(label)), style}, span{value, th.plain}), m.width)}
+		})
 		keys := wrapSpans([]span{{panelRowsKeys, th.muted}}, m.width)
 		lines = append(lines, m.visibleRows(shown, p.row, len(lines)+len(keys))...)
 		return append(lines, keys...)
@@ -1112,7 +1116,7 @@ func (m *model) panelLines() []string {
 	return lines
 }
 
-func (m *model) visibleChoices(rows [][]string, head int) []string {
+func (m *model) visibleChoices(rows rowList, head int) []string {
 	p := m.panel
 	if p.note != "" {
 		head += len(wrapSpans([]span{{p.note, m.th.muted}}, m.width))
@@ -1120,36 +1124,70 @@ func (m *model) visibleChoices(rows [][]string, head int) []string {
 	return m.visibleRows(rows, p.pick, head)
 }
 
-func (m *model) visibleRows(rows [][]string, pick, reserved int) []string {
+type rowList struct {
+	drawn [][]string
+	draw  func(int) []string
+}
+
+func newRowList(count int, draw func(int) []string) rowList {
+	return rowList{drawn: make([][]string, count), draw: draw}
+}
+
+func (l rowList) row(i int) []string {
+	if l.drawn[i] == nil {
+		l.drawn[i] = l.draw(i)
+	}
+	return l.drawn[i]
+}
+
+func (l rowList) all() []string {
+	var lines []string
+	for i := range l.drawn {
+		lines = append(lines, l.row(i)...)
+	}
+	return lines
+}
+
+func (l rowList) firstWithin(room, last, first int) int {
+	used := len(l.row(last))
+	for last > first && used+len(l.row(last-1)) <= room {
+		last--
+		used += len(l.row(last))
+	}
+	return last
+}
+
+func (l rowList) endsWithin(room, first int) bool {
+	used := 0
+	for i := first; i < len(l.drawn); i++ {
+		if used += len(l.row(i)); used > room {
+			return false
+		}
+	}
+	return true
+}
+
+func (m *model) visibleRows(rows rowList, pick, reserved int) []string {
 	p := m.panel
 	if p.problem != "" {
 		reserved += len(problemRows(m.th, p.problem, m.width))
 	}
 	room := max(m.approvalRoom()-reserved, 1)
-	pick = min(max(pick, 0), len(rows)-1)
-	p.top = min(p.top, pick)
-	for p.top < pick && linesIn(rows[p.top:pick+1]) > room {
-		p.top++
-	}
-	for p.top > 0 && linesIn(rows[p.top-1:]) <= room {
-		p.top--
+	last := len(rows.drawn) - 1
+	pick = min(max(pick, 0), last)
+	p.top = rows.firstWithin(room, pick, min(p.top, pick))
+	if rows.endsWithin(room, p.top) {
+		p.top = rows.firstWithin(room, last, 0)
 	}
 	var out []string
-	for _, row := range rows[p.top:] {
+	for i := p.top; i <= last; i++ {
+		row := rows.row(i)
 		if len(out) > 0 && len(out)+len(row) > room {
 			break
 		}
 		out = append(out, row...)
 	}
 	return out
-}
-
-func linesIn(rows [][]string) int {
-	n := 0
-	for _, row := range rows {
-		n += len(row)
-	}
-	return n
 }
 
 const (
@@ -1192,10 +1230,10 @@ func choicesWidth(widths []int) int {
 	return total
 }
 
-func choiceRows(th theme, choices []settingChoice, pick, width int) [][]string {
+func choiceRows(th theme, choices []settingChoice, pick, width int) rowList {
 	widths, wrapped, stacked := choiceWidths(choices, width)
-	rows := make([][]string, 0, len(choices))
-	for i, c := range choices {
+	return newRowList(len(choices), func(i int) []string {
+		c := choices[i]
 		lead, style := span{"  ", th.plain}, th.plain
 		if i == pick {
 			lead, style = span{glyphUser + " ", th.accentRegular}, th.accentRegular
@@ -1203,8 +1241,7 @@ func choiceRows(th theme, choices []settingChoice, pick, width int) [][]string {
 		if stacked {
 			row := stackedChoiceRow(th, c.cols, lead, span{c.cols[0], style}, width)
 			row = append(row, openingRow(th, c.opening, width)...)
-			rows = append(rows, append(row, stackedLines(th, c.note, width)...))
-			continue
+			return append(row, stackedLines(th, c.note, width)...)
 		}
 		beside := width-choicesWidth(widths) >= choiceGap+minWrappedColumn
 		cells := make([][]string, len(c.cols))
@@ -1248,9 +1285,8 @@ func choiceRows(th theme, choices []settingChoice, pick, width int) [][]string {
 		if c.note != "" {
 			row = append(row, noteRows(th, c.note, 2+widths[0]+choiceGap, width)...)
 		}
-		rows = append(rows, row)
-	}
-	return rows
+		return row
+	})
 }
 
 const stackedChoiceIndent = "    "

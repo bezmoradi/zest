@@ -87,7 +87,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	opts.auto = flagOrConfig(opts.auto, opts.autoSet, cfg.Autopilot)
 	opts.readOnly = flagOrConfig(opts.readOnly, opts.readOnlySet, cfg.ReadOnly)
 	themes := newThemeFiles(cfg.Paths)
-	theme, err := loadTheme(themes, cfg.Theme)
+	theme, err := themeAtStart(cfg)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}

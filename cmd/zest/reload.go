@@ -93,6 +93,14 @@ func loadTheme(themes themeFiles, name string) (tui.Theme, error) {
 	return theme, nil
 }
 
+func themeAtStart(cfg configs.Config) (tui.Theme, error) {
+	theme, err := loadTheme(newThemeFiles(cfg.Paths), cfg.Theme)
+	if err != nil {
+		return tui.Theme{}, fmt.Errorf("%w; zest config set %s default goes back to the default theme", err, themeKey)
+	}
+	return theme, nil
+}
+
 type reloadTiming int
 
 const (
