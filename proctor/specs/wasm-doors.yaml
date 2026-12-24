@@ -40,7 +40,7 @@ tables:
     rows:
       - [ext-98-doors, doors, doors-probe, "[\"env:GITHUB_TOKEN\", \"clock\", \"random\"]", "^exit code: 0\nstdout:\nGITHUB_TOKEN=\"wx-github-token-dummy\" set=true WX_OTHER=\"\" set=false real-clock=true random=[0-9a-f]{32} err=<nil>\nstderr: empty\nFiltered by the extension probe \\([0-9]+ → [0-9]+ bytes\\)\\."]
   - id: ext-98-none
-    name: an extension holding none of env, clock and random sees no variable, wazero's fake clock and the same random bytes in every run
+    name: an extension holding none of env, clock and random sees no variable, the fake clock and the same random bytes in every run
     steps:
       - id: answer
         do: anthropic.respond
@@ -154,6 +154,43 @@ tables:
     columns: [case, key, module, grants, content]
     rows:
       - [ext-99-fake, fake, sleep5-fake, "[]", "slept-fake-"]
+  - id: ext-99-fake-day
+    name: "without clock an extension that sleeps 24 hours goes on at once, with its wall clock and its monotonic clock moved on by the 24 hours, so the filter finishes inside its 2 s timeout"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo slept-day-${run.id}" } } } }
+            - { anthropic: { text: "Slept day ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["ext-99-day-${run.id}", sleeper, "wasm:sleep-day-fake", pin, "grants = []\noutput_filter = { tools = [\"bash\"] }"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["ext-99-day-${run.id}", project, --autopilot, "Sleep day ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[?@.type=='assistant_text'].text": "Slept day ${run.id}."
+            "$.stdout_json.records[?@.type=='extension_run'].extension": sleeper
+            "$.stdout_json.records[?@.type=='extension_run'].status": replaced
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["slept-day-${run.id}\n", "slept 24h0m0s\n"] }
+    columns: [case]
+    rows:
+      - [ext-99-fake-day]
   - id: ext-97
     name: a hand-written grant of a variable Zest keeps from the programs it starts, of a folder in /proc, /sys or /dev, or of /state beside the state door, refuses the entry before anything is sent, naming the grant
     steps:

@@ -102,7 +102,7 @@ type request struct {
 	} `json:"tool"`
 }
 
-var kindVariants = map[string]bool{"keep-failures": true, "keep": true, "tag-a": true, "tag-b": true, "guard": true, "spin": true, "spin-slow": true, "oom": true, "bad": true, "error": true, "exit3": true, "say-exit3": true, "too-long": true, "json-tools": true, "echo-input": true, "every-source": true, "doors-probe": true, "sleep5": true, "door-runner": true, "door-tool": true, "hostile": true, "key-probe": true, "rm-hint": true, "check-warn": true, "check-block": true, "check-echo": true, "tagged-tool": true}
+var kindVariants = map[string]bool{"keep-failures": true, "keep": true, "tag-a": true, "tag-b": true, "guard": true, "spin": true, "spin-slow": true, "oom": true, "bad": true, "error": true, "exit3": true, "say-exit3": true, "too-long": true, "json-tools": true, "echo-input": true, "every-source": true, "doors-probe": true, "sleep5": true, "sleep-day": true, "door-runner": true, "door-tool": true, "hostile": true, "key-probe": true, "rm-hint": true, "check-warn": true, "check-block": true, "check-echo": true, "tagged-tool": true}
 
 func describeKinds(d *description) {
 	if !kindVariants[variant] {
@@ -141,7 +141,7 @@ func describeKinds(d *description) {
 		d.Kinds = map[string]any{"output_filter": filter, "command_check": empty, "edit_check": empty, "tool": toolKind{Tools: []tool{{Name: "run", Description: "Run the extension's tool.", InputSchema: map[string]any{"type": "object"}}}}}
 	}
 	switch variant {
-	case "spin", "sleep5":
+	case "spin", "sleep5", "sleep-day":
 		d.Resources.TimeoutSeconds = 2
 	case "oom":
 		d.Resources.MemoryMiB = 16
@@ -281,6 +281,10 @@ func filter(req request) {
 	case "sleep5":
 		time.Sleep(5 * time.Second)
 		out = text
+	case "sleep-day":
+		fellAsleep := time.Now().Round(0)
+		time.Sleep(24 * time.Hour)
+		out = fmt.Sprintf("%sslept %s\n", text, time.Now().Round(0).Sub(fellAsleep).Truncate(time.Minute))
 	case "tag-a", "tag-b":
 		out = strings.TrimRight(text, "\n") + "[" + strings.TrimPrefix(variant, "tag-") + "]\n"
 	default:

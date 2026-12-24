@@ -4,6 +4,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- An [extension](docs/reference/extensions.md) without the `clock` door that sleeps goes on at once, whatever the length; before, a sleep of 5 seconds took about a quarter of a second of work, and a much longer one ran into the extension's time limit.
 - In a long list, such as [`/resume`](docs/reference/commands.md) in a folder with hundreds of sessions, the selection moves without delay; before, each press of an arrow key drew every row of the list.
 - When the theme that `ui.theme` names can't be used, the message also says how to [go back to the default](docs/reference/themes.md).
 - At 40 columns, the last row of `/settings` reads `less common settings` instead of a cut-off sentence.
