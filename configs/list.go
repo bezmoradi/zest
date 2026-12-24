@@ -83,7 +83,7 @@ func AddListEntry(ctx context.Context, src Sources, key, value string) (ListChan
 	change := ListChange{Entry: label}
 	var asked []permission.Entry
 	path, wrote, err := editList(ctx, src, key, func(data []byte, old User, blank bool) ([]byte, error) {
-		if slices.Contains(listLabels(key, old), label) || (name != "" && slices.Contains(entryNames(key, old), name)) {
+		if holdsEntry(key, old, block, label) || (name != "" && slices.Contains(entryNames(key, old), name)) {
 			return nil, &ValueError{Problem: fmt.Sprintf("%s already holds %s; nothing was written", key, label)}
 		}
 		return addEntry(data, blank, key, block)
@@ -339,7 +339,7 @@ func findEntry(key, which string, old User, labels []string) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if i := slices.Index(labels, typedRule(entry)); i >= 0 {
+		if i := slices.IndexFunc(rules(key, old), entry.Equal); i >= 0 {
 			return i, nil
 		}
 		return 0, &ValueError{Problem: fmt.Sprintf("%s holds no %s; zest config show lists its entries", key, typedRule(entry))}
@@ -353,6 +353,25 @@ func findEntry(key, which string, old User, labels []string) (int, error) {
 	return 0, &ValueError{Problem: fmt.Sprintf("%s has no entry named %s; zest config show lists them", key, Quote(which))}
 }
 
+func holdsEntry(key string, u User, block, label string) bool {
+	if slices.Contains(patternKeys, key) {
+		return slices.Contains(renderList(key, u), block)
+	}
+	return slices.Contains(listLabels(key, u), label)
+}
+
+func rules(key string, u User) []permission.Entry {
+	switch key {
+	case allowKey:
+		return u.Allow
+	case denyKey:
+		return u.Deny
+	case askKey:
+		return u.Ask
+	}
+	return nil
+}
+
 func entryCount(n int) string {
 	if n == 1 {
 		return "1 entry"
@@ -362,12 +381,13 @@ func entryCount(n int) string {
 
 func listLabels(key string, u User) []string {
 	switch key {
-	case allowKey:
-		return typedRules(u.Allow)
-	case denyKey:
-		return typedRules(u.Deny)
-	case askKey:
-		return typedRules(u.Ask)
+	case allowKey, denyKey, askKey:
+		list := rules(key, u)
+		out := make([]string, len(list))
+		for i, e := range list {
+			out[i] = typedRule(e)
+		}
+		return out
 	case hooksKey:
 		out := make([]string, len(u.Hooks))
 		for i, h := range u.Hooks {
@@ -398,14 +418,6 @@ func entryNames(key string, u User) []string {
 		for _, s := range u.MCPServers {
 			out = append(out, s.Name)
 		}
-	}
-	return out
-}
-
-func typedRules(list []permission.Entry) []string {
-	out := make([]string, len(list))
-	for i, e := range list {
-		out[i] = typedRule(e)
 	}
 	return out
 }
@@ -442,7 +454,9 @@ func renderList(key string, u User) []string {
 			out = append(out, fmt.Sprintf("%#v", s))
 		}
 	default:
-		out = listLabels(key, u)
+		for _, e := range rules(key, u) {
+			out = append(out, e.String())
+		}
 	}
 	return out
 }

@@ -616,6 +616,111 @@ scenarios:
         expect:
           contains: { $.text: ['prefix = ["git", "submodule", "foreach"]', 'prefix = ["git", "bisect", "start"]'] }
 
+  - id: r4c-13-entries-that-read-like-another-rule
+    name: a config file with an entry that would read like another rule once typed, one whose last word is a literal *, one word that holds a space or an empty word, is refused by zest permissions and zest config add and remove with the entry named, so neither changes the wrong rule, and the file stays as it was
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: star
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/r4c13-star-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"npm\", \"*\"], { prefix = [\"npm\"] }]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: star-add
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "npm *"], env: { ZEST_HOME: "${state}/cfg/r4c13-star-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.allow entry 1: word 2, \"*\", isn't one plain word" }
+      - id: star-remove
+        do: zest.run
+        with: { command: permissions-cmd, args: [remove, allow, "npm *"], env: { ZEST_HOME: "${state}/cfg/r4c13-star-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.allow entry 1: word 2, \"*\", isn't one plain word" }
+      - id: star-config-add
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow, "npm *"], env: { ZEST_HOME: "${state}/cfg/r4c13-star-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.allow entry 1: word 2, \"*\", isn't one plain word" }
+      - id: star-config-remove
+        do: zest.run
+        with: { command: config-remove, args: [permissions.allow, "npm *"], env: { ZEST_HOME: "${state}/cfg/r4c13-star-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.allow entry 1: word 2, \"*\", isn't one plain word" }
+      - id: star-kept
+        do: files.read
+        with: { root: state, path: "cfg/r4c13-star-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"npm\", \"*\"], { prefix = [\"npm\"] }]\n" } }
+      - id: space
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/r4c13-space-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"npm\", \"test\"], [\"npm test\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: space-add
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, deny, "npm test"], env: { ZEST_HOME: "${state}/cfg/r4c13-space-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.deny entry 2: word 1, \"npm test\", isn't one plain word" }
+      - id: space-remove
+        do: zest.run
+        with: { command: permissions-cmd, args: [remove, deny, "npm test"], env: { ZEST_HOME: "${state}/cfg/r4c13-space-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.deny entry 2: word 1, \"npm test\", isn't one plain word" }
+      - id: space-config-add
+        do: zest.run
+        with: { command: config-add, args: [permissions.deny, "npm test"], env: { ZEST_HOME: "${state}/cfg/r4c13-space-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.deny entry 2: word 1, \"npm test\", isn't one plain word" }
+      - id: space-config-remove
+        do: zest.run
+        with: { command: config-remove, args: [permissions.deny, "npm test"], env: { ZEST_HOME: "${state}/cfg/r4c13-space-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.deny entry 2: word 1, \"npm test\", isn't one plain word" }
+      - id: space-kept
+        do: files.read
+        with: { root: state, path: "cfg/r4c13-space-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\ndeny = [[\"npm\", \"test\"], [\"npm test\"]]\n" } }
+      - id: empty
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/r4c13-empty-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nask = [[\"npm\"], [\"npm\", \"\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: empty-add
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, ask, "npm"], env: { ZEST_HOME: "${state}/cfg/r4c13-empty-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.ask entry 2: word 2 is empty" }
+      - id: empty-remove
+        do: zest.run
+        with: { command: permissions-cmd, args: [remove, ask, "npm"], env: { ZEST_HOME: "${state}/cfg/r4c13-empty-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.ask entry 2: word 2 is empty" }
+      - id: empty-config-add
+        do: zest.run
+        with: { command: config-add, args: [permissions.ask, "npm"], env: { ZEST_HOME: "${state}/cfg/r4c13-empty-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.ask entry 2: word 2 is empty" }
+      - id: empty-config-remove
+        do: zest.run
+        with: { command: config-remove, args: [permissions.ask, "npm"], env: { ZEST_HOME: "${state}/cfg/r4c13-empty-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "permissions.ask entry 2: word 2 is empty" }
+      - id: empty-kept
+        do: files.read
+        with: { root: state, path: "cfg/r4c13-empty-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nask = [[\"npm\"], [\"npm\", \"\"]]\n" } }
+
   - id: pm-07-terminal-add-and-remove-rules
     name: zest permissions add and remove change permissions.allow, deny and ask in config.toml as zest config add and remove do, by the rule or its number, and refuse a list other than allow, deny or ask, a rule that isn't there and a rule Zest can't write with exit 2, writing nothing
     steps:
