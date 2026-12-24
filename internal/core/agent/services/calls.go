@@ -238,6 +238,7 @@ type toolRun struct {
 	saved   *savedOutput
 	started time.Time
 	filters []domain.ActiveExtension
+	commits committing
 }
 
 func (rn *run) call(resp conversation.Response, call conversation.ToolCall, later []conversation.ToolCall) (domain.Outcome, *halt) {
@@ -447,6 +448,7 @@ func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
 	prepared := a.prepared
 	prepared.HardenGit = a.decision.HardenGit
 	rn.trace("tool_start", "call_id", a.id, "tool", a.prepared.Tool)
+	commits := rn.watchCommits(a)
 	started := time.Now()
 	out, err := a.tool.Execute(ctx, prepared, hooks)
 	if a.background && (err != nil || out.Status != domain.StatusCompleted) {
@@ -457,7 +459,7 @@ func (rn *run) runTool(ctx context.Context, a *admittedCall) toolRun {
 	if out.Extension != nil {
 		err = errors.Join(err, rn.doorsEnded(hooks.Scope, out.Extension.Entry))
 	}
-	return toolRun{out: out, err: err, saved: saved, started: started, filters: filters}
+	return toolRun{out: out, err: err, saved: saved, started: started, filters: filters, commits: commits}
 }
 
 func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
@@ -476,6 +478,9 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 			return out, h
 		}
 	} else if h := rn.noteSaved(a.id, r.saved, &out); h != nil {
+		return out, h
+	}
+	if h := rn.nameCommitted(a.id, r.commits); h != nil {
 		return out, h
 	}
 	rn.noteUnsure(a.prepared.Action, out)

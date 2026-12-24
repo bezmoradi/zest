@@ -251,6 +251,7 @@ func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, er
 		Tracer:       rn.deps.Tracer,
 		Notes:        rn.deps.BuilderNotes,
 		Watch:        rn.deps.Watch,
+		Commits:      rn.deps.Commits,
 		Instructions: rn.deps.Instructions,
 		Filters:      rn.deps.Filters,
 		Checks:       rn.deps.Checks,

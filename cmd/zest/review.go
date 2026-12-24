@@ -56,6 +56,10 @@ func newReviewChanges(cfg configs.Config) gitrepo.Finder {
 	return gitrepo.Finder{Env: commandEnv(cfg), Own: own.holds, Git: reviewGit}
 }
 
+func newCommits(cfg configs.Config) gitrepo.Commits {
+	return gitrepo.Commits{Env: commandEnv(cfg), Git: gitConfigGit}
+}
+
 func reviewGit(ctx context.Context, root string) (string, error) {
 	path, trap, err := trustedGit(ctx, root)
 	if trap != "" {

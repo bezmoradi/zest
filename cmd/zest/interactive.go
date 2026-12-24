@@ -333,6 +333,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Outputs:            store,
 		Tracer:             tel.tracer(tracerOf(tw)),
 		Changes:            newReviewChanges(cfg),
+		Commits:            newCommits(cfg),
 		Reviews:            store,
 		ReviewPrompts:      prompts,
 		MergeTool:          mergedfindings.Tool{},

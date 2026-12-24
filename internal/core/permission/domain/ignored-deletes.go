@@ -145,7 +145,7 @@ func (s Spot) insideHold(written, folder string, reaches deletesInside) string {
 			return fs.SkipDir
 		}
 		if entry.IsDir() {
-			if rebuiltFolder(entry.Name()) {
+			if !s.countsRebuilt && rebuiltFolder(entry.Name()) {
 				return fs.SkipDir
 			}
 			if _, pruned := reaches(rel, entry); pruned {
@@ -154,7 +154,7 @@ func (s Spot) insideHold(written, folder string, reaches deletesInside) string {
 			return nil
 		}
 		finding := ignored()
-		if finding == (IgnoreFinding{}) || slices.ContainsFunc(rebuiltFiles, func(pattern string) bool { return globMatches(pattern, entry.Name()) }) {
+		if finding == (IgnoreFinding{}) || !s.countsRebuilt && slices.ContainsFunc(rebuiltFiles, func(pattern string) bool { return globMatches(pattern, entry.Name()) }) {
 			return nil
 		}
 		if deleted, _ := reaches(rel, entry); !deleted {
@@ -205,7 +205,7 @@ func (s Spot) matches(path string, settings GlobSettings) (targets []string, who
 
 func (s Spot) rebuilt(root, path string) bool {
 	rel, err := filepath.Rel(root, path)
-	if err != nil {
+	if err != nil || s.countsRebuilt {
 		return false
 	}
 	parts := strings.Split(filepath.ToSlash(rel), "/")

@@ -35,6 +35,28 @@ var (
 			optOnlyFiles:   {"include"},
 		}),
 	}
+
+	ripgrepOptions = options{
+		exact: true,
+		short: table(map[option][]byte{
+			optValue: []byte("ABCEMTdjmrt"), optPattern: []byte("e"), optPatternFile: []byte("f"), optLists: []byte("l"), optGlob: []byte("g"), optHidden: []byte("."), optUnrestricted: []byte("u"),
+		}),
+		long: table(map[option][]string{
+			optValue: {
+				"after-context", "before-context", "color", "colors", "context", "context-separator", "dfa-size-limit", "encoding", "engine", "field-context-separator", "field-match-separator",
+				"hostname-bin", "hyperlink-format", "iglob", "ignore-file", "max-columns", "max-count", "max-depth", "max-filesize", "path-separator", "pre", "pre-glob", "regex-size-limit",
+				"replace", "sort", "sortr", "threads", "type", "type-add", "type-clear", "type-not",
+			},
+			optPattern:      {"regexp"},
+			optPatternFile:  {"file"},
+			optLists:        {"files", "files-with-matches", "files-without-match"},
+			optGlob:         {"glob"},
+			optHidden:       {"hidden"},
+			optUnrestricted: {"unrestricted"},
+		}),
+	}
+	ripgrepTypes = []string{"-t", "--type"}
+	anyDepthEnds = []string{"/**", "/*", "/"}
 )
 
 func (s Spot) listedFiles(stages [][]string) (fileList, bool) {
@@ -70,6 +92,8 @@ func (s Spot) printedBy(words []string) (fileList, bool) {
 		return s.foundFiles(args)
 	case slices.Contains(grepNames, name):
 		return grepFiles(args)
+	case name == "rg":
+		return ripgrepFiles(args)
 	}
 	return fileList{}, false
 }
@@ -139,16 +163,61 @@ func grepFiles(args []string) (fileList, bool) {
 		expr = append(expr, "!", "-name", name)
 	}
 	if only := named(given.values(optOnlyFiles)); len(only) > 0 {
-		expr = append(expr, "(")
-		for i, name := range only {
-			if i > 0 {
-				expr = append(expr, "-o")
-			}
-			expr = append(expr, "-name", name)
-		}
-		expr = append(expr, ")")
+		expr = append(expr, anyNamed(only)...)
 	}
 	return fileList{find: findCommand{starts: starts, expr: append(expr, findDeletes)}, bare: bare}, true
+}
+
+func ripgrepFiles(args []string) (fileList, bool) {
+	given := ripgrepOptions.joinedArguments(args)
+	hidden := given.has(optHidden) || len(given.values(optUnrestricted)) > 1
+	typed := slices.ContainsFunc(args, func(arg string) bool {
+		return slices.ContainsFunc(ripgrepTypes, func(option string) bool { return strings.HasPrefix(arg, option) && !strings.HasPrefix(arg, "--type-") })
+	})
+	if !hidden || typed || !given.has(optLists) {
+		return fileList{}, false
+	}
+	starts := given.operands
+	if !given.has(optPattern) && !given.has(optPatternFile) && !slices.Contains(args, "--files") {
+		starts = starts[min(1, len(starts)):]
+	}
+	bare := len(starts) == 0
+	if bare {
+		starts = []string{"."}
+	}
+	var skipped, only []string
+	for _, glob := range named(given.values(optGlob)) {
+		glob, skips := strings.CutPrefix(glob, "!")
+		name := strings.TrimPrefix(strings.TrimPrefix(glob, anyFolderAbove), "/")
+		if skips {
+			for _, end := range anyDepthEnds {
+				name = strings.TrimSuffix(name, end)
+			}
+			skipped = append(skipped, name)
+			continue
+		}
+		only = append(only, name)
+	}
+	var expr []string
+	for _, name := range skipped {
+		expr = append(expr, "-name", name, "-prune", "-o")
+	}
+	expr = append(expr, "-type", "f")
+	if len(only) > 0 && !slices.ContainsFunc(only, func(name string) bool { return strings.Contains(name, "/") }) {
+		expr = append(expr, anyNamed(only)...)
+	}
+	return fileList{find: findCommand{starts: starts, expr: append(expr, findDeletes)}, bare: bare}, true
+}
+
+func anyNamed(names []string) []string {
+	out := []string{"("}
+	for i, name := range names {
+		if i > 0 {
+			out = append(out, "-o")
+		}
+		out = append(out, "-name", name)
+	}
+	return append(out, ")")
 }
 
 func named(patterns []string) []string {

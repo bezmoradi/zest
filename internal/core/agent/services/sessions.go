@@ -26,6 +26,7 @@ type SessionDeps struct {
 	Tracer       contracts.Tracer
 
 	Changes            ports.ChangeFinder
+	Commits            ports.CommitReader
 	Reviews            sessionports.ReviewStore
 	ReviewPrompts      []domain.ReviewerPrompt
 	ReviewInstructions ports.ProjectInstructions
@@ -191,6 +192,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		Tracer:          s.deps.Tracer,
 
 		Changes:            s.deps.Changes,
+		Commits:            s.deps.Commits,
 		ReviewTools:        sess.workspace.ReviewTools,
 		ReviewPrompts:      s.deps.ReviewPrompts,
 		ReviewInstructions: s.deps.ReviewInstructions,

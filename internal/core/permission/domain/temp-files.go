@@ -26,18 +26,21 @@ var (
 	tempPlace     = regexp.MustCompile("^\\$(?:TMPDIR|\\{TMPDIR(?:%/|:?-(/[^$`{}*?\\[]*))?\\})(?:/([^$`{}*?\\[]*))?$")
 	shellSets     = []string{"_", "BASH_REMATCH", "COPROC", "DIRSTACK", "FUNCNAME", "LINENO", "MAPFILE", "OLDPWD", "OPTARG", "OPTIND", "PIPESTATUS", "PWD", "RANDOM", "REPLY", "SECONDS"}
 	namedVariable = regexp.MustCompile(`\$\{?([A-Za-z_]\w*|[0-9@*])`)
+	unsplitPath   = regexp.MustCompile(`^(?:/[A-Za-z0-9/_.+-]*)?$`)
+	unsplitWord   = regexp.MustCompile(`^[A-Za-z0-9/_.+=:%${}-]*$`)
 	tempFlags     = map[string]bool{"d": true, "directory": true, "q": true, "quiet": true}
 )
 
 type TempFile struct {
 	Paths  []string
 	Folder bool
+	Whole  bool
 	Below  string
 	Copied []string
 }
 
 func (t TempFile) Or(other TempFile) TempFile {
-	return TempFile{Paths: slices.Concat(t.Paths, other.Paths), Folder: t.Folder && other.Folder}
+	return TempFile{Paths: slices.Concat(t.Paths, other.Paths), Folder: t.Folder && other.Folder, Whole: t.Whole && other.Whole}
 }
 
 func MakesTempFile(words []string) bool {
@@ -70,7 +73,7 @@ func isNameRune(r rune) bool {
 }
 
 func ReadTempFile(words []string) (TempFile, bool) {
-	var out TempFile
+	out := TempFile{Whole: !slices.ContainsFunc(words[1:], splits)}
 	place, template := "", ""
 	inPlace := func(value string) bool {
 		_, own := out.inTempPlace(value)
@@ -145,6 +148,21 @@ func ReadTempFile(words []string) (TempFile, bool) {
 		out.Paths = append(out.Paths, filepath.Join(place, cmp.Or(template, tempMark)))
 	}
 	return out, true
+}
+
+func splits(word string) bool {
+	if Unread(word) {
+		word = inputQuotes.Replace(Written(word))
+	}
+	return !unsplitWord.MatchString(word)
+}
+
+func UnsplitTempPlace(place string) bool {
+	return unsplitPath.MatchString(place)
+}
+
+func UnsplitName(name string) bool {
+	return unsplitWord.MatchString(name) && !strings.ContainsAny(name, "${}")
 }
 
 func (t *TempFile) inTempPlace(word string) (below string, own bool) {

@@ -17,6 +17,10 @@ const (
 
 	standardError = "2"
 	returnSignal  = "RETURN"
+
+	unquoted     = " "
+	quotingBytes = `'"\#`
+	wordEnds     = " \t\n;&|)"
 )
 
 type setting struct {
@@ -253,11 +257,19 @@ func (w *walker) pinned(word *syntax.Word) (text, certain string, ok bool) {
 		return "", "", false
 	}
 	var b strings.Builder
-	opened := ""
+	opened, quotes := "", false
 	for i, part := range quoted.Parts {
 		switch p := part.(type) {
 		case *syntax.Lit:
 			literal := unescape(p.Value, true)
+			if opened == unquoted {
+				end := strings.IndexAny(literal+unquoted, wordEnds)
+				if !domain.UnsplitName(literal[:end]) {
+					return "", "", false
+				}
+				b.WriteString(literal[:end] + `"`)
+				literal, opened = literal[end:], ""
+			}
 			if opened != "" {
 				below, rest, closed := strings.Cut(literal, opened)
 				if !closed || strings.ContainsAny(below, "$`\"'\\") {
@@ -267,18 +279,24 @@ func (w *walker) pinned(word *syntax.Word) (text, certain string, ok bool) {
 				literal, opened = rest, ""
 			}
 			if i+1 < len(quoted.Parts) {
-				if literal == "" || !strings.HasSuffix(literal, "'") && !strings.HasSuffix(literal, `"`) {
+				switch {
+				case strings.HasSuffix(literal, "'"), strings.HasSuffix(literal, `"`):
+					opened = literal[len(literal)-1:]
+					literal = literal[:len(literal)-1]
+				case strings.HasSuffix(literal, unquoted) && !quotes && !strings.ContainsAny(literal, quotingBytes):
+					opened = unquoted
+				default:
 					return "", "", false
 				}
-				opened = literal[len(literal)-1:]
-				literal = literal[:len(literal)-1] + `"`
+				quotes = quotes || strings.ContainsAny(literal, quotingBytes)
+				literal += `"`
 			}
 			if strings.ContainsAny(literal, "$`") {
 				return "", "", false
 			}
 			b.WriteString(literal)
 		case *syntax.ParamExp:
-			if opened == "" || p.Param == nil || !plainParam(w.written(p), p.Param.Value) || !w.isTemp(p.Param.Value) {
+			if opened == "" || p.Param == nil || !plainParam(w.written(p), p.Param.Value) || !w.isTemp(p.Param.Value) || opened == unquoted && !w.neverSplits(p.Param.Value) {
 				return "", "", false
 			}
 			b.WriteString("${" + p.Param.Value + "}")
@@ -287,7 +305,15 @@ func (w *walker) pinned(word *syntax.Word) (text, certain string, ok bool) {
 			return "", "", false
 		}
 	}
+	if opened == unquoted {
+		b.WriteString(`"`)
+		opened = ""
+	}
 	return b.String(), certain, opened == ""
+}
+
+func (w *walker) neverSplits(name string) bool {
+	return w.wholeTemps && w.temps[name].file.Whole
 }
 
 func (w *walker) pinTrap(own []string, args []*syntax.Word) {
