@@ -931,6 +931,26 @@ func (s *Store) readPrompts(id, root string) (j historyJournal, err error) {
 	}
 }
 
+func (s *Store) InUse(id string) (bool, error) {
+	_, lockPath, err := s.paths(id)
+	if err != nil {
+		return false, err
+	}
+	if _, err := os.Lstat(lockPath); errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, fmt.Errorf("checking the lock file of session %s: %w", id, err)
+	}
+	lock, err := lockSession(lockPath, id)
+	if errors.Is(err, domain.ErrLocked) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return false, unlock(lock, id)
+}
+
 func (s *Store) Read(id string) (domain.Loaded, error) {
 	if !domain.ValidSessionID(id) {
 		return domain.Loaded{}, fmt.Errorf("%q is %w", id, domain.ErrInvalidID)

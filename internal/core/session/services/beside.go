@@ -20,7 +20,13 @@ func (s *Sessions) RanDuring(own domain.Header, from, to time.Time) ([]string, e
 			continue
 		}
 		if sum.LastActivity.Before(from) && sum.LastUndo.Before(from) {
-			continue
+			inUse, err := s.cfg.Store.InUse(sum.ID)
+			if err != nil {
+				unknown = append(unknown, err)
+			}
+			if !inUse {
+				continue
+			}
 		}
 		if sum.Unreadable != "" {
 			unknown = append(unknown, fmt.Errorf("session %s: %s; if you don't need it, zest sessions rm %s deletes it", sum.ID, sum.Unreadable, sum.ID))

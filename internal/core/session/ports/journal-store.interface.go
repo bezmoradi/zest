@@ -8,6 +8,7 @@ type JournalStore interface {
 	Read(id string) (domain.Loaded, error)
 	Peek(id string) (domain.Loaded, error)
 	List() ([]domain.Summary, error)
+	InUse(id string) (bool, error)
 	Remove(id string) error
 	RemoveIf(id string, due func(domain.Summary) bool) (bool, error)
 	Orphans() ([]string, error)

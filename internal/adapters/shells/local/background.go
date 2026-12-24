@@ -365,7 +365,9 @@ func (b *Background) StopAll() error {
 	var mu sync.Mutex
 	for _, s := range shells {
 		wg.Go(func() {
-			if _, err := b.stop(s, stoppedAtEnd); err != nil {
+			_, err := b.stop(s, stoppedAtEnd)
+			<-s.done
+			if err != nil {
 				mu.Lock()
 				errs = append(errs, err)
 				mu.Unlock()

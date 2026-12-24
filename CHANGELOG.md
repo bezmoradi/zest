@@ -4,6 +4,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## 0.5.0 (2026-12-24)
 
+- [`/undo`](docs/reference/commands.md#undo) names another open Zest session under Other session also when a background command it started before your task is still running in the folder; before, it left that session out.
+- Zest waits at its end for the last undo snapshot of a background command that has just ended; before, quitting in that moment lost the record of its end, so `/undo` in another session didn't name this one under Other session.
 - The default `--isolate` image is a newer build of `buildpack-deps:trixie`; the first `--isolate` run downloads it.
 - On Alpine Linux, `/undo` works out its plan at the first try when a folder became a link to itself, as on other systems.
 - A long answer shows sooner: while only its words arrive, Zest draws the whole screen at most every 50 ms, not only the answer. A 37 KB answer that took 12 seconds on a slow Linux machine now takes 3.
