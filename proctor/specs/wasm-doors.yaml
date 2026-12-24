@@ -243,7 +243,7 @@ tables:
         with: { command: wx-print, args: ["ext-97-home-${run.id}", project, "Say hello from home ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Home ${run.id}.\n" }
-          contains: { $.stderr_text: "extension t: grants files.read:~, which it no longer declares" }
+          contains: { $.stderr_text: "extension t: grants files.read:~, which its module doesn't declare" }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -274,7 +274,7 @@ tables:
         with: { command: wx-print, args: ["r4e-02-${row.key}-${run.id}", project, --autopilot, "Undeclared ${row.key} ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Undeclared ${row.key} ${run.id}.\n" }
-          contains: { $.stderr_text: "extension probe: grants ${row.extra}, which it no longer declares, so it doesn't get it\n" }
+          contains: { $.stderr_text: "extension probe: grants ${row.extra}, which its module doesn't declare, so the extension doesn't get it\n" }
       - id: seen
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

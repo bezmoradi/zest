@@ -93,7 +93,7 @@ func (c extensionCheck) verdict(entry configs.Extension, d agentdomain.Extension
 			return refuse("asks for the door `%s`, which isn't granted. Run zest extension pin %s to review it", missing[0], entry.Name)
 		}
 		for _, g := range permission.UngrantedDoors(entry.Grants, d.Doors) {
-			v.warnings = append(v.warnings, fmt.Sprintf("extension %s: grants %s, which it no longer declares, so it doesn't get it", entry.Name, g))
+			v.warnings = append(v.warnings, fmt.Sprintf("extension %s: grants %s, which its module doesn't declare, so the extension doesn't get it", entry.Name, g))
 		}
 		grants = entry.Grants
 	}
