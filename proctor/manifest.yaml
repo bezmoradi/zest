@@ -245,6 +245,8 @@ specifications:
     path: specs/undo-kept.yaml
   - id: undo-stopped
     path: specs/undo-stopped.yaml
+  - id: undo-nested
+    path: specs/undo-nested.yaml
   - id: append-only
     path: specs/append-only.yaml
   - id: approval-keys

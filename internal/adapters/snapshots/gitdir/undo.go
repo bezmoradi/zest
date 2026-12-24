@@ -258,6 +258,9 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 			return nil, err
 		}
 	}
+	if err := w.leaveOutOpened(p); err != nil {
+		return nil, err
+	}
 	for name := range drifted {
 		if !domain.IsFolder(name) {
 			w.since[w.key(name)] = true

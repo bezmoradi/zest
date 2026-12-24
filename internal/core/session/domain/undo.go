@@ -84,6 +84,7 @@ type UncoveredReason int
 
 const (
 	InRepository UncoveredReason = iota + 1
+	WasRepository
 	OlderThanTask
 	ClosedByTask
 	ClosedBefore
