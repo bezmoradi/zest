@@ -257,3 +257,5 @@ specifications:
     path: specs/guards-everyday.yaml
   - id: sessions-everyday
     path: specs/sessions-everyday.yaml
+  - id: journeys-everyday
+    path: specs/journeys-everyday.yaml
