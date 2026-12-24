@@ -3249,3 +3249,361 @@ scenarios:
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
           contains: { "$.entries[0].body.messages[0].content[0].text": "Build for ${run.id}" }
+
+  - id: r4u-09-steer-before-the-builder-starts
+    name: "a message sent while Zest takes its snapshot before a build is in the builder's first request, and the build result tells the main conversation what the user said"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r4u09-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"build\"]\ncommand = \"touch ../r4u09-${run.id}.tools/armed\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/r4u09-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: schema_version } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r4u09-${run.id}/keep.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-made
+        do: files.read
+        with: { root: project, path: "r4u09-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "old\n" } }
+      - id: slow-git
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r4u09-${run.id}.tools/git", "#!/bin/sh\nhere=$${0%/*}\nfor a in \"$@\"; do\n  [ \"$a\" = add ] && [ -e \"$here/armed\" ] || continue\n  : >\"$here/reached\"\n  n=0\n  until [ -e \"$here/go\" ] || [ $((n+=1)) -gt 300 ]; do sleep 0.1; done\ndone\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: slow-git-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/r4u09-${run.id}.tools/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: build, input: { task: "Change keep.txt r4u09", tasks: [{ id: "1", task: "Change keep.txt r4u09", done_when: "it is done" }] } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "keep.txt is right" }], decisions: [], found: [], outside_changes: [] } } }] } }
+            - { anthropic: { text: "Reported r4u09." } }
+            - { anthropic: { text: "Done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-with-tools", "r4u09-${run.id}", "150", "40", "r4u09-${run.id}", "r4u09-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "r4u09-${run.id}", "Build for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r4u09-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: steer-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "r4u09-${run.id}", "Leave the blue line r4u09"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: snapshot-runs
+        do: files.read
+        with: { root: project, path: "r4u09-${run.id}.tools/reached" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true } }
+      - id: build-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["⚒ build Change keep.txt r4u09\n"] }
+      - id: steer
+        do: zest.run
+        with: { command: tmux, args: ["keys", "r4u09-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: steer-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["steering: Leave the blue line r4u09"] }
+      - id: go
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r4u09-${run.id}.tools/go", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: go-there
+        do: files.read
+        with: { root: project, path: "r4u09-${run.id}.tools/go" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Leave the blue line r4u09\n  sent to the model mid-run\n", "Done for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[1].body.messages[1].role": user
+            "$.entries[1].body.messages[1].content[0].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\nLeave the blue line r4u09"
+          contains:
+            "$.entries[1].body.messages[0].content[0].text": "Change keep.txt r4u09"
+            "$.entries[3].body.messages[2].content[0].content": "[the user said this to the builder while it worked: Leave the blue line r4u09]"
+          length: { "$.entries[3].body.messages": 3 }
+
+  - id: r4u-10-stop-before-the-builder-starts
+    name: "Ctrl+C while Zest takes its snapshot before a build ends the run at once: the builder sends no request, and a message sent in that moment isn't shown as sent and stays with the user"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r4u10-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"build\"]\ncommand = \"touch ../r4u10-${run.id}.tools/armed\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/r4u10-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: schema_version } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r4u10-${run.id}/keep.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-made
+        do: files.read
+        with: { root: project, path: "r4u10-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "old\n" } }
+      - id: slow-git
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r4u10-${run.id}.tools/git", "#!/bin/sh\nhere=$${0%/*}\nfor a in \"$@\"; do\n  [ \"$a\" = add ] && [ -e \"$here/armed\" ] || continue\n  : >\"$here/reached\"\n  n=0\n  until [ -e \"$here/go\" ] || [ $((n+=1)) -gt 300 ]; do sleep 0.1; done\ndone\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: slow-git-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/r4u10-${run.id}.tools/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: build, input: { task: "Change keep.txt r4u10", tasks: [{ id: "1", task: "Change keep.txt r4u10", done_when: "it is done" }] } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "never asked" }], decisions: [], found: [], outside_changes: [] } } }] } }
+            - { anthropic: { text: "Never asked r4u10." } }
+            - { anthropic: { text: "Never asked either r4u10." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-with-tools", "r4u10-${run.id}", "150", "40", "r4u10-${run.id}", "r4u10-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "r4u10-${run.id}", "Build for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r4u10-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: steer-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "r4u10-${run.id}", "Leave the blue line r4u10"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: snapshot-runs
+        do: files.read
+        with: { root: project, path: "r4u10-${run.id}.tools/reached" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true } }
+      - id: steer
+        do: zest.run
+        with: { command: tmux, args: ["keys", "r4u10-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: steer-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["steering: Leave the blue line r4u10"] }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: ["keys", "r4u10-${run.id}", "C-c"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Leave the blue line r4u10"] }
+          excludes: { $.stdout_text: ["sent to the model mid-run", "steering:", "Ctrl+C to stop"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+      - id: snapshot-still-held
+        do: files.read
+        with: { root: project, path: "r4u10-${run.id}.tools/go" }
+        expect: { equal: { $.exists: false } }
+
+  - id: r4u-11-steer-after-the-builder-ended
+    name: "a message sent while Zest takes its snapshot after a build, too late for the builder, is in the main conversation's next request"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r4u11-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/r4u11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: schema_version } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r4u11-${run.id}/keep.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-made
+        do: files.read
+        with: { root: project, path: "r4u11-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "old\n" } }
+      - id: slow-git
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r4u11-${run.id}.tools/git", "#!/bin/sh\nhere=$${0%/*}\nfor a in \"$@\"; do\n  [ \"$a\" = add ] && [ -e \"$here/armed\" ] || continue\n  : >\"$here/reached\"\n  n=0\n  until [ -e \"$here/go\" ] || [ $((n+=1)) -gt 300 ]; do sleep 0.1; done\ndone\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: slow-git-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/r4u11-${run.id}.tools/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: build, input: { task: "Change keep.txt r4u11", tasks: [{ id: "1", task: "Change keep.txt r4u11", done_when: "it is done" }] } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "touch ../r4u11-${run.id}.tools/armed" } } }, { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "keep.txt is right" }], decisions: [], found: [], outside_changes: [] } } }] } }
+            - { anthropic: { text: "Reported r4u11." } }
+            - { anthropic: { text: "Done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-with-tools", "r4u11-${run.id}", "150", "40", "r4u11-${run.id}", "r4u11-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "r4u11-${run.id}", "Build for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r4u11-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: steer-typed
+        do: zest.run
+        with: { command: tmux, args: ["type", "r4u11-${run.id}", "Now the red line r4u11"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: snapshot-runs
+        do: files.read
+        with: { root: project, path: "r4u11-${run.id}.tools/reached" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true } }
+      - id: steer
+        do: zest.run
+        with: { command: tmux, args: ["keys", "r4u11-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: steer-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["steering: Now the red line r4u11"] }
+      - id: go
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r4u11-${run.id}.tools/go", "go\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: go-there
+        do: files.read
+        with: { root: project, path: "r4u11-${run.id}.tools/go" }
+        expect: { equal: { $.text: "go\n" } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["r4u11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Now the red line r4u11\n  sent to the model mid-run\n", "Done for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[3].body.messages[3].role": user
+            "$.entries[3].body.messages[3].content[0].text": "The user sent this while you were working. It corrects or adds to the task; follow it from now on, ahead of anything earlier it contradicts:\n\nNow the red line r4u11"
+          contains: { "$.entries[3].body.messages[2].content[0].content": "[1] done: keep.txt is right" }
+          excludes: { "$.entries[3].body.messages[2].content[0].content": "the user said this to the builder" }
