@@ -33,7 +33,7 @@ An approved command doing harm is how Zest works. These are security bugs:
 - an approval prompt that shows something other than what runs, such as text hidden by escape sequences, look-alike characters or duplicate JSON keys;
 - terminal control sequences from the model, a file or command output reaching your terminal unsanitized, for example OSC 52 clipboard writes;
 - the API key appearing in a command's environment, a log, a session journal, the output or an error;
-- Zest loading a `.env` file or any configuration from the project folder into its own settings;
+- Zest loading a `.env` file or any configuration from the project folder into its own settings, except when the folder Zest picks by default, below your home folder, lies in the project because the session root is your home folder or holds it ([Where Zest keeps its files](reference/files.md));
 - a network request other than to the model endpoint, the release check, `zest update`, the remote MCP servers in your config file or named by the editor running `zest acp` (with their sign-in servers), the telemetry endpoint you set and the hosts an extension's `http` grants name, or a release check that sends more than the bare request;
 - a crash-recovery path that runs a command a second time;
 - an extension using a door it wasn't granted, such as an HTTP request to a host its `http` grants don't name, also after a redirect;
