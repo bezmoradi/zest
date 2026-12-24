@@ -292,6 +292,11 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+    cleanup:
+      - id: repository-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: gs-05-bare-repository-refused
     name: in a bare repository that git finds only by looking around, an allowlisted git command runs without asking, and git refuses the repository because bare repositories must be named explicitly
@@ -694,3 +699,8 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[0].is_error": true }
           contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+    cleanup:
+      - id: repository-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/gs10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

@@ -26,10 +26,10 @@ type Prompt struct {
 }
 
 func HideKeysInProse(text string, keys []string) string {
-	return HideKeys(text, keysInProse(keys))
+	return HideKeys(text, KeysInProse(keys))
 }
 
-func keysInProse(keys []string) []string {
+func KeysInProse(keys []string) []string {
 	return slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return len(key) < proseKeyMinBytes })
 }
 
@@ -83,7 +83,7 @@ func hideKeysInJSON(data []byte, keys []string) []byte {
 		return data
 	}
 	text := string(data)
-	for _, key := range keysInProse(keys) {
+	for _, key := range KeysInProse(keys) {
 		text = jsonSpellings(key).ReplaceAllStringFunc(text, func(found string) string {
 			if found == jsonBackslash {
 				return found

@@ -83,7 +83,7 @@ func ReviewStart(change ReviewChange, reviewers []ReviewerPrompt) string {
 	for i, r := range reviewers {
 		names[i] = r.Name
 	}
-	return "/review starts " + countOf(len(reviewers), "reviewer", "reviewers") + " on " + change.What() + ": " + listed(names)
+	return "/review starts " + CountOf(len(reviewers), "reviewer", "reviewers") + " on " + change.What() + ": " + listed(names)
 }
 
 func RecentPrompts(prompts []string, maxBytes int) (kept []string, left int) {
@@ -179,7 +179,7 @@ func (c ReviewChange) LeftOut(show func(string) string) string {
 		if more := len(g.paths) - len(named); more > 0 {
 			list += fmt.Sprintf(" and %d more", more)
 		}
-		groups = append(groups, countOf(len(g.paths), g.one, g.many)+" ("+list+")")
+		groups = append(groups, CountOf(len(g.paths), g.one, g.many)+" ("+list+")")
 	}
 	return strings.Join(groups, ", ")
 }
@@ -247,7 +247,7 @@ func (b ReviewBrief) Text() string {
 	}
 	kept, left := RecentPrompts(b.Prompts, MaxReviewPromptBytes)
 	if left > 0 {
-		fmt.Fprintf(&s, "[%s left out, to keep this brief short]\n", countOf(left, "older prompt", "older prompts"))
+		fmt.Fprintf(&s, "[%s left out, to keep this brief short]\n", CountOf(left, "older prompt", "older prompts"))
 	}
 	for _, p := range kept {
 		s.WriteString("<prompt>\n" + p + "\n</prompt>\n")

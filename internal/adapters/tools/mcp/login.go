@@ -17,6 +17,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"golang.org/x/oauth2"
 
+	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
@@ -86,7 +87,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 		}
 	}()
 
-	private := newPrivate(cfg.Server, cfg.Sanitizer)
+	private := newPrivate(cfg.Server, cfg.Sanitizer, hide.Keys{})
 	private.add(credential, cfg.ClientSecret)
 	atProxy := &proxyNote{}
 	noteOf := func(context.Context) *proxyNote {

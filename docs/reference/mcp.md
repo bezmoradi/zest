@@ -123,7 +123,7 @@ How they are found:
 - **The address.** Errors show the server's own scheme, host and path in full, and `…` for its query, also when a value of the query is a word of them. A key in the path is shown.
 - **Names.** A tool whose name holds a credential is left out, with a notice.
 
-A program server gets no such values from Zest, so its text stays as it is, whatever its `env` holds.
+A program server gets no such values from Zest, so its text stays as it is, whatever its `env` holds. Zest's own API keys are hidden in what any server sends ([The key's other protections](keys.md#the-keys-other-protections)).
 
 ## Remote servers and sign-in
 

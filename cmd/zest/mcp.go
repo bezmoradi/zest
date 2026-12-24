@@ -86,7 +86,7 @@ func mcpNotices(client *mcp.Client) []string {
 			}
 			continue
 		}
-		notices = append(notices, fmt.Sprintf("MCP server %s: connected, %s", name, plural(len(state.Tools), "tool", "tools")))
+		notices = append(notices, fmt.Sprintf("MCP server %s: connected, %s", name, agentdomain.CountOf(len(state.Tools), "tool", "tools")))
 	}
 	return notices
 }
@@ -175,11 +175,4 @@ func (u *uiMCP) close(ctx context.Context, logger contracts.Logger) {
 	client := u.client
 	u.mu.Unlock()
 	closeMCP(context.WithoutCancel(ctx), client, logger)
-}
-
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return fmt.Sprintf("%d %s", n, many)
 }

@@ -111,20 +111,13 @@ func (b *Budget) HelperLimits() Limits {
 func HelperLimitName(kind LimitKind, limits Limits) string {
 	switch kind {
 	case LimitTurns:
-		return "its limit of " + countOf(limits.MaxTurns, "reply", "replies")
+		return "its limit of " + CountOf(limits.MaxTurns, "reply", "replies")
 	case LimitToolCalls:
-		return "its limit of " + countOf(limits.MaxToolCalls, "tool call", "tool calls")
+		return "its limit of " + CountOf(limits.MaxToolCalls, "tool call", "tool calls")
 	case LimitCost:
 		return "the run's spending limit"
 	}
 	return "a limit"
-}
-
-func countOf(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return fmt.Sprintf("%d %s", n, many)
 }
 
 func (b *Budget) Describe(kind LimitKind) string {

@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -350,7 +351,7 @@ func (m *model) promptFacts(bar string, inner int) []string {
 	var lines []string
 	if a.req.Waiting != nil {
 		if n := a.req.Waiting(); n > 0 {
-			lines = append(lines, barred(bar, wrapSpans([]span{{plural(n, "more approval waiting", "more approvals waiting"), th.muted}}, inner))...)
+			lines = append(lines, barred(bar, wrapSpans([]span{{agentdomain.CountOf(n, "more approval waiting", "more approvals waiting"), th.muted}}, inner))...)
 		}
 	}
 	if hints := a.req.Shell.Hints; len(hints) > 0 && !a.isEdit() {

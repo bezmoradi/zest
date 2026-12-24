@@ -15,7 +15,6 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -63,6 +62,9 @@ func (c *Client) newTool(server Server, l *link, t *sdk.Tool) (*Tool, string) {
 	name, problem := ToolName(server.Name, t.Name)
 	if problem != "" {
 		return nil, problem
+	}
+	if l.private.withoutKeys(t.Name) != t.Name {
+		return nil, "its name holds an API key of Zest's"
 	}
 	if l.private.hideCredentials(t.Name) != t.Name {
 		return nil, "its name repeats a secret Zest sends the server"
@@ -364,9 +366,9 @@ func render(res *sdk.CallToolResult) []domain.MCPBlock {
 		case *sdk.TextContent:
 			blocks = append(blocks, domain.MCPBlock{Kind: domain.MCPBlockText, Text: v.Text})
 		case *sdk.ImageContent:
-			other(fmt.Sprintf("[an image, %s, %d bytes, not shown]", v.MIMEType, len(v.Data)))
+			other(fmt.Sprintf("[an image, %s, %s, not shown]", v.MIMEType, domain.CountOf(len(v.Data), "byte", "bytes")))
 		case *sdk.AudioContent:
-			other(fmt.Sprintf("[audio, %s, %d bytes, not played]", v.MIMEType, len(v.Data)))
+			other(fmt.Sprintf("[audio, %s, %s, not played]", v.MIMEType, domain.CountOf(len(v.Data), "byte", "bytes")))
 		case *sdk.ResourceLink:
 			other(fmt.Sprintf("[a link to the resource %s: %s]", v.Name, v.URI))
 		case *sdk.EmbeddedResource:
@@ -387,12 +389,11 @@ func resource(r *sdk.ResourceContents) string {
 	case utf8.Valid(r.Blob) && len(r.Blob) > 0:
 		return fmt.Sprintf("[the resource %s]\n%s", r.URI, r.Blob)
 	}
-	return fmt.Sprintf("[the resource %s, %s, %d bytes of binary data, not shown]", r.URI, r.MIMEType, len(r.Blob))
+	return fmt.Sprintf("[the resource %s, %s, %s of binary data, not shown]", r.URI, r.MIMEType, domain.CountOf(len(r.Blob), "byte", "bytes"))
 }
 
 func (t *Tool) withoutKeys(text string) string {
-	keys := hide.Keys{Secrets: t.cfg.Secrets, Mark: domain.HiddenKey, Escapes: t.cfg.Escapes}
-	return string(keys.Bytes([]byte(text)))
+	return string(t.cfg.hiding(t.cfg.Secrets).Bytes([]byte(text)))
 }
 
 func (t *Tool) capped(text string) (string, bool) {
@@ -407,5 +408,5 @@ func (t *Tool) capped(text string) (string, bool) {
 		rest = rest[1:]
 	}
 	omitted := len(text) - len(head) - len(rest)
-	return head + fmt.Sprintf("\n[... %d bytes omitted ...]\n", omitted) + rest, true
+	return head + fmt.Sprintf("\n[... %s omitted ...]\n", domain.CountOf(omitted, "byte", "bytes")) + rest, true
 }

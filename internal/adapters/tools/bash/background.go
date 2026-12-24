@@ -184,7 +184,7 @@ func (t *ShellTool) Execute(ctx context.Context, call domain.PreparedCall, hooks
 	}
 	lead := head + "\n\n"
 	if out.Dropped > 0 {
-		lead += fmt.Sprintf("[%d bytes of older output left out: a read gives at most the last %s of new output]\n", out.Dropped, byteSize(execution.BackgroundReadBytes))
+		lead += fmt.Sprintf("[%s of older output left out: a read gives at most the last %s of new output]\n", domain.CountOf(int(out.Dropped), "byte", "bytes"), byteSize(execution.BackgroundReadBytes))
 	}
 	body := string(lastFrames([]byte(out.Text)))
 	if body == "" {
@@ -238,12 +238,5 @@ func (t *ShellTool) summary(out execution.ShellOutput) string {
 	if !out.Shell.Running {
 		state = out.Shell.End
 	}
-	return fmt.Sprintf("%s, %s, %s", out.Shell.ID, state, sizeOf(len(out.Text)))
-}
-
-func sizeOf(n int) string {
-	if n == 1 {
-		return "1 byte"
-	}
-	return fmt.Sprintf("%d bytes", n)
+	return fmt.Sprintf("%s, %s, %s", out.Shell.ID, state, domain.CountOf(len(out.Text), "byte", "bytes"))
 }

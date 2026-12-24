@@ -153,7 +153,7 @@ func (m *model) fileLines(items []string, room int) []string {
 	}
 	var parts []string
 	if more := len(items) - rows; more > 0 {
-		parts = append(parts, plural(more, "more file", "more files"))
+		parts = append(parts, agentdomain.CountOf(more, "more file", "more files"))
 	}
 	if m.at.cut {
 		parts = append(parts, m.cutListText())

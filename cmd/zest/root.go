@@ -257,7 +257,7 @@ func readPrintPrompt(args []string, stdin io.Reader, stderr io.Writer) (printPro
 		return prompt, nil
 	}
 	prompt.text = typed + "\n\n" + piped
-	return prompt, printNotice(stderr, fmt.Sprintf("added %s from stdin to the prompt", plural(len(piped), "byte", "bytes")))
+	return prompt, printNotice(stderr, fmt.Sprintf("added %s from stdin to the prompt", agentdomain.CountOf(len(piped), "byte", "bytes")))
 }
 
 const pipedInputWait = 3 * time.Second

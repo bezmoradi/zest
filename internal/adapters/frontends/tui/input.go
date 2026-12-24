@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -461,7 +462,7 @@ func pastedLines(text string) int {
 }
 
 func freePasteLabel(text string, taken func(string) bool) string {
-	count := plural(pastedLines(text), "line", "lines")
+	count := agentdomain.CountOf(pastedLines(text), "line", "lines")
 	label := chipLabelHead + ", " + count + "]"
 	for n := 2; taken(label); n++ {
 		label = fmt.Sprintf("%s %d, %s]", chipLabelHead, n, count)

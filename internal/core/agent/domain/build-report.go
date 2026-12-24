@@ -34,10 +34,10 @@ func (g ReportGaps) String() string {
 		parts = append(parts, "no status for "+idList(g.Missing))
 	}
 	if len(g.Unknown) > 0 {
-		parts = append(parts, idList(g.Unknown)+" "+plural(len(g.Unknown), "isn't a task", "aren't tasks")+" of this build")
+		parts = append(parts, idList(g.Unknown)+" "+Plural(len(g.Unknown), "isn't a task", "aren't tasks")+" of this build")
 	}
 	if len(g.Repeated) > 0 {
-		parts = append(parts, idList(g.Repeated)+" "+plural(len(g.Repeated), "comes", "come")+" more than once")
+		parts = append(parts, idList(g.Repeated)+" "+Plural(len(g.Repeated), "comes", "come")+" more than once")
 	}
 	if len(g.NoEvidence) > 0 {
 		parts = append(parts, "no evidence for "+idList(g.NoEvidence))

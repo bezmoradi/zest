@@ -858,6 +858,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
+    cleanup:
+      - id: repository-removed
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/al24-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: al-110-nested-shell-after-cd
     name: under --autopilot a nested shell's relative write after a change of folder is judged in that folder, so cd .git then sh -c writing hooks/pre-commit asks and changes nothing

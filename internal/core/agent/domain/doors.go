@@ -343,7 +343,7 @@ func (u DoorUse) netLine() string {
 	case n.Op == NetOpListen && n.Protocol == NetUDP:
 		return fmt.Sprintf("%s listened on udp %s: %s, %s", u.Entry, n.Local, datagrams(n.DatagramsReceived, "received"), datagrams(n.DatagramsSent, "sent"))
 	case n.Op == NetOpListen:
-		return fmt.Sprintf("%s listened on tcp %s: %s", u.Entry, n.Local, counted(n.Connections, "connection"))
+		return fmt.Sprintf("%s listened on tcp %s: %s", u.Entry, n.Local, CountOf(n.Connections, "connection", "connections"))
 	}
 	reached := ""
 	if host := addressHost(u.Remote); host != "" {
@@ -358,14 +358,7 @@ func (u DoorUse) netLine() string {
 	return fmt.Sprintf("%s ⇄ %s%s: %s sent, %s received", u.Entry, u.Target(), reached, ByteCount(int(u.SentBytes)), ByteCount(int(u.ReceivedBytes)))
 }
 
-func counted(n int, noun string) string {
-	if n == 1 {
-		return "1 " + noun
-	}
-	return fmt.Sprintf("%d %ss", n, noun)
-}
-
-func datagrams(n int, verb string) string { return counted(n, "datagram") + " " + verb }
+func datagrams(n int, verb string) string { return CountOf(n, "datagram", "datagrams") + " " + verb }
 
 func (u DoorUse) Refused() bool {
 	return u.Error != "" && u.Error != DoorFailed && u.Error != DoorTimedOut

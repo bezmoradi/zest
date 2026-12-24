@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
 const (
@@ -69,7 +71,7 @@ func (m *model) waitingLines(room int) []string {
 	if shown < total {
 		text := fmt.Sprintf("  and %d more waiting", total-shown)
 		if shown == 0 {
-			text = "  " + plural(total, "message", "messages") + " waiting"
+			text = "  " + agentdomain.CountOf(total, "message", "messages") + " waiting"
 		}
 		lines = append(lines, m.th.muted.Render(fit(text, m.width)))
 	}
