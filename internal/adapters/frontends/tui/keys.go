@@ -333,24 +333,21 @@ func (m *model) pathsToSend() []string {
 	if m.run == nil && (m.undoing != "" || m.opening != nil || !m.ready) {
 		return nil
 	}
-	text := m.typedText()
-	if message, ok := queueMessage(text); ok {
-		text = message
-	}
+	text, message := queueMessage(m.typedText())
 	trimmed := strings.TrimSpace(text)
-	if trimmed == "" || (commandLine(trimmed) && !m.skillCommand(trimmed)) {
+	if trimmed == "" || (!message && commandLine(trimmed) && !m.skillCommand(trimmed)) {
 		return nil
 	}
 	return m.promptPaths(text)
 }
 
 func (m *model) send(queue bool, named pictures) tea.Cmd {
-	text := m.typedText()
-	if message, ok := queueMessage(text); ok {
-		if strings.TrimSpace(message) == "" {
+	text, message := queueMessage(m.typedText())
+	if message {
+		if strings.TrimSpace(text) == "" {
 			return m.showQueueUsage()
 		}
-		text, queue = message, true
+		queue = true
 	}
 	typed := m.expandPastes(text)
 	raw := text
@@ -359,7 +356,7 @@ func (m *model) send(queue bool, named pictures) tea.Cmd {
 	if trimmed == "" {
 		return nil
 	}
-	slash := commandLine(trimmed) && !m.skillCommand(trimmed)
+	slash := !message && commandLine(trimmed) && !m.skillCommand(trimmed)
 	if m.run != nil {
 		if slash && strings.Fields(trimmed)[0] == permissionsCommandName {
 			m.emptyInput()

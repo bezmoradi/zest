@@ -773,7 +773,7 @@ func (m *model) startRun(shown, prompt string, att attached) tea.Cmd {
 	m.commitUser(shown)
 	m.commitAttached(att.listed)
 	m.lastImage = max(m.lastImage, att.last)
-	m.rememberPrompt(pastPrompt{text: prompt, chips: att.chips, unlabeled: att.byPath, paths: conversation.ImagePaths(att.images), places: []session.PromptPlace{{Session: m.session.Info.ID}}})
+	m.rememberPrompt(pastPrompt{text: prompt, message: true, chips: att.chips, unlabeled: att.byPath, paths: conversation.ImagePaths(att.images), places: []session.PromptPlace{{Session: m.session.Info.ID}}})
 	m.promptSent()
 	return m.startWork(unlabeledRun, m.runPrompt(prompt, att.images))
 }

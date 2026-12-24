@@ -210,7 +210,7 @@ func (m *model) forkOpened(s Session, f *forkOpening) tea.Cmd {
 	m.pastes = chips
 	unlabeled := m.numberImages(others, m.nextImageNumber(f.point.Text))
 	return tea.Batch(flushed, m.lookUpPictures([]pictureLookup{{text: f.point.Text, unlabeled: unlabeled}}, func(found []stillNamed) tea.Cmd {
-		m.setRecalled(m.withGone(f.point.Text, unlabeled, found[0].gone), found[0].paths, unlabeled)
+		m.setRecalled(m.asMessage(m.withGone(f.point.Text, unlabeled, found[0].gone)), found[0].paths, unlabeled)
 		return nil
 	}))
 }
