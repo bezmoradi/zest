@@ -472,6 +472,13 @@ scenarios:
         do: files.read
         with: { root: project, path: "pm06-${run.id}" }
         expect: { equal: { $.exists: true } }
+      - id: again-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["pm6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: again
         do: zest.run
         with: { command: tmux, args: [type, "pm6-${run.id}", /permissions] }
@@ -1029,6 +1036,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n✓ added \{ prefix = \["git"\] \} to permissions\.allow\n! \{ prefix = \["git"\] \} lets git push run without asking, under autopilot too; an\n.*' }
+      - id: reopen-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: reopen
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/permissions"] }

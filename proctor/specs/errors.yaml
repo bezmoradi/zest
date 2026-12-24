@@ -2173,6 +2173,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["◆ First answer err71", "cursor-row=› Ask Zest to do something\n"] }
+      - id: compact-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["err71-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact
         do: zest.run
         with: { command: tmux, args: ["type", "err71-${run.id}", "/compact"] }

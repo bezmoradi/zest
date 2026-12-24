@@ -56,6 +56,7 @@ scenarios:
         do: zest.run
         wait: 1500ms
         with: { command: tmux-screen, args: ["ak90-${run.id}"] }
+        consistently: { for: 1s, every: 250ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Run this command?", "touch ran.txt", "your text: ymore\n"] } }
       - id: not-run
         do: files.read
@@ -2258,7 +2259,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["denied", "Denied for ${run.id}"] }
+          contains: { $.stdout_text: ["busy=no\n", "denied", "Denied for ${run.id}"] }
       - id: again
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/permissions"] }
@@ -2345,6 +2346,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› run the tests\n"] }
+      - id: go-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: go
         do: zest.run
         with: { command: fixture, args: ["write", "project/ak27-go-${run.id}", "go"] }
@@ -4228,7 +4236,7 @@ scenarios:
         expect: { equal: { $.count: 3, $.unmatched: 0 } }
 
   - id: ak-42-second-ctrl-c-leaves-the-question
-    name: "a second Ctrl+C 150 ms after the one that stops a run at an approval doesn't answer the question about a crashed session's commands that comes back behind it"
+    name: "a second Ctrl+C right after the one that stops a run at an approval doesn't answer the question about a crashed session's commands as it comes back behind it"
     steps:
       - id: answer
         do: anthropic.respond
@@ -4272,8 +4280,15 @@ scenarios:
       - id: stop-twice
         do: zest.run
         wait: 1s
-        with: { command: tmux, args: ["press", "s-${run.id}", "150", "C-c", "C-c"] }
+        with: { command: tmux, args: ["press-once-shown", "s-${run.id}", "C-c", "Stop these commands a crashed session left running?", "C-c"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: asked-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! stopped\n", "Stop these commands a crashed session left running?"] }
       - id: unanswered
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }

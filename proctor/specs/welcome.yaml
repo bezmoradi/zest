@@ -141,6 +141,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Welcome answer for ${run.id}\..*\n / for commands.*' }
+      - id: exit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["w1-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: exit
         do: zest.run
         with: { command: tmux, args: [type, "w1-${run.id}", /exit] }
@@ -951,6 +958,13 @@ scenarios:
         expect:
           equal: { $.exists: true }
           contains: { $.text: ["[provider]\nname = \"openai\"\n", "[model]\nid = \"gpt-6.3-astra\"\n"] }
+      - id: quit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["w11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "w11-${run.id}", C-d] }

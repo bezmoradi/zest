@@ -286,6 +286,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Model reply rv04 that reviewers never see ${run.id}.*\n / for commands.*' }
+      - id: type-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -900,6 +907,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*\n / for commands.*' }
+      - id: type-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -954,6 +968,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["a /review reviewer's command from before the crash was still running in process group", "you chose to terminate it", "cursor-row=› Ask Zest to do something\n"] }
+      - id: status-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: status
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/status"] }
@@ -1231,6 +1252,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Model reply rv49 that reviewers never see ${run.id}.*\n / for commands.*' }
+      - id: type-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -2591,6 +2619,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*› Fix what the review found rv10 ${run.id}.*\n / for commands.*' }
+      - id: older-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: older
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review older focus rv10 ${run.id}"] }
@@ -2607,6 +2642,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["You asked the reviewers to start with: older focus rv10 ${run.id}", "cursor-row=› Ask Zest to do something\n"] }
+      - id: newer-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: newer
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review newer focus rv10 ${run.id}"] }
@@ -2623,6 +2665,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["You asked the reviewers to start with: newer focus rv10 ${run.id}", "cursor-row=› Ask Zest to do something\n"] }
+      - id: exit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: exit
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }
@@ -4058,6 +4107,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["the /review focus has 10001 characters; it takes at most 10000", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["/review of "] }
+      - id: help-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: help
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/help"] }
@@ -5922,6 +5978,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*\n / for commands.*' }
+      - id: first-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: first
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review first focus rv33 ${run.id}"] }
@@ -5939,6 +6002,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Saved to ", "✓ review finished", "You asked the reviewers to start with: first focus rv33 ${run.id}", "cursor-row=› Ask Zest to do something\n"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' } }
+      - id: second-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: second
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review second focus rv33 ${run.id}"] }
@@ -5972,6 +6042,13 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect:
           equal: { $.count: 2 }
+      - id: exit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: exit
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }
@@ -6440,6 +6517,18 @@ scenarios:
         do: files.tree
         with: { root: state, path: "keys/rv55-${run.id}/reviews/${review}", depth: 1 }
         expect: { equal: { $.exists: true, $.count: 1 } }
+      - id: first-snapshot
+        do: files.read
+        with: { root: state, path: "keys/rv55-${run.id}/snapshots/${review}/last-take" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exists: true } }
+      - id: quit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-d] }
@@ -6985,6 +7074,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["! /review opens no pull request, link or commit range, so it reviews the uncommitted work and passes 123 on as what to look at first", "You asked the reviewers to start with: 123", "/review opens no pull request, link or commit range, so what was reviewed is the uncommitted work.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: number-clear-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: number-clear
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/clear"] }
@@ -7018,6 +7114,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["! /review opens no pull request, link or commit range, so it reviews the uncommitted work and passes https://example.invalid/pull/7 on as what to look at first", "You asked the reviewers to start with: https://example.invalid/pull/7", "/review opens no pull request, link or commit range, so what was reviewed is the uncommitted work.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: link-clear-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: link-clear
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/clear"] }
@@ -7051,6 +7154,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["! /review opens no pull request, link or commit range, so it reviews the uncommitted work and passes main..feature-60 on as what to look at first", "You asked the reviewers to start with: main..feature-60", "/review opens no pull request, link or commit range, so what was reviewed is the uncommitted work.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: range-clear-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: range-clear
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/clear"] }
@@ -7085,6 +7195,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["You asked the reviewers to start with: the 2 new lines in notes.txt", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["opens no pull request"] }
+      - id: words-clear-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: words-clear
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/clear"] }
@@ -8145,6 +8262,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["First answer rv70 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: quit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit
         do: zest.run
         wait: 300ms
@@ -8180,6 +8304,13 @@ scenarios:
         with: { root: "state", path: "keys/rv70-${run.id}/sessions/x.jsonl" }
         expect:
           equal: { $.exists: false }
+      - id: review-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: review
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/review"] }
@@ -8965,7 +9096,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: approve
         do: zest.run
-        wait: 600ms
+        wait: 1s
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }

@@ -22,7 +22,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: repocheck comments <root> < file-list | repocheck tags <dir> | repocheck pins <root> | repocheck required <root> | repocheck changelog <root> | repocheck instructions <root> <max-bytes> | repocheck wasm <dir>")
+		fmt.Fprintln(os.Stderr, "usage: repocheck comments <root> < file-list | repocheck tags <dir> | repocheck pins <root> | repocheck required <root> | repocheck timing <root> | repocheck changelog <root> | repocheck instructions <root> <max-bytes> | repocheck wasm <dir>")
 		os.Exit(2)
 	}
 	var problems []string
@@ -52,6 +52,12 @@ func main() {
 			os.Exit(2)
 		}
 		problems, err = checkRequired(os.Args[2])
+	case "timing":
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "usage: repocheck timing <root>")
+			os.Exit(2)
+		}
+		problems, err = checkTiming(os.Args[2])
 	case "changelog":
 		if len(os.Args) != 3 {
 			fmt.Fprintln(os.Stderr, "usage: repocheck changelog <root>")

@@ -142,6 +142,13 @@ scenarios:
         do: files.read
         with: { root: state, path: "wx-mod-193-${run.id}/mod.wasm" }
         expect: { equal: { $.exists: true, $.type: file } }
+      - id: reload-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: reload
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/reload"] }
@@ -157,6 +164,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["\n  waits for /new: extensions\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: new-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: new
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/new"] }
@@ -218,6 +232,13 @@ scenarios:
         do: files.read
         with: { root: state, path: "wx/ext-182-${run.id}/config.toml" }
         expect: { excludes: { $.text: "enabled = false" }, contains: { $.text: "name = \"x\"\n" } }
+      - id: reload-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: reload
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/reload"] }
@@ -233,6 +254,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["\n  waits for /new: extensions\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: new-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: new
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/new"] }
@@ -508,6 +536,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: new-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: new
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/new"] }

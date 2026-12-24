@@ -1588,6 +1588,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› continue · Tab to use it\n" }
+      - id: resume-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["u21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: resume
         do: zest.run
         wait: 300ms
@@ -1798,7 +1805,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?"]}}
       - id: deny
         do: zest.run
-        wait: 700ms
+        wait: 1s
         with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: denied

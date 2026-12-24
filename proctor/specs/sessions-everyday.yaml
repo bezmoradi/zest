@@ -149,6 +149,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*    Restore  +by-command\.txt, by-server\.txt\n.*' }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un109-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "un109-${run.id}", "/undo yes"] }
@@ -321,6 +328,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Second for ${run.id}"] }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un110-${run.id}-again"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "un110-${run.id}-again", "/undo yes"] }
@@ -344,6 +358,13 @@ scenarios:
         with: { command: tree-text, args: ["un110-${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "./a.txt = one \nlisted\n" }
+      - id: type-undo-first-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un110-${run.id}-again"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo-first
         do: zest.run
         with: { command: tmux, args: ["type", "un110-${run.id}-again", "/undo"] }
@@ -362,6 +383,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*    Task  +First for ${run.id}\n.*' }
+      - id: type-yes-first-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un110-${run.id}-again"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes-first
         do: zest.run
         with: { command: tmux, args: ["type", "un110-${run.id}-again", "/undo yes"] }
@@ -517,6 +545,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*    Task  +Make one for ${run.id}\n.*    Remove  +first\.txt, second\.txt\n.*' }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un111-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "un111-${run.id}", "/undo yes"] }
@@ -665,6 +700,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["grant-${run.id}"] }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["sg46-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "sg46-${run.id}", "/undo yes"] }
@@ -683,6 +725,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✓ undid the task ", "grant-${run.id}\n"] }
+      - id: type-compact-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["sg46-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-compact
         do: zest.run
         with: { command: tmux, args: ["type", "sg46-${run.id}", "/compact"] }
@@ -701,6 +750,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["conversation compacted", "› Ask Zest to do something"] }
+      - id: type-reload-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["sg46-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-reload
         do: zest.run
         with: { command: tmux, args: ["type", "sg46-${run.id}", "/reload"] }

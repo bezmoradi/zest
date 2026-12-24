@@ -109,6 +109,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["    Restore  a.txt\n"] }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un101-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "un101-${run.id}", "/undo yes"] }
@@ -252,6 +259,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*    Restore  +a\.txt\n    Bring back  +new\.txt\n.*' }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un102-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "un102-${run.id}", "/undo yes"] }
@@ -394,6 +408,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*    Restore  +both\.txt\n    /undo yes undoes it\. Commits\s+and\s+staged\s+changes\s+made\s+since\s+the\s+task\s+began\s+stay\s+as\s+they\s+are\..*' }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un103-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "un103-${run.id}", "/undo yes"] }
@@ -537,6 +558,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*    Restore  +app\.db, app\.db-wal\n    Bring back  +app\.db-shm\n.*' }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un104-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "un104-${run.id}", "/undo yes"] }
@@ -679,6 +707,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*    Task  +Change six for ${run.id}\n.*    Restore  +f1, f2, f3\n.*' }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un105-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "un105-${run.id}", "/undo yes"] }
@@ -869,6 +904,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Change linked for ${run.id}", "    Restore  a.txt\n"] }
           excludes: { $.stdout_text: ["Other session"] }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un106-${run.id}-b"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "un106-${run.id}-b", "/undo yes"] }
@@ -910,6 +952,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Continue: zest --resume ", "exited=1\n"] }
+      - id: leave-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un106-${run.id}-b"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: leave
         do: zest.run
         wait: 300ms
@@ -1051,6 +1100,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["    Bring back  plain.txt\n", "    Remove      other name.txt\n"] }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un107-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "un107-${run.id}", "/undo yes"] }
@@ -1250,6 +1306,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*    Remove  .*here-.*\n    Other session +[0-9]{8}-[0-9]{6}-[0-9a-f]{8}(?s:.*)[0-9]{8}-[0-9]{6}-[0-9a-f]{8}(?s:.*)[0-9]{8}-[0-9]{6}-[0-9a-f]{8}.*' }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["up64-${run.id}-ui"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "up64-${run.id}-ui", "/undo yes"] }
@@ -1439,6 +1502,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["    Task     Change the file\n", "    Restore  a.txt\n"] }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un112-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "un112-${run.id}", "/undo yes"] }
@@ -1462,6 +1532,13 @@ scenarios:
         with: { root: project, path: "un112-${run.id}/a.txt" }
         expect:
           equal: { $.type: file, $.text: "a\n" }
+      - id: type-undo-again-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un112-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo-again
         do: zest.run
         with: { command: tmux, args: ["type", "un112-${run.id}", "/undo"] }
@@ -1570,6 +1647,13 @@ scenarios:
         do: files.read
         with: { root: project, path: "un113-${run.id}/notes.txt" }
         expect: { equal: { $.text: "before\nby-reviewer\n" } }
+      - id: undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: undo
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/undo"] }
@@ -1584,6 +1668,13 @@ scenarios:
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: "20s", every: "200ms" }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "\n› /undo\n  no task in this session changed files, so there is nothing to undo; /undo doesn't cover what the commands of a /review changed\n" } }
+      - id: quit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/quit"] }

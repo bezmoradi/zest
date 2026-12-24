@@ -870,6 +870,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["First answer c1914 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: compact-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/compact"] }
@@ -910,6 +917,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✓ conversation compacted", "Queued answer c1914 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: compact-again-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact-again
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/compact"] }
@@ -927,6 +941,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
           matches: { $.stdout_text: '(?s).*Queued answer c1914 .*› /compact\n.*✓ conversation compacted.*' }
+      - id: compact-twice-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact-twice
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/compact"] }
@@ -959,6 +980,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Later answer c1914 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: compact-last-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact-last
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/compact"] }
@@ -1039,6 +1067,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Compacted answer c60 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: compact-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/compact"] }
@@ -1058,6 +1093,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✓ conversation compacted", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["nothing to compact"] }
+      - id: twice-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: twice
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/compact"] }

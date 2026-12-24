@@ -1019,7 +1019,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: paste-enter
         do: zest.run
-        wait: 500ms
+        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: paste-answered
@@ -1030,6 +1030,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Third answer k31 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+      - id: export-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: export
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/export"] }
@@ -1510,6 +1517,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Second answer k44 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+      - id: review-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: review
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/review mind proctor-dummy-key-not-a-secret k44"] }
@@ -1529,6 +1543,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+      - id: compact-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/compact keep proctor-dummy-key-not-a-secret k44"] }

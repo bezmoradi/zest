@@ -106,12 +106,15 @@ check_secrets() {
 }
 
 check_suites() {
+	missed=
 	found=$(grep -rnE '^ +os: ' proctor/specs | grep -v linux)
 	[ -z "$found" ] || {
 		printf '%s\n' "$found"
 		echo "lint: CI runs the main suite on Linux and must run every scenario in it; move these to proctor-macos/"
-		return 1
+		missed=1
 	}
+	repocheck timing || missed=1
+	[ -z "$missed" ]
 }
 
 golangci() {

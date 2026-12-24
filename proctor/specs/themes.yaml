@@ -871,6 +871,13 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "th09-${run.id}", BSpace, BSpace, BSpace] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: help-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["th09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: help
         do: zest.run
         with: { command: tmux, args: [type, "th09-${run.id}", "/help"] }
@@ -953,6 +960,13 @@ scenarios:
         with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["38;2;180;80;14m"]}}
+      - id: theme-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: theme
         do: zest.run
         with: {"command": "tmux", "args": ["type", "s-${run.id}", "/theme default"]}

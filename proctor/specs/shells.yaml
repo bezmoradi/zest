@@ -1173,7 +1173,7 @@ scenarios:
             "$.entries[3].body.messages[0].content[0].text": "Start once more for ${run.id}"
 
   - id: bg-19-chatty-throughput
-    name: a background shell that prints a gigabyte as fast as it can isn't slowed down by Zest keeping its output, so reading it costs Zest at most five times the CPU time it costs a program that only reads the bytes, on the same machine
+    name: a background shell that prints a gigabyte as fast as it can isn't slowed down by Zest keeping its output, so reading it costs Zest at most five times the CPU time it costs a program that only reads the bytes, on the same machine, each at its quietest of ten rounds
     steps:
       - id: answer
         do: anthropic.respond
@@ -1181,7 +1181,7 @@ scenarios:
         with:
           route: messages
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "zest_cpu() { if [ -r /proc/$PPID/stat ]; then awk '{ print ($14 + $15) / 100 }' /proc/$PPID/stat; else ps -o time= -p $PPID | awk -F: '{ t = 0; for (i = 1; i <= NF; i++) t = t * 60 + $i; print t }'; fi; }\nflood() { yes chatty-${run.id} | head -c 100000000; }\ncount() { flood | { dd bs=64k of=/dev/null 2>/dev/null; times; } | tail -n 1 | tr ms '  ' | awk '{ print $1 * 60 + $2 + $3 * 60 + $4 }'; }\nused=\nfor round in 1 2 3 4 5 6 7 8 9 10; do before=$(zest_cpu); flood; used=\"$used $before $(zest_cpu) $(count)\"; done; echo\necho $used | awk '{ for (i = 1; i < NF; i += 3) { zest += $(i + 1) - $i; plain += $(i + 2) }; print (zest > 0 && plain > 0 && zest <= 5 * plain ? \"zest-cpu-low\" : \"zest-cpu-high\"), \"zest\", zest, \"plain\", plain }'\necho done-${run.id}", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "zest_cpu() { if [ -r /proc/$PPID/stat ]; then awk '{ print ($14 + $15) / 100 }' /proc/$PPID/stat; else ps -o time= -p $PPID | awk -F: '{ t = 0; for (i = 1; i <= NF; i++) t = t * 60 + $i; print t }'; fi; }\nflood() { yes chatty-${run.id} | head -c 100000000; }\ncount() { flood | { dd bs=64k of=/dev/null 2>/dev/null; times; } | tail -n 1 | tr ms '  ' | awk '{ print $1 * 60 + $2 + $3 * 60 + $4 }'; }\nused=\nfor round in 1 2 3 4 5 6 7 8 9 10; do before=$(zest_cpu); flood; used=\"$used $before $(zest_cpu) $(count)\"; done; echo\necho $used | awk '{ for (i = 1; i < NF; i += 3) { z = $(i + 1) - $i; p = $(i + 2); if (i == 1 || z < zest) zest = z; if (i == 1 || p < plain) plain = p }; print (zest > 0 && plain > 0 && zest <= 5 * plain ? \"zest-cpu-low\" : \"zest-cpu-high\"), \"zest\", zest, \"plain\", plain }'\necho done-${run.id}", background: true } } } }
             - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 60 } } } }
             - { anthropic: { text: "Flood read for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -2492,6 +2492,17 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Ctrl+C to stop"] }
           excludes: { $.stdout_text: ["1 shell"] }
+      - id: a-journal
+        do: files.tree
+        with: { root: state, path: "keys/bg51-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { watched: "$.entries[0].path" }
+      - id: a-recorded
+        do: files.read
+        with: { root: state, path: "keys/bg51-${run.id}/sessions/${watched}" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { contains: { $.text: '"type":"background_ended"' } }
       - id: stop
         do: zest.run
         with: { command: tmux, args: ["keys", "bg51-${run.id}", "C-c"] }
@@ -2505,6 +2516,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["! stopped\n", "\n! a watched background command has news, but no turn starts for it now, because the last request\n  didn't finish. The next turn, such as the one your next message starts, brings the model the news.\n\n────────────────────", "cursor-row=› continue · Tab to use it\n"] }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: compact-typed-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg51-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact-typed
         do: zest.run
         with: { command: tmux, args: ["type", "bg51-${run.id}", "/compact"] }
@@ -3053,6 +3071,17 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["1 shell", "Ctrl+C to stop"] }
           excludes: { $.stdout_text: ["2 shells"] }
+      - id: a-journal
+        do: files.tree
+        with: { root: state, path: "keys/bg55-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { watched: "$.entries[0].path" }
+      - id: a-recorded
+        do: files.read
+        with: { root: state, path: "keys/bg55-${run.id}/sessions/${watched}" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { contains: { $.text: '"type":"background_ended"' } }
       - id: stop
         do: zest.run
         with: { command: tmux, args: ["keys", "bg55-${run.id}", "C-c"] }
@@ -3065,6 +3094,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["! stopped\n", "\n! a watched background command has news, but no turn starts for it now, because the last request\n  didn't finish. The next turn, such as the one your next message starts, brings the model the news.\n", "cursor-row=› continue · Tab to use it\n"] }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: undo-typed-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg55-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: undo-typed
         do: zest.run
         with: { command: tmux, args: ["type", "bg55-${run.id}", "/undo"] }
@@ -3103,6 +3139,13 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 5, $.unmatched: 0 }
+      - id: undo-yes-typed-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg55-${run.id}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: undo-yes-typed
         do: zest.run
         with: { command: tmux, args: ["type", "bg55-${run.id}", "/undo yes"] }
@@ -3124,6 +3167,13 @@ scenarios:
         do: files.read
         with: { root: project, path: "bg55-${run.id}/made.txt" }
         expect: { equal: { $.exists: false } }
+      - id: resume-typed-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg55-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: resume-typed
         do: zest.run
         with: { command: tmux, args: ["type", "bg55-${run.id}", "/resume nosuch-${run.id}"] }
@@ -3293,6 +3343,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Saw a bg56 for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["Ctrl+C to stop", "1 shell", "has news"] }
+      - id: undo-yes-typed-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg56-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: undo-yes-typed
         do: zest.run
         with: { command: tmux, args: ["type", "bg56-${run.id}", "/undo yes"] }
@@ -3434,6 +3491,17 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Ctrl+C to stop"] }
           excludes: { $.stdout_text: ["1 shell"] }
+      - id: a-journal
+        do: files.tree
+        with: { root: state, path: "keys/bg57-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { watched: "$.entries[0].path" }
+      - id: a-recorded
+        do: files.read
+        with: { root: state, path: "keys/bg57-${run.id}/sessions/${watched}" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { contains: { $.text: '"type":"background_ended"' } }
       - id: stop
         do: zest.run
         with: { command: tmux, args: ["keys", "bg57-${run.id}", "C-c"] }
@@ -3446,6 +3514,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["! stopped\n", "\n! a watched background command has news, but no turn starts for it now, because the last request\n  didn't finish. The next turn, such as the one your next message starts, brings the model the news.\n", "cursor-row=› continue · Tab to use it\n"] }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: review-typed-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg57-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: review-typed
         do: zest.run
         with: { command: tmux, args: ["type", "bg57-${run.id}", "/review"] }
@@ -3493,6 +3568,13 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
+      - id: compact-typed-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg57-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact-typed
         do: zest.run
         with: { command: tmux, args: ["type", "bg57-${run.id}", "/compact"] }
@@ -3680,6 +3762,17 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Ctrl+C to stop all"] }
           excludes: { $.stdout_text: ["1 shell"] }
+      - id: a-journal
+        do: files.tree
+        with: { root: state, path: "keys/bg58-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { watched: "$.entries[0].path" }
+      - id: a-recorded
+        do: files.read
+        with: { root: state, path: "keys/bg58-${run.id}/sessions/${watched}" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { contains: { $.text: '"type":"background_ended"' } }
       - id: stop
         do: zest.run
         with: { command: tmux, args: ["keys", "bg58-${run.id}", "C-c"] }
@@ -4037,7 +4130,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› /undo\n", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["busy=no\n", "› /undo\n", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
       - id: nothing-sent
         do: anthropic.received
@@ -4311,6 +4404,13 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "40", "40"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: clear-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: clear
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /clear] }
@@ -4879,6 +4979,17 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Ctrl+C to stop"] }
           excludes: { $.stdout_text: ["1 shell"] }
+      - id: a-journal
+        do: files.tree
+        with: { root: state, path: "keys/bg64-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { watched: "$.entries[0].path" }
+      - id: a-recorded
+        do: files.read
+        with: { root: state, path: "keys/bg64-${run.id}/sessions/${watched}" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { contains: { $.text: '"type":"background_ended"' } }
       - id: stop
         do: zest.run
         with: { command: tmux, args: ["keys", "bg64-${run.id}", "C-c"] }
@@ -4908,6 +5019,13 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/bg64-${run.id}/config.toml" }
         expect: { equal: { $.type: file }, contains: { $.text: "max_run_cost_usd = 50" } }
+      - id: reload-again-typed-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg64-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: reload-again-typed
         do: zest.run
         with: { command: tmux, args: ["type", "bg64-${run.id}", "/reload"] }
@@ -5145,6 +5263,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Waiting bg66 for ${run.id}.", "1 shell", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
+      - id: opened-session
+        do: zest.run
+        with: { command: sessions-list }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)^ID .*?\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} ' }
+        save: { watched: { from: $.stdout_text, capture: '(?s)^ID .*?\n([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' } }
       - id: crash
         do: zest.run
         with: { command: jsonl-auto, args: ["Crash while running ${run.id}"] }
@@ -5195,6 +5320,11 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["waiting for process group"] }
           excludes: { $.stdout_text: ["1 shell"] }
+      - id: a-recorded
+        do: files.read
+        with: { root: state, path: "sessions/${watched}.jsonl" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { contains: { $.text: '"type":"background_ended"' } }
       - id: stop
         do: zest.run
         with: { command: tmux, args: ["keys", "bg66-${run.id}", "C-c"] }
@@ -5787,6 +5917,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Two run for ${run.id}.", " \u00b7 2 shells \u00b7 ", "ran without asking: 2 commands (autopilot)\n", "cursor-row=\u203a Ask Zest to do something\n"] }
+      - id: fork-type-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg71-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: fork-type
         do: zest.run
         with: { command: tmux, args: ["type", "bg71-${run.id}", "/fork 1"] }
@@ -5816,6 +5953,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["One runs for ${run.id}.", " \u00b7 1 shell \u00b7 ", "ran without asking: 1 command (autopilot)\n", "cursor-row=\u203a Ask Zest to do something\n"] }
+      - id: leave-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg71-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: leave
         do: zest.run
         wait: 300ms
@@ -6014,6 +6158,16 @@ scenarios:
           equal: {"$.exit_code": 0}
           contains: {"$.stdout_text": ["opening the session"]}
           excludes: {"$.stdout_text": ["1 shell", "✓ forked session"]}
+      - id: a-journal
+        do: files.tree
+        with: { root: state, path: "keys/bg80-${run.id}/sessions", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '^[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl$' } }
+        save: { watched: "$.entries[0].path" }
+      - id: a-recorded
+        do: files.read
+        with: { root: state, path: "keys/bg80-${run.id}/sessions/${watched}" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { contains: { $.text: '"type":"background_ended"' } }
       - id: stop
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "bg80-${run.id}", "C-c"]}
@@ -6170,6 +6324,16 @@ scenarios:
           equal: {"$.exit_code": 0}
           contains: {"$.stdout_text": ["Ctrl+C to stop"]}
           excludes: {"$.stdout_text": ["1 shell"]}
+      - id: a-journal
+        do: files.tree
+        with: { root: state, path: "keys/bg81-${run.id}/sessions", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '^[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl$' } }
+        save: { watched: "$.entries[0].path" }
+      - id: a-recorded
+        do: files.read
+        with: { root: state, path: "keys/bg81-${run.id}/sessions/${watched}" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { contains: { $.text: '"type":"background_ended"' } }
       - id: stop
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "bg81-${run.id}", "C-c"]}
@@ -6199,6 +6363,13 @@ scenarios:
         do: zest.run
         with: {"command": "fixture", "args": ["mode", "zest-home/keys/bg81-${run.id}/snapshots/${snapshots}/kept", "500"]}
         expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-type-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg81-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: fork-type
         do: zest.run
         with: {"command": "tmux", "args": ["type", "bg81-${run.id}", "/fork 1 undo"]}

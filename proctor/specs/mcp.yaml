@@ -2211,6 +2211,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Left it ${run.id}." }
+      - id: quit-text-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["mcp55-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit-text
         do: zest.run
         with: { command: tmux, args: [type, "mcp55-${run.id}", "/exit"] }
@@ -6648,6 +6655,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Echoed twice for ${run.id}."] }
           matches: { $.stdout_text: '(?s).*connected, 5 tools *\n(?:[^!\n][^\n]*\n|\n)*! github changed its tools; restart Zest to use them *\n(?:[^!\n][^\n]*\n|\n)*[^!\n]*Echoed twice for.*' }
+      - id: new-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: new
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/new"] }

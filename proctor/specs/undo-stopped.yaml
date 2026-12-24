@@ -106,6 +106,13 @@ tables:
         with: { command: tmux-screen, args: ["ks50-${row.mode}-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +d/m, e/m\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks50-${row.mode}-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks50-${row.mode}-${run.id}", "/undo yes"] }
@@ -210,6 +217,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks01-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Remove  +n\n    Bring back  +d/a\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks01-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks01-${run.id}", "/undo yes"] }
@@ -253,6 +267,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks01-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-next-plan-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks01-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-next-plan
         do: zest.run
         with: { command: tmux, args: ["type", "ks01-${run.id}", "/undo"] }
@@ -266,6 +287,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks01-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n.*' } }
+      - id: type-next-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks01-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-next-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks01-${run.id}", "/undo yes"] }
@@ -360,6 +388,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks02-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Remove  +n\n    Bring back  +d/a\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks02-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks02-${run.id}", "/undo yes"] }
@@ -476,6 +511,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks03-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Remove  +n\n    Bring back  +d/a\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks03-${run.id}", "/undo yes"] }
@@ -515,6 +557,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks03-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-next-plan-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-next-plan
         do: zest.run
         with: { command: tmux, args: ["type", "ks03-${run.id}", "/undo"] }
@@ -528,6 +577,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks03-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n.*' } }
+      - id: type-next-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-next-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks03-${run.id}", "/undo yes"] }
@@ -550,6 +606,13 @@ scenarios:
         do: files.read
         with: { root: project, path: "ks03-${run.id}/k" }
         expect: { equal: { $.type: file, $.text: "k\n" } }
+      - id: quit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit
         do: zest.run
         with: { command: tmux, args: ["keys", "ks03-${run.id}", "C-d"] }
@@ -654,6 +717,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks04-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Remove  +n\n    Bring back  +d/a\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks04-${run.id}", "/undo yes"] }
@@ -685,6 +755,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks04-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-next-plan-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-next-plan
         do: zest.run
         with: { command: tmux, args: ["type", "ks04-${run.id}", "/undo"] }
@@ -698,6 +775,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks04-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n    Bring back  +d/a\n.*' } }
+      - id: type-next-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-next-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks04-${run.id}", "/undo yes"] }
@@ -788,6 +872,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks05-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Bring back  +d/a\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks05-${run.id}", "/undo yes"] }
@@ -905,6 +996,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks06-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Bring back  +d/a\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks06-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks06-${run.id}", "/undo yes"] }
@@ -1157,6 +1255,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks08-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +a\.txt, e/x, k\n    Remove  +n\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks08-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks08-${run.id}", "/undo yes"] }
@@ -1196,6 +1301,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks08-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-next-plan-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks08-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-next-plan
         do: zest.run
         with: { command: tmux, args: ["type", "ks08-${run.id}", "/undo"] }
@@ -1209,6 +1321,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks08-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +a\.txt, e/x, k\n.*' } }
+      - id: type-next-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks08-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-next-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks08-${run.id}", "/undo yes"] }
@@ -1342,6 +1461,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks09-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Task  +Turn 2 for ${run.id}\n.*\n    Restore  +k\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks09-${run.id}", "/undo yes"] }
@@ -1428,6 +1554,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks10-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +a\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks10-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks10-${run.id}", "/undo yes"] }
@@ -1514,6 +1647,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks11-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +a\n.*This\s+can.t\s+be\s+undone\..*' }, excludes: { $.stdout_text: "First, Zest moves" } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks11-${run.id}", "/undo yes"] }
@@ -1610,6 +1750,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks12-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks12-${run.id}", "/undo yes"] }
@@ -1704,6 +1851,13 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: ["remove", "project/ks13-${run.id}/d/.gitignore", "-"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: type-next-plan-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-next-plan
         do: zest.run
         with: { command: tmux, args: ["type", "ks13-${run.id}", "/undo"] }
@@ -1717,6 +1871,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks13-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks13-${run.id}", "/undo yes"] }
@@ -2340,6 +2501,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks19-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +m\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks19-${run.id}", "/undo yes"] }
@@ -2358,6 +2526,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks19-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*couldn.t\s+clear\s+what\s+a\s+stopped\s+undo\s+left:\s+d/\.zest-undo-ABCDEFGH-0-old\n.*a\s+file\s+that\s+ends\s+in\s+-old\s+is\s+your\s+version.*' } }
+      - id: quit-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit-2
         do: zest.run
         with: { command: tmux, args: ["keys", "ks19-${run.id}", "C-d"] }
@@ -2376,6 +2551,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks19-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-next-undo-plan-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-next-undo-plan
         do: zest.run
         with: { command: tmux, args: ["type", "ks19-${run.id}", "/undo"] }
@@ -2389,6 +2571,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks19-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n.*' } }
+      - id: type-next-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-next-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks19-${run.id}", "/undo yes"] }
@@ -2406,6 +2595,13 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["ks19-${run.id}"] }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "back as before: k\n" }, excludes: { $.stdout_text: "ABCDEFGH" } }
+      - id: quit-3-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit-3
         do: zest.run
         with: { command: tmux, args: ["keys", "ks19-${run.id}", "C-d"] }
@@ -2546,6 +2742,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks20-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +m\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks20-${run.id}", "/undo yes"] }
@@ -2564,6 +2767,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks20-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*couldn.t\s+clear\s+what\s+a\s+stopped\s+undo\s+left:\s+d/\.zest-undo-ABCDEFGH-0-old\n.*a\s+file\s+that\s+ends\s+in\s+-old\s+is\s+your\s+version.*' } }
+      - id: quit-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks20-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit-2
         do: zest.run
         with: { command: tmux, args: ["keys", "ks20-${run.id}", "C-d"] }
@@ -2686,6 +2896,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks21-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +m\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks21-${run.id}", "/undo yes"] }
@@ -2704,6 +2921,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks21-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*couldn.t\s+clear\s+what\s+a\s+stopped\s+undo\s+left:\s+d/\.zest-undo-ABCDEFGH-0-old\n.*a\s+file\s+that\s+ends\s+in\s+-old\s+is\s+your\s+version.*' } }
+      - id: quit-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit-2
         do: zest.run
         with: { command: tmux, args: ["keys", "ks21-${run.id}", "C-d"] }
@@ -2822,6 +3046,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks22-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +m\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks22-${run.id}", "/undo yes"] }
@@ -2840,6 +3071,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks22-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*couldn.t\s+clear\s+what\s+a\s+stopped\s+undo\s+left:\s+d/\.zest-undo-ABCDEFGH-0-old\n.*a\s+file\s+that\s+ends\s+in\s+-old\s+is\s+your\s+version.*' } }
+      - id: quit-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks22-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit-2
         do: zest.run
         with: { command: tmux, args: ["keys", "ks22-${run.id}", "C-d"] }
@@ -3077,6 +3315,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks24-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +m\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks24-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks24-${run.id}", "/undo yes"] }
@@ -3404,6 +3649,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks27-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n    Remove  +new/n\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks27-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks27-${run.id}", "/undo yes"] }
@@ -3439,6 +3691,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks27-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-next-plan-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks27-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-next-plan
         do: zest.run
         with: { command: tmux, args: ["type", "ks27-${run.id}", "/undo"] }
@@ -3529,6 +3788,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks28-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +a\n.*' }, excludes: { $.stdout_text: "private folder" } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks28-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks28-${run.id}", "/undo yes"] }
@@ -3619,6 +3885,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks29-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Remove  +a\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks29-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks29-${run.id}", "/undo yes"] }
@@ -3654,6 +3927,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks29-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-next-plan-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks29-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-next-plan
         do: zest.run
         with: { command: tmux, args: ["type", "ks29-${run.id}", "/undo"] }
@@ -3667,6 +3947,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks29-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Leave alone  +a/b\n.*' } }
+      - id: type-next-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks29-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-next-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks29-${run.id}", "/undo overwrite"] }
@@ -3804,6 +4091,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks30-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "/fork 1 undo" } }
+      - id: type-fork-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks30-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-fork-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks30-${run.id}", "/fork 1 undo"] }
@@ -4014,6 +4308,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks32-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    [A-Z][a-z ]+ +k\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks32-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks32-${run.id}", "/undo overwrite"] }
@@ -4144,6 +4445,13 @@ scenarios:
         do: zest.run
         with: { command: tree-text, args: ["ks33-${run.id}.tools"] }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "./held = " } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks33-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks33-${run.id}", "/undo yes"] }
@@ -4243,6 +4551,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks34-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    [A-Z][a-z ]+ +k\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks34-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks34-${run.id}", "/undo overwrite"] }
@@ -4530,6 +4845,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks36-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +m\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks36-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks36-${run.id}", "/undo yes"] }
@@ -4648,6 +4970,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks37-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +m\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks37-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks37-${run.id}", "/undo yes"] }
@@ -4779,6 +5108,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks38-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +m\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks38-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks38-${run.id}", "/undo yes"] }
@@ -4796,6 +5132,13 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["ks38-${run.id}"] }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*couldn.t\s+clear\s+what\s+a\s+stopped\s+undo\s+left:\s+\.zest-undo-ABCDEFGH-\*\n.*a\s+file\s+that\s+ends\s+in\s+-old\s+is\s+your\s+version.*' } }
+      - id: quit-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks38-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit-2
         do: zest.run
         with: { command: tmux, args: ["keys", "ks38-${run.id}", "C-d"] }
@@ -4919,6 +5262,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks39-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +m\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks39-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks39-${run.id}", "/undo yes"] }
@@ -4936,6 +5286,13 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["ks39-${run.id}"] }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*couldn.t\s+clear\s+what\s+a\s+stopped\s+undo\s+left:\s+\.zest-undo-ABCDEFGH-\*\n.*a\s+file\s+that\s+ends\s+in\s+-old\s+is\s+your\s+version.*' } }
+      - id: quit-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks39-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit-2
         do: zest.run
         with: { command: tmux, args: ["keys", "ks39-${run.id}", "C-d"] }
@@ -5068,6 +5425,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks40-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +m\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks40-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks40-${run.id}", "/undo yes"] }
@@ -5089,6 +5453,13 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["ks40-${run.id}"] }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*couldn.t\s+clear\s+what\s+a\s+stopped\s+undo\s+left:\s+\.zest-undo-ABCDEFGH-0-old\n.*a\s+file\s+that\s+ends\s+in\s+-old\s+is\s+your\s+version.*' } }
+      - id: quit-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks40-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit-2
         do: zest.run
         with: { command: tmux, args: ["keys", "ks40-${run.id}", "C-d"] }
@@ -5617,6 +5988,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks45-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks45-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks45-${run.id}", "/undo yes"] }
@@ -5995,6 +6373,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks48-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +m\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks48-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks48-${run.id}", "/undo yes"] }
@@ -6137,6 +6522,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks49-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +m\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks49-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks49-${run.id}", "/undo yes"] }
@@ -6154,6 +6546,13 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["ks49-${run.id}"] }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*couldn.t\s+clear\s+what\s+a\s+stopped\s+undo\s+left:\s+d/\.zest-undo-ABCDEFGH-0-old\n.*' } }
+      - id: quit-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks49-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit-2
         do: zest.run
         with: { command: tmux, args: ["keys", "ks49-${run.id}", "C-d"] }
@@ -6172,6 +6571,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks49-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-plan-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks49-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-plan-2
         do: zest.run
         with: { command: tmux, args: ["type", "ks49-${run.id}", "/undo"] }
@@ -6185,6 +6591,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks49-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n.*' } }
+      - id: type-undo-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks49-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo-2
         do: zest.run
         with: { command: tmux, args: ["type", "ks49-${run.id}", "/undo yes"] }
@@ -6283,6 +6696,13 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: ["write", "project/ks51-${run.id}.tools/move", ""] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks51-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks51-${run.id}", "/undo yes"] }
@@ -6296,6 +6716,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks51-${run.id}"] }
         eventually: { within: 40s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*still\s+not\s+as\s+before:\s+d/big\n.*couldn.t\s+clear\s+what\s+a\s+stopped\s+undo\s+left:\s+d/\.zest-undo-[A-Z2-7]{8}-0\n.*' } }
+      - id: quit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks51-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit
         do: zest.run
         with: { command: tmux, args: ["keys", "ks51-${run.id}", "C-d"] }
@@ -6323,6 +6750,13 @@ scenarios:
         with: { command: tree-modes, args: ["ks51-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "./d/big" }, excludes: { $.stdout_text: "zest-undo" } }
+      - id: type-plan-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks51-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-plan-2
         do: zest.run
         with: { command: tmux, args: ["type", "ks51-${run.id}", "/undo"] }
@@ -6336,6 +6770,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks51-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +d/big\n.*' } }
+      - id: type-undo-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks51-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo-2
         do: zest.run
         with: { command: tmux, args: ["type", "ks51-${run.id}", "/undo yes"] }
@@ -6470,6 +6911,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks52-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +m\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks52-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks52-${run.id}", "/undo yes"] }
@@ -6483,6 +6931,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks52-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: m\n"] }, matches: { $.stdout_text: '(?s).*couldn.t\s+clear\s+what\s+a\s+stopped\s+undo\s+left:\s+d/\.zest-undo-ABCDEFGH-0\n.*' } }
+      - id: quit-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks52-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit-2
         do: zest.run
         with: { command: tmux, args: ["keys", "ks52-${run.id}", "C-d"] }
@@ -6501,6 +6956,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks52-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-plan-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks52-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-plan-2
         do: zest.run
         with: { command: tmux, args: ["type", "ks52-${run.id}", "/undo"] }
@@ -6514,6 +6976,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks52-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +k\n.*' } }
+      - id: type-undo-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks52-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo-2
         do: zest.run
         with: { command: tmux, args: ["type", "ks52-${run.id}", "/undo yes"] }
@@ -6527,6 +6996,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks52-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["back as before: k\n"] }, excludes: { $.stdout_text: ["ABCDEFGH"] } }
+      - id: quit-3-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks52-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit-3
         do: zest.run
         with: { command: tmux, args: ["keys", "ks52-${run.id}", "C-d"] }
@@ -6633,6 +7109,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks53-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +m\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks53-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks53-${run.id}", "/undo yes"] }
@@ -6654,6 +7137,13 @@ scenarios:
         do: zest.run
         with: { command: tree-text, args: ["ks53-${run.id}"] }
         expect: { equal: { $.exit_code: 0, $.stdout_text: "./m = y \nlisted\n" } }
+      - id: type-plan-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks53-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-plan-2
         do: zest.run
         with: { command: tmux, args: ["type", "ks53-${run.id}", "/undo"] }
@@ -6667,6 +7157,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks53-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*nothing changed.*\n    Restore  +m\n.*' } }
+      - id: type-undo-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks53-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo-2
         do: zest.run
         with: { command: tmux, args: ["type", "ks53-${run.id}", "/undo yes"] }
@@ -6765,6 +7262,13 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: ["write", "project/ks54-${run.id}.tools/move", ""] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks54-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "ks54-${run.id}", "/undo yes"] }
@@ -6778,6 +7282,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks54-${run.id}"] }
         eventually: { within: 40s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*still\s+not\s+as\s+before:\s+d/a,\s+d/b\n.*couldn.t\s+clear\s+what\s+a\s+stopped\s+undo\s+left:\s+d/\.zest-undo-[A-Z2-7]{8}-0,\s+d/\.zest-undo-[A-Z2-7]{8}-1\n.*' } }
+      - id: quit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks54-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit
         do: zest.run
         with: { command: tmux, args: ["keys", "ks54-${run.id}", "C-d"] }
@@ -6809,6 +7320,13 @@ scenarios:
         with: { command: tree-modes, args: ["ks54-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "./d/a" }, excludes: { $.stdout_text: "zest-undo" } }
+      - id: type-plan-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks54-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-plan-2
         do: zest.run
         with: { command: tmux, args: ["type", "ks54-${run.id}", "/undo"] }
@@ -6822,6 +7340,13 @@ scenarios:
         with: { command: tmux-screen, args: ["ks54-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Restore  +d/a, d/b\n.*' } }
+      - id: type-undo-2-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["ks54-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo-2
         do: zest.run
         with: { command: tmux, args: ["type", "ks54-${run.id}", "/undo yes"] }
@@ -6916,6 +7441,13 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: ["write", "project/un94-${run.id}.tools/swap", ""] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un94-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "un94-${run.id}", "/undo yes"] }
@@ -7024,6 +7556,13 @@ scenarios:
         with: { command: tmux-screen, args: ["un92-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Bring back  +d/a\n.*' } }
+      - id: type-undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["un92-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: ["type", "un92-${run.id}", "/undo yes"] }

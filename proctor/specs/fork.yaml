@@ -82,6 +82,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Did two fork01 ${run.id}\..*\n / for commands.*' }
+      - id: type-picker-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-picker
         do: zest.run
         with: { command: tmux, args: [type, "fk-${run.id}", "/fork"] }
@@ -109,6 +116,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
           excludes: { $.stdout_text: "Enter to fork from it" }
+      - id: type-ask-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-ask
         do: zest.run
         with: { command: tmux, args: [type, "fk-${run.id}", "/fork 2"] }
@@ -128,6 +142,13 @@ scenarios:
         do: files.read
         with: { root: project, path: "fork01-${run.id}/two.txt" }
         expect: { equal: { $.type: file, $.text: "two\n" } }
+      - id: type-go-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-go
         do: zest.run
         with: { command: tmux, args: [type, "fk-${run.id}", "/fork 2 undo"] }
@@ -194,6 +215,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Forked answer fork01 ${run.id}\..*\n / for commands.*' }
+      - id: type-export-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-export
         do: zest.run
         with: { command: tmux, args: [type, "fk-${run.id}", "/export fork01.md"] }
@@ -218,6 +246,13 @@ scenarios:
               - "- Model: Opus 5.6\n"
               - "## You\n\nFirst fork01 ${run.id}\n"
               - "## Zest\n\nZest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: two.txt. Read a file again before you rely on its content.\n\n## You\n\nSecond fork01 ${run.id}\n\n## Opus 5.6\n\nForked answer fork01 ${run.id}.\n"
+      - id: type-sessions-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-sessions
         do: zest.run
         with: { command: tmux, args: [type, "fk-${run.id}", "/sessions"] }
@@ -324,6 +359,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Did one fork02 ${run.id}\..*\n / for commands.*' }
+      - id: type-bad-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-bad
         do: zest.run
         with: { command: tmux, args: [type, "fk2-${run.id}", "/fork 1 later"] }
@@ -339,6 +381,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "usage: /fork, /fork <n>, /fork <n> undo or /fork <n> keep, with n a prompt's number in the /fork list" }
+      - id: type-word-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-word
         do: zest.run
         with: { command: tmux, args: [type, "fk2-${run.id}", "/fork x"] }
@@ -355,6 +404,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: "(?s).*\n› /fork x\n✗ usage: /fork, /fork <n>, /fork <n> undo or /fork <n> keep, with n a prompt's number in the /fork list\n.*" }
           excludes: { $.stdout_text: "there is no prompt x" }
+      - id: type-out-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-out
         do: zest.run
         with: { command: tmux, args: [type, "fk2-${run.id}", "/fork 9"] }
@@ -370,6 +426,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "there is no prompt 9 to fork from: /fork lists prompts 1 to 1" }
+      - id: type-keep-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-keep
         do: zest.run
         with: { command: tmux, args: [type, "fk2-${run.id}", "/fork 1 keep"] }
@@ -501,6 +564,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*A1 fork03 ${run.id}\..*\n / for commands.*' }
+      - id: type-compact-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-compact
         do: zest.run
         with: { command: tmux, args: [type, "fk3-${run.id}", "/compact"] }
@@ -553,6 +623,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*A3 fork03 ${run.id}\..*\n / for commands.*' }
+      - id: type-fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-fork
         do: zest.run
         with: { command: tmux, args: [type, "fk3-${run.id}", "/fork"] }
@@ -657,7 +734,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "▶ sleep 6" }
+          contains: { $.stdout_text: ["busy=yes\n", "▶ sleep 6"] }
       - id: type-fork
         do: zest.run
         with: { command: tmux, args: [type, "fk4-${run.id}", "/fork"] }
@@ -793,6 +870,13 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [mode, "zest-home/keys/fork05-${run.id}/snapshots/${sid}/kept", "500"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: type-go-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk5-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-go
         do: zest.run
         with: { command: tmux, args: [type, "fk5-${run.id}", "/fork 1 undo"] }
@@ -916,6 +1000,18 @@ scenarios:
         expect:
           matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
         save: { original: { from: "$.entries[0].path", capture: '^([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.jsonl$' } }
+      - id: fork-snapshot
+        do: files.read
+        with: { root: state, path: "keys/fork06-${run.id}/snapshots/${original}/last-take" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exists: true } }
+      - id: type-fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-fork
         do: zest.run
         with: { command: tmux, args: [type, "f6-${run.id}", "/fork 2"] }
@@ -947,6 +1043,18 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Answer two again fork06 ${run.id}\..*\n / for commands.*' }
+      - id: refork-snapshot
+        do: files.read
+        with: { root: state, path: "keys/fork06-${run.id}/snapshots/${fork}/last-take" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exists: true } }
+      - id: type-refork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-refork
         do: zest.run
         with: { command: tmux, args: [type, "f6-${run.id}", "/fork 2"] }
@@ -980,6 +1088,18 @@ scenarios:
         expect:
           equal: { "$.jsonl[0].forked_from": "${fork}", "$.jsonl[?@.type=='forked'].type": forked }
           none: { "$.jsonl": [{ type: policy_changed }] }
+      - id: last-snapshot
+        do: files.read
+        with: { root: state, path: "keys/fork06-${run.id}/snapshots/${refork}/last-take" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exists: true } }
+      - id: type-last-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-last
         do: zest.run
         with: { command: tmux, args: [type, "f6-${run.id}", "/fork 1"] }
@@ -995,6 +1115,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*✓ forked session [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\s+from\s+prompt\s+1\s+of\s+${refork}\n.*' }
+      - id: quit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "f6-${run.id}", C-u, C-d] }
@@ -1097,6 +1224,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Did two fork07 ${run.id}\..*\n / for commands.*' }
+      - id: type-plan-two-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-plan-two
         do: zest.run
         with: { command: tmux, args: [type, "f7-${run.id}", "/undo"] }
@@ -1112,6 +1246,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n    Task  +Second fork07 ${run.id}\n.*/undo yes undoes it\..*' }
+      - id: type-undo-two-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo-two
         do: zest.run
         with: { command: tmux, args: [type, "f7-${run.id}", "/undo yes"] }
@@ -1127,6 +1268,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "✓ undid the task \"Second fork07 ${run.id}\"\n  back as before: two.txt\n" }
+      - id: type-plan-one-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-plan-one
         do: zest.run
         with: { command: tmux, args: [type, "f7-${run.id}", "/undo"] }
@@ -1142,6 +1290,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n    Task  +First fork07 ${run.id}\n.*/undo yes undoes it\..*' }
+      - id: type-undo-one-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-undo-one
         do: zest.run
         with: { command: tmux, args: [type, "f7-${run.id}", "/undo yes"] }
@@ -1188,6 +1343,13 @@ scenarios:
         expect:
           matches: { $.text: '(?s).*"time":"[^"]+","type":"user_message","run_id":"[^"]+","text":"First fork07 ${run.id}".*' }
         save: { first_time: { from: $.text, capture: '"time":"([^"]+)","type":"user_message","run_id":"[^"]+","text":"First fork07 ' } }
+      - id: type-fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-fork
         do: zest.run
         with: { command: tmux, args: [type, "f7-${run.id}", "/fork 2 undo"] }
@@ -1215,6 +1377,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Forked answer fork07 ${run.id}\..*\n / for commands.*' }
+      - id: type-refork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-refork
         do: zest.run
         with: { command: tmux, args: [type, "f7-${run.id}", "/fork 2"] }
@@ -1340,6 +1509,13 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, "$.entries[1].body.messages[0].content[0].text": "First fork07 ${run.id}" }
+      - id: type-sessions-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-sessions
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/sessions"] }
@@ -1363,6 +1539,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n  Sessions in [^…\n]+(?:\n  [^…\n]+)*\n  → [0-9]{8}-[0-9]{6}-[0-9a-f]{8}  .*' }
+      - id: type-resume-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-resume
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/resume"] }
@@ -1464,6 +1647,13 @@ scenarios:
           equal:
             $.count: 3
             $.unmatched: 0
+      - id: clear-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: clear
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/clear"] }
@@ -1581,6 +1771,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Made fork20 ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: fork
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/fork 1 undo"] }
@@ -1713,6 +1910,13 @@ scenarios:
         with: { root: "project", path: "fork21-${run.id}/proctor-dummy-key-not-a-secret.txt" }
         expect:
           equal: { $.exists: true }
+      - id: plan-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: plan
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/undo"] }
@@ -1732,6 +1936,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Remove", "[Zest's API key, hidden].txt"] }
           excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+      - id: fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: fork
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/fork 1 undo"] }
@@ -1852,6 +2063,13 @@ scenarios:
         with: { root: "project", path: "fork22-${run.id}/s/proctor-dummy-key-not-a-secret.txt" }
         expect:
           equal: { $.exists: true }
+      - id: plan-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: plan
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/undo"] }
@@ -1870,6 +2088,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Remove", "Bring back", "This can't be undone.", "cursor-row=› Ask Zest to do something\n"] }
+      - id: undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: undo
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/undo yes"] }
@@ -1889,6 +2114,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["didn't finish: removing s/[Zest's API key, hidden].txt", "back as before: b.txt", "cursor-row=› Ask Zest to do something\n"] }
           excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+      - id: fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: fork
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/fork 1 undo"] }
@@ -1918,6 +2150,13 @@ scenarios:
         with: { root: "project", path: "fork22-${run.id}/s/proctor-dummy-key-not-a-secret.txt" }
         expect:
           equal: { $.exists: true }
+      - id: fork-again-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: fork-again
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/fork 1 undo"] }
@@ -2173,6 +2412,13 @@ scenarios:
         expect:
           equal: {"$.exit_code": 0}
           contains: {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}
+      - id: leave-type-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["sh60-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: leave-type
         do: zest.run
         with: {"command": "tmux", "args": ["type", "sh60-${run.id}", "/exit"]}
@@ -2230,6 +2476,13 @@ scenarios:
           equal: {"$.exit_code": 0}
           contains: {"$.stdout_text": ["Fork answer for ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}
           excludes: {"$.stdout_text": ["Ctrl+C to stop"]}
+      - id: leave-fork-type-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["sh60-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: leave-fork-type
         do: zest.run
         with: {"command": "tmux", "args": ["type", "sh60-${run.id}", "/exit"]}

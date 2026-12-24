@@ -553,6 +553,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*First answer cc04 for ${run.id}.*\n / for commands.*' }
+      - id: long-lead-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: long-lead
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/compact "] }
@@ -570,7 +577,7 @@ scenarios:
           contains: { $.stdout_text: "cursor-row=› /compact [pasted text, 1 line]\n" }
       - id: long-enter
         do: zest.run
-        wait: 500ms
+        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: long-refused
@@ -585,6 +592,13 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+      - id: cap-lead-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: cap-lead
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/compact "] }
@@ -602,7 +616,7 @@ scenarios:
           contains: { $.stdout_text: "cursor-row=› /compact [pasted text, 1 line]\n" }
       - id: cap-enter
         do: zest.run
-        wait: 500ms
+        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: cap-compacted
@@ -635,6 +649,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Between answer cc04 for ${run.id}", "cursor-row=› Ask Zest to do something\n"] }
+      - id: paste-lead-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: paste-lead
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/compact Keep the paste cc04 for ${run.id}: "] }
@@ -652,7 +673,7 @@ scenarios:
           contains: { $.stdout_text: "[pasted text, 5 lines]" }
       - id: paste-enter
         do: zest.run
-        wait: 500ms
+        wait: 600ms
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: paste-compacted
@@ -665,6 +686,13 @@ scenarios:
             "$.entries[3].body.compaction.instructions": "<focus>\nKeep the paste cc04 for ${run.id}: paste one cc04 ${run.id}\npaste two\npaste three cc04\npaste four\npaste five cc04\n</focus>"
           excludes:
             "$.entries[3].body.compaction.instructions": "[pasted text"
+      - id: quit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }

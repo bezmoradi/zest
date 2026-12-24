@@ -312,6 +312,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "read-only: on" }
           matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · read-only · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 · [^\n]+\n.*' }
+      - id: status-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: status
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/status"] }
@@ -377,6 +384,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "read-only: still on" }
           matches: { $.stdout_text: '(?s).*\n─{200}\n / for commands · read-only · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 · [^\n]+\n.*' }
+      - id: settings-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: settings
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/settings"] }

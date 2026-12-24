@@ -83,6 +83,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*    Restore  +add\.sh\n.*' }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["jny42-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "jny42-${run.id}", "/undo yes"] }
@@ -267,6 +274,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Make three for ${run.id}"] }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["jny43-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "jny43-${run.id}", "/undo yes"] }
@@ -290,6 +304,13 @@ scenarios:
         with: { command: tree-text, args: ["jny43-${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "./keep.txt = keep \n./one.txt = 1 \n./two.txt = 2 \nlisted\n" }
+      - id: type-fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["jny43-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-fork
         do: zest.run
         with: { command: tmux, args: ["type", "jny43-${run.id}", "/fork 2 undo"] }
@@ -319,6 +340,13 @@ scenarios:
         with: { command: tmux, args: ["keys", "jny43-${run.id}", "C-u"] }
         expect:
           equal: { $.exit_code: 0 }
+      - id: type-model-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["jny43-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-model
         do: zest.run
         with: { command: tmux, args: ["type", "jny43-${run.id}", "/model claude-haiku-5-5"] }
@@ -512,6 +540,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*    Restore  +a\.txt\n.*' }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["jny44-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: ["type", "jny44-${run.id}", "/undo yes"] }

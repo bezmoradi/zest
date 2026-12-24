@@ -588,6 +588,13 @@ scenarios:
           contains: { $.stdout_text: "Nearly full for ${run.id}" }
           matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 · [^\n·]+ · \$[0-9.]+\n.*' }
           excludes: { $.stdout_text: "% context" }
+      - id: context-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: context
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /context] }
@@ -675,6 +682,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         wait: 500ms
+        consistently: { for: 1s, every: 250ms }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
@@ -823,6 +831,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         wait: 500ms
+        consistently: { for: 1s, every: 250ms }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }

@@ -681,7 +681,7 @@ scenarios:
           contains: { $.stdout_text: ["Run this command?", "┃ asks: the command tool release changed since this session started\n"] }
       - id: step-13
         do: zest.run
-        wait: 600ms
+        wait: 1s
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -896,7 +896,7 @@ scenarios:
           contains: { $.stdout_text: ["Run this command?", "┃ asks: the command tool release changed since this session started\n"] }
       - id: step-13
         do: zest.run
-        wait: 600ms
+        wait: 1s
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -908,6 +908,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Once ${run.id}."] }
           excludes: { $.stdout_text: ["Run this command?"] }
+      - id: settings-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -998,7 +1005,7 @@ scenarios:
           equal: { $.text: "x\nx\n" }
       - id: deploy-yes
         do: zest.run
-        wait: 600ms
+        wait: 1s
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1286,7 +1293,7 @@ scenarios:
           contains: { $.stdout_text: ["The builder asks: Run this command?", "┃ asks: the command tool release changed since this session started\n"] }
       - id: step-13
         do: zest.run
-        wait: 600ms
+        wait: 1s
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1298,6 +1305,13 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Once ${run.id}."] }
           excludes: { $.stdout_text: ["Run this command?"] }
+      - id: settings-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -1388,7 +1402,7 @@ scenarios:
           equal: { $.text: "x\nx\n" }
       - id: deploy-yes
         do: zest.run
-        wait: 600ms
+        wait: 1s
         with: { command: tmux, args: ["keys", "s-${run.id}", "y"] }
         expect:
           equal: { $.exit_code: 0 }

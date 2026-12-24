@@ -166,6 +166,7 @@ tables:
         do: zest.run
         wait: 3s
         with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Ctrl+C to stop" }

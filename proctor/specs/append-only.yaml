@@ -591,6 +591,13 @@ scenarios:
         do: files.read
         with: {"root": "state", "path": "keys/apo12-${run.id}/config.toml"}
         expect: {"equal": {"$.text": "schema_version = 1\n\n[[tools]]\nname = \"other\"\ndescription = \"New.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"}}
+      - id: reload-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: reload
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo12-${run.id}", "/reload"]}
@@ -760,6 +767,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo14-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: undo
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo14-${run.id}", "/undo yes"]}
@@ -847,6 +861,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo15-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: new-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: new
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo15-${run.id}", "/new"]}
@@ -967,6 +988,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo16-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: fork
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo16-${run.id}", "/fork 2"]}
@@ -1054,6 +1082,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo17-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo17-${run.id}", "/compact"]}
@@ -1141,6 +1176,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo18-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo18-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo18-${run.id}", "/compact"]}
@@ -1356,6 +1398,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo21-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo21-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo21-${run.id}", "/compact"]}
@@ -2178,6 +2227,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo35-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo35-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo35-${run.id}", "/compact"]}
@@ -2307,6 +2363,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo36-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["left out the newest 2 messages", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: exit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo36-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: exit
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo36-${run.id}", "/exit"]}
@@ -2397,6 +2460,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo37-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo37-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo37-${run.id}", "/compact"]}
@@ -2636,6 +2706,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo39-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: export-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo39-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: export
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo39-${run.id}", "/export talk.md"]}
@@ -2757,6 +2834,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo40-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+      - id: export-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo40-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: export
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo40-${run.id}", "/export talk.md"]}
@@ -2775,6 +2859,13 @@ scenarios:
         do: files.read
         with: {"root": "project", "path": "apo40-${run.id}/talk.md"}
         expect: {"contains": {"$.text": "## You\n\nLook at the rules apo40"}, "excludes": {"$.text": ["<current-request>", "<project-instructions>"]}}
+      - id: review-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo40-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: review
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo40-${run.id}", "/review"]}
@@ -2937,6 +3028,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo43-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo43-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo43-${run.id}", "/compact"]}
@@ -3005,6 +3103,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo44-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: exit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo44-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: exit
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo44-${run.id}", "/exit"]}
@@ -3325,6 +3430,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo47-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo47-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo47-${run.id}", "/compact"]}
@@ -3435,6 +3547,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo48-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Three ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: exit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo48-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: exit
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo48-${run.id}", "/exit"]}
@@ -3581,6 +3700,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo50-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Three ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: compact-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo50-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: compact
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo50-${run.id}", "/compact"]}
@@ -3609,6 +3735,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["apo50-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Four ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["apo50-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: fork
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo50-${run.id}", "/fork 4"]}

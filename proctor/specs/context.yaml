@@ -67,6 +67,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Context answer for ${run.id}.*\n / for commands.*' }
+      - id: context-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: context
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /context] }
@@ -349,6 +356,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Read api for ${run.id}\..*\n / for commands.*' }
+      - id: context-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: context
         do: zest.run
         with: { command: tmux, args: [type, "f-${run.id}", /context] }
@@ -453,6 +467,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Overhead answer ctx06\..*\n / for commands.*' }
+      - id: context-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: context
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /context] }

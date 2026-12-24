@@ -146,6 +146,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: new-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: new
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/new"] }
@@ -197,6 +204,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Asked after new for ${run.id}\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: resume-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: resume
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/resume ${sid}"] }
@@ -266,6 +280,13 @@ scenarios:
         do: files.read
         with: { root: project, path: "sg01-${run.id}-marker" }
         expect: { equal: { $.exists: false } }
+      - id: exit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: exit
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/exit"] }
@@ -368,6 +389,13 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/keys/sg02-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"sg02-${run.id}-marker\"]]\n"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: reload-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: reload
         do: zest.run
         wait: 1s
@@ -413,6 +441,13 @@ scenarios:
         do: files.read
         with: { root: project, path: "sg02-${run.id}-marker" }
         expect: { equal: { $.exists: false } }
+      - id: exit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: exit
         do: zest.run
         wait: 1s
@@ -536,6 +571,13 @@ scenarios:
             $.unmatched: 0
             "$.entries[1].body.messages[2].content[0].is_error": true
             "$.entries[1].body.messages[2].content[1].is_error": true
+      - id: exit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: exit
         do: zest.run
         wait: 1s
@@ -784,6 +826,13 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/keys/sg06-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nask = [{ prefix = [\"touch\"] }]\n"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: reload-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: reload
         do: zest.run
         wait: 1s
@@ -841,6 +890,13 @@ scenarios:
         do: files.read
         with: { root: project, path: "sg06-${run.id}-marker" }
         expect: { equal: { $.exists: false } }
+      - id: exit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: exit
         do: zest.run
         wait: 1s

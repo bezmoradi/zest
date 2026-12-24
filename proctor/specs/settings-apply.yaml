@@ -62,6 +62,13 @@ scenarios:
         with: {"root": "state", "path": "keys/set80-${run.id}/sessions", "depth": 1}
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.jsonl"}}
         save: {"original": {"from": "$.entries[0].path", "capture": "^([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\\.jsonl$"}}
+      - id: settings-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["set80-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: settings
         do: zest.run
         with: {"command": "tmux", "args": ["type", "set80-${run.id}", "/settings"]}
@@ -163,6 +170,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["set80-${run.id}"]}
         eventually: {"within": "15s", "every": "200ms"}
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["denied (user)", "Two set80 ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: resume-once-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["set80-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: resume
         do: zest.run
         with: {"command": "tmux", "args": ["type", "set80-${run.id}", "/resume ${original}"]}
@@ -617,6 +631,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["set83-${run.id}"]}
         eventually: {"within": "15s", "every": "200ms"}
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One set83 ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["set83-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: fork
         do: zest.run
         with: {"command": "tmux", "args": ["type", "set83-${run.id}", "/fork 1"]}
@@ -728,6 +749,13 @@ scenarios:
         with: {"root": "state", "path": "keys/set84-${run.id}/sessions", "depth": 1}
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.jsonl"}}
         save: {"original": {"from": "$.entries[0].path", "capture": "^([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\\.jsonl$"}}
+      - id: fresh-once-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["set84-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: fresh
         do: zest.run
         with: {"command": "tmux", "args": ["type", "set84-${run.id}", "/new"]}
@@ -901,6 +929,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["set85-${run.id}"]}
         eventually: {"within": "15s", "every": "200ms"}
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One set85 ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: settings-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["set85-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: settings
         do: zest.run
         with: {"command": "tmux", "args": ["type", "set85-${run.id}", "/settings"]}
@@ -960,6 +995,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["set85-${run.id}"]}
         eventually: {"within": "15s", "every": "200ms"}
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Two set85 ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: fresh-once-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["set85-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: fresh
         do: zest.run
         with: {"command": "tmux", "args": ["type", "set85-${run.id}", "/new"]}
@@ -1371,6 +1413,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["set86-${run.id}"]}
         eventually: {"within": "15s", "every": "200ms"}
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One set86 ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": "Run this command?"}}
+      - id: status-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["set86-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: status
         do: zest.run
         with: {"command": "tmux", "args": ["type", "set86-${run.id}", "/status"]}
@@ -1622,6 +1671,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["set88-${run.id}"]}
         eventually: {"within": "15s", "every": "200ms"}
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One set88 ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+      - id: status-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["set88-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: status
         do: zest.run
         with: {"command": "tmux", "args": ["type", "set88-${run.id}", "/status"]}
@@ -1664,6 +1720,13 @@ scenarios:
         with: {"command": "tmux-screen", "args": ["set88-${run.id}"]}
         eventually: {"within": "15s", "every": "200ms"}
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Two set88 ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": "Run this command?"}}
+      - id: resume-once-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["set88-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: resume
         do: zest.run
         with: {"command": "tmux", "args": ["type", "set88-${run.id}", "/resume ${sid}"]}
@@ -1873,6 +1936,13 @@ scenarios:
         on: writer
         eventually: {"within": "10s", "every": "100ms"}
         expect: {"equal": {"$.exited": true, "$.exit_code": 0}, "contains": {"$.stdout_text": "written"}}
+      - id: again-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["set89-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: again
         do: zest.run
         with: {"command": "tmux", "args": ["type", "set89-${run.id}", "/settings"]}

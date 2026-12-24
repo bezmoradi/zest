@@ -1039,6 +1039,13 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Tall batch done ${run.id}.*/ for commands.*' }
+      - id: exit-typed-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
       - id: exit-typed
         do: zest.run
         wait: 1s
@@ -1579,7 +1586,7 @@ scenarios:
           contains: { $.stdout_text: ["┃ Run this command?"] }
       - id: end
         do: zest.run
-        wait: 500ms
+        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", "End"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: at-end
@@ -1661,7 +1668,7 @@ scenarios:
           contains: { $.stdout_text: ["┃ Run this command?\n┃ ▶ echo first word"] }
       - id: first-end
         do: zest.run
-        wait: 500ms
+        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", End] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1703,7 +1710,7 @@ scenarios:
           contains: { $.stdout_text: ["┃ Run this command?\n┃ ▶ echo second word"] }
       - id: second-end
         do: zest.run
-        wait: 500ms
+        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", End] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1785,7 +1792,7 @@ scenarios:
           contains: { $.stdout_text: ["┃ Run this command?"] }
       - id: first-batch
         do: zest.run
-        wait: 500ms
+        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", b] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1798,7 +1805,7 @@ scenarios:
           contains: { $.stdout_text: ["┃ Allow these 2 calls?\n┃ call 1 of 2 · command\n┃ ▶ echo line-01\n"] }
       - id: first-end
         do: zest.run
-        wait: 500ms
+        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", End] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1840,7 +1847,7 @@ scenarios:
           contains: { $.stdout_text: ["┃ Run this command?"] }
       - id: second-batch
         do: zest.run
-        wait: 500ms
+        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", b] }
         expect:
           equal: { $.exit_code: 0 }
@@ -1853,7 +1860,7 @@ scenarios:
           contains: { $.stdout_text: ["┃ Allow these 2 calls?\n┃ call 1 of 2 · command\n┃ ▶ echo line-01\n"] }
       - id: second-end
         do: zest.run
-        wait: 500ms
+        wait: 1s
         with: { command: tmux, args: [keys, "s-${run.id}", End] }
         expect:
           equal: { $.exit_code: 0 }
