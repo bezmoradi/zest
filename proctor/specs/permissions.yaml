@@ -558,14 +558,14 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_text: "Added git * to permissions.allow in ${state}/cfg/pm12-${run.id}/config.toml.\n"
-            $.stderr_text: "zest: warning: { prefix = [\"git\"] } lets git push run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n"
+            $.stderr_text: "zest: warning: git * lets git push run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n"
       - id: add-sudo
         do: zest.run
         with: { command: config-add, args: [permissions.allow, "sudo *"], env: { ZEST_HOME: "${state}/cfg/pm12-${run.id}" } }
         expect:
           equal:
             $.exit_code: 0
-            $.stderr_text: "zest: warning: { prefix = [\"sudo\"] } lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n"
+            $.stderr_text: "zest: warning: sudo * lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n"
       - id: add-npm
         do: zest.run
         with: { command: permissions-cmd, args: [add, allow, "npm test"], env: { ZEST_HOME: "${state}/cfg/pm12-${run.id}" } }
@@ -589,17 +589,17 @@ scenarios:
         do: zest.run
         with: { command: permissions-cmd, args: [add, allow, "git submodule foreach *"], env: { ZEST_HOME: "${state}/cfg/pm13-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: { prefix = [\"git\", \"submodule\", \"foreach\"] } lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: git submodule foreach * lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
       - id: add-2
         do: zest.run
         with: { command: permissions-cmd, args: [add, allow, "git bisect *"], env: { ZEST_HOME: "${state}/cfg/pm13-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: { prefix = [\"git\", \"bisect\"] } lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: git bisect * lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
       - id: add-3
         do: zest.run
         with: { command: permissions-cmd, args: [add, allow, "git rebase *"], env: { ZEST_HOME: "${state}/cfg/pm13-${run.id}" } }
         expect:
-          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: { prefix = [\"git\", \"rebase\"] } lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: git rebase * lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
       - id: add-4
         do: zest.run
         with: { command: permissions-cmd, args: [add, allow, "git submodule update *"], env: { ZEST_HOME: "${state}/cfg/pm13-${run.id}" } }
@@ -1140,7 +1140,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n✓ added git \* to permissions\.allow\n! \{ prefix = \["git"\] \} lets git push run without asking, under autopilot too; an\n.*' }
+          matches: { $.stdout_text: '(?s).*\n✓ added git \* to permissions\.allow\n! git \* lets git push run without asking, under autopilot too; an approval\n.*' }
       - id: reopen-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }

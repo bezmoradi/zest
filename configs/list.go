@@ -22,7 +22,6 @@ const (
 	removeCommand = "remove"
 	inlineLead    = "v = "
 	nameField     = "name"
-	anyArguments  = "*"
 )
 
 var (
@@ -63,7 +62,7 @@ func ParsePattern(text string) (permission.Entry, error) {
 		return permission.Entry{}, &ValueError{Problem: "a rule needs a command, such as npm test, or npm * for every npm command"}
 	}
 	entry := permission.ExactEntry(words...)
-	if words[len(words)-1] == anyArguments {
+	if words[len(words)-1] == permission.AnyArguments {
 		entry = permission.PrefixEntry(words[:len(words)-1]...)
 	}
 	if err := entry.Validate(); err != nil {
@@ -150,7 +149,7 @@ func newListEntry(key, value string) (block, label, name string, err error) {
 		if err != nil {
 			return "", "", "", err
 		}
-		return entry.String(), typedRule(entry), "", nil
+		return entry.String(), entry.Typed(), "", nil
 	}
 	order, fields, err := inlineTable(key, value)
 	if err != nil {
@@ -342,7 +341,7 @@ func findEntry(key, which string, old User, labels []string) (int, error) {
 		if i := slices.IndexFunc(rules(key, old), entry.Equal); i >= 0 {
 			return i, nil
 		}
-		return 0, &ValueError{Problem: fmt.Sprintf("%s holds no %s; zest config show lists its entries", key, typedRule(entry))}
+		return 0, &ValueError{Problem: fmt.Sprintf("%s holds no %s; zest config show lists its entries", key, entry.Typed())}
 	}
 	if key == hooksKey {
 		return 0, &ValueError{Problem: "a hook has no name: give its number as zest config show lists it, such as zest config remove hooks 1"}
@@ -385,7 +384,7 @@ func listLabels(key string, u User) []string {
 		list := rules(key, u)
 		out := make([]string, len(list))
 		for i, e := range list {
-			out[i] = typedRule(e)
+			out[i] = e.Typed()
 		}
 		return out
 	case hooksKey:
@@ -420,14 +419,6 @@ func entryNames(key string, u User) []string {
 		}
 	}
 	return out
-}
-
-func typedRule(e permission.Entry) string {
-	rule := strings.Join(e.Words, " ")
-	if e.Prefix {
-		rule += " " + anyArguments
-	}
-	return rule
 }
 
 func renderList(key string, u User) []string {
