@@ -79,15 +79,15 @@ var acpTerminalFlags = map[string]string{
 	"continue":  "the editor opens and resumes sessions",
 }
 
-func acpFlagError(_ *cobra.Command, err error) error {
+func acpFlagError(cmd *cobra.Command, err error) error {
 	unknown, ok := errors.AsType[*pflag.NotExistError](err)
 	if !ok {
-		return flagError(nil, err)
+		return flagError(cmd, err)
 	}
 	name := unknown.GetSpecifiedName()
 	reason, terminal := acpTerminalFlags[name]
 	if !terminal {
-		return flagError(nil, err)
+		return flagError(cmd, err)
 	}
 	shown := "--" + name
 	if len(name) == 1 {

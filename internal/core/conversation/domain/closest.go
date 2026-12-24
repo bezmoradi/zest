@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 const (
 	longNameRunes  = 6
@@ -10,9 +13,14 @@ const (
 
 func Closest(typed string, names []string) (string, bool) {
 	best, bestEdits, ties := "", longNameEdits+1, 0
+	typedRunes := utf8.RuneCountInString(typed)
 	for _, name := range names {
+		allowed := allowedEdits(name)
+		if longer := typedRunes - utf8.RuneCountInString(name); max(longer, -longer) > allowed {
+			continue
+		}
 		edits := editDistance(strings.ToLower(typed), strings.ToLower(name))
-		if edits > allowedEdits(name) {
+		if edits > allowed {
 			continue
 		}
 		switch {
