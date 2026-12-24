@@ -334,10 +334,10 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		code, runErr = ui.Run(ctx, withRelease)
 		return runErr
 	})
-	if err != nil {
-		return code, err
-	}
 	stopErr := sessions.stopErr
+	if err != nil {
+		return code, errors.Join(err, stopErr)
+	}
 	if stopErr != nil && code == agentdomain.ExitSuccess {
 		code = agentdomain.ExitError
 	}
