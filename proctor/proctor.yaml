@@ -3291,6 +3291,18 @@ drivers:
               awk -v end="$d" 'BEGIN { for (i = 1; i <= 6000; i++) printf "**word%d ", i; printf "\n\nFinished %s-end.", end }' >"$d/answer.md"
               cat "$d/answer.md"
               ;;
+              open-links-*)
+              mkdir -p "$d"
+              awk -v shape="$${op#open-links-}" -v end="$d" 'BEGIN {
+                if (shape == "brackets") for (i = 1; i <= 24000; i++) printf "[word%d ", i
+                if (shape == "addresses") for (i = 1; i <= 24000; i++) printf "[a%d](x", i
+                if (shape == "images") for (i = 1; i <= 24000; i++) printf "![word%d ", i
+                if (shape == "code") for (i = 1; i <= 12000; i++) printf "*word%d [`c`](u) ", i
+                if (shape == "nested") { for (i = 1; i <= 12000; i++) printf "["; printf "word"; for (i = 1; i <= 12000; i++) printf "](x)" }
+                printf "\n\nFinished %s-end.", end
+              }' >"$d/answer.md"
+              cat "$d/answer.md"
+              ;;
               search-fold)
               mkdir -p "$d/proj"
               printf 'te\305\277t here\n' >"$d/proj/longs.txt"

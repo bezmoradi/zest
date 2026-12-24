@@ -147,6 +147,64 @@ tables:
         - 'Sev │ Note\n  ────┼─────\n  ⚠\x{FE0F}  │ warn\n  ⚠   │ bare\n  ×   │ fail\n  ✔\x{FE0F}  │ done'
         - ["|---", "| bare"]
 
+  - id: r4v-04-many-links-in-a-paragraph
+    name: a paragraph of thousands of brackets, links or images, open, nested or with code in them, is shown to the end of the answer within seconds, with what never closes as text
+    steps:
+      - id: text
+        do: zest.run
+        with: { command: read-fixture, args: ["open-links-${row.shape}", "r4v04-${run.id}-${row.shape}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Finished r4v04-${run.id}-${row.shape}-end." }
+        save: { answer: $.stdout_text }
+      - id: text-file
+        do: files.read
+        with: { root: project, path: "r4v04-${run.id}-${row.shape}/answer.md" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "${answer}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Show ${row.shape} for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: shown-to-the-end
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["${row.shown}", "Finished r4v04-${run.id}-${row.shape}-end."] }
+      - id: one-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Show ${row.shape} for ${run.id}" }
+    columns: [case, shape, shown]
+    rows:
+      - [r4v-04-brackets, brackets, "[word1 [word2 "]
+      - [r4v-04-addresses, addresses, "[a1](x[a2](x"]
+      - [r4v-04-images, images, "![word1 ![word2 "]
+      - [r4v-04-code, code, "*word1 "]
+      - [r4v-04-nested, nested, "(x)"]
+
 scenarios:
   - id: md-013-streamed
     name: an answer streamed in pieces is drawn as Markdown while it arrives, with an open code fence shown as code before it closes, and the finished answer draws its split bold span without asterisks
