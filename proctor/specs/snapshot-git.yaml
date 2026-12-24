@@ -70,12 +70,12 @@ scenarios:
         with:
           route: messages
           answers:
-            - { delay: 3s, anthropic: { text: "Quick sg02." } }
+            - { anthropic: { text: "Quick sg02." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: path-jsonl, args: [home-first, "sg02-${run.id}", "Answer for ${run.id}"], env: { ZEST_HOME: "${state}/sg02-${run.id}" } }
+        with: { command: path-jsonl, args: [home-first-held, "sg02-${run.id}", "Answer for ${run.id}"], env: { ZEST_HOME: "${state}/sg02-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
         save: { sid: "$.stdout_json.records[0].session_id" }
@@ -119,12 +119,12 @@ scenarios:
         with:
           route: messages
           answers:
-            - { delay: 3s, anthropic: { text: "Quick sg03." } }
+            - { anthropic: { text: "Quick sg03." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: path-jsonl, args: [home-first, "sg03-${run.id}", "Answer for ${run.id}"], env: { ZEST_HOME: "${state}/sg03-${run.id}" } }
+        with: { command: path-jsonl, args: [home-first-held, "sg03-${run.id}", "Answer for ${run.id}"], env: { ZEST_HOME: "${state}/sg03-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
         save: { sid: "$.stdout_json.records[0].session_id" }

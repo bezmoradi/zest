@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -69,20 +68,10 @@ func breakArchive(args []string) int {
 			return nil
 		},
 	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	code, err := runBehind(proxy, func(address string) (int, error) {
+		return runWithInterrupts(args[2:], address+releases.Path)
+	})
 	if err != nil {
-		return fail(fmt.Errorf("listening: %w", err))
-	}
-	server := &http.Server{Handler: proxy}
-	served := make(chan error, 1)
-	go func() { served <- server.Serve(ln) }()
-	releases.Scheme, releases.Host = "http", ln.Addr().String()
-	code, runErr := runWithInterrupts(args[2:], releases.String())
-	closeErr := server.Close()
-	if serveErr := <-served; !errors.Is(serveErr, http.ErrServerClosed) {
-		return fail(fmt.Errorf("serving the release: %w", serveErr))
-	}
-	if err := errors.Join(runErr, closeErr); err != nil {
 		return fail(err)
 	}
 	return code
