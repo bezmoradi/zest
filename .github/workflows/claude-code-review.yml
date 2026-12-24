@@ -103,12 +103,14 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           bwrap --ro-bind / / --unshare-user --unshare-pid --unshare-net true
           command -v socat tmux
-          mkdir -m 700 "$RUNNER_TEMP/proctor"
       - name: Review
         id: claude
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f
         env:
           GH_TOKEN: ${{ github.token }}
+          GOPATH: /tmp/go
+          GOCACHE: /tmp/go-build
+          GOLANGCI_LINT_CACHE: /tmp/golangci-lint
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
@@ -119,7 +121,8 @@ jobs:
                 "failIfUnavailable": true,
                 "allowUnsandboxedCommands": false,
                 "filesystem": {
-                  "allowWrite": ["/tmp", "${{ runner.temp }}", "~/.cache", "~/go"]
+                  "allowWrite": ["/tmp"],
+                "denyWrite": ["~/work/_temp", "~/work/_actions", "~/actions-runner", "~/go", "~/.bun", "~/.cache", "~/.cargo", "~/.config", "~/.dotnet", "~/.local", "/mnt", "/opt", "/srv", "/var"]
                 },
                 "network": {
                   "allowedDomains": ["github.com", "*.github.com", "*.githubusercontent.com", "proxy.golang.org", "sum.golang.org", "storage.googleapis.com", "vuln.go.dev"]
@@ -127,7 +130,7 @@ jobs:
               }
             }
           prompt: |
-            Review the pull request with the number ${{ github.event.issue.number }} in ${{ github.repository }}. Its head, commit ${{ steps.head.outputs.sha }}, is checked out in the current folder. Nobody can answer a question during this run, and the machine is deleted after it, so you may build and run this repository's code in a copy. Run specifications with TMPDIR=${{ runner.temp }}/proctor.
+            Review the pull request with the number ${{ github.event.issue.number }} in ${{ github.repository }}. Its head, commit ${{ steps.head.outputs.sha }}, is checked out in the current folder. Nobody can answer a question during this run, and the machine is deleted after it, so you may build and run this repository's code. Do that in a copy of the checkout under /tmp, the only folder your commands may write to; Go's caches are there too.
 
             The owner asked for the review with the comment below. Take from it what to know and where to look hardest, check what it claims, and review the whole change all the same.
 
@@ -142,6 +145,7 @@ jobs:
       - name: Take the report from the reply, and require its verdict
         id: report
         env:
+          PATH: /usr/bin:/bin
           EXECUTION: ${{ steps.claude.outputs.execution_file }}
         run: |
           set -u

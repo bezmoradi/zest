@@ -48,7 +48,7 @@ If you notice an older fault on the way, report it and mark it as older. It does
 
 1. State where it is, what sets it off, how a user gets there, what then goes wrong and for whom.
 2. Argue against it. If another guard, a written decision or plain impossibility answers it, leave it out.
-3. Make it happen, as small as you can, in a copy in the temporary folder. Do the same on `main` if it isn't clear that the change is the cause. If it can't be run, follow the code step by step and say that this is all you did.
+3. Make it happen, as small as you can, in a copy of the checkout under `/tmp`, the only folder your commands may write to. Do the same on `main` if it isn't clear that the change is the cause. If it can't be run, follow the code step by step and say that this is all you did.
 4. If your fix is quick to try, try it, and say if you didn't.
 5. Search for the same fault nearby.
 6. Before you report something Critical or High, have one general-purpose agent examine it. It gets the claim, the commit and the paths, but not your reasons. Weigh what it brings yourself. Use agents for nothing else.
@@ -56,7 +56,7 @@ If you notice an older fault on the way, report it and mark it as older. It does
 What this machine can do:
 
 - `sh scripts/lint.sh NAME`, `sh scripts/check-go.sh NAME`, `sh scripts/check-arch.sh` and `sh scripts/check-build.sh` run the checks, and `make build` builds `zest`.
-- `proctor run --config proctor/proctor.yaml --only ID --report FILE` runs one scenario. Keep `TMPDIR` as the prompt gives it: autopilot may delete below `/tmp`, so some scenarios fail there. If scenarios can't run inside the sandbox, use CI's result and say so in the report.
+- `proctor run --config proctor/proctor.yaml --only ID --report FILE` runs one scenario. Its result doesn't count here: it has to run below `/tmp`, where autopilot may delete, so some scenarios fail that pass elsewhere. Take the suites' results from this commit's runs on GitHub, and say in the report that you did.
 - Docker can't be reached from here, on purpose. Take the results of the checks that need it, and of the Docker suite, from this commit's runs on GitHub.
 - Give a Zest you start a `ZEST_HOME` of its own, a dummy key and a local endpoint. Never let it reach a real provider.
 

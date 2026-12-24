@@ -99,7 +99,7 @@ check_secrets() {
 	}
 	history=$tmp/history
 	git clone --quiet --bare "$root" "$history" && mkdir -p "$history/info" && echo '* diff' >"$history/info/attributes" || return 1
-	docker run --rm --network none -v "$history:/history:ro" -v "$root/.gitleaks.toml:/gitleaks.toml:ro" -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/history "$gitleaks" git --config /gitleaks.toml --log-opts="--full-history HEAD" --ignore-gitleaks-allow --redact --verbose --no-banner --no-color /history || missed=1
+	docker run --rm --network none -v "$history:/history:ro" -v "$root/.gitleaks.toml:/gitleaks.toml:ro" -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/history "$gitleaks" git --config /gitleaks.toml --log-opts="--full-history -m HEAD" --ignore-gitleaks-allow --redact --verbose --no-banner --no-color /history || missed=1
 	files . ':(exclude,glob)**/.gitleaksignore' && stage || return 1
 	docker run --rm --network none -v "$root/.gitleaks.toml:/gitleaks.toml:ro" -v "$tmp/tree:/tree:ro" "$gitleaks" dir --config /gitleaks.toml --ignore-gitleaks-allow --redact --verbose --no-banner --no-color /tree || missed=1
 	[ -z "$missed" ]
