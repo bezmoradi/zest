@@ -249,3 +249,13 @@ specifications:
     path: specs/append-only.yaml
   - id: approval-keys
     path: specs/approval-keys.yaml
+  - id: undo-everyday
+    path: specs/undo-everyday.yaml
+  - id: edit-everyday
+    path: specs/edit-everyday.yaml
+  - id: guards-everyday
+    path: specs/guards-everyday.yaml
+  - id: sessions-everyday
+    path: specs/sessions-everyday.yaml
+  - id: journeys-everyday
+    path: specs/journeys-everyday.yaml
