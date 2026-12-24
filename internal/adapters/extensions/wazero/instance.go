@@ -151,6 +151,12 @@ func applyGrants(ctx context.Context, config wazero.ModuleConfig, e domain.Activ
 			case <-ctx.Done():
 			}
 		})
+	} else {
+		clock := newFakeClock()
+		config = config.
+			WithWalltime(clock.walltime, sys.ClockResolution(time.Microsecond)).
+			WithNanotime(clock.nanotime, sys.ClockResolution(time.Nanosecond)).
+			WithNanosleep(clock.sleep)
 	}
 	if e.Holds(permission.DoorRandom) {
 		config = config.WithRandSource(rand.Reader)

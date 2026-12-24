@@ -22,6 +22,7 @@ guest doors-probe -ldflags "-X main.variant=doors-probe -X main.doors=env:GITHUB
 guest no-doors-probe -ldflags "-X main.variant=doors-probe"
 guest sleep5 -ldflags "-X main.variant=sleep5 -X main.doors=clock"
 guest sleep5-fake -ldflags "-X main.variant=sleep5"
+guest sleep-day-fake -ldflags "-X main.variant=sleep-day"
 guest door-tcp -ldflags "-X main.doors=tcp"
 guest exec -tags zestexec -ldflags "-X main.doors=exec"
 guest exec-state -tags zestexec -ldflags "-X main.doors=exec,state"

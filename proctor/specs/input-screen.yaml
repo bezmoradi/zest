@@ -8720,7 +8720,7 @@ scenarios:
         expect: {"equal": {"$.exists": true}}
       - id: text
         do: zest.run
-        with: {"command": "fixture", "args": ["format", "project/ins94-${run.id}.txt", "%0300000dEND"]}
+        with: {"command": "fixture", "args": ["format", "project/ins94-${run.id}.txt", "%0300000dEN"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: text-there
         do: files.read
@@ -8763,6 +8763,15 @@ scenarios:
       - id: paste
         do: zest.run
         with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ins94-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: paste-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*cursor-row=  0*EN\n.*"}}
+      - id: lay-out-again
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "D"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: type-and-stop
         do: zest.run
