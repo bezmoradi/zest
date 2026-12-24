@@ -124,6 +124,9 @@ func readHidden(ctx context.Context, tty *os.File, prompt string) (value string,
 	hidden := *saved
 	hidden.Lflag &^= unix.ECHO
 	hidden.Lflag |= unix.ICANON | unix.ISIG
+	for _, key := range suspendKeys {
+		hidden.Cc[key] = noControlKey
+	}
 	if err := unix.IoctlSetTermios(fd, setTermiosFlush, &hidden); err != nil {
 		return "", fmt.Errorf("turning off the terminal's echo: %w", err)
 	}
@@ -160,8 +163,17 @@ func readHidden(ctx context.Context, tty *os.File, prompt string) (value string,
 		if len(line.text) > maxKeyLength {
 			return "", fmt.Errorf("the answer is longer than %d bytes", maxKeyLength)
 		}
-		return strings.TrimSpace(line.text), nil
+		return strings.TrimSpace(withoutSuspendKeys(line.text, saved)), nil
 	}
+}
+
+func withoutSuspendKeys(text string, settings *unix.Termios) string {
+	for _, key := range suspendKeys {
+		if typed := settings.Cc[key]; typed != noControlKey {
+			text = strings.ReplaceAll(text, string([]byte{typed}), "")
+		}
+	}
+	return text
 }
 
 func keyStatus(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {

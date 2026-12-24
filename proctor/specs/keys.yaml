@@ -46,6 +46,83 @@ tables:
       - [k23-group-readable, "0640"]
       - [k23-others-writable, "0606"]
 
+  - id: r4q-01-suspend-at-a-hidden-prompt
+    name: "Ctrl+Z at a hidden prompt neither gives the terminal to the shell nor ends up in the answer, so the key or client secret typed after it never shows"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/r4q01-${row.what}-${run.id}/config.toml", "schema_version = 1\n[mcp.servers.app]\nurl = \"http://127.0.0.1:9/mcp\"\nclient_id = \"app\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-jobs, "s-${run.id}", "160", "24", "r4q01-${row.what}-${run.id}", version] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*cursor-row=shell>\\n.*\\nzest v.*" } }
+      - id: run
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "${row.command}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=${row.prompt}\n" } }
+      - id: ctrl-z
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", C-z] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        consistently: { for: 2s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=${row.prompt}\n" } }
+      - id: answer
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "r4q-typed-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hidden
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        consistently: { for: 1s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=${row.prompt}\n" }
+          excludes: { $.stdout_text: "r4q-typed" }
+      - id: answer-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=shell>\n", "${row.end}"] }
+          excludes: { $.stdout_text: "r4q-typed" }
+      - id: stored
+        do: files.read
+        with: { root: state, path: "keys/r4q01-${row.what}-${run.id}/api-key" }
+        expect: { equal: { $.exists: "${row.stored}" } }
+    columns: [case, what, command, prompt, end, stored]
+    rows:
+      - [r4q-01-key, key, "zest key set", "API key (input is hidden):", "Stored the API key in ", true]
+      - [r4q-01-secret, secret, "zest mcp login app", "Client secret (input is hidden; press Enter if the client has none):", "nothing is listening at http://127.0.0.1:9/mcp", false]
+
   - id: k27-keychain-without-secret-service
     name: with key_source = "keychain" and no Secret Service to reach, a run, zest key status, zest key set and zest key rm stop naming the missing D-Bus session bus and the env and file sources, zest config show names the source without a key, no key file is written and nothing is sent
     os: [linux]
