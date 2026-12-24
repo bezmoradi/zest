@@ -193,7 +193,7 @@ func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) st
 		switch e.Type {
 		case session.RecordUserMessage:
 			if e.Note != "" {
-				section(&b, "## Zest", s.Sanitize(e.Note))
+				section(&b, "## Zest", s.Sanitize(conversation.WithoutTagLines(e.Note)))
 			}
 			section(&b, "## You", s.Sanitize(e.Prompt(instructions.StripBlocks)))
 			for _, img := range e.Images {

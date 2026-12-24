@@ -41,6 +41,12 @@ func OpenTag(name string) string { return "<" + name + ">" }
 
 func CloseTag(name string) string { return "</" + name + ">" }
 
+func WithoutTagLines(text string) string {
+	return strings.Join(slices.DeleteFunc(strings.Split(text, "\n"), func(line string) bool {
+		return slices.ContainsFunc(zestTags, func(tag string) bool { return line == OpenTag(tag) || line == CloseTag(tag) })
+	}), "\n")
+}
+
 func (r ToolResult) Marked(tool string) ToolResult {
 	r.Content = markToolText(tool, r.Content)
 	return r
