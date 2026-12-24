@@ -38,9 +38,9 @@ scenarios:
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
             "$.entries[0].body.tools[2].name": read
-            "$.entries[0].body.tools[4].name": toolbox
-            "$.entries[0].body.tools[4].input_schema.required": [action]
-          length: { "$.entries[0].body.tools": 14 }
+            "$.entries[0].body.tools[5].name": toolbox
+            "$.entries[0].body.tools[5].input_schema.required": [action]
+          length: { "$.entries[0].body.tools": 15 }
           contains:
             "$.entries[1].body.messages[2].content[0].content": ["5 tools; page 1 of 1:\n", "fake__echo (fake): Echoes the text back.\n", "fake__slow (fake): Waits the given number of seconds, then answers.\n", "fake__fail (fake): Always reports an error.\n", "fake__huge (fake): Answers with the given number of bytes of text.\n", "fake__invalid (fake): Answers with a reply that breaks the protocol.\n"]
             "$.entries[2].body.messages[4].content[0].content": ["tools match \"echo text back\", best first; page 1 of 1:\nfake__echo (fake): Echoes the text back.\n"]
@@ -417,7 +417,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-          length: { "$.entries[0].body.tools": 14 }
+          length: { "$.entries[0].body.tools": 15 }
           any: { "$.entries[0].body.tools": { name: toolbox } }
           excludes: { "$.entries[0].body.tools": ["broken__", "missing__", "garbage__"] }
       - id: config-kept
@@ -458,7 +458,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
-          length: { "$.entries[0].body.tools": 13 }
+          length: { "$.entries[0].body.tools": 14 }
       - id: stopped
         do: files.read
         with: { root: state, path: "mcp08-${run.id}/stuck.log" }
@@ -651,8 +651,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 1, "$.entries[0].body.tools[4].name": toolbox }
-          length: { "$.entries[0].body.tools": 14 }
+          equal: { $.count: 1, "$.entries[0].body.tools[5].name": toolbox }
+          length: { "$.entries[0].body.tools": 15 }
           excludes: { "$.entries[0].body.tools": evil }
       - id: never-started
         do: files.read
@@ -931,10 +931,10 @@ scenarios:
         expect:
           equal:
             $.count: 3
-            "$.entries[0].body.tools[4].name": toolbox
+            "$.entries[0].body.tools[5].name": toolbox
             "$.entries[1].body.messages[2].content[0].content": "2 tools; page 1 of 1:\nfake__echo (fake): Echoes the text back.\nfake__fail (fake): Always reports an error.\nOpen a tool to see its input schema before you call it."
             "$.entries[2].body.messages[4].content[0].is_error": true
-          length: { "$.entries[0].body.tools": 14 }
+          length: { "$.entries[0].body.tools": 15 }
           contains: { "$.entries[2].body.messages[4].content[0].content": 'no tool is named "fake__huge"' }
       - id: never-called
         do: files.read
@@ -6841,6 +6841,164 @@ scenarios:
           contains:
             "$.entries[1].body.messages[2].content[0].content": "[... 1 byte omitted ...]"
             "$.entries[1].body.messages[2].content[1].content": "[... 1 byte omitted ...]"
+
+  - id: id-09-server-changes-its-tools
+    name: an MCP server that says ten times in a call that its tools changed is named in one line, in the terminal session, in --print, in --output jsonl and in an editor, a change before the first tool list is no notice, and /new doesn't repeat the line, since the servers and their tools stay until a restart
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/id09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/id09-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[mcp.servers.github]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--changes\", \"10\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: toolbox, input: {"action": "call", "tool": "github__echo", "arguments": {"text": "one ${run.id}"}} } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: toolbox, input: {"action": "call", "tool": "github__echo", "arguments": {"text": "two ${run.id}"}} } }
+            - { anthropic: { text: "Echoed twice for ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: toolbox, input: {"action": "call", "tool": "github__echo", "arguments": {"text": "three ${run.id}"}} } }
+            - { anthropic: { text: "Echoed in the new one for ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: toolbox, input: {"action": "call", "tool": "github__echo", "arguments": {"text": "four ${run.id}"}} } }
+            - { anthropic: { text: "Echoed in print for ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: toolbox, input: {"action": "call", "tool": "github__echo", "arguments": {"text": "five ${run.id}"}} } }
+            - { anthropic: { text: "Echoed in jsonl for ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: toolbox, input: {"action": "call", "tool": "github__echo", "arguments": {"text": "six ${run.id}"}} } }
+            - { anthropic: { text: "Echoed in the editor for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "100", "50", "id09-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: connected
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["MCP server github: connected"] }
+          excludes: { $.stdout_text: ["changed its tools"] }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Echo twice for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: told-once
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Echoed twice for ${run.id}."] }
+          matches: { $.stdout_text: '(?s).*connected, 5 tools *\n(?:[^!\n][^\n]*\n|\n)*! github changed its tools; restart Zest to use them *\n(?:[^!\n][^\n]*\n|\n)*[^!\n]*Echoed twice for.*' }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Echo again for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-enter
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: not-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Echoed in the new one for ${run.id}."] }
+          matches: { $.stdout_text: '(?s).*✓ new session [^\n]*\n(?:[^!\n][^\n]*\n|\n)*[^!\n]*Echoed in the new one for.*' }
+      - id: print
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Echo in print for ${run.id}"], env: { ZEST_HOME: "${state}/keys/id09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stderr_text: '(?:(?:[^z\n]|zest: [^g\n])[^\n]*\n|\n)*zest: github changed its tools; restart Zest to use them\n(?:(?:[^z\n]|zest: [^g\n])[^\n]*\n|\n)*' }
+      - id: jsonl
+        do: zest.run
+        with: { command: mcp-jsonl, args: ["Echo in jsonl for ${run.id}"], env: { ZEST_HOME: "${state}/keys/id09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stderr_text: '(?:(?:[^z\n]|zest: [^g\n])[^\n]*\n|\n)*zest: github changed its tools; restart Zest to use them\n(?:(?:[^z\n]|zest: [^g\n])[^\n]*\n|\n)*' }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/keys/id09-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": []}}},
+              {"wait": {"id": 2}, "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Echo in the editor for ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "keys/id09-${run.id}/script.json" }
+        expect: { contains: { $.text: "Echo in the editor" } }
+      - id: editor
+        do: zest.run
+        with: { command: acp, args: ["zest-home/keys/id09-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/keys/id09-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0, $.stdout_json.got.idle.params.update.stopReason: end_turn, "$.stdout_json.messages[?@.params.update.title=='github changed its tools; start a new session to use them'].params.update.sessionUpdate": notice }
+          absent: [$.stdout_json.error]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 11 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "echo: one ${run.id}" }
 
 tables:
   - id: mcp-35-http-loopback-hosts

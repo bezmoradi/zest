@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -257,8 +259,9 @@ func (b ReviewBrief) Text() string {
 		return s.String()
 	}
 	s.WriteString("\nThe diff:\n<diff>\n")
-	s.WriteString(c.Diff)
-	if !strings.HasSuffix(c.Diff, "\n") {
+	diff := conversation.MarkForeign(c.Diff)
+	s.WriteString(diff)
+	if !strings.HasSuffix(diff, "\n") {
 		s.WriteString("\n")
 	}
 	s.WriteString("</diff>\n")

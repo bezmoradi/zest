@@ -26,7 +26,7 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [OpenAI](reference/openai.md): using OpenAI's models instead of Anthropic's, their prices, and how compaction and effort work with them.
 - [Builder mode](reference/builder.md): the setting that has the main conversation plan and review while one builder makes every change and runs every check, and what the builder keeps of the session's rules.
 - [The explore tool](reference/explore.md): the read-only helper the model can ask one question about the project, what it can and can't do, its limits, and where it shows.
-- [Skills](reference/skills.md): where Zest finds Agent Skills, what the model sees, the `skill` tool, starting a skill yourself as `/<skill>`, `/skills`, and how to add one.
+- [Skills](reference/skills.md): where Zest finds Agent Skills, what the model sees, the `skill` tool, the built-in guide `/zest`, starting a skill yourself as `/<skill>`, `/skills`, and how to add one.
 - [Images](reference/images.md): attaching images with Ctrl+V, a dropped file, `@path`, a written path or `--image`, the size limits and scaling, and the clipboard tools.
 - [MCP servers](reference/mcp.md): more tools from MCP servers in your config, how each call asks, remote sign-in and `zest mcp`.
 - [Extensions](reference/extensions.md): WebAssembly modules you install to filter tool results, check commands and edits, or add tools: installing and confirming their doors, `zest extension`, the config entry, what a session checks at start, and writing one.

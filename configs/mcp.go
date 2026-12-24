@@ -20,7 +20,7 @@ const (
 	DefaultMCPCallTimeout  = 120 * time.Second
 	MCPToolNameMaxBytes    = 64
 	MCPToolSeparator       = "__"
-	maxMCPServerNameBytes  = 32
+	MCPServerNameMaxBytes  = 32
 	maxMCPArgs             = 256
 	maxMCPArgBytes         = 4096
 	maxMCPURLBytes         = 2048
@@ -56,7 +56,7 @@ func (s MCPServer) Remote() bool {
 }
 
 func ValidMCPServerName(name string) bool {
-	return len(name) <= maxMCPServerNameBytes && mcpServerName.MatchString(name)
+	return len(name) <= MCPServerNameMaxBytes && mcpServerName.MatchString(name)
 }
 
 func ValidMCPToolName(name string) bool {
@@ -82,7 +82,7 @@ func (d *userDecoder) mcp(doc map[string]any) error {
 	}
 	for _, name := range sortedKeys(servers) {
 		if !ValidMCPServerName(name) {
-			return d.err("mcp.servers.%s: a server's name must be 1 to %d letters, digits and -, since it starts the names of its tools", Quote(name), maxMCPServerNameBytes)
+			return d.err("mcp.servers.%s: a server's name must be 1 to %d letters, digits and -, since it starts the names of its tools", Quote(name), MCPServerNameMaxBytes)
 		}
 		table, ok := servers[name].(map[string]any)
 		if !ok {

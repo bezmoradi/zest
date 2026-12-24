@@ -94,6 +94,7 @@ func (p *Policy) batch(ctx context.Context, req domain.ApprovalRequest) []domain
 		if other.Reason == "" {
 			other.Reason = p.reason(other)
 		}
+		other.Reason = p.namingWhatRunsIt(judging, other)
 		out = append(out, other)
 	}
 	return out

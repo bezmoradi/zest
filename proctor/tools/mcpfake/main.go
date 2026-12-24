@@ -38,6 +38,7 @@ const (
 	exitRefused    = 3
 	exitOutlived   = 4
 	jsonrpcVersion = "2.0"
+	toolsChanged   = `{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}`
 	mcpPath        = "/mcp"
 	resourcePath   = "/.well-known/oauth-protected-resource" + mcpPath
 	decoyPath      = "/decoy-metadata"
@@ -134,6 +135,7 @@ type fake struct {
 	goesOn     bool
 	signals    string
 	dying      int
+	changes    int
 	mu         sync.Mutex
 }
 
@@ -222,13 +224,14 @@ func serveStdio(args []string) int {
 	goesOn := flags.String("goes-on", "", "keep running up to 30 seconds after its standard input closes, noting that it does: until-term stops at SIGTERM, until-killed ignores it")
 	signals := flags.String("signal-parent", "", "send the parent these signals, each after its wait, such as INT:400,INT:400: with --start hang once it hangs, else once its standard input closed")
 	dying := flags.Int("leaves-dying", 0, "with --start hang at once, else once its standard input closed, leave a process in its process group that has ended but isn't collected for this many milliseconds, and let the helper that holds it send the signals of --signal-parent")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *bulk < 0 || *bulkBad < 0 || *dying < 0 {
+	changes := flags.Int("changes", 0, "say this many times that the tools changed, right before the answer to each call, and once before the first tool list")
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *changes < 0 || *bulk < 0 || *bulkBad < 0 || *dying < 0 {
 		return usageError()
 	}
 	if _, err := parseSignals(*signals); err != nil || (*goesOn != "" && *goesOn != "until-term" && *goesOn != "until-killed") {
 		return usageError()
 	}
-	f := &fake{logPath: *logPath, toolPath: *toolPath, crashOn: *crashOn, leaveAfter: *leaveAfter, deaf: *deaf, bulk: *bulk, bulkBad: *bulkBad, goesOn: *goesOn != "", signals: *signals, dying: *dying}
+	f := &fake{logPath: *logPath, toolPath: *toolPath, crashOn: *crashOn, leaveAfter: *leaveAfter, deaf: *deaf, bulk: *bulk, bulkBad: *bulkBad, goesOn: *goesOn != "", signals: *signals, dying: *dying, changes: *changes}
 	switch {
 	case *goesOn == "until-killed":
 		signal.Ignore(syscall.SIGTERM)
@@ -312,10 +315,18 @@ func serveStdio(args []string) int {
 			fmt.Fprintf(os.Stderr, "zest-mcp-fake: %v\n", err)
 		}
 	}
+	sayChanged := func(times int) {
+		for range times {
+			write([]byte(toolsChanged))
+		}
+	}
 	scanner := bufio.NewScanner(os.Stdin)
 	scanner.Buffer(make([]byte, 64<<10), maxLineBytes)
 	for scanner.Scan() {
 		line := append([]byte(nil), scanner.Bytes()...)
+		if methodOf(line) == "notifications/initialized" {
+			sayChanged(min(f.changes, 1))
+		}
 		if f.deaf && asksForList(line) {
 			write(f.handle(line, caller{}))
 			f.note("reads no more")
@@ -323,6 +334,9 @@ func serveStdio(args []string) int {
 		}
 		go func() {
 			if reply := f.handle(line, caller{}); reply != nil {
+				if methodOf(line) == "tools/call" {
+					sayChanged(f.changes)
+				}
 				write(reply)
 			}
 			if f.leaving.Load() {
@@ -602,8 +616,15 @@ func (f *fake) goOn() {
 }
 
 func asksForList(line []byte) bool {
+	return methodOf(line) == "tools/list"
+}
+
+func methodOf(line []byte) string {
 	var msg message
-	return json.Unmarshal(line, &msg) == nil && msg.Method == "tools/list"
+	if err := json.Unmarshal(line, &msg); err != nil {
+		return ""
+	}
+	return msg.Method
 }
 
 func (f *fake) handle(line []byte, from caller) []byte {
@@ -631,7 +652,7 @@ func (f *fake) handle(line []byte, from caller) []byte {
 		f.note("initialize %s", params.ProtocolVersion)
 		return result(msg.ID, map[string]any{
 			"protocolVersion": params.ProtocolVersion,
-			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": f.changes > 0}},
 			"serverInfo":      map[string]any{"name": "zest-mcp-fake", "version": "1.0.0"},
 		})
 	case "ping":

@@ -336,7 +336,11 @@ func (m *model) statusLine(empty bool) string {
 	root := m.reveal(m.folderLabel(info.Root))
 	fill, fillOn := m.contextFlag()
 	shells := m.shellsItem()
+	effort := m.chosenEffort()
 	right := cellWidth(name) + cellWidth(separator) + 1
+	if effort != "" {
+		right += cellWidth(separator) + cellWidth(effort)
+	}
 	if cost != "" {
 		right += cellWidth(separator) + cellWidth(cost)
 	}
@@ -368,8 +372,8 @@ func (m *model) statusLine(empty bool) string {
 			folder.text = cellTruncateLeft(root, cellWidth(root)-free+1, ellipsis)
 		}
 	}
-	items := []span{{name, th.model}, folder, fill, {shells, th.plain}, {cost, th.muted}}
-	for _, drop := range []int{statusShells, statusFill, statusCost, statusModel} {
+	items := []span{{name, th.model}, {effort, th.model}, folder, fill, {shells, th.plain}, {cost, th.muted}}
+	for _, drop := range []int{statusShells, statusFill, statusCost, statusEffort, statusModel} {
 		if statusWidth(items) > room {
 			items[drop].text = ""
 		}
@@ -389,8 +393,16 @@ func (m *model) statusLine(empty bool) string {
 	return leftText + strings.Repeat(" ", max(m.width-cellWidth(leftText)-cellWidth(rightText), 0)) + rightText
 }
 
+func (m *model) chosenEffort() string {
+	if m.cfg.Effort == nil {
+		return ""
+	}
+	return m.reveal(m.cfg.Effort.Effort())
+}
+
 const (
 	statusModel = iota
+	statusEffort
 	statusFolder
 	statusFill
 	statusShells

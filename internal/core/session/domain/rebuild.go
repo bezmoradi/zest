@@ -130,7 +130,7 @@ func (t *turn) complete() bool {
 func (t *turn) message() conversation.Message {
 	results := make([]conversation.ToolResult, 0, len(t.calls))
 	for _, c := range t.calls {
-		results = append(results, t.results[c.ID].ToolResult(c.ID))
+		results = append(results, t.results[c.ID].ToolResult(c))
 	}
 	return conversation.ToolResults(results)
 }

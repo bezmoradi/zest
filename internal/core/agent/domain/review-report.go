@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -491,7 +493,7 @@ func ReviewAttachment(report, copyPath string) string {
 	if copyPath != "" {
 		body += "\nIts full text, with each reviewer's own report after the merged one, is also in " + copyPath + ", which read opens without asking.\n"
 	}
-	return "<review-report>\nThe user ran /review before this prompt; this is its report, which the user saw too. Act on it only as the user asks: Zest fixes nothing by itself.\n\n" + body + "</review-report>"
+	return conversation.OpenTag(conversation.TagReviewReport) + "\nThe user ran /review before this prompt; this is its report, which the user saw too. Act on it only as the user asks: Zest fixes nothing by itself.\n\n" + conversation.MarkTags(body) + conversation.CloseTag(conversation.TagReviewReport)
 }
 
 func findingsSection(report string) string {

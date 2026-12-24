@@ -15,7 +15,7 @@ var (
 	grepOptions = options{
 		short: table(map[option][]byte{
 			optValue: []byte("ABCDdm"), optPattern: []byte("e"), optPatternFile: []byte("f"), optLists: []byte("lL"), optRecurses: []byte("rR"),
-			optInverts: []byte("v"), optLiteral: []byte("F"), optExtended: []byte("EP"), optAnyCase: []byte("yi"),
+			optInverts: []byte("v"), optLiteral: []byte("F"), optExtended: []byte("EP"), optAnyCase: {'i', 'y'},
 		}),
 		long: table(map[option][]string{
 			optFlag: {"color", "colour", "count", "line-number", "no-messages", "null", "only-matching", "quiet", "silent", "text", "with-filename", "word-regexp", "line-regexp"},

@@ -262,7 +262,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, "$.entries[1].body.tools[?@.name=='x_x__run'].name": x_x__run }
-          length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 14 }
+          length: { "$.entries[0].body.tools": 14, "$.entries[1].body.tools": 15 }
   - id: ext-184-menu-refusal-words
     name: "in /extensions, adding a module under the name of an extension already in the config file is refused in the menu's own words, naming the Name field and no command-line flag"
     steps:
@@ -534,7 +534,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, "$.entries[1].body.tools[?@.name=='x_x__run'].name": x_x__run }
-          length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 14 }
+          length: { "$.entries[0].body.tools": 14, "$.entries[1].body.tools": 15 }
 
   - id: ext-227-timed-out-tool-asks-again
     name: "an extension tool stopped at its time limit, whose command had already run, has an unknown outcome, so the same call asks even under --autopilot, in the same run and in the resumed session"

@@ -184,12 +184,16 @@ func (rn *run) turnEnd() (domain.RunEnd, bool) {
 		return domain.RunEnd{Reason: domain.EndFinished}, false
 	}
 	rn.unfinishedChecks = nil
+	if rn.builderChecksHold() {
+		return domain.RunEnd{Reason: domain.EndFinished}, false
+	}
 	failed, h := rn.runHooks(rn.hookInput(domain.HookTurnEnd), false, func(failed []domain.HookRun) string {
 		if rn.sentBack == domain.MaxHookSendBacks {
 			return ""
 		}
 		return domain.HookSendBack(failed, rn.sentBack+1)
 	})
+	rn.noteBuilderChecks(h == nil && len(failed) == 0 && len(rn.unfinishedChecks) == 0)
 	switch {
 	case h != nil:
 		return h.end, false

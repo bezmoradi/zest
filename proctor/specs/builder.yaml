@@ -38,7 +38,7 @@ scenarios:
             $.unmatched: 0
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
-          length: { "$.entries[0].body.tools": 13, "$.entries[0].body.messages": 1 }
+          length: { "$.entries[0].body.tools": 14, "$.entries[0].body.messages": 1 }
           excludes: { "$.entries[0].body.messages[0].content[0].text": "builder-mode" }
 
   - id: bm-02-on-offers-only-planning-tools
@@ -81,17 +81,17 @@ scenarios:
             $.unmatched: 0
             "$.entries[0].body.tools[2].name": read
             "$.entries[0].body.tools[3].name": search
-            "$.entries[0].body.tools[4].name": explore
-            "$.entries[0].body.tools[8].name": notes
-            "$.entries[0].body.tools[9].name": build
-            "$.entries[0].body.tools[10].name": build_diff
-            "$.entries[0].body.tools[11].name": web_search
-            "$.entries[0].body.tools[12].name": web_fetch
+            "$.entries[0].body.tools[5].name": explore
+            "$.entries[0].body.tools[9].name": notes
+            "$.entries[0].body.tools[10].name": build
+            "$.entries[0].body.tools[11].name": build_diff
+            "$.entries[0].body.tools[12].name": web_search
+            "$.entries[0].body.tools[13].name": web_fetch
             "$.entries[1].body.messages[2].content[0].is_error": true
-          length: { "$.entries[0].body.tools": 13 }
+          length: { "$.entries[0].body.tools": 14 }
           contains:
             "$.entries[0].body.messages[0].content[0].text": "This session is in builder mode"
-            "$.entries[1].body.messages[2].content[0].content": "bash can't be used now: builder mode is on and doesn't allow it here, so nothing ran; the tools are read, search, explore, notes, build, build_diff"
+            "$.entries[1].body.messages[2].content[0].content": "bash can't be used now: builder mode is on and doesn't allow it here, so nothing ran; the tools are read, search, skill, explore, notes, build, build_diff"
       - id: never-ran
         do: files.read
         with: { root: hostile, path: "bm02-${run.id}/bm02-ran" }
@@ -527,10 +527,10 @@ scenarios:
             $.count: 6
             $.unmatched: 0
             "$.entries[1].body.messages[2].content[0].content": "no changes in this prompt"
-            "$.entries[0].body.tools[10].name": build_diff
+            "$.entries[0].body.tools[11].name": build_diff
           contains:
             "$.entries[5].body.messages[-1].content[0].content": ["diff --git a/keep.txt b/keep.txt", "-old line", "+new line"]
-            "$.entries[0].body.tools[10].description": "It only reads. When nothing changed it answers no changes in this prompt."
+            "$.entries[0].body.tools[11].description": "It only reads. When nothing changed it answers no changes in this prompt."
 
   - id: bm-10-resume-brings-back-the-builder
     name: a resumed session rebuilds the builder from the journal, so the next build's request holds the earlier task and the builder's earlier report
@@ -1015,9 +1015,9 @@ scenarios:
           equal:
             $.count: 9
             $.unmatched: 0
-            "$.entries[0].body.tools[9].name": build
+            "$.entries[0].body.tools[10].name": build
             "$.entries[4].body.tools[0].name": bash
-            "$.entries[5].body.tools[9].name": build
+            "$.entries[5].body.tools[10].name": build
             "$.entries[6].body.messages[1].content[0].text": "First builder report bm03."
           contains:
             "$.entries[4].body.messages[-1].content[0].text": ["<builder-mode>\nThe user turned builder mode off before this prompt.", "Second prompt ${run.id}"]
@@ -1503,8 +1503,8 @@ scenarios:
             $.count: 4
             $.unmatched: 0
             "$.entries[0].body.tools[2].name": read
-            "$.entries[0].body.tools[9].name": build
-            "$.entries[0].body.tools[10].name": build_diff
+            "$.entries[0].body.tools[10].name": build
+            "$.entries[0].body.tools[11].name": build_diff
             "$.entries[1].body.tools[0].name": bash
             "$.entries[1].body.tools[1].name": edit
             "$.entries[3].body.input[3].type": function_call_output
@@ -2927,3 +2927,112 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[-1].content[0].is_error": true }
           contains: { "$.entries[1].body.messages[-1].content[0].content": "\"path\" starts with ~, which stands for the home folder only in a shell: give a path relative to the project" }
           excludes: { "$.entries[1].body.messages[-1].content[0].content": "diff --git" }
+
+  - id: id-05-check-passed-after-the-builder
+    name: in builder mode a turn_end hook that passed when the builder ended its reply does not run a second time after the main answer while no file changed, and runs again when a file changed in between
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: same-config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/id05-same-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = \"echo checked >> ../id05-same-${run.id}.log\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: same-config-written
+        do: files.read
+        with: { root: state, path: "id05-same-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "event = \"turn_end\"" }
+      - id: same-answer
+        do: anthropic.respond
+        as: same_answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: build, input: {"task": "Write made.txt for ${run.id}", "tasks": [{"id": "1", "task": "Write made.txt", "done_when": "it is there"}]} } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: {"path": "made.txt", "old_text": "", "new_text": "made\n"} } }
+                  - { tool_use: { name: build_report, input: {"tasks": [{"id": "1", "status": "done", "evidence": "made.txt is there"}], "decisions": [], "found": [], "outside_changes": []} } }
+            - { anthropic: { text: "Built for ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: build_diff, input: {} } }
+            - { anthropic: { text: "All done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_same: $.last_seq }
+      - id: same-run
+        do: zest.run
+        with: { command: ext-print, args: ["id05-same-${run.id}", --autopilot, "Write it for ${run.id}"], env: { ZEST_HOME: "${state}/id05-same-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "All done for ${run.id}.\n" }
+      - id: same-requests
+        do: anthropic.received
+        with: { after: "${mark_same}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5 }
+      - id: same-made
+        do: files.read
+        with: { root: hostile, path: "id05-same-${run.id}/made.txt" }
+        expect:
+          equal: { $.text: "made\n" }
+      - id: same-checks
+        do: files.read
+        with: { root: hostile, path: "id05-same-${run.id}.log" }
+        expect:
+          equal: { $.text: "checked\n" }
+      - id: changed-config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/id05-changed-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = \"echo checked >> ../id05-changed-${run.id}.log\"\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"build_diff\"]\ncommand = \"echo later > later.txt\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: changed-config-written
+        do: files.read
+        with: { root: state, path: "id05-changed-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: "event = \"turn_end\"" }
+      - id: changed-answer
+        do: anthropic.respond
+        as: changed_answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: build, input: {"task": "Write made.txt for ${run.id}", "tasks": [{"id": "1", "task": "Write made.txt", "done_when": "it is there"}]} } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: edit, input: {"path": "made.txt", "old_text": "", "new_text": "made\n"} } }
+                  - { tool_use: { name: build_report, input: {"tasks": [{"id": "1", "status": "done", "evidence": "made.txt is there"}], "decisions": [], "found": [], "outside_changes": []} } }
+            - { anthropic: { text: "Built for ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: build_diff, input: {} } }
+            - { anthropic: { text: "All done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_changed: $.last_seq }
+      - id: changed-run
+        do: zest.run
+        with: { command: ext-print, args: ["id05-changed-${run.id}", --autopilot, "Write it for ${run.id}"], env: { ZEST_HOME: "${state}/id05-changed-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "All done for ${run.id}.\n" }
+      - id: changed-requests
+        do: anthropic.received
+        with: { after: "${mark_changed}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5 }
+      - id: changed-made
+        do: files.read
+        with: { root: hostile, path: "id05-changed-${run.id}/made.txt" }
+        expect:
+          equal: { $.text: "made\n" }
+      - id: changed-checks
+        do: files.read
+        with: { root: hostile, path: "id05-changed-${run.id}.log" }
+        expect:
+          equal: { $.text: "checked\nchecked\n" }

@@ -66,6 +66,7 @@ type Config struct {
 	Version        string
 	Tracer         contracts.Tracer
 	Started        func(position int, server string, kill func() error) Watch
+	Changed        func(server string)
 	PerSession     bool
 }
 
@@ -232,7 +233,8 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 	if c.cfg.Tracer != nil {
 		transport = &tracedTransport{inner: transport, server: server.Name, private: private, tracer: c.cfg.Tracer}
 	}
-	client := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: c.cfg.Version}, nil)
+	changes := &toolChanges{server: server.Name, tell: c.cfg.Changed}
+	client := sdk.NewClient(&sdk.Implementation{Name: "zest", Version: c.cfg.Version}, changes.options())
 	session, err := client.Connect(start, transport, nil)
 	release()
 	if err != nil {
@@ -249,6 +251,7 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 		stopErr := connected.close(start)
 		return nil, State{Server: server, Err: startError(start, server, private, renewing, sending, err, stderr, stray), StopErr: stopErr}
 	}
+	changes.listed.Store(true)
 	if started != nil {
 		started.serving.Store(true)
 	}

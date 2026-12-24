@@ -44,22 +44,15 @@ func newSessionsCommand(stdout, stderr io.Writer, exitCode *int, load configLoad
 	return cmd
 }
 
-func sessionsStore(stderr io.Writer, exitCode *int, load configLoader) (sessionports.JournalStore, error) {
+func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) error {
 	cfg, err := load()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	store, err := newJournalStore(cfg, newSanitizer(), stderr, takesNone)
+	sanitizer := newSanitizer()
+	store, err := newJournalStore(cfg, sanitizer, stderr, takesNone)
 	if err != nil {
 		*exitCode = agentdomain.ExitError
-		return nil, err
-	}
-	return store, nil
-}
-
-func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) error {
-	store, err := sessionsStore(stderr, exitCode, load)
-	if err != nil {
 		return err
 	}
 	summaries, err := store.List()
@@ -71,18 +64,18 @@ func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) er
 		_, err := fmt.Fprintln(stdout, "No saved sessions.")
 		return err
 	}
-	sanitizer := newSanitizer()
+	sizes := sessionSizes(store, cfg.Paths, summaries)
 	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(w, "ID\tLAST ACTIVITY\tMODEL\tROOT"); err != nil {
+	if _, err := fmt.Fprintln(w, "ID\tLAST ACTIVITY\tMODEL\tSIZE\tROOT"); err != nil {
 		*exitCode = agentdomain.ExitError
 		return err
 	}
-	for _, s := range summaries {
+	for i, s := range summaries {
 		when := "-"
 		if !s.LastActivity.IsZero() {
 			when = s.LastActivity.UTC().Format(session.ListTime)
 		}
-		line := fmt.Sprintf("%s\t%s\t%s\t%s", sanitizer.Reveal(s.ID), when, sanitizer.Reveal(modelDisplayName(s.Model)), sanitizer.Reveal(s.Root))
+		line := fmt.Sprintf("%s\t%s\t%s\t%s\t%s", sanitizer.Reveal(s.ID), when, sanitizer.Reveal(modelDisplayName(s.Model)), sizes[i].shown(), sanitizer.Reveal(s.Root))
 		if note := s.Note(); note != "" {
 			line += "\t(" + sanitizer.Sanitize(note) + ")"
 		}
@@ -94,6 +87,15 @@ func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) er
 	if err := w.Flush(); err != nil {
 		*exitCode = agentdomain.ExitError
 		return err
+	}
+	for i, size := range sizes {
+		if size.err == nil {
+			continue
+		}
+		if err := printNotice(stderr, "warning: couldn't measure the size of session "+sanitizer.Reveal(summaries[i].ID)+": "+sanitizer.Sanitize(size.err.Error())); err != nil {
+			*exitCode = agentdomain.ExitError
+			return err
+		}
 	}
 	return nil
 }

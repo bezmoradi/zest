@@ -18,10 +18,47 @@ type Skills struct {
 	UserFolder    string
 	ProjectFolder string
 	rules         ports.FileRules
+	builtIn       BuiltIn
+}
+
+type BuiltIn struct {
+	Name        string
+	Description string
+	Text        func() (string, error)
 }
 
 func (s Skills) Block() string {
-	return domain.SkillsBlock(s.ForModel())
+	return domain.SkillsBlock(slices.DeleteFunc(s.ForModel(), builtInSkill))
+}
+
+func (s Skills) BuiltIn() (domain.Skill, bool) {
+	i := slices.IndexFunc(s.List, builtInSkill)
+	if i < 0 {
+		return domain.Skill{}, false
+	}
+	return s.List[i], true
+}
+
+func builtInSkill(skill domain.Skill) bool {
+	return skill.Scope == domain.ScopeBuiltIn
+}
+
+func (s Skills) With(b BuiltIn) Skills {
+	mine := domain.Skill{Name: b.Name, Description: b.Description, Scope: domain.ScopeBuiltIn}
+	at, taken := slices.BinarySearchFunc(s.List, mine, func(a, b domain.Skill) int { return cmp.Compare(a.Name, b.Name) })
+	s.List = slices.Clone(s.List)
+	switch {
+	case taken && s.List[at].Scope == domain.ScopeUser:
+		return s
+	case taken:
+		s.note("%s: Zest has a built-in skill of this name, so it ignores the project's in %s; one of your own would replace the built-in one", b.Name, s.List[at].Found)
+		mine.Shadows = true
+		s.List[at] = mine
+	default:
+		s.List = slices.Insert(s.List, at, mine)
+	}
+	s.builtIn = b
+	return s
 }
 
 func (s Skills) ForModel() []domain.Skill {
@@ -168,6 +205,9 @@ func (s Skills) Load(ctx context.Context, src ports.SkillSource, name, file stri
 	if skill.CommandOnly {
 		return "", fmt.Errorf("only the user can start the skill %s, as /%s", name, name)
 	}
+	if file != "" && builtInSkill(skill) {
+		return "", fmt.Errorf("the skill %s is built into Zest and has no other files; leave file out to load it", name)
+	}
 	if file == "" {
 		return s.instructionsText(ctx, src, skill, func(body string) string { return body })
 	}
@@ -208,6 +248,13 @@ func (s Skills) Command(ctx context.Context, src ports.SkillSource, name, argume
 }
 
 func (s Skills) instructionsText(ctx context.Context, src ports.SkillSource, skill domain.Skill, edit func(body string) string) (string, error) {
+	if builtInSkill(skill) {
+		text, err := s.builtIn.Text()
+		if err != nil {
+			return "", fmt.Errorf("couldn't write the guide: %w", err)
+		}
+		return domain.BuiltInText(skill, edit(text)), nil
+	}
 	c, err := s.readText(ctx, src, skill, domain.SkillFileName)
 	if err != nil {
 		return "", fmt.Errorf("couldn't read %s: %w", domain.SkillFileName, err)

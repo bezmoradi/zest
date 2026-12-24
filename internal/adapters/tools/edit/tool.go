@@ -193,7 +193,7 @@ func decode(raw []byte) (string, string, string, error) {
 	if err := toolinput.CheckPath(*in.Path); err != nil {
 		return "", "", "", err
 	}
-	return *in.Path, *in.OldText, *in.NewText, nil
+	return *in.Path, conversation.UnmarkTags(*in.OldText), conversation.UnmarkTags(*in.NewText), nil
 }
 
 func (t *Tool) plan(loc execution.FileLocation, oldText, newText string) (execution.EditPlan, string) {

@@ -13,7 +13,7 @@ func inlineRuns(text string, style lipgloss.Style, th theme) []run {
 	var plain strings.Builder
 	flush := func() {
 		if plain.Len() > 0 {
-			out = append(out, run{span: span{plain.String(), style}})
+			out = append(out, run{span: span{plain.String(), style}, links: webLinks(plain.String())})
 			plain.Reset()
 		}
 	}
@@ -56,7 +56,7 @@ func inlineRuns(text string, style lipgloss.Style, th theme) []run {
 		case '<':
 			if url, n, ok := autolink(text[i:]); ok {
 				flush()
-				out = append(out, run{span: span{url, style}})
+				out = append(out, run{span: span{url, style}, links: addressLink(url, 0)})
 				i += n
 				continue
 			}
@@ -85,10 +85,10 @@ func inlineRuns(text string, style lipgloss.Style, th theme) []run {
 
 func linkRuns(label, url string, style lipgloss.Style, th theme) []run {
 	if label == "" || label == url {
-		return []run{{span: span{url, style}}}
+		return []run{{span: span{url, style}, links: addressLink(url, 0)}}
 	}
 	out := inlineRuns(label, style, th)
-	return append(out, run{span: span{" ", style}}, run{span: span{"(" + url + ")", th.muted}})
+	return append(out, run{span: span{" ", style}}, run{span: span{"(" + url + ")", th.muted}, links: addressLink(url, len("("))})
 }
 
 func isASCIIPunct(c byte) bool {

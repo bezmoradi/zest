@@ -12,7 +12,6 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/loggers/otel"
-	"github.com/bezmoradi/zest/internal/adapters/providers"
 	"github.com/bezmoradi/zest/internal/adapters/providers/anthropic"
 	"github.com/bezmoradi/zest/internal/adapters/providers/openai"
 	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
@@ -212,18 +211,7 @@ func buildProvider(cfg configs.Config, keys keyports.KeyStore, secrets []string,
 	inAPIText := func(text string) string { return agentdomain.HideKeysInAPIText(text, secrets) }
 	sanitize := newSanitizer().Sanitize
 	hideKeys := func(text string) string { return agentdomain.HideAsShown(text, inAPIText, sanitize) }
-	adapter, err := wiring.build(cfg, rememberedKeys{KeyStore: keys}, logger, tracer, hideKeys, personPauses)
-	if err != nil {
-		return nil, err
-	}
-	registry := providers.NewRegistry()
-	if err := registry.Register(adapter); err != nil {
-		return nil, err
-	}
-	if _, err := registry.Lookup(cfg.Provider); err != nil {
-		return nil, err
-	}
-	return adapter, nil
+	return wiring.build(cfg, rememberedKeys{KeyStore: keys}, logger, tracer, hideKeys, personPauses)
 }
 
 func endpointNotice(cfg configs.Config, sanitizer contracts.Sanitizer) (string, bool) {

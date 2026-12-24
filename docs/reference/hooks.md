@@ -114,7 +114,7 @@ Zest sends the model back at most 3 times for one user message. When a `turn_end
 
 - A turn that tells the model that a [watched background shell](background-shells.md) ended counts as one that did something, since the shell's command did, even when the model only answers: the turn Zest starts for it, and one your own message starts that carries the news. News that the shell still runs and has printed nothing doesn't count.
 - `/retry` goes on with the run that stopped, so what that run did still counts, also after you resumed the session.
-- In [builder mode](builder.md), the builder's run and the main model's run each go by what they did themselves; the main model's `build` call is a tool call.
+- In [builder mode](builder.md), the builder's run and the main model's run each go by what they did themselves; the main model's `build` call is a tool call. When the hooks passed as the builder ended its reply and no file changed since, they don't run a second time after the main model's answer. Zest compares [snapshots](commands.md#undo) to tell, so a change only in files that git ignores doesn't count, and without snapshots they run again.
 
 They don't run for a reply that stops for another reason, such as a limit, an error or a cancelled run. A cancelled run stops the hook that is running.
 

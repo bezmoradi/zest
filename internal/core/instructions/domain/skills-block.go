@@ -68,6 +68,10 @@ func SkillText(s Skill, body string, truncated bool, files FileList) string {
 	return b.String()
 }
 
+func BuiltInText(s Skill, body string) string {
+	return fmt.Sprintf(skillTextOpen+"%q>\n%s\n</skill>\n\nThis skill is built into Zest: it has no folder and no other files.", s.Name, strings.TrimRight(body, "\n"))
+}
+
 func SkillFileText(s Skill, file string, content Content) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, skillFileOpen+"%q path=%q>\n", s.Name, file)

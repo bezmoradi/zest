@@ -207,7 +207,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": 'invalid input for read, so nothing ran: unknown field "file_path"; the fields are path, offset, limit'
             "$.entries[2].body.messages[4].content[0].content": 'invalid input for edit, so nothing ran: unknown field "old_string"; the fields are path, old_text, new_text'
             "$.entries[3].body.messages[6].content[0].content": 'invalid input for read, so nothing ran: "offset" must be a whole number'
-            "$.entries[4].body.messages[8].content[0].content": 'unknown tool "Read", so nothing ran; the tools are bash, edit, read, search, explore, shell_output, shell_stop, shell_watch, notes, web_search, web_fetch'
+            "$.entries[4].body.messages[8].content[0].content": 'unknown tool "Read", so nothing ran; the tools are bash, edit, read, search, skill, explore, shell_output, shell_stop, shell_watch, notes, web_search, web_fetch'
 
   - id: tl-30-broken-input-in-plain-words
     name: a call whose input is broken JSON, cut off or names a field twice, or names an unknown field of a tool with one field, is refused in plain words without the JSON reader's own

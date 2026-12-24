@@ -3693,7 +3693,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/un32-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +ROOT\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} [^\n]*\n$' }
+          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} [^\n]*\n$' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

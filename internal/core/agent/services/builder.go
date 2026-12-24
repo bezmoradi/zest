@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -69,7 +70,7 @@ func (rn *run) build(ctx context.Context, callID string, a permission.Action) do
 		task = domain.BuilderRestartTask(task)
 	}
 	fresh := start == startAfterContextLimit
-	h := &handoff{tasks: a.Handoff.List()}
+	h := &handoff{tasks: a.Handoff.List(), snapshot: rn.projectNow}
 	b.start(callID, rn, h)
 	rn.setActiveBuilder(b)
 	end := rn.runBuilder(ctx, b, task)
@@ -77,6 +78,9 @@ func (rn *run) build(ctx context.Context, callID string, a permission.Action) do
 		end = rn.runBuilder(ctx, b, domain.ReportMissingPrompt(h.tasks))
 	}
 	rn.setActiveBuilder(nil)
+	if h.checks != nil {
+		rn.builderChecks = h.checks
+	}
 	if b.sink.err != nil && end.Reason != domain.EndCancelled {
 		end = outputError(b.sink.err)
 	}
@@ -104,6 +108,13 @@ type handoff struct {
 	report   *permission.BuildReport
 	gaps     domain.ReportGaps
 	sentBack bool
+	snapshot func() string
+	checks   *passedChecks
+}
+
+type passedChecks struct {
+	hooks    []domain.Hook
+	snapshot string
 }
 
 func (h *handoff) receive(r permission.BuildReport) (string, bool) {
@@ -132,6 +143,45 @@ func (h *handoff) result() domain.HandoffReport {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return domain.HandoffReport{Tasks: h.tasks, Report: h.report, Gaps: h.gaps, SentBack: h.sentBack}
+}
+
+func (rn *run) projectNow() string {
+	if rn.deps.Snapshots == nil {
+		return ""
+	}
+	started := time.Now()
+	id, err := rn.deps.Snapshots.Take(rn.ctx)
+	rn.trace("snapshot", "of", "the project after the checks", "ok", err == nil, "duration_ms", since(started))
+	if err != nil {
+		return ""
+	}
+	return id
+}
+
+func (rn *run) noteBuilderChecks(passed bool) {
+	h := rn.currentHandoff()
+	hooks := rn.hooksFor(rn.hookInput(domain.HookTurnEnd))
+	if h == nil || len(hooks) == 0 {
+		return
+	}
+	h.checks = &passedChecks{hooks: hooks}
+	if passed {
+		h.checks.snapshot = h.snapshot()
+	}
+}
+
+func (rn *run) builderChecksHold() bool {
+	c := rn.builderChecks
+	if c == nil || c.snapshot == "" || rn.projectNow() != c.snapshot {
+		return false
+	}
+	for _, hook := range c.hooks {
+		rn.noteCheckHook(hook)
+	}
+	if rn.task != nil {
+		rn.task.checked = c.snapshot
+	}
+	return true
 }
 
 func (rn *run) buildDiff(ctx context.Context, path string) (string, error) {

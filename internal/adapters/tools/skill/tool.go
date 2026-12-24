@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	Name          = "skill"
+	Name          = conversation.SkillTool
 	maxInputBytes = 64 << 10
 	schemaFormat  = `{"type":"object","properties":{"name":{"type":"string","enum":%s},"file":{"type":"string"}},"required":["name"],"additionalProperties":false}`
 	description   = "Loads an installed skill, a folder of instructions, and sometimes scripts and other files, for a particular task; `name` is the skill's name. " +
@@ -25,12 +25,19 @@ const (
 		"With `file`, a path relative to the skill's folder such as `references/guide.md`, it returns that file. " +
 		"It only reads files inside the skill's folder, so it runs without asking; run a skill's scripts with bash, if you can use it; it asks as usual. " +
 		"Files over 64 KiB are cut."
+	builtInFormat = " The skill `%s` is built into Zest and isn't in the list of installed skills: %s"
 )
 
 type Config struct {
 	Names     []string
+	BuiltIn   BuiltIn
 	Load      func(ctx context.Context, skill, file string) (string, error)
 	Sanitizer contracts.Sanitizer
+}
+
+type BuiltIn struct {
+	Name        string
+	Description string
 }
 
 type Tool struct {
@@ -61,11 +68,15 @@ func (t *Tool) Name() string {
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
+	about := description
+	if t.cfg.BuiltIn.Name != "" {
+		about += fmt.Sprintf(builtInFormat, t.cfg.BuiltIn.Name, t.cfg.BuiltIn.Description)
+	}
 	return conversation.ToolSpec{
 		ReadOnly:    true,
 		Role:        conversation.RolePlanning,
 		Name:        Name,
-		Description: description,
+		Description: about,
 		InputSchema: t.schema,
 	}
 }

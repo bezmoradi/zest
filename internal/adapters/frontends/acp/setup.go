@@ -64,15 +64,10 @@ func rootParam(cwd *string, method string) (string, error) {
 
 func mcpParams(list []mcpServerParam) ([]MCPServer, error) {
 	var out []MCPServer
-	seen := map[string]bool{}
 	for i, p := range list {
 		if p.Name == "" {
 			return nil, invalidParams("Invalid params: MCP server %d has no name", i+1)
 		}
-		if seen[p.Name] {
-			return nil, invalidParams("Invalid params: two MCP servers are named %q", p.Name)
-		}
-		seen[p.Name] = true
 		server := MCPServer{Name: p.Name}
 		switch p.Type {
 		case "stdio":

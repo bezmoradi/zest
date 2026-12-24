@@ -656,15 +656,46 @@ func (s *Store) remove(id string, due func(domain.Summary) bool) (_ bool, err er
 	return true, syncDir(s.dir)
 }
 
+type sessionFolder struct {
+	path, name string
+}
+
+func (s *Store) folders(id string) []sessionFolder {
+	return []sessionFolder{
+		{filepath.Join(s.dir, id+outputSuffix), "saved outputs"},
+		{filepath.Join(s.originals, id), "filtered calls' originals"},
+		{filepath.Join(s.reviews, id), "saved reviews"},
+	}
+}
+
+func (s *Store) Files(id string) ([]string, error) {
+	journal, lock, err := s.paths(id)
+	if err != nil {
+		return nil, err
+	}
+	paths := []string{journal, lock}
+	for _, f := range s.folders(id) {
+		paths = append(paths, f.path)
+	}
+	for _, f := range sideFiles {
+		path, err := s.sidePath(f, id)
+		if err != nil {
+			return nil, err
+		}
+		paths = append(paths, path)
+	}
+	leftovers, err := s.sideLeftovers(id)
+	if err != nil {
+		return nil, err
+	}
+	return append(paths, leftovers...), nil
+}
+
 func (s *Store) removeFiles(id string) error {
-	if err := os.RemoveAll(filepath.Join(s.dir, id+outputSuffix)); err != nil {
-		return fmt.Errorf("delete the saved outputs of session %s: %w", id, err)
-	}
-	if err := os.RemoveAll(filepath.Join(s.originals, id)); err != nil {
-		return fmt.Errorf("delete the filtered calls' originals of session %s: %w", id, err)
-	}
-	if err := os.RemoveAll(filepath.Join(s.reviews, id)); err != nil {
-		return fmt.Errorf("delete the saved reviews of session %s: %w", id, err)
+	for _, f := range s.folders(id) {
+		if err := os.RemoveAll(f.path); err != nil {
+			return fmt.Errorf("delete the %s of session %s: %w", f.name, id, err)
+		}
 	}
 	if err := s.snapshots.Remove(id); err != nil {
 		return err

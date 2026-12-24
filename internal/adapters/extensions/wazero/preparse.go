@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"unicode/utf8"
+
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
@@ -211,20 +213,12 @@ func (r *reader) count(what string, limit int) (int, error) {
 		return 0, err
 	}
 	if uint64(n) > uint64(r.left()) {
-		return 0, refuse("the module declares %s %s, more than the %s bytes left to hold them", thousands(uint64(n)), what, thousands(uint64(r.left())))
+		return 0, refuse("the module declares %s %s, more than the %s bytes left to hold them", permission.GroupDigits(uint64(n)), what, permission.GroupDigits(uint64(r.left())))
 	}
 	if limit > 0 && uint64(n) > uint64(limit) {
-		return 0, refuse("the module declares %s %s; ABI 1 allows at most %s", thousands(uint64(n)), what, thousands(uint64(limit)))
+		return 0, refuse("the module declares %s %s; ABI 1 allows at most %s", permission.GroupDigits(uint64(n)), what, permission.GroupDigits(uint64(limit)))
 	}
 	return int(n), nil
-}
-
-func thousands(n uint64) string {
-	s := fmt.Sprint(n)
-	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "," + s[i:]
-	}
-	return s
 }
 
 func preparse(data []byte) (*moduleInfo, error) {
@@ -277,7 +271,7 @@ func preparse(data []byte) (*moduleInfo, error) {
 		return nil, refuse("the module declares %d functions but holds %d bodies", len(info.functions), info.bodies)
 	}
 	if info.functionNames > uint32(len(info.imports)+len(info.functions)) {
-		return nil, refuse("the name section names %s functions; the module has %s", thousands(uint64(info.functionNames)), thousands(uint64(len(info.imports)+len(info.functions))))
+		return nil, refuse("the name section names %s functions; the module has %s", permission.GroupDigits(uint64(info.functionNames)), permission.GroupDigits(uint64(len(info.imports)+len(info.functions))))
 	}
 	return info, nil
 }
@@ -401,7 +395,7 @@ func (m *moduleInfo) functionSection(r *reader) error {
 		return err
 	}
 	if len(m.imports)+n > maxFunctions {
-		return refuse("the module declares %s functions, imported and defined; ABI 1 allows at most %s", thousands(uint64(len(m.imports)+n)), thousands(maxFunctions))
+		return refuse("the module declares %s functions, imported and defined; ABI 1 allows at most %s", permission.GroupDigits(uint64(len(m.imports)+n)), permission.GroupDigits(maxFunctions))
 	}
 	for range n {
 		t, err := r.u32()
@@ -456,7 +450,7 @@ func tableSection(r *reader) error {
 		entries += low
 	}
 	if entries > maxTableEntries {
-		return refuse("the module's tables hold %s entries; ABI 1 allows at most %s", thousands(entries), thousands(maxTableEntries))
+		return refuse("the module's tables hold %s entries; ABI 1 allows at most %s", permission.GroupDigits(entries), permission.GroupDigits(maxTableEntries))
 	}
 	return nil
 }
@@ -472,7 +466,7 @@ func (m *moduleInfo) memorySection(r *reader) error {
 			return err
 		}
 		if low > maxInitialPages {
-			return refuse("the module's memory starts at %s pages; ABI 1 allows at most %s (512 MiB)", thousands(low), thousands(maxInitialPages))
+			return refuse("the module's memory starts at %s pages; ABI 1 allows at most %s (512 MiB)", permission.GroupDigits(low), permission.GroupDigits(maxInitialPages))
 		}
 		m.initialPages = uint32(low)
 	}
@@ -623,7 +617,7 @@ func elementSection(r *reader) error {
 		}
 		entries += uint64(count)
 		if entries > maxElementEntries {
-			return refuse("the module's element segments hold more than %s entries, the most ABI 1 allows", thousands(maxElementEntries))
+			return refuse("the module's element segments hold more than %s entries, the most ABI 1 allows", permission.GroupDigits(maxElementEntries))
 		}
 		for range count {
 			if flag < elemActiveExprs {
@@ -641,7 +635,7 @@ func elementSection(r *reader) error {
 
 func (m *moduleInfo) codeSection(r *reader) error {
 	if len(r.data) > maxCodeBytes {
-		return refuse("the module's code section is %s bytes; ABI 1 allows at most %s (8 MiB)", thousands(uint64(len(r.data))), thousands(maxCodeBytes))
+		return refuse("the module's code section is %s bytes; ABI 1 allows at most %s (8 MiB)", permission.GroupDigits(uint64(len(r.data))), permission.GroupDigits(maxCodeBytes))
 	}
 	m.codeBytes = len(r.data)
 	n, err := r.count("function bodies", maxFunctions)
@@ -655,7 +649,7 @@ func (m *moduleInfo) codeSection(r *reader) error {
 			return err
 		}
 		if size > maxBodyBytes {
-			return refuse("function %d's body is %s bytes; ABI 1 allows at most %s (1 MiB)", i, thousands(uint64(size)), thousands(maxBodyBytes))
+			return refuse("function %d's body is %s bytes; ABI 1 allows at most %s (1 MiB)", i, permission.GroupDigits(uint64(size)), permission.GroupDigits(maxBodyBytes))
 		}
 		body, err := r.bytes(size)
 		if err != nil {
@@ -677,12 +671,12 @@ func (m *moduleInfo) codeSection(r *reader) error {
 			}
 			locals += uint64(c)
 			if locals > maxLocalsOne {
-				return refuse("function %d declares more than %s locals; ABI 1 allows at most %s in one function", i, thousands(maxLocalsOne), thousands(maxLocalsOne))
+				return refuse("function %d declares more than %s locals; ABI 1 allows at most %s in one function", i, permission.GroupDigits(maxLocalsOne), permission.GroupDigits(maxLocalsOne))
 			}
 		}
 		all += locals
 		if all > maxLocalsAll {
-			return refuse("the module declares more than %s locals in all; ABI 1 allows at most %s", thousands(maxLocalsAll), thousands(maxLocalsAll))
+			return refuse("the module declares more than %s locals in all; ABI 1 allows at most %s", permission.GroupDigits(maxLocalsAll), permission.GroupDigits(maxLocalsAll))
 		}
 	}
 	m.bodies = n

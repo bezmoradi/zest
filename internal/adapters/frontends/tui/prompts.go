@@ -314,11 +314,13 @@ func (m *model) addEdit(add func(span, string, lipgloss.Style), change permissio
 		addText(added, th.success)
 		return
 	}
-	for _, line := range permission.MarkDiffSpacing(strings.Split(strings.TrimSuffix(m.escapeMarks(m.cfg.Sanitizer.RevealDiff(change.Diff, change.Path)), "\n"), "\n")) {
+	for _, line := range permission.ShortenLongLines(permission.MarkDiffSpacing(strings.Split(strings.TrimSuffix(m.escapeMarks(m.cfg.Sanitizer.RevealDiff(change.Diff, change.Path)), "\n"), "\n"))) {
 		style := th.plain
 		switch {
 		case strings.HasPrefix(line, "@@"):
 			style = th.accent
+		case strings.HasPrefix(line, permission.NotShownMark):
+			style = th.muted
 		case strings.HasPrefix(line, "+"):
 			style = th.success
 		case strings.HasPrefix(line, "-"):

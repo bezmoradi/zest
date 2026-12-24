@@ -161,25 +161,25 @@ scenarios:
             "$.entries[0].body.tools[1].name": edit
             "$.entries[0].body.tools[2].name": read
             "$.entries[0].body.tools[3].name": search
-            "$.entries[0].body.tools[4].name": explore
-            "$.entries[0].body.tools[5].name": shell_output
-            "$.entries[0].body.tools[6].name": shell_stop
-            "$.entries[0].body.tools[7].name": shell_watch
-            "$.entries[0].body.tools[8].name": notes
-            "$.entries[0].body.tools[11].type": web_search
+            "$.entries[0].body.tools[5].name": explore
+            "$.entries[0].body.tools[6].name": shell_output
+            "$.entries[0].body.tools[7].name": shell_stop
+            "$.entries[0].body.tools[8].name": shell_watch
+            "$.entries[0].body.tools[9].name": notes
+            "$.entries[0].body.tools[12].type": web_search
             "$.entries[1].body.tools[0].name": bash
             "$.entries[1].body.tools[1].name": edit
             "$.entries[1].body.tools[2].name": read
             "$.entries[1].body.tools[3].name": search
-            "$.entries[1].body.tools[4].name": explore
-            "$.entries[1].body.tools[5].name": shell_output
-            "$.entries[1].body.tools[6].name": shell_stop
-            "$.entries[1].body.tools[7].name": shell_watch
-            "$.entries[1].body.tools[8].name": notes
-            "$.entries[1].body.tools[11].type": web_search
+            "$.entries[1].body.tools[5].name": explore
+            "$.entries[1].body.tools[6].name": shell_output
+            "$.entries[1].body.tools[7].name": shell_stop
+            "$.entries[1].body.tools[8].name": shell_watch
+            "$.entries[1].body.tools[9].name": notes
+            "$.entries[1].body.tools[12].type": web_search
             "$.entries[1].body.input[-1].content": "Write a summary of the conversation so far, so the work can continue from the summary alone. Summaries tend to lose the following, so keep each of them, with exact values: the results of commands and tests, with their numbers and error messages; each cause found and each decision made, with its reason; the approaches tried or rejected, and why; the absolute paths of the files created, changed or saved, such as reports and plans; how the user asked for the work to be done, in their own words; the ID and command of each background shell still running; and the last question you asked the user that is still open, word for word, with any numbered options and their numbers, since the user may answer with just a number.\n\nStart the summary with this line: \"Written at a compaction: compare it with the files and git before acting on it, and trust them where they differ.\" Then use these headings, in this order, leaving out any that would be empty: ## Goal, ## How the user asked for the work to be done, ## Done, ## In progress, ## Background shells, ## Next steps, ## Decisions, ## Open questions, ## Gotchas, ## Workspace. Be honest: say what is broken, untested or uncertain. Your session notes, kept with the notes tool, are sent again after the summary, so leave out what they already hold.\n\nAnswer with the summary only, as text; call no tools."
           absent: ["$.entries[0].body.tool_choice"]
-          length: { "$.entries[0].body.tools": 12, "$.entries[1].body.tools": 12, "$.entries[2].body.input": 3 }
+          length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 13, "$.entries[2].body.input": 3 }
 
   - id: oa-03-explore-and-search
     name: with OpenAI, the explore helper runs on the same provider with only read and search offered as functions, and search works the same, so the main conversation gets the helper's answer

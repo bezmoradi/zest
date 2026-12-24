@@ -45,11 +45,13 @@ type PolicyConfig struct {
 	MCPAllowlist       ports.MCPAllowlistStore
 	ExtensionAllowlist ports.ExtensionAllowlistStore
 	Asklist            ports.AsklistStore
+	Denylist           ports.DenylistStore
 	Classifier         ports.Classifier
 	GitConfig          ports.GitConfig
 	RootHoldsHome      bool
 	NeverAsks          string
 	Places             domain.Places
+	FolderNames        func(folder string) ([]string, error)
 }
 
 type Policy struct {
@@ -272,7 +274,7 @@ func (p *Policy) hold(req domain.ApprovalRequest) string {
 		}
 		return domain.AlsoReadOnly(hold)
 	case domain.ActionRead, domain.ActionSearch:
-		if domain.SecretName(req.Action.Read.Path) || domain.SecretName(req.Action.Read.Real) {
+		if req.Action.Read.Secret() {
 			hold := domain.HoldReadSecret
 			if req.Action.Kind == domain.ActionSearch {
 				hold = domain.HoldSearchSecret
@@ -549,6 +551,7 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 	if d, ok := p.allowedMeanwhile(ctx, req); ok {
 		return d, nil
 	}
+	req.Reason = p.namingWhatRunsIt(ctx, req)
 	req.Offer = p.offer(req)
 	req.Batch = p.batch(ctx, req)
 	req.Waiting = func() int { return int(p.waiting.Load()) }
@@ -775,7 +778,7 @@ func (p *Policy) usualReason(req domain.ApprovalRequest) string {
 			return domain.AsksHardLink
 		case a.Read.Location == domain.LocationOutside:
 			return domain.AsksOutside
-		case domain.SecretName(a.Read.Path) || domain.SecretName(a.Read.Real):
+		case a.Read.Secret():
 			return domain.AsksSecret
 		case p.cfg.RootHoldsHome:
 			return domain.AsksHomeRoot

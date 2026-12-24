@@ -15,6 +15,10 @@ type SkillEntry struct {
 	Shadows     bool
 }
 
+func (e SkillEntry) BuiltIn() bool {
+	return e.Folder == ""
+}
+
 func SkillClash(name string, commandOnly bool) string {
 	clash := name + ": /" + name + " is Zest's own command, so this skill can't be started with it"
 	if commandOnly {
@@ -33,7 +37,11 @@ type Skills struct {
 
 func (s Skills) Whose(name string) string {
 	for _, e := range s.Entries {
-		if e.Name == name && e.Shadows {
+		switch {
+		case e.Name != name || !e.Shadows:
+		case e.BuiltIn():
+			return " (built in; the project's is ignored)"
+		default:
 			return " (yours; the project's is ignored)"
 		}
 	}

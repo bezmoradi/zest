@@ -172,10 +172,25 @@ var listedCommands = func() []slashCommand {
 const newLineAbout = "New line; Enter after a \\ at the end of a line also adds one"
 
 func (m *model) keyRows() [][2]string {
-	newLine := "Ctrl+J"
 	if m.shiftEnter {
-		newLine = "Shift+Enter or Ctrl+J"
+		return keyHelp("Shift+Enter or Ctrl+J")
 	}
+	return keyHelp("Ctrl+J")
+}
+
+func CommandHelp() [][2]string {
+	rows := make([][2]string, 0, len(slashCommands))
+	for _, c := range slashCommands {
+		rows = append(rows, [2]string{c.key, c.about})
+	}
+	return rows
+}
+
+func KeyHelp() [][2]string {
+	return keyHelp("Ctrl+J, or Shift+Enter where the terminal sends it")
+}
+
+func keyHelp(newLine string) [][2]string {
 	return [][2]string{
 		{"Enter", "Send; during a run, steer it: the model reads it at its next step"},
 		{"Alt+Enter", "During a run, queue the prompt until the run ends, as /queue does"},

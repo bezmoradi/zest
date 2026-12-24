@@ -4,7 +4,7 @@ A skill is a folder of instructions, and sometimes scripts and other files, that
 
 ## Where Zest looks
 
-Zest looks in two folders, and nowhere else:
+Zest brings one skill of its own, [`zest`](#the-built-in-skill). It looks for others in two folders, and nowhere else:
 
 | Folder | Whose | Used in |
 |---|---|---|
@@ -55,9 +55,15 @@ Each notice starts with the skill's name, or with its folder's name when Zest co
 
 When `~/.agents/skills` and the project both hold a skill with the same name, **yours wins**: Zest lists and loads yours, ignores the project's and says so in a notice. Other agents let the project's win; Zest doesn't, so a repository you clone can't replace a skill you trust with its own instructions.
 
+## The built-in skill
+
+`zest` is a guide to Zest itself: the commands of the session, its keys, every setting with its default, and the `zest` command with its flags. The model loads it when you ask about Zest, such as "how do I change the theme?", and you can start it yourself: `/zest which key adds a line?`. Zest writes the guide from its own help when it is loaded, so it always fits the version you run. For what the help doesn't say, the guide names this documentation.
+
+Only its name and description go with each request, in the `skill` tool's description. It isn't in the `<skills>` block, has no folder and no other files, and `/skills` lists it under "Built into Zest". A skill of yours named `zest` replaces it. A project's skill of that name doesn't: Zest ignores the project's and says so in a notice.
+
 ## What the model sees
 
-The first message of a new session, and the first message after each [compaction](config.md#compaction), holds, after the `AGENTS.md` block, a `<skills>` block with each skill's name, whether it is yours or the project's, and its folder, and a few lines on when to load one. It isn't in the system prompt, so the prompt cache keeps working. With no skills installed, or only skills that are a command only, there is no block and no skill tool.
+The first message of a new session, and the first message after each [compaction](config.md#compaction), holds, after the `AGENTS.md` block, a `<skills>` block with each skill's name, whether it is yours or the project's, and its folder, and a few lines on when to load one. It isn't in the system prompt, so the prompt cache keeps working. With no skills installed, or only skills that are a command only, there is no block; the skill tool then offers the [built-in skill](#the-built-in-skill) alone.
 
 The model loads a skill with the `skill` tool:
 

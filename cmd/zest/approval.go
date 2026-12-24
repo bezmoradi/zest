@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"github.com/bezmoradi/zest/configs"
@@ -43,11 +44,25 @@ func policyConfig(store *userConfig, home bool, cfg configs.Config) services.Pol
 		MCPAllowlist:       store,
 		ExtensionAllowlist: store,
 		Asklist:            store,
+		Denylist:           store,
 		Classifier:         shellparse.ForEnv(commandEnv(cfg), ignoredFiles),
 		GitConfig:          gitconfig.New(commandEnv(cfg), gitConfigGit),
 		RootHoldsHome:      home,
 		Places:             places(cfg.Paths),
+		FolderNames:        folderNames,
 	}
+}
+
+func folderNames(folder string) ([]string, error) {
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(entries))
+	for i, entry := range entries {
+		names[i] = entry.Name()
+	}
+	return names, nil
 }
 
 func ignoredFiles(home, configHome string, roots []string) shellparse.IgnoredFiles {

@@ -67,11 +67,15 @@ func KnownMediaType(mediaType string) bool {
 }
 
 func FormatSize(n int) string {
-	switch {
-	case n < 1024:
+	if n < 1024 {
 		return fmt.Sprintf("%d B", n)
-	case n < 1024*1024:
-		return fmt.Sprintf("%.1f KB", float64(n)/1024)
 	}
-	return fmt.Sprintf("%.1f MB", float64(n)/(1024*1024))
+	size := float64(n) / 1024
+	for _, unit := range []string{"KB", "MB"} {
+		if size < 1023.95 {
+			return fmt.Sprintf("%.1f %s", size, unit)
+		}
+		size /= 1024
+	}
+	return fmt.Sprintf("%.1f GB", size)
 }

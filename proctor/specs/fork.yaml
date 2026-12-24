@@ -399,7 +399,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/fork02-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +ROOT\n${original} [^\n]*\n$' }
+          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT\n${original} [^\n]*\n$' }
       - id: send
         do: zest.run
         with: { command: tmux, args: [keys, "fk2-${run.id}", Enter] }
@@ -1011,7 +1011,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/fork06-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +ROOT\n[^\n]+\n[^\n]+\n[^\n]+\n$' }
+          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT\n[^\n]+\n[^\n]+\n[^\n]+\n$' }
       - id: no-snapshot-left
         do: files.tree
         with: { root: state, path: "keys/fork06-${run.id}/snapshots", depth: 1 }

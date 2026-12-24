@@ -1543,7 +1543,7 @@ scenarios:
           excludes: { "$.entries[0].body.messages[0].content[1].text": "Hear this for ${run.id}" }
 
   - id: acp-18-client-mcp-server
-    name: a stdio MCP server the editor names in session/new is started for that session with the editor's environment variables, its tools reach the model as <server>__<tool>, a call asks for permission first and returns the tool's text, a relative command, a duplicate name and an sse server are refused with -32602, and nothing is written to the user's config
+    name: a stdio MCP server the editor names in session/new is started for that session with the editor's environment variables, its tools reach the model as <server>__<tool>, a call asks for permission first and returns the tool's text, the very same server named twice starts once, a relative command and an sse server are refused with -32602, and nothing is written to the user's config
     steps:
       - id: state
         do: zest.run
@@ -1607,15 +1607,14 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.exit_code: 0
             $.stdout_json.got.relative.error.code: -32602
-            $.stdout_json.got.duplicate.error.code: -32602
             $.stdout_json.got.sse.error.code: -32602
             $.stdout_json.got.pending.params.update.kind: other
             $.stdout_json.got.pending.params.update.name: edfake__echo
             $.stdout_json.got.pending.params.update.rawInput: { text: "hello a18-${run.id}" }
             $.stdout_json.got.idle.params.update.stopReason: end_turn
-          excludes: { $.stdout_json.messages: "secret-${run.id}" }
+          excludes: { $.stdout_json.messages: ["secret-${run.id}", "two MCP servers named"] }
           length: { $.stdout_json.unparsed: 0 }
-          absent: [$.stdout_json.error]
+          absent: [$.stdout_json.error, $.stdout_json.got.duplicate.error]
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -5588,3 +5587,112 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: id-08-editor-servers-with-a-taken-name
+    name: an MCP server of the editor's whose name the config file or another of the editor's servers has runs beside it under a name of its own, said in one notice at session/new and again at session/resume, the very same server starts once, and an always-allowed tool of the configured server doesn't cover the editor's
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/id08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: fake
+        do: zest.run
+        with: { command: acp-which, args: [zest-mcp-fake] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '/.*/zest-mcp-fake\n' } }
+        save: { fake: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/id08-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.github]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: mcp-cmd, args: [list], env: { ZEST_HOME: "${state}/id08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "github__echo" }
+        save: { print: { from: $.stdout_text, capture: 'github__echo [^\n]*fingerprint ([0-9a-f]{64})' } }
+      - id: allow
+        do: zest.run
+        with: { command: config-add, args: [permissions.allow_mcp_tools, '{tool = "github__echo", fingerprint = "${print}"}'], env: { ZEST_HOME: "${state}/id08-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: toolbox, input: {"action": "call", "tool": "github__echo", "arguments": {"text": "configured ${run.id}"}} } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: toolbox, input: {"action": "call", "tool": "github-editor__echo", "arguments": {"text": "editor ${run.id}"}} } }
+            - { anthropic: { text: "Both answered for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/id08-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}", "mcpServers": [{"type": "stdio", "name": "github", "command": "${fake}", "args": ["stdio"]}, {"type": "stdio", "name": "github", "command": "${fake}", "args": ["stdio", "--log", "${state}/id08-${run.id}/editor.log"]}, {"type": "stdio", "name": "files", "command": "${fake}", "args": ["stdio", "--log", "${state}/id08-${run.id}/one.log"]}, {"type": "stdio", "name": "files", "command": "${fake}", "args": ["stdio", "--log", "${state}/id08-${run.id}/two.log"]}, {"type": "stdio", "name": "files", "command": "${fake}", "args": ["stdio", "--log", "${state}/id08-${run.id}/two.log"]}]}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"wait": {"method": "session/update", "params.update.title": "The editor has two MCP servers named files, so the later one is files-2 here; both run."}, "as": "told_new"},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Echo through both for ${run.id}"}]}}},
+              {"answer": {"method": "session/request_permission"}, "choose": "allow_once", "as": "perm"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/close", "params": {"sessionId": "{{sid}}"}}},
+              {"wait": {"id": 4}},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/resume", "params": {"sessionId": "{{sid}}", "cwd": "${proj}", "mcpServers": [{"type": "stdio", "name": "github", "command": "${fake}", "args": ["stdio"]}, {"type": "stdio", "name": "github", "command": "${fake}", "args": ["stdio", "--log", "${state}/id08-${run.id}/editor.log"]}, {"type": "stdio", "name": "files", "command": "${fake}", "args": ["stdio", "--log", "${state}/id08-${run.id}/one.log"]}, {"type": "stdio", "name": "files", "command": "${fake}", "args": ["stdio", "--log", "${state}/id08-${run.id}/two.log"]}, {"type": "stdio", "name": "files", "command": "${fake}", "args": ["stdio", "--log", "${state}/id08-${run.id}/two.log"]}]}}},
+              {"wait": {"id": 5}, "as": "resumed"},
+              {"wait": {"method": "session/update", "params.update.title": "The editor has two MCP servers named files, so the later one is files-2 here; both run."}, "as": "told_resumed"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "id08-${run.id}/script.json" }
+        expect: { contains: { $.text: "two.log" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/id08-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/id08-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0, $.stdout_json.got.idle.params.update.stopReason: end_turn, "$.stdout_json.messages[?@.method=='session/request_permission'].method": session/request_permission }
+          any:
+            $.stdout_json.messages:
+              - { params.update.sessionUpdate: notice, params.update.title: "Your config file and the editor both have an MCP server named github, so the editor's is github-editor here; both run." }
+              - { params.update.sessionUpdate: notice, params.update.title: "The editor has two MCP servers named files, so the later one is files-2 here; both run." }
+              - { params.update.sessionUpdate: notice, params.update.title: "MCP server github: connected, 5 tools" }
+              - { params.update.sessionUpdate: notice, params.update.title: "MCP server github-editor: connected, 5 tools" }
+              - { params.update.sessionUpdate: notice, params.update.title: "MCP server files: connected, 5 tools" }
+              - { params.update.sessionUpdate: notice, params.update.title: "MCP server files-2: connected, 5 tools" }
+          contains: { $.stdout_json.got.perm.params.description: github-editor }
+          excludes: { $.stdout_json.messages: ["github-editor-2", "files-3"] }
+          absent: [$.stdout_json.error, $.stdout_json.got.new.error, $.stdout_json.got.resumed.error]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "echo: configured ${run.id}"
+            "$.entries[2].body.messages[4].content[0].content": "echo: editor ${run.id}"
+      - id: editor-log
+        do: files.read
+        with: { root: state, path: "id08-${run.id}/editor.log" }
+        expect: { matches: { $.text: '(?s)(?:[^\n]*\n)*started stdio ok\n(?:[^\n]*\n)*' }, contains: { $.text: "call echo" } }
+      - id: two-log
+        do: files.read
+        with: { root: state, path: "id08-${run.id}/two.log" }
+        expect: { matches: { $.text: '(?s)(?:[^\n]*\n)*started stdio ok\n(?:[^\n]*\n)*' } }
