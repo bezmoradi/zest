@@ -2074,6 +2074,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/bm15-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: bm-17-acp-builder-calls
     name: over ACP the builder's tool call reaches the editor as a tool call update whose _meta names the build call, and its approval request's title says the builder asks

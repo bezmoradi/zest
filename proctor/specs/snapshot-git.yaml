@@ -262,6 +262,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/sg04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: sgit-05-nested-repository-filter
     name: "a repository nested in the project, whose own settings and attributes name a clean filter, starts no program when Zest takes its snapshots, neither before the first approval nor at /undo and /undo yes"
@@ -374,6 +379,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/sg05-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: sgit-06-repository-that-never-answers
     name: "a repository whose settings include a pipe nobody writes to, so git never answers there, delays a command's approval by seconds and no longer holds the task, and /undo still takes the task back"

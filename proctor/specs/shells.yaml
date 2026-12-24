@@ -2376,6 +2376,11 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/bg50-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: bg-51-ctrl-c-holds-the-news
     name: "in the terminal UI, news of a watched command that came during a turn you stopped with Ctrl+C starts no turn: Zest says that it waits, once, also when you stop a /compact after that, and your next message brings it to the model"
@@ -3715,6 +3720,11 @@ scenarios:
           equal: { $.count: 4, $.unmatched: 0 }
           contains:
             "$.entries[3].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0."
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/bg58-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: bg-59-news-during-a-failed-review
     name: "in the terminal UI, a watched command that ends while /review runs starts its turn also when every reviewer failed"
@@ -3872,6 +3882,11 @@ scenarios:
           equal: { $.count: 4, $.unmatched: 0 }
           contains:
             "$.entries[3].body.messages[-1].content[0].text": "Background shell bg1 that you watch ended: exit code 0."
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/bg59-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: bg-60-held-news-after-a-model-switch
     name: "in the terminal UI, news that waits because the conversation no longer fits is said to wait for your next message once you switch the model, and that message brings it"

@@ -410,6 +410,15 @@ scenarios:
         expect:
           equal: { $.count: 1, "$.entries[0].body.input[0].role": developer }
           absent: ["$.entries[0].body.instructions", "$.entries[0].body.prompt_cache_key"]
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/oa28r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/oa28-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: oa-04-key-help
     name: zest key --help names both providers' key variables

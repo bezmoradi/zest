@@ -1350,6 +1350,11 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[1].content": "Not run (denied)" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/ba14-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: ba-15-ui-batch-shows-git-notice
     name: in the UI, an allowlisted git command held for an unknown key in the repository's config that joins a batch shows its own notice, naming the key, under its call in the view of all calls (b), and n denies both
@@ -1461,6 +1466,11 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains: { "$.entries[1].body.messages[2].content[1].content": "Not run (denied)" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/ba15-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: ba-20-ui-reason-after-each-call
     name: in the UI at 80 columns, the view b opens gives each call's reason line after its command, as a single prompt does, not between the call's heading and its command

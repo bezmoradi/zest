@@ -196,6 +196,15 @@ scenarios:
         expect:
           equal: { $.count: 5, $.unmatched: 0 }
           excludes: { "$.entries[1].body.messages[2].content[0].content": "never ran" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/ap08r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/ap08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: ap-06-print-holds-git-push-after-options
     name: under --autopilot git push is held also after git's global options, as in git -C . push, git -c key=value push and git --no-pager push, and none of them runs

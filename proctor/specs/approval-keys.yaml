@@ -2450,6 +2450,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_security }, text_contains: "ak30 ${run.id}" }
         expect: { equal: { $.count: 2 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/ak30-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: ak-31-paste-deleted-to-blanks
     name: "deleting a pasted text back to the spaces it began with leaves the prompt as if nothing had been pasted: it takes its answers again, and no spaces stay behind in the input"
@@ -3408,6 +3413,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/ak36-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: ak-37-prefix-of-a-long-command
     name: "for a command of 100 words, p offers its first 64 words as the longest prefix entry, then one word less at each press: judging every length of a long line made its prompt take a minute"

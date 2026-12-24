@@ -65,6 +65,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n  Saved to /[^\n ]*/\n(?:  [^\n /][^\n ]*/\n)*  (?:[^\n /]+/)*[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md\n.*' }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/nw01-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: nw-02-model-lists-fit
     name: on an 80-column window the /model picker and the welcome screen's model list show each model's whole price, wrapping a description that doesn't fit onto the next row of its column instead of cutting the price

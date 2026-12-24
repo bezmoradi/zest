@@ -460,6 +460,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/us04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: us-05-submodule-beside-an-unreadable-file
     name: "in a repository with a submodule and a file git can't read, snapshots work, the submodule's own filter never starts, and /undo yes takes the task back"
     steps:
@@ -579,6 +584,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/us05-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
   - id: us-06-bare-repositories-stay
     name: "/undo yes takes back what a task did beside bare repositories and a separate git folder it made, and leaves those repositories, which its plan doesn't list"
     steps:
