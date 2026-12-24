@@ -401,7 +401,7 @@ func (rv *reviewRun) agent(id int, asker, system, brief string) agentResult {
 	sink := &rowSink{rv: rv, id: id}
 	inner := rn.helper(helperRun{
 		tools:        rn.deps.ReviewTools,
-		approver:     askerApprover{inner: rn.deps.Approver, asker: asker},
+		approver:     labelledApprover{inner: rn.deps.Approver, label: func(req *permission.ApprovalRequest) { req.Asker = asker }},
 		sink:         sink,
 		system:       system,
 		limits:       limits,
@@ -787,18 +787,18 @@ func reviewDoing(a permission.Action) string {
 	return "using " + a.Tool
 }
 
-type askerApprover struct {
+type labelledApprover struct {
 	inner permissionports.Approver
-	asker string
+	label func(*permission.ApprovalRequest)
 }
 
-func (a askerApprover) Decide(ctx context.Context, req permission.ApprovalRequest) (permission.Decision, error) {
-	req.Asker = a.asker
+func (a labelledApprover) Decide(ctx context.Context, req permission.ApprovalRequest) (permission.Decision, error) {
+	a.label(&req)
 	if later := req.Later; later != nil {
 		req.Later = func() []permission.ApprovalRequest {
 			out := later()
 			for i := range out {
-				out[i].Asker = a.asker
+				a.label(&out[i])
 			}
 			return out
 		}
