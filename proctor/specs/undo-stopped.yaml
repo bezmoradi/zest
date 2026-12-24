@@ -6955,3 +6955,123 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: ["remove", "project/un94-${run.id}.tools", "-"] }
         expect: { equal: { $.exit_code: 0 } }
+  - id: un-92-new-project-with-the-old-numbers
+    name: "after an /undo was killed with a folder open and you deleted the project, a start of Zest in a new project of that name leaves the modes of its folders alone, also where the disk gives the new folders the inode numbers of the deleted ones"
+    steps:
+      - id: set-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/un92-${run.id}/d/a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/un92-${run.id}/d", "555"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/un92-${run.id}.tools/git", "#!/bin/sh\nfor a in \"$@\"; do\n  if [ \"$a\" = --batch ]; then\n    kill -9 \"$PPID\"\n    exit 1\n  fi\ndone\nexec /usr/bin/git \"$@\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-4
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/un92-${run.id}.tools/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "chmod 755 d; rm d/a; chmod 555 d"} } } }
+            - { anthropic: { text: "Done 1 for un92-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-with-tools", "un92-${run.id}", "100", "60", "un92-${run.id}", "un92-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["un92-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: type-task-1
+        do: zest.run
+        with: { command: tmux, args: ["type", "un92-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-1
+        do: zest.run
+        with: { command: tmux, args: ["keys", "un92-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["un92-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for un92-${run.id}.", "› Ask Zest to do something"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+      - id: type-plan
+        do: zest.run
+        with: { command: tmux, args: ["type", "un92-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan
+        do: zest.run
+        with: { command: tmux, args: ["keys", "un92-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["un92-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*\n    Bring back  +d/a\n.*' } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "un92-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "un92-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: killed
+        do: zest.run
+        with: { command: tmux-screen, args: ["un92-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Pane is dead" } }
+      - id: open
+        do: zest.run
+        with: { command: tree-modes, args: ["un92-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "drwxr-xr-x .\ndrwxr-xr-x ./d\n" } }
+      - id: remade
+        do: zest.run
+        with: { command: fixture, args: ["remake", "project/un92-${run.id}", "d"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "numbers: " } }
+      - id: set-6
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/un92-${run.id}/d/b", "b\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-7
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/un92-${run.id}/d", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "un92-${run.id}", "100", "60", "un92-${run.id}", "un92-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: other-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["un92-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] } }
+      - id: other-snapshots
+        do: files.tree
+        with: { root: state, path: "keys/un92-${run.id}/snapshots", depth: 1 }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 2 } }
+      - id: other-modes
+        do: zest.run
+        with: { command: tree-modes, args: ["un92-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "drwxr-xr-x .\ndrwxr-xr-x ./d\n-rw-r--r-- ./d/b\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }

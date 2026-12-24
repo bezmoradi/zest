@@ -27,7 +27,7 @@ func (p place) isKnownAs(other place) bool {
 	return p.inode == other.inode && p.mark == other.mark && (p.mark != noMark || p.path == other.path)
 }
 
-func (p place) isOnAnotherDisk(other place) bool {
+func (p place) tookNumberOf(other place) bool {
 	return p.inode == other.inode && p.mark != other.mark
 }
 
@@ -46,7 +46,7 @@ func placeOf(root string) (place, error) {
 	}
 	mark, err := markOf(real, info)
 	if err != nil {
-		return place{}, fmt.Errorf("finding the disk of the project folder: %w", err)
+		return place{}, fmt.Errorf("finding the disk and the age of the project folder: %w", err)
 	}
 	return place{path: real, inode: inodeOf(info), mark: mark}, nil
 }
@@ -203,7 +203,7 @@ func finishRecord(file *os.File, gitDir string, f finishing) (left []leftover, e
 			return nil, err
 		}
 	}
-	s := &stoppedUndo{undoHeader: header, kept: newKeptFolder(gitDir, header.number), project: p, record: file, deleting: deleting, known: f.ended || here.isKnownAs(header.root), otherDisk: here.isOnAnotherDisk(header.root)}
+	s := &stoppedUndo{undoHeader: header, kept: newKeptFolder(gitDir, header.number), project: p, record: file, deleting: deleting, known: f.ended || here.isKnownAs(header.root), otherFolder: here.tookNumberOf(header.root)}
 	damaged := s.read(append(entries, f.unnoted...))
 	if f.ended {
 		s.files = slices.DeleteFunc(s.files, func(file *recordedFile) bool { return !f.touched[file.name] })
@@ -313,17 +313,18 @@ func lookAtRecord(path string) (header undoHeader, begun, free bool, err error) 
 
 type stoppedUndo struct {
 	undoHeader
-	kept      *keptFolder
-	project   *project
-	record    *os.File
-	deleting  bool
-	known     bool
-	otherDisk bool
-	files     []*recordedFile
-	folders   []*recordedFolder
-	damaged   bool
-	left      []leftover
-	pending   bool
+	kept        *keptFolder
+	project     *project
+	record      *os.File
+	deleting    bool
+	known       bool
+	otherFolder bool
+	noted       int64
+	files       []*recordedFile
+	folders     []*recordedFolder
+	damaged     bool
+	left        []leftover
+	pending     bool
 }
 
 type recordedFile struct {
@@ -443,7 +444,7 @@ func (s *stoppedUndo) finish() error {
 		errs = append(errs, s.placeLoneCopies())
 		s.nameLeft()
 	}
-	if !s.known && s.otherDisk {
+	if !s.known && s.otherFolder {
 		return fewErrors(errs)
 	}
 	for _, f := range s.folders {
@@ -661,6 +662,7 @@ func (s *stoppedUndo) findEmptied() error {
 	if err != nil {
 		return fmt.Errorf("reading the time of a stopped undo's record: %w", err)
 	}
+	s.noted = record.ModTime().UnixNano()
 	for _, f := range s.folders {
 		if f.mark != emptiedMark {
 			continue
@@ -699,6 +701,11 @@ func (s *stoppedUndo) finishFolder(f *recordedFolder) error {
 		}
 		if inodeOf(known) != f.inode || !info.IsDir() || info.Mode()&keptModeBits != f.now {
 			return nil
+		}
+		if f.mark == openedMark {
+			if born, err := bornOf(s.project.pathBeside(f.name, base), info); err != nil || born > s.noted {
+				return err
+			}
 		}
 		err = dir.Chmod(base, f.final)
 		f.changed = err == nil

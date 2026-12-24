@@ -1411,7 +1411,7 @@ drivers:
               v=$(printf '%s' "$v" | sed "s|{inode $at}|$number|g"); done;
               while at=$(printf '%s' "$v" | sed -n 's/.*{mark \([^}]*\)}.*/\1/p'); [ -n "$at" ]; do
               case $at in /* | .. | ../* | */.. | */../*) echo "fixture: $at must stay under the run folder" >&2; exit 2;; esac;
-              if [ "$(uname -s)" = Linux ]; then mark=$(stat -f -c %i "$at"); else mark=$(stat -f %FB "$at" | tr -d .); fi; [ -n "$mark" ] || exit 2;
+              if [ "$(uname -s)" = Linux ]; then mark=$(stat -f -c %i "$at")$(perl -e 'my $call = `uname -m` =~ /x86_64/ ? 332 : 291; my $path = $ARGV[0]; my $found = "\0" x 256; syscall($call, -100, $path, 0x100, 0x800, $found) == 0 or exit 2; my ($told) = unpack "L", $found; my ($s, $ns) = unpack "x80 q L", $found; printf ".%d%09d", $s, $ns if $told & 0x800' "$at"); else mark=$(stat -f %FB "$at" | tr -d .); fi; [ -n "$mark" ] || exit 2;
               v=$(printf '%s' "$v" | sed "s|{mark $at}|$mark|g"); done; (umask 077; printf "$v" >"$p");;
               mode) chmod "$v" "$p";;
               link) mk "$p"; ln -s "$v" "$p";;
@@ -1419,6 +1419,11 @@ drivers:
               fifo) mk "$p"; mkfifo "$p";;
               stopped-part) tag=$(cat "$v"/undoing* | tr '\000' '\n' | grep -E '^[A-Z2-7]{8}$' | head -n 1); [ -n "$tag" ] || { echo "fixture: no undo was stopped in $v" >&2; exit 2; }; mkdir -p "$p"; printf half >"$p/.zest-undo-$tag-0";;
               remove) rm -rf "$p";;
+              remake) case $v in '' | *[!A-Za-z0-9_-]*) echo "fixture: remake takes a folder's name, not $v" >&2; exit 2;; esac;
+              number() { ls -di "$1" | awk '{ print $1 }'; }; spare="$p.spare"; mkdir "$spare";
+              again() { mkdir "$1"; n=0; while [ "$(number "$1")" != "$2" ] && [ "$n" -lt 40 ]; do n=$((n + 1)); mv "$1" "$spare/$n"; mkdir "$1"; done; rm -rf "$spare"/*; };
+              outer=$(number "$p"); inner=$(number "$p/$v"); rm -rf "$p"; again "$p" "$outer"; again "$p/$v" "$inner";
+              if [ "$(number "$p")" = "$outer" ] && [ "$(number "$p/$v")" = "$inner" ]; then echo "numbers: the old ones"; else mkdir "$p/other"; rmdir "$p/$v"; mv "$p/other" "$p/$v"; echo "numbers: new ones"; fi; rmdir "$spare";;
               move) case $v in '' | /* | .. | ../* | */.. | */../*) echo "fixture: $v must stay under the run folder" >&2; exit 2;; esac; mk "$v"; mv "$p" "$v";;
               age) case $v in '' | *[!0-9]*) echo "fixture: age takes seconds, not $v" >&2; exit 2;; esac;
               at=$(($(date +%s) - v)); t=$(date -u -r "$at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$at" +%Y-%m-%dT%H:%M:%SZ);
