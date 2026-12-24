@@ -289,6 +289,9 @@ func startError(ctx context.Context, server Server, private *private, renewing *
 		err = fmt.Errorf("it failed to start: its program %s isn't allowed to run", server.Command)
 	case closed(err):
 		err = errors.New("it closed the connection before it finished starting")
+		if server.Command != "" && stderr.lastLine() == "" {
+			err = fmt.Errorf("%w; run its command yourself to see why", err)
+		}
 	default:
 		err = errors.New("it failed to start: " + plain(err, private))
 	}

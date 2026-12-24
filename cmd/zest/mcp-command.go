@@ -31,7 +31,7 @@ func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kil
 	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "List MCP servers, or sign in to a remote one",
-		Long:  "MCP servers come only from [mcp.servers.<name>] tables in your config file,\nnever from the project. zest --isolate starts none of them. The model\nreaches their tools through one toolbox tool, which lists, searches, opens\nand calls them; a call asks first, as a direct call of that tool would.",
+		Long:  "MCP servers come only from [mcp.servers.<name>] tables in your config file,\nnever from the project. zest --isolate starts none of them. The model\nreaches their tools through one toolbox tool, which lists, searches, opens\nand calls them; a call asks first, as a direct call of that tool would.\n\nTo add a server, or remove one by its name:\n  zest config add mcp.servers '{name = \"files\", command = \"files-mcp\"}'\n  zest config remove mcp.servers files",
 		Args:  exactArgs(0, "zest mcp takes list, login <server> or logout <server>"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
@@ -71,7 +71,7 @@ func listMCP(ctx context.Context, stdout, stderr io.Writer, exitCode *int, kills
 	}
 	sanitizer := newSanitizer()
 	if len(cfg.MCPServers) == 0 {
-		_, err := fmt.Fprintf(stdout, "no MCP servers in %s; add a [mcp.servers.<name>] table with command, or url\n", sanitizer.Reveal(cfg.Paths.UserConfig()))
+		_, err := fmt.Fprintf(stdout, "no MCP servers in %s; %s mcp.servers '{name = \"…\", command = \"…\"}' adds one, or with url = \"…\" a remote one\n", sanitizer.Reveal(cfg.Paths.UserConfig()), sanitizer.Reveal(configCommand(cfg, "add")))
 		return err
 	}
 	defer context.AfterFunc(ctx, func() { kills.leave(stderr) })()
