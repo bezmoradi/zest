@@ -140,6 +140,12 @@ tables:
         - "| A | B | C | D |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n| 5 | 6 | 7 | 8 |"
         - 'A: 1\n  B: 2\n  C: 3\n  D: 4\n\n  A: 5\n  B: 6\n  C: 7\n  D: 8'
         - ["|---", "| 1"]
+      - - r4v-05-open-backticks
+        - open-backticks
+        - "100"
+        - "One *``b*c` end"
+        - 'One ``bc` end'
+        - ["*"]
       - - md-029-table-emoji-width
         - table-emoji-width
         - "100"
