@@ -52,6 +52,7 @@ var standIns = map[string]standIn{
 	"http-bad-length":     {proxy: "http", answer: overHTTP("HTTP/1.1 200 OK\r\nContent-Length: x\r\n\r\n")},
 	"http-fails-once":     {proxy: "http", answer: failsOnce()},
 	"http-hangs-up":       {proxy: "http", answer: overHTTP("")},
+	"http-hangs-up-aside": {proxy: "http", answer: overHTTP(""), apiAside: true},
 	"api-late-key":        {answer: echoKeyAfterNotModified},
 }
 

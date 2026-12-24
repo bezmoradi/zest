@@ -87,7 +87,7 @@ With `include_content = true`, the chat spans also carry `gen_ai.system_instruct
 
 ## When the collector fails
 
-Telemetry never stops or slows a session. Spans wait in a queue of 2048 (`OTEL_BSP_MAX_QUEUE_SIZE`); when it is full, new ones are dropped. Each export gives up after 5 seconds and isn't retried. The first failure prints one notice, in the session or on stderr with `--print` and `zest acp`, such as:
+Telemetry never stops or slows a session. Spans wait in a queue of 2048 (`OTEL_BSP_MAX_QUEUE_SIZE`); when it is full, new ones are dropped. Each export gives up after 5 seconds and isn't retried; when no answer came, the notice says `nothing answered in time`. The first failure prints one notice, in the session or on stderr with `--print` and `zest acp`, such as:
 
 ```text
 zest: telemetry: sending telemetry to http://127.0.0.1:4318/v1/traces failed, so some of it is lost; the session goes on: …

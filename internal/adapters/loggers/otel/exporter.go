@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -185,15 +186,21 @@ func (x metricExporter) Export(ctx context.Context, rm *metricdata.ResourceMetri
 
 func (e *Exporter) FromEnvironment() string { return e.plan.fromEnvironment() }
 
-func plainFailure(detail string) string {
+func plainFailure(err error) string {
+	detail := strings.Join(strings.Fields(err.Error()), " ")
+	unanswered, noAnswer := errors.AsType[*url.Error](err)
 	switch {
+	case errors.Is(err, context.DeadlineExceeded), noAnswer && unanswered.Timeout():
+		return "nothing answered in time"
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return "it closed the connection without an answer"
 	case strings.Contains(detail, "connection refused"):
 		return "nothing accepted the connection there"
 	case strings.Contains(detail, "no such host"):
 		return "the host wasn't found"
 	case strings.Contains(detail, "malformed HTTP response"):
 		return "it doesn't answer over HTTP there; a collector's gRPC port, usually 4317, takes no OTLP over HTTP, whose port is usually 4318"
-	case strings.Contains(detail, "retry-able request failure"):
+	case !noAnswer && strings.Contains(detail, "retry-able request failure"):
 		return "it was too busy or not ready (HTTP 429, 502, 503 or 504)"
 	case strings.Contains(detail, "401 Unauthorized"), strings.Contains(detail, "403 Forbidden"):
 		return detail + "; telemetry.headers in the config file, or " + envHeaders + ", carries the key it wants"
@@ -203,7 +210,7 @@ func plainFailure(detail string) string {
 
 func (e *Exporter) failed(where string, err error) {
 	first := e.failures.Add(1) == 1
-	detail := plainFailure(strings.Join(strings.Fields(err.Error()), " "))
+	detail := plainFailure(err)
 	if e.sentThroughProxy(err) {
 		where += " through the proxy the environment names"
 	}

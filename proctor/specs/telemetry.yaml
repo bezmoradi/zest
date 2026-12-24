@@ -1201,6 +1201,54 @@ scenarios:
         expect:
           equal: { $.count: 1 }
 
+  - id: otel-35-collector-never-answers
+    name: "a collector that takes the connection and never answers gets a notice that nothing answered in time, without the HTTP statuses of one that is too busy, and one that closes the connection a notice that it gave no answer"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home/keys/otel35-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/otel35-${run.id}/config.toml", "schema_version = 1\n\n[telemetry]\nendpoint = \"https://collector.invalid:4318\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: written
+        do: files.read
+        with: { root: state, path: "keys/otel35-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answered ${run.id}." } }
+            - { anthropic: { text: "Answered again ${run.id}." } }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: silent
+        do: zest.run
+        with: { command: broken-network, args: ["http-silent-aside", zest, "--print", "Send for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*zest: telemetry: sending telemetry to https://collector\\.invalid:4318/v1/(?:traces|metrics)[^\\n]* failed as Zest exited, so some of it is lost: nothing answered in time\\n" }
+      - id: hung-up
+        do: zest.run
+        with: { command: broken-network, args: ["http-hangs-up-aside", zest, "--print", "Send again for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Answered again ${run.id}.\n" }
+          matches: { $.stderr_text: "(?s).*zest: telemetry: sending telemetry to https://collector\\.invalid:4318/v1/(?:traces|metrics)[^\\n]* failed as Zest exited, so some of it is lost: it closed the connection without an answer\\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+
   - id: otel-34-grpc-port
     name: "an endpoint that doesn't answer over HTTP, such as a collector's gRPC port, gets a notice that names the gRPC and the HTTP port"
     steps:
