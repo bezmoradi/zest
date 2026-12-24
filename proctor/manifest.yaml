@@ -255,3 +255,5 @@ specifications:
     path: specs/edit-everyday.yaml
   - id: guards-everyday
     path: specs/guards-everyday.yaml
+  - id: sessions-everyday
+    path: specs/sessions-everyday.yaml
