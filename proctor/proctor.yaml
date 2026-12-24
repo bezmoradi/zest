@@ -10,6 +10,11 @@ environment:
   down: env/down.sh
   instances: { max: 8 }
 time_limits: { max_call: 180s }
+invariants:
+  - id: shared-folders-stay-small
+    do: releases.run
+    with: { command: leftovers }
+    expect: { equal: { $.exit_code: 0, $.stdout_text: "listed\n" } }
 drivers:
   zest:
     official: cli
@@ -3911,6 +3916,20 @@ drivers:
         env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL]
         fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
       commands:
+        leftovers:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -u;
+              find project hostile -type f 2>&1 | awk -F/ '/^find: .*Permission denied/ { print; next } !/^find: / { n[NF == 2 ? $1 : $1 "/" $2]++ } END { for (d in n) if (n[d] > 500) print n[d] " files in " d }' | LC_ALL=C sort;
+              find project hostile -type f -size +20480k 2>/dev/null | LC_ALL=C sort | sed 's/^/over 20 MiB: /';
+              echo listed
+            - zest-leftovers
+          kind: observe
+          targets: [fixtures]
+          dir: "${instance.dir}/run"
+          timeout: 30s
         update-broken:
           program: /bin/sh
           args:

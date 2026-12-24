@@ -5760,6 +5760,11 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 5, $.unmatched: 0 } }
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "hostile/al69-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: al-70-cloud-commands-in-other-forms
     name: "under --autopilot a cloud or gh command asks when an option Zest doesn't know, a grouped or repeated option, a word it can't read or a -- could make it one that changes or deletes, and when it installs or runs an add-on, while those that only look run in any form Zest reads"
@@ -6383,6 +6388,11 @@ scenarios:
         do: files.read
         with: { root: hostile, path: "al74-${run.id}/proj/few/1" }
         expect: { equal: { $.exists: false } }
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "hostile/al74-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: al-75-ignored-in-another-letter-case
     name: "under --autopilot, on a disk that takes two spellings for one name, deleting an ignored file or folder under its other spelling asks, as git matches there"
@@ -6596,6 +6606,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true }
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "hostile/al76-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
 
   - id: al-77-env-with-a-lone-dash
     name: "under --autopilot a command after env -, which starts it with an empty environment as env -i does, is judged as the command it is, also with more options or dashes after the dash, as macOS's env reads them, and permissions.deny refuses it there, while an ordinary one runs"
