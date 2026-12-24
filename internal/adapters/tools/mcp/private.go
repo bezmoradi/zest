@@ -25,6 +25,7 @@ const (
 	hiddenMark       = "…"
 	shortestSecret   = 4
 	formContentType  = "application/x-www-form-urlencoded"
+	eventStream      = "text/event-stream"
 	maxSentFormBytes = 1 << 20
 )
 
@@ -136,7 +137,12 @@ func succeeded(status int) bool {
 
 func answersMCP(contentType string) bool {
 	kind, _, err := mime.ParseMediaType(contentType)
-	return err == nil && (kind == "application/json" || kind == "text/event-stream")
+	return err == nil && (kind == "application/json" || kind == eventStream)
+}
+
+func isEventStream(contentType string) bool {
+	kind, _, err := mime.ParseMediaType(contentType)
+	return err == nil && kind == eventStream
 }
 
 func expectsAnswer(req *http.Request) (bool, error) {

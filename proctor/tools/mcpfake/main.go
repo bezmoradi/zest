@@ -31,7 +31,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--leave-after TOOL] [--deaf-after-list] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--leaves-dying MILLISECONDS] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--life DURATION] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--answer-call HOW] [--list-fails] [--session] [--token-life SECONDS] [--token-text TEXT] [--refresh-redirect] [--resource-query] [--bare-challenge] [--metadata PLACE:ANSWER,...] [--authorize-query QUERY] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | expire TOKEN_FILE [SECONDS] | dying GROUP MILLISECONDS | successor GROUP START-FILE LOG | unread-stderr|unread-stdout PROGRAM [ARGUMENT...]"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--leave-after TOOL] [--deaf-after-list] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--leaves-dying MILLISECONDS] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--life DURATION] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--answer-call HOW] [--list-fails] [--session] [--token-life SECONDS] [--token-text TEXT] [--tell-changes HOW] [--refresh-redirect] [--resource-query] [--bare-challenge] [--metadata PLACE:ANSWER,...] [--authorize-query QUERY] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | expire TOKEN_FILE [SECONDS] | dying GROUP MILLISECONDS | successor GROUP START-FILE LOG | unread-stderr|unread-stdout PROGRAM [ARGUMENT...]"
 	longestLife    = 4 * time.Minute
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
@@ -39,6 +39,9 @@ const (
 	exitRefused    = 3
 	exitOutlived   = 4
 	jsonrpcVersion = "2.0"
+	tellStream     = "stream"
+	streamWait     = 10 * time.Second
+	tellAnswer     = "answer"
 	toolsChanged   = `{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}`
 	mcpPath        = "/mcp"
 	resourcePath   = "/.well-known/oauth-protected-resource" + mcpPath
@@ -122,6 +125,7 @@ type caller struct {
 }
 
 type fake struct {
+	tells      bool
 	logPath    string
 	toolPath   string
 	crashOn    string
@@ -650,7 +654,7 @@ func (f *fake) handle(line []byte, from caller) []byte {
 		f.note("initialize %s", params.ProtocolVersion)
 		return result(msg.ID, map[string]any{
 			"protocolVersion": params.ProtocolVersion,
-			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": f.changes > 0}},
+			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": f.changes > 0 || f.tells}},
 			"serverInfo":      map[string]any{"name": "zest-mcp-fake", "version": "1.0.0"},
 		})
 	case "ping":
@@ -905,37 +909,40 @@ type grant struct {
 
 type server struct {
 	*fake
-	callAnswer string
-	listFails  bool
-	session    bool
-	open       bool
-	status     int
-	base       string
-	life       time.Duration
-	tokenText  string
-	clientID   string
-	secret     string
-	mu         sync.Mutex
-	issued     int
-	tokens     int
-	clients    map[string]bool
-	codes      map[string]grant
-	access     map[string]time.Time
-	refresh    map[string]bool
-	moved      bool
-	failure    string
-	notified   string
-	repeats    bool
-	paged      bool
-	queried    bool
-	bare       bool
-	described  bool
-	query      string
-	metadata   map[string]string
-	atOrigin   bool
-	signInAt   string
-	lists      int
-	stop       func() error
+	callAnswer  string
+	listFails   bool
+	session     bool
+	open        bool
+	status      int
+	base        string
+	life        time.Duration
+	tokenText   string
+	tellChanges string
+	changed     chan struct{}
+	streams     int
+	clientID    string
+	secret      string
+	mu          sync.Mutex
+	issued      int
+	tokens      int
+	clients     map[string]bool
+	codes       map[string]grant
+	access      map[string]time.Time
+	refresh     map[string]bool
+	moved       bool
+	failure     string
+	notified    string
+	repeats     bool
+	paged       bool
+	queried     bool
+	bare        bool
+	described   bool
+	query       string
+	metadata    map[string]string
+	atOrigin    bool
+	signInAt    string
+	lists       int
+	stop        func() error
 }
 
 func serveHTTP(args []string) int {
@@ -945,6 +952,7 @@ func serveHTTP(args []string) int {
 	ownLife := flags.Duration("life", longestLife, "stop by itself after this long, at most 4m")
 	life := flags.Int("token-life", 3600, "seconds an access token lasts")
 	tokenText := flags.String("token-text", "access", "start each access token with this text, before a - and its number")
+	tellChanges := flags.String("tell-changes", "", "at each tools/call say that the tools changed: stream (before the answer, in the event stream a GET opens, the first of which ends at once, and with a session ID) or answer (in the call's answer)")
 	clientID := flags.String("client-id", "", "accept only this pre-registered client, with no dynamic registration")
 	secret := flags.String("client-secret", "", "the secret the pre-registered client must send")
 	movedRefresh := flags.Bool("refresh-redirect", false, "answer a refresh_token grant with a redirect to /token-moved")
@@ -961,7 +969,7 @@ func serveHTTP(args []string) int {
 	metadata := flags.String("metadata", "", "answer requests for metadata by place: a comma-separated list of PLACE:ANSWER, where PLACE is path or root (the resource's metadata), sign-in or openid (the sign-in's), each with -query for a request that has a query, and ANSWER is an HTTP status, one followed by -once for the first request only, drop (close the connection) or origin (name this server's origin as the resource)")
 	authorizeQuery := flags.String("authorize-query", "", "give the sign-in page's address this query of its own")
 	queried := flags.Bool("resource-query", false, "name the resource, and its metadata's address, with the query the server was asked with")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || *ownLife <= 0 || *ownLife > longestLife || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy, failMoved, failStalled, failKeptAccess, failWithin, failHeader}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || *ownLife <= 0 || *ownLife > longestLife || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy, failMoved, failStalled, failKeptAccess, failWithin, failHeader}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || !slices.Contains([]string{"", tellStream, tellAnswer}, *tellChanges) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
 		return usageError()
 	}
 	answers, err := metadataAnswers(*metadata)
@@ -975,31 +983,33 @@ func serveHTTP(args []string) int {
 		return 1
 	}
 	s := &server{
-		fake:       &fake{logPath: *logPath, crashOn: *crashOn},
-		open:       *open,
-		status:     *status,
-		callAnswer: *callAnswer,
-		listFails:  *listFails,
-		session:    *session,
-		base:       "http://" + listener.Addr().String(),
-		life:       time.Duration(*life) * time.Second,
-		tokenText:  *tokenText,
-		clientID:   *clientID,
-		secret:     *secret,
-		clients:    map[string]bool{*clientID: *clientID != ""},
-		codes:      map[string]grant{},
-		access:     map[string]time.Time{},
-		refresh:    map[string]bool{},
-		moved:      *movedRefresh,
-		failure:    *failure,
-		notified:   *notified,
-		repeats:    *repeats,
-		queried:    *queried,
-		bare:       *bare,
-		metadata:   answers,
-		atOrigin:   slices.Contains(slices.Collect(maps.Values(answers)), metadataOrigin),
-		signInAt:   "/authorize",
-		stop:       listener.Close,
+		fake:        &fake{logPath: *logPath, crashOn: *crashOn, tells: *tellChanges != ""},
+		open:        *open,
+		status:      *status,
+		callAnswer:  *callAnswer,
+		listFails:   *listFails,
+		session:     *session,
+		base:        "http://" + listener.Addr().String(),
+		life:        time.Duration(*life) * time.Second,
+		tokenText:   *tokenText,
+		tellChanges: *tellChanges,
+		changed:     make(chan struct{}),
+		clientID:    *clientID,
+		secret:      *secret,
+		clients:     map[string]bool{*clientID: *clientID != ""},
+		codes:       map[string]grant{},
+		access:      map[string]time.Time{},
+		refresh:     map[string]bool{},
+		moved:       *movedRefresh,
+		failure:     *failure,
+		notified:    *notified,
+		repeats:     *repeats,
+		queried:     *queried,
+		bare:        *bare,
+		metadata:    answers,
+		atOrigin:    slices.Contains(slices.Collect(maps.Values(answers)), metadataOrigin),
+		signInAt:    "/authorize",
+		stop:        listener.Close,
 	}
 	if *authorizeQuery != "" {
 		s.signInAt += "?" + *authorizeQuery
@@ -1093,6 +1103,10 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 		s.note("dropped the end of the session")
 		panic(http.ErrAbortHandler)
 	}
+	if s.tellChanges == tellStream && r.Method == http.MethodGet {
+		s.stream(w, r)
+		return
+	}
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		http.Error(w, "only POST", http.StatusMethodNotAllowed)
@@ -1162,7 +1176,7 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 		s.answerNotified(w)
 		return
 	}
-	if s.session {
+	if s.session || s.tellChanges == tellStream {
 		w.Header().Set("Mcp-Session-Id", "session-1")
 	}
 	var asked message
@@ -1179,6 +1193,23 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 	case s.listFails && asked.Method == "tools/list":
 		reply = failure(asked.ID, -32603, "no list today")
 	}
+	if s.tells && asked.Method == "tools/call" {
+		s.note("said that its tools changed")
+		if s.tellChanges == tellAnswer {
+			w.Header().Set("Content-Type", "text/event-stream")
+			reply = fmt.Appendf(nil, "event: message\ndata: %s\n\nevent: message\ndata: %s\n\n", toolsChanged, reply)
+			if _, err := w.Write(reply); err != nil {
+				s.note("write events: %v", err)
+			}
+			return
+		}
+		select {
+		case s.changed <- struct{}{}:
+			<-s.changed
+		case <-time.After(streamWait):
+			s.note("no stream to say it in")
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if _, err := w.Write(reply); err != nil {
 		s.note("write reply: %v", err)
@@ -1187,6 +1218,38 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 	if len(reply) > notedReplyBytes {
 		s.note("sent a long reply")
 	}
+}
+
+func (s *server) stream(w http.ResponseWriter, r *http.Request) {
+	s.mu.Lock()
+	s.streams++
+	streams := s.streams
+	s.mu.Unlock()
+	token, _ := s.bearer(r)
+	s.note("opened stream %d with version %q, session %q and token %q", streams, r.Header.Get("Mcp-Protocol-Version"), r.Header.Get("Mcp-Session-Id"), token)
+	w.Header().Set("Content-Type", "text/event-stream")
+	if _, err := io.WriteString(w, ": here\n\n"); err != nil {
+		s.note("write events: %v", err)
+	}
+	if err := http.NewResponseController(w).Flush(); err != nil {
+		s.note("send events: %v", err)
+	}
+	if streams == 1 {
+		return
+	}
+	select {
+	case <-s.changed:
+		if _, err := fmt.Fprintf(w, "event: message\ndata: %s\n\n", toolsChanged); err != nil {
+			s.note("write events: %v", err)
+		}
+		if err := http.NewResponseController(w).Flush(); err != nil {
+			s.note("send events: %v", err)
+		}
+		s.changed <- struct{}{}
+		<-r.Context().Done()
+	case <-r.Context().Done():
+	}
+	s.note("stream %d ended by the client", streams)
 }
 
 func (s *server) answerCall(w http.ResponseWriter, r *http.Request) {

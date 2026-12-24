@@ -107,11 +107,12 @@ type Client struct {
 }
 
 type conn struct {
-	private *private
-	session *sdk.ClientSession
-	group   *group
-	once    sync.Once
-	err     error
+	private     *private
+	session     *sdk.ClientSession
+	group       *group
+	stopHearing context.CancelFunc
+	once        sync.Once
+	err         error
 }
 
 func Connect(ctx context.Context, cfg Config) *Client {
@@ -175,6 +176,9 @@ func (cn *conn) stop(ctx context.Context) {
 }
 
 func (cn *conn) end(ctx context.Context) error {
+	if cn.stopHearing != nil {
+		cn.stopHearing()
+	}
 	if cn.group == nil {
 		return cn.closeSession()
 	}
@@ -230,6 +234,7 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 			return started
 		}}
 	}
+	remote, addressed := transport.(*sdk.StreamableClientTransport)
 	if c.cfg.Tracer != nil {
 		transport = &tracedTransport{inner: transport, server: server.Name, private: private, tracer: c.cfg.Tracer}
 	}
@@ -252,6 +257,9 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 		return nil, State{Server: server, Err: startError(start, server, private, renewing, sending, err, stderr, stray), StopErr: stopErr}
 	}
 	changes.listed.Store(true)
+	if addressed && changes.tell != nil && reportsChanges(session) {
+		connected.stopHearing = c.hearChanges(server, remote.HTTPClient, connected, changes)
+	}
 	if started != nil {
 		started.serving.Store(true)
 	}
