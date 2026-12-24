@@ -55,6 +55,7 @@ type Call struct {
 	Files      []string
 	Scripts    []string
 	Upstream   [][]string
+	Piped      bool
 	Args       Origin
 	Wrapper    []string
 	OneByOne   bool

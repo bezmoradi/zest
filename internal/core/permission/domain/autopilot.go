@@ -104,6 +104,8 @@ type Spot struct {
 
 	WalkFolder FolderWalk
 
+	countsRebuilt bool
+
 	unnamed map[placedWord]bool
 	scripts map[string]Survey
 	lists   map[string]string
@@ -279,7 +281,17 @@ func (s Spot) commandHold(name string, call Call) string {
 	case slices.Contains(fileWriters, name):
 		deleted, deletes := s.deletedBy(name, args, call)
 		if fed && deletes {
-			return HoldOn(HoldDeleteInput, call.shown(words))
+			hold, judged := "", false
+			if name == "mv" {
+				hold, judged = s.movedListHold(args, call)
+			}
+			switch {
+			case !judged:
+				return HoldOn(HoldDeleteInput, call.shown(words))
+			case hold != "":
+				return hold
+			}
+			deleted = nil
 		}
 		if hold := s.deletes(deleted, call, nil); hold != "" {
 			return hold
@@ -999,7 +1011,7 @@ func AutopilotAlwaysAsks() []string {
 
 func autopilotHolds() []string {
 	fixed := []string{
-		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks, HoldDeleteIgnored, HoldDeleteRepository, HoldDeleteUnchecked, HoldIgnoreUnread,
+		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks, HoldDeleteIgnored, HoldMoveIgnored, HoldDeleteRepository, HoldDeleteUnchecked, HoldIgnoreUnread,
 		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitProgram, HoldGitUnread,
 		HoldWriteSettings, HoldWriteUnnamed, HoldMayWriteHome, HoldEditSettings, HoldWriteGit, HoldMayWriteGit, HoldChangeGit, HoldChangeGitUnchecked, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldMayWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldTerraform, HoldCluster, HoldGitHub, HoldCloudDelete, HoldAddOn, HoldDisk,
 		HoldUnreadCommand, HoldStdinScript, HoldStdinProgram, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, HoldExhausted, HoldFolders, AsksReviewer, AsksRepeat,

@@ -69,6 +69,7 @@ type statement struct {
 type feeding struct {
 	stage *syntax.Stmt
 	from  [][]string
+	alone bool
 }
 
 type printing struct {
@@ -548,7 +549,7 @@ func (w *walker) simple(cmd syntax.Command, stdin domain.Origin) {
 	case *syntax.CallExpr:
 		w.call(c, stdin)
 	case *syntax.BinaryCmd:
-		w.pipeline(stages(c), stdin)
+		w.pipeline(stages(c), !pipesErrors(c), stdin)
 	case *syntax.Block:
 		w.stmts(c.Stmts, stdin)
 	case *syntax.Subshell:
@@ -645,12 +646,12 @@ func (w *walker) loopValue(loop syntax.Loop) {
 	}
 }
 
-func (w *walker) pipeline(stages []*syntax.Stmt, stdin domain.Origin) {
+func (w *walker) pipeline(stages []*syntax.Stmt, alone bool, stdin domain.Origin) {
 	refed, fed, feed := w.refed, w.fed, w.feed
 	defer func() { w.refed, w.fed, w.feed = refed, fed, feed }()
 	var from [][]string
 	for i, stage := range stages {
-		w.fed = feeding{stage: stage, from: from}
+		w.fed = feeding{stage: stage, from: from, alone: alone && !w.redirectsInput(stage)}
 		w.refed = refed || i > 0
 		if i > 0 {
 			w.feed = from
@@ -661,8 +662,34 @@ func (w *walker) pipeline(stages []*syntax.Stmt, stdin domain.Origin) {
 		}
 		w.apart(func() { w.stmt(stage, stdin) })
 		stdin = w.piped(stage, stdin)
+		alone = alone && w.onlyPrints(stage)
 		from = w.printedInto(stage, from)
 	}
+}
+
+func pipesErrors(c *syntax.BinaryCmd) bool {
+	if c.Op == syntax.PipeAll {
+		return true
+	}
+	return slices.ContainsFunc([]*syntax.Stmt{c.X, c.Y}, func(side *syntax.Stmt) bool {
+		inner, ok := side.Cmd.(*syntax.BinaryCmd)
+		return ok && len(side.Redirs) == 0 && pipesErrors(inner)
+	})
+}
+
+func (w *walker) redirectsInput(stage *syntax.Stmt) bool {
+	return slices.ContainsFunc(stage.Redirs, func(r *syntax.Redirect) bool {
+		_, redirects := w.redirected(r, domain.Origin{})
+		return redirects || r.Op == syntax.RdrIn || r.Op == syntax.RdrInOut || r.Op == syntax.DplIn
+	})
+}
+
+func (w *walker) onlyPrints(stage *syntax.Stmt) bool {
+	call, ok := stage.Cmd.(*syntax.CallExpr)
+	if !ok || len(call.Args) == 0 || len(call.Assigns) > 0 || slices.ContainsFunc(stage.Redirs, func(r *syntax.Redirect) bool { return !w.hidesErrors(r) }) {
+		return false
+	}
+	return len(w.bodiesOf(w.value(call.Args[0]))) == 0
 }
 
 func (w *walker) printedInto(stage *syntax.Stmt, from [][]string) [][]string {
@@ -752,11 +779,11 @@ func (w *walker) foundIn(item *syntax.Word) [][]string {
 	return from
 }
 
-func (w *walker) upstream() [][]string {
+func (w *walker) upstream() (from [][]string, alone bool) {
 	if w.fed.stage == nil || w.current.stmt != w.fed.stage {
-		return nil
+		return nil, false
 	}
-	return w.fed.from
+	return w.fed.from, w.fed.alone
 }
 
 func (w *walker) define(known *domain.Definitions, name, text string) {
@@ -1017,6 +1044,7 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		w.links, w.learned = true, true
 	}
 	w.fills(words)
+	upstream, piped := w.upstream()
 	values := w.values
 	if len(c.Assigns) > 0 {
 		if !w.runsShellText(own[0]) {
@@ -1041,7 +1069,8 @@ func (w *walker) call(c *syntax.CallExpr, stdin domain.Origin) {
 		Downloaded:  downloaded,
 		Files:       files,
 		Scripts:     scripts,
-		Upstream:    w.upstream(),
+		Upstream:    upstream,
+		Piped:       piped,
 		Read:        own[0] == "eval" || own[0] == "trap",
 	})
 	w.runsHere(own, origins[len(words)-len(own):], stdin)
