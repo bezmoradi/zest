@@ -523,6 +523,36 @@ scenarios:
             "$.entries[1].body.messages[0].content[0].text": extensio
 
 tables:
+  - id: r4c-05-flag-without-its-value
+    name: "a flag that takes a value and is given none, or is given an empty one where that can't work, is refused with exit code 2 and one line that says what it needs, for zest itself and for its subcommands, and --resume also names --continue"
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: interactive, args: "${row.args}" }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: ${row.says}\n" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, args, says]
+    rows:
+      - [r4c-05-resume, [--resume], "--resume needs a session ID; zest sessions list shows them, and --continue resumes the latest here"]
+      - [r4c-05-resume-empty, [--resume, ""], "--resume needs a session ID; zest sessions list shows them, and --continue resumes the latest here"]
+      - [r4c-05-model, [--print, --model], "--model needs a value"]
+      - [r4c-05-effort, [--print, --effort], "--effort needs a value"]
+      - [r4c-05-output, [--print, --output], "--output needs a value"]
+      - [r4c-05-image, [--print, --image], "--image needs a value"]
+      - [r4c-05-config, [--config], "--config needs the path of a config file"]
+      - [r4c-05-config-empty, ["--config="], "--config needs the path of a config file"]
+      - [r4c-05-config-of-a-subcommand, [sessions, list, --config], "--config needs the path of a config file"]
+      - [r4c-05-model-of-acp, [acp, --model], "--model needs a value"]
+
   - id: r4c-03-mistyped-command-or-flag
     name: "zest names the command that one mistyped word, or a mistyped word before one of that command's subcommands, almost spells, and the flag that a mistyped flag almost spells, with exit code 2 and where the flags are listed; words that are ordinary prompts, though close to a short command, stay prompts"
     steps:

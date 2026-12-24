@@ -67,7 +67,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 		PersistentPreRunE: func(cmd *cobra.Command, _ []string) error {
 			if f := cmd.Flag("config"); f != nil && f.Changed && opts.config == "" {
 				*exitCode = agentdomain.ExitUsage
-				return usageError{"--config needs the path of a config file"}
+				return needsValue("config")
 			}
 			if sendsRequests(cmd) && !opts.version {
 				if err := configs.CheckProxy(os.Getenv); err != nil {
@@ -91,7 +91,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 			opts.readOnlySet = cmd.Flags().Changed("read-only")
 			if cmd.Flags().Changed("resume") && opts.resume == "" {
 				*exitCode = agentdomain.ExitUsage
-				return usageError{"--resume needs a session ID; zest sessions list shows them"}
+				return needsValue("resume")
 			}
 			if err := modelEffortFlags(cmd.Flags().Changed, opts.model, opts.effort); err != nil {
 				*exitCode = agentdomain.ExitUsage
@@ -200,6 +200,16 @@ func unknownFlag(cmd *cobra.Command, unknown *pflag.NotExistError) error {
 	return usageError{unknown.Error() + "; " + lists}
 }
 
+func needsValue(flag string) error {
+	switch flag {
+	case "config":
+		return usageError{"--config needs the path of a config file"}
+	case "resume":
+		return usageError{"--resume needs a session ID; zest sessions list shows them, and --continue resumes the latest here"}
+	}
+	return usageError{"--" + flag + " needs a value"}
+}
+
 func flagError(cmd *cobra.Command, err error) error {
 	if invalid, ok := errors.AsType[*pflag.InvalidValueError](err); ok {
 		flag := invalid.GetFlag()
@@ -210,6 +220,9 @@ func flagError(cmd *cobra.Command, err error) error {
 			return usageError{fmt.Sprintf("--%s takes a whole number, not %q", flag.Name, invalid.GetValue())}
 		}
 		return usageError{fmt.Sprintf("--%s can't take %q", flag.Name, invalid.GetValue())}
+	}
+	if missing, ok := errors.AsType[*pflag.ValueRequiredError](err); ok {
+		return needsValue(missing.GetFlag().Name)
 	}
 	if unknown, ok := errors.AsType[*pflag.NotExistError](err); ok {
 		if short := unknown.GetSpecifiedShortnames(); short != "" && short[0] >= '0' && short[0] <= '9' {
