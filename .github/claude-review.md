@@ -35,7 +35,7 @@ Each of these is a rule here, so breaking one is a finding, even a small one. Sa
 - A defect is corrected where it begins, and wherever else the same mistake was made.
 - The solution is the simplest one that is complete: no setting, layer or dependency that nothing needs yet, and no loose end.
 - Nothing is left that no one uses, and nothing keeps an old format or behavior alive.
-- No check was made easier to pass, whether by a wider limit, a retry, a skip, a suppression or an edited specification.
+- No check was made easier to pass, whether by a wider limit, a longer timeout, a retry, a skip, a suppression or an edited specification.
 - There are no comments in files and no unit tests. Specifications, and runs of the real program, show that behavior is right.
 - Every fix comes with a check seen failing before it and passing after it. Doubt a check that has never failed: break the code in a copy and watch it.
 - Code, docs, help, examples and messages say the same thing after the change, and each fact has one home.
@@ -73,4 +73,4 @@ Your last message is posted unchanged, so it holds the report and nothing before
 3. **Findings**, the worst first. Each starts with `### [Severity] what fails` and gives Where (`path:line`), Proof, Trigger, Consequence and Fix.
 4. **Open risks**, when there are some.
 5. **What I checked**: files read whole, in part or not at all; commands and their results; every acceptance criterion as met, not met or not checked; and what nobody has tried.
-6. On a line of its own at the very end, one of `Verdict: block`, `Verdict: unsure` and `Verdict: pass`. The workflow reads that line, and without it the review doesn't count.
+6. On a line of its own at the very end, one of `Verdict: block`, `Verdict: unsure` and `Verdict: pass`. The workflow reads that line, and without it the review doesn't count. Only `pass` lets the pull request be merged.
