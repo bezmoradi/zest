@@ -99,22 +99,10 @@ func (m *model) actionTitle() string {
 		return "Always allow this command?"
 	case a.session:
 		return sessionAsk
-	case a.isEdit() && a.req.Action.Edit.Change != "":
-		return "Change this file?"
-	case a.isEdit():
+	case a.isEdit() && a.req.Action.Edit.Create && a.req.Action.Edit.Change == "":
 		return "Apply this edit?"
-	case a.isMCP():
-		return "Call this MCP tool?"
-	case a.isExtension():
-		return "Call this extension tool?"
-	case a.isRead():
-		return "Read this file?"
-	case a.isSearch():
-		return searchTitle(a.req.Action.Read.Location)
-	case a.req.Action.Background:
-		return "Run this command in the background?"
 	}
-	return "Run this command?"
+	return a.req.Action.AskTitle()
 }
 
 func (m *model) approvalBody() []bodyLine {

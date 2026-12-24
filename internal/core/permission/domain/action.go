@@ -55,6 +55,36 @@ func (a Action) AllowsWholeTool() bool {
 	return a.Kind == ActionMCP || a.Kind == ActionExtension
 }
 
+func (a Action) AskTitle() string {
+	switch a.Kind {
+	case ActionCommand:
+		if a.Background {
+			return "Run this command in the background?"
+		}
+		return "Run this command?"
+	case ActionEdit:
+		if a.Edit.Change != "" {
+			return "Change this file?"
+		}
+		if a.Edit.Create {
+			return "Write this file?"
+		}
+		return "Apply this edit?"
+	case ActionMCP:
+		return "Call this MCP tool?"
+	case ActionExtension:
+		return "Call this extension tool?"
+	case ActionRead:
+		return "Read this file?"
+	case ActionSearch:
+		if a.Read.Location == LocationOutside {
+			return "Search outside the project?"
+		}
+		return "Search inside the project?"
+	}
+	return "Allow this tool call?"
+}
+
 type ExtensionCall struct {
 	Entry    string
 	SHA256   string

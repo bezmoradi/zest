@@ -13,13 +13,6 @@ func (a *pendingApproval) isRead() bool {
 	return a.kind == promptApproval && !a.batch && a.req.Action.Kind == permission.ActionRead
 }
 
-func searchTitle(where permission.Location) string {
-	if where == permission.LocationOutside {
-		return "Search outside the project?"
-	}
-	return "Search inside the project?"
-}
-
 func (a *pendingApproval) isSearch() bool {
 	return a.kind == promptApproval && !a.batch && a.req.Action.Kind == permission.ActionSearch
 }

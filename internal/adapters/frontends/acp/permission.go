@@ -29,7 +29,7 @@ func (s *sess) Ask(ctx context.Context, req permission.ApprovalRequest) (permiss
 		snapshot = tc.snapshot
 	}
 	s.mu.Unlock()
-	title := askTitle(req.Action)
+	title := req.Action.AskTitle()
 	if asker := req.Who(); asker != "" {
 		title = "The " + asker + " asks: " + title
 		if !ok {
@@ -117,36 +117,6 @@ func (s *sess) options(req permission.ApprovalRequest) []permissionOption {
 		})
 	}
 	return append(opts, permissionOption{OptionID: optionReject, Name: "Reject", Kind: "reject_once"})
-}
-
-func askTitle(a permission.Action) string {
-	switch a.Kind {
-	case permission.ActionCommand:
-		if a.Background {
-			return "Run this command in the background?"
-		}
-		return "Run this command?"
-	case permission.ActionEdit:
-		if a.Edit.Change != "" {
-			return "Change this file?"
-		}
-		if a.Edit.Create {
-			return "Write this file?"
-		}
-		return "Apply this edit?"
-	case permission.ActionMCP:
-		return "Call this MCP tool?"
-	case permission.ActionExtension:
-		return "Call this extension tool?"
-	case permission.ActionRead:
-		return "Read this file?"
-	case permission.ActionSearch:
-		if a.Read.Location != permission.LocationOutside {
-			return "Search inside the project?"
-		}
-		return "Search outside the project?"
-	}
-	return "Allow this tool call?"
 }
 
 func (s *sess) askDescription(req permission.ApprovalRequest) string {
