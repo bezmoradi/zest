@@ -494,12 +494,12 @@ $state
 STATE
 	shown=$(t capture-pane -p -t "$pane" | LC_ALL=C.UTF-8 expand)
 	row=$(t capture-pane -p -t "$pane" -S "$y" -E "$y" | LC_ALL=C.UTF-8 expand)
-	printf 'busy=%s\n' "$(busy "$row" "$shown")"
 	printf 'cursor=%s,%s\n' "$x" "$y"
 	printf 'cursor-row=%s\n' "$row"
 	printf 'exited=%s\n' "$dead"
 	printf 'exit-code=%s\n' "$status"
 	printf 'cursor-visible=%s\n' "$visible"
+	printf 'busy=%s\n' "$(busy "$row" "$shown")"
 	printf 'screen:\n%s\n' "$shown"
 	;;
 colors)

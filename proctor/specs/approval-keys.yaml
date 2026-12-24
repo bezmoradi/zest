@@ -4253,6 +4253,14 @@ scenarios:
         do: zest.run
         with: { command: print-auto-sh-at, args: ["ak42-${run.id}", "Crash with a shell for ${run.id}"] }
         expect: { equal: { $.exit_code: 0, $.stdout_text: "zest-exit=137\n" } }
+      - id: git-stand-in
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ak42-${run.id}.tools/git", "#!/bin/sh\nexit 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: git-stand-in-runs
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/ak42-${run.id}.tools/git", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: server
         do: zest.start
         as: tmux
@@ -4260,7 +4268,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: ["start-in", "s-${run.id}", "80", "24", "ak42-${run.id}", "Go on for ${run.id}"] }
+        with: { command: tmux, args: ["start-in-with-tools", "s-${run.id}", "80", "24", "ak42-${run.id}", "Go on for ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asked-first
         do: zest.run
