@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/spf13/cobra"
@@ -482,41 +481,6 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		Sanitizer:          h.sanitizer,
 	}, agentservices.SessionConfig{ZestVersion: zestVersion, Autopilot: auto, HiddenKeys: hiddenKeys(ctx, cfg), WaysOn: agentdomain.EditorWays})
 	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh, auto: auto}, nil
-}
-
-func (h *acpHost) servers(fromEditor []acp.MCPServer) ([]mcp.Server, []string, error) {
-	if h.iso.isolate {
-		if len(h.cfg.MCPServers) > 0 || len(fromEditor) > 0 {
-			return nil, []string{mcpOffNotice}, nil
-		}
-		return nil, nil, nil
-	}
-	servers := mcpServers(h.cfg)
-	for _, s := range fromEditor {
-		if !configs.ValidMCPServerName(s.Name) {
-			return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server name %s must be 1 to 32 letters, digits or hyphens", quoted(h.sanitizer, s.Name))}
-		}
-		if slices.ContainsFunc(h.cfg.MCPServers, func(c configs.MCPServer) bool { return c.Name == s.Name }) {
-			return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server %q is already in the user's config; give the editor's server another name", s.Name)}
-		}
-		server := mcp.Server{Name: s.Name, Command: s.Command, Args: s.Args, URL: s.URL, StartTimeout: configs.DefaultMCPStartTimeout, CallTimeout: configs.DefaultMCPCallTimeout, Editor: true}
-		if s.URL != "" {
-			if problem := configs.MCPURLProblem(s.URL); problem != "" {
-				return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server %q: url %s", s.Name, problem)}
-			}
-		}
-		for _, e := range s.Env {
-			if strings.ContainsAny(e.Name, "=\x00") {
-				return nil, nil, &acp.InvalidError{Err: fmt.Errorf("MCP server %q: %s isn't an environment variable name", s.Name, quoted(h.sanitizer, e.Name))}
-			}
-			server.Env = append(server.Env, e.Name+"="+e.Value)
-		}
-		for _, hd := range s.Headers {
-			server.Headers = append(server.Headers, mcp.Header{Name: hd.Name, Value: hd.Value})
-		}
-		servers = append(servers, server)
-	}
-	return servers, nil, nil
 }
 
 func (h *acpHost) New(ctx context.Context, setup acp.Setup) (acp.Session, error) {

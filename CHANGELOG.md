@@ -703,6 +703,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - In builder mode, `turn_end` hooks that passed when the builder finished don't run again after the main answer when no file changed since; before, a slow check ran twice ([hooks.md](docs/reference/hooks.md#when-turn_end-hooks-run)).
 - Web addresses in answers are links: a terminal that supports links opens them with a click, also when an address wraps onto more rows ([commands.md](docs/reference/commands.md#the-models-answers)).
 - Zest brings a skill of its own, `zest`: a guide to its commands, settings and keys, written from the help of the version you run. The model opens it when you ask about Zest, and `/zest` starts it. A skill of yours named `zest` replaces it, and `zest --clean` leaves it out ([The built-in skill](docs/reference/skills.md#the-built-in-skill)).
+- An editor whose MCP server has the name of one in your config file, or of another of its own, can start and resume sessions: before, `session/new` and `session/resume` were refused. Both servers run, the editor's as `<name>-editor` or the second as `<name>-2`, with a notice; the very same server starts once ([acp.md](docs/reference/acp.md#sessions)).
 
 ## 0.4.0 (2026-12-18)
 
