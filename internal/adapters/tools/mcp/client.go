@@ -207,7 +207,7 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 	ctx, sending := withDelivery(asked)
 	start, cancel := context.WithTimeout(ctx, server.StartTimeout)
 	defer cancel()
-	private := newPrivate(server, c.cfg.Sanitizer, c.cfg.hiding(domain.KeysInProse(c.cfg.Secrets)))
+	private := &private{keys: c.cfg.hiding(domain.KeysInProse(c.cfg.Secrets))}
 	transport, stderr, cmd, err := c.transport(server, private)
 	if err != nil {
 		state.Err = err
@@ -356,7 +356,7 @@ func (c *Client) listTools(ctx context.Context, server Server, l *link) ([]*Tool
 				problem = fmt.Sprintf("Zest takes at most %d tools from one server", maxTools)
 			}
 			if problem != "" {
-				left.add(c.cfg.Sanitizer.Sanitize(fmt.Sprintf("%q", shortName(l.private.hideCredentials(t.Name)))), problem)
+				left.add(c.cfg.Sanitizer.Sanitize(fmt.Sprintf("%q", shortName(l.private.hide(t.Name)))), problem)
 				continue
 			}
 			seen[tool.name] = true

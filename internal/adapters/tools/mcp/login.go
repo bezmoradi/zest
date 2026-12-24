@@ -18,7 +18,6 @@ import (
 	"golang.org/x/oauth2"
 
 	"github.com/bezmoradi/zest/internal/adapters/hide"
-	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
 const (
@@ -36,7 +35,7 @@ type SignInConfig struct {
 	ClientSecret string
 	Show         func(address string) error
 	Version      string
-	Sanitizer    contracts.Sanitizer
+	Escapes      hide.Escapes
 }
 
 type SignInResult struct {
@@ -87,8 +86,8 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 		}
 	}()
 
-	private := newPrivate(cfg.Server, cfg.Sanitizer, hide.Keys{})
-	private.add(credential, cfg.ClientSecret)
+	private := &private{keys: hide.Keys{Escapes: cfg.Escapes}}
+	private.add(cfg.ClientSecret)
 	atProxy := &proxyNote{}
 	noteOf := func(context.Context) *proxyNote {
 		if ctx.Err() != nil {
@@ -96,7 +95,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 		}
 		return atProxy
 	}
-	noted := metadataTransport{base: notingTransport{base: newHTTPClient().Transport, private: private}}
+	noted := metadataTransport{base: notingTransport{base: newHTTPClient().Transport, private: private, address: cfg.Server.URL}}
 	client := &http.Client{Transport: proxyWatch{base: noted, note: noteOf}}
 	var saved *newSignIn
 	asking := &signInHandler{client: client}
@@ -116,7 +115,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 			select {
 			case answer := <-answers:
 				if answer.result != nil {
-					private.add(credential, answer.result.Code)
+					private.add(answer.result.Code)
 				}
 				mu.Lock()
 				pages = append(pages, answer.page)

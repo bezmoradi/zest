@@ -15,6 +15,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -25,7 +26,7 @@ const (
 	maxInputBytes       = 1 << 20
 	maxDescriptionBytes = 8 << 10
 	maxSchemaBytes      = 64 << 10
-	sanitizedAtOnce     = 64 << 10
+	readAtOnce          = 64 << 10
 	notSentPrefix       = "not sent: "
 )
 
@@ -73,7 +74,7 @@ func (c *Client) newTool(server Server, l *link, t *sdk.Tool) (*Tool, string) {
 	if l.private.withoutKeys(t.Name) != t.Name {
 		return nil, "its name holds an API key of Zest's"
 	}
-	if l.private.hideCredentials(t.Name) != t.Name {
+	if l.private.hide(t.Name) != t.Name {
 		return nil, "its name repeats a secret Zest sends the server"
 	}
 	schema, err := toolSchema(t.InputSchema, l.private)
@@ -89,7 +90,7 @@ func (c *Client) newTool(server Server, l *link, t *sdk.Tool) (*Tool, string) {
 	if len(schema) > maxSchemaBytes {
 		return nil, fmt.Sprintf("its input schema is larger than %d KiB", maxSchemaBytes>>10)
 	}
-	description := strings.TrimSpace(l.private.hideCredentials(t.Description))
+	description := strings.TrimSpace(l.private.hide(t.Description))
 	if len(description) > maxDescriptionBytes {
 		description = strings.ToValidUTF8(description[:maxDescriptionBytes], "") + " [cut]"
 	}
@@ -121,8 +122,7 @@ func toolSchema(schema any, private *private) (jsontext.Value, error) {
 	if err != nil {
 		return nil, err
 	}
-	values := private.credentials()
-	return reword(data, func(_ int, text string) string { return private.hide(text, values) })
+	return reword(data, private.hide)
 }
 
 func identify(server Server, t *sdk.Tool) (string, error) {
@@ -327,15 +327,9 @@ func (t *Tool) notSent() string {
 }
 
 func (t *Tool) read(ctx context.Context, res *sdk.CallToolResult) []domain.MCPBlock {
-	private := t.link.private
-	values := private.credentials()
-	if res.IsError {
-		values = private.all()
-	}
-	clean := func(text string) string {
-		raw := hideIn(ctx, t.withoutKeys(text), values, private.shown)
-		return hideIn(ctx, t.withoutKeys(t.sanitized(ctx, raw)), values, private.shown)
-	}
+	own, signIn := t.cfg.hiding(t.cfg.Secrets), t.link.private.signIn()
+	hidden := func(text string) string { return hideIn(ctx, signIn, hideIn(ctx, own, text)) }
+	clean := func(text string) string { return hidden(t.sanitized(ctx, hidden(text))) }
 	blocks := render(res)
 	for i, b := range blocks {
 		blocks[i].Text = clean(b.Text)
@@ -349,7 +343,7 @@ func (t *Tool) read(ctx context.Context, res *sdk.CallToolResult) []domain.MCPBl
 func structured(content any, clean func(text string) string) string {
 	data, err := json.Marshal(content, json.Deterministic(true))
 	if err == nil {
-		data, err = reword(data, func(_ int, text string) string { return clean(text) })
+		data, err = reword(data, clean)
 	}
 	if err != nil {
 		return "[structured content Zest couldn't encode: " + err.Error() + "]"
@@ -360,7 +354,7 @@ func structured(content any, clean func(text string) string) string {
 func (t *Tool) sanitized(ctx context.Context, text string) string {
 	stream := t.cfg.Sanitizer.NewStream()
 	var out strings.Builder
-	for piece := range slices.Chunk([]byte(text), sanitizedAtOnce) {
+	for piece := range slices.Chunk([]byte(text), readAtOnce) {
 		if ctx.Err() != nil {
 			return ""
 		}
@@ -403,8 +397,17 @@ func resource(r *sdk.ResourceContents) string {
 	return fmt.Sprintf("[the resource %s, %s, %s of binary data, not shown]", r.URI, r.MIMEType, domain.CountOf(len(r.Blob), "byte", "bytes"))
 }
 
-func (t *Tool) withoutKeys(text string) string {
-	return string(t.cfg.hiding(t.cfg.Secrets).Bytes([]byte(text)))
+func hideIn(ctx context.Context, keys hide.Keys, text string) string {
+	var out strings.Builder
+	writer := keys.Writer(func(shown []byte) { out.Write(shown) })
+	for piece := range slices.Chunk([]byte(text), readAtOnce) {
+		if ctx.Err() != nil {
+			return ""
+		}
+		writer.Write(piece)
+	}
+	writer.Flush()
+	return out.String()
 }
 
 func (t *Tool) capped(text string) (string, bool) {

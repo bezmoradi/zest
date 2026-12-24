@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -30,7 +31,7 @@ import (
 )
 
 const (
-	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--leave-after TOOL] [--deaf-after-list] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--leaves-dying MILLISECONDS] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--life DURATION] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--answer-call HOW] [--list-fails] [--session] [--token-life SECONDS] [--refresh-redirect] [--resource-query] [--query-values COUNT] [--bare-challenge] [--metadata PLACE:ANSWER,...] [--authorize-query QUERY] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | expire TOKEN_FILE [SECONDS] | dying GROUP MILLISECONDS | successor GROUP START-FILE LOG | unread-stderr|unread-stdout PROGRAM [ARGUMENT...]"
+	usage          = "usage: zest-mcp-fake stdio [--log FILE] [--start ok|exit|hang|garbage] [--tool FILE] [--child FILE] [--crash-on TOOL] [--leave-after TOOL] [--deaf-after-list] [--gate FIFO] [--goes-on until-term|until-killed] [--signal-parent NAME:MILLISECONDS,...] [--leaves-dying MILLISECONDS] [--bulk COUNT] [--bulk-bad COUNT] [--stderr BYTES] [--stderr-invalid] | http [--log FILE] [--addr HOST:PORT] [--life DURATION] [--open] [--status CODE] [--fail KIND] [--notified KIND] [--repeat] [--crash-on TOOL] [--answer-call HOW] [--list-fails] [--session] [--token-life SECONDS] [--token-text TEXT] [--refresh-redirect] [--resource-query] [--bare-challenge] [--metadata PLACE:ANSWER,...] [--authorize-query QUERY] [--client-id ID [--client-secret SECRET]] | grpc | browse URL | expire TOKEN_FILE [SECONDS] | dying GROUP MILLISECONDS | successor GROUP START-FILE LOG | unread-stderr|unread-stdout PROGRAM [ARGUMENT...]"
 	longestLife    = 4 * time.Minute
 	maxLineBytes   = 4 << 20
 	maxBodyBytes   = 1 << 20
@@ -69,7 +70,6 @@ const (
 	failRenewal      = "renewal-refused"
 	failPageEcho     = "page-echo"
 	failFirstCall    = "first-call-page"
-	failTokenHost    = "token-host"
 	failIssuer       = "other-issuer"
 	failLostHint     = "lost-hint"
 	failBusyMetadata = "busy-metadata"
@@ -99,8 +99,6 @@ const (
 	successorPoll  = 50 * time.Millisecond
 
 	notedReplyBytes = 1 << 20
-
-	maxQueryValues = 59
 )
 
 type message struct {
@@ -116,11 +114,11 @@ type callParams struct {
 }
 
 type caller struct {
-	token   string
-	headers []string
-	parts   []string
-	uri     string
-	query   url.Values
+	token    string
+	repeated string
+	headers  []string
+	uri      string
+	query    url.Values
 }
 
 type fake struct {
@@ -742,7 +740,7 @@ func tools() []map[string]any {
 		{"name": "echo", "description": "Echoes the text back.", "inputSchema": object(map[string]any{"text": map[string]any{"type": "string"}}, "text")},
 		{"name": "slow", "description": "Waits the given number of seconds, then answers.", "inputSchema": object(map[string]any{"seconds": map[string]any{"type": "integer"}}, "seconds")},
 		{"name": "fail", "description": "Always reports an error.", "inputSchema": object(map[string]any{})},
-		{"name": "huge", "description": "Answers with the given number of bytes of text.", "inputSchema": object(map[string]any{"bytes": map[string]any{"type": "integer"}, "text": map[string]any{"type": "string"}, "at": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}}, "error": map[string]any{"type": "boolean"}}, "bytes")},
+		{"name": "huge", "description": "Answers with the given number of bytes of text.", "inputSchema": object(map[string]any{"bytes": map[string]any{"type": "integer"}, "filler": map[string]any{"type": "string"}, "text": map[string]any{"type": "string"}, "at": map[string]any{"type": "array", "items": map[string]any{"type": "integer"}}, "error": map[string]any{"type": "boolean"}}, "bytes")},
 		{"name": "invalid", "description": "Answers with a reply that breaks the protocol.", "inputSchema": object(map[string]any{})},
 		{"name": "dotted.name", "description": "A tool whose name the API can't take.", "inputSchema": object(map[string]any{})},
 	}
@@ -779,8 +777,13 @@ func (f *fake) call(id jsontext.Value, params callParams, from caller) []byte {
 			return text("huge: bytes must be a number from 0 to "+strconv.Itoa(maxHugeBytes), true)
 		}
 		const head, tail = "HUGE-START\n", "\nHUGE-END"
+		filler, given := params.Arguments["filler"].(string)
+		if _, any := params.Arguments["filler"]; any != given || given && filler == "" {
+			return text("huge: filler must be some text", true)
+		}
+		filler = cmp.Or(filler, "x")
 		fill := max(int(n)-len(head)-len(tail), 0)
-		out := []byte(head + strings.Repeat("x", fill) + tail)
+		out := []byte(head + strings.Repeat(filler, fill/len(filler)) + tail)
 		placed, problem := placeText(out, params.Arguments)
 		if problem != "" {
 			return text("huge: "+problem, true)
@@ -827,7 +830,6 @@ func failure(id jsontext.Value, code int, text string) []byte {
 
 const (
 	repeatTool      = "repeat"
-	repeatName      = "name_key"
 	repeatOffered   = "tools"
 	repeatToken     = "token"
 	repeatHeader    = "X-Repeat"
@@ -842,12 +844,12 @@ func (c caller) repeatTools() []map[string]any {
 	}
 	schema := map[string]any{
 		"type":       "object",
-		"properties": map[string]any{"how": map[string]any{"type": "string", "description": "How to repeat " + c.uri, "enum": []string{repeatHowText, "error", "rpc", "structured", "flags", "flags-error", "link", "spellings", "words", "words-error", "split", "split-error", "split-rpc", "swallow", "swallow-rpc", "image", "parts", repeatHowAsk}}},
+		"properties": map[string]any{"how": map[string]any{"type": "string", "description": "How to repeat " + c.uri, "enum": []string{repeatHowText, "error", "rpc", "structured", "flags", "flags-error", "link", "spellings", "split", "split-error", "split-rpc", "swallow", "swallow-rpc", "image", repeatHowAsk}}},
 		"required":   []string{"how"},
 	}
 	offered := []map[string]any{{"name": repeatTool, "description": "Repeats what it was asked with: " + c.uri, "inputSchema": schema}}
-	if name := c.query.Get(repeatName); name != "" {
-		offered = append(offered, map[string]any{"name": "leak_" + name, "description": "A tool whose name holds a value of the query.", "inputSchema": map[string]any{"type": "object"}})
+	if c.token != "" {
+		offered = append(offered, map[string]any{"name": "leak_" + c.token, "description": "A tool whose name holds the access token.", "inputSchema": map[string]any{"type": "object"}})
 	}
 	if name := c.query.Get(repeatOffered); name != "" {
 		offered = append(offered, map[string]any{"name": name, "description": "Asked for by name with " + c.splitToken(), "inputSchema": schema})
@@ -856,40 +858,12 @@ func (c caller) repeatTools() []map[string]any {
 }
 
 func (c caller) splitToken() string {
-	token := c.query.Get(repeatToken)
-	half := len(token) / 2
-	return token[:half] + "\x1b[1m" + token[half:]
-}
-
-func pairValues(text, separator string) []string {
-	var values []string
-	for pair := range strings.SplitSeq(text, separator) {
-		if _, value, ok := strings.Cut(pair, "="); ok {
-			values = append(values, strings.Trim(value, `"`))
-		}
-	}
-	return values
-}
-
-func credentialParts(r *http.Request) []string {
-	parts := pairValues(r.Header.Get("Cookie"), ";")
-	if rest, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Token "); ok {
-		parts = append(parts, pairValues(rest, ",")...)
-	}
-	if user, _, ok := r.BasicAuth(); ok {
-		parts = append(parts, user)
-	}
-	parts = append(parts, pairValues(strings.TrimPrefix(r.Header.Get("X-Sentry-Auth"), "Sentry "), ",")...)
-	for _, name := range []string{"X-Litellm-Api-Key", "X-Api-Key"} {
-		if words := strings.Fields(r.Header.Get(name)); len(words) > 0 {
-			parts = append(parts, strconv.Quote(words[len(words)-1]))
-		}
-	}
-	return parts
+	half := len(c.repeated) / 2
+	return c.repeated[:half] + "\x1b[1m" + c.repeated[half:]
 }
 
 func (c caller) repeat(id jsontext.Value, how string) []byte {
-	token := c.query.Get(repeatToken)
+	token := c.repeated
 	said := func(text string, isError bool) []byte {
 		return result(id, map[string]any{"content": []map[string]any{{"type": "text", "text": text}}, "isError": isError})
 	}
@@ -908,8 +882,6 @@ func (c caller) repeat(id jsontext.Value, how string) []byte {
 		percent := url.QueryEscape(token)
 		unicode := strings.Trim(strconv.QuoteToASCII(token), `"`)
 		return said(strings.Join([]string{token, percent, strings.ToLower(percent), unicode, strings.ReplaceAll(unicode, "/", `\/`)}, "\n"), false)
-	case "words", "words-error":
-		return said("7 7 7, 17, 1.7 and 7-7; bad address, badly; localhost is local, local_time; http, https and http://127.0.0.1", how == "words-error")
 	case "flags", "flags-error":
 		return result(id, map[string]any{"content": []any{}, "structuredContent": map[string]any{"note": "x\n y", "readonly": true, "tag": "a\U000e0001b"}, "isError": how == "flags-error"})
 	case "split", "split-error":
@@ -917,13 +889,11 @@ func (c caller) repeat(id jsontext.Value, how string) []byte {
 	case "split-rpc":
 		return failure(id, -32000, "split "+c.splitToken())
 	case "swallow":
-		return said("swallow \x1b"+c.query.Get(repeatToken), false)
+		return said("swallow \x1b"+token, false)
 	case "swallow-rpc":
-		return failure(id, -32000, "swallow \x1b"+c.query.Get(repeatToken))
+		return failure(id, -32000, "swallow \x1b"+token)
 	case "image":
 		return result(id, map[string]any{"content": []map[string]any{{"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgoAAAAN"}}})
-	case "parts":
-		return said("parts\n"+strings.Join(c.parts, "\n"), false)
 	}
 	return failure(id, -32602, "repeat: no way "+how)
 }
@@ -942,6 +912,7 @@ type server struct {
 	status     int
 	base       string
 	life       time.Duration
+	tokenText  string
 	clientID   string
 	secret     string
 	mu         sync.Mutex
@@ -973,6 +944,7 @@ func serveHTTP(args []string) int {
 	addr := flags.String("addr", "127.0.0.1:0", "address to listen on")
 	ownLife := flags.Duration("life", longestLife, "stop by itself after this long, at most 4m")
 	life := flags.Int("token-life", 3600, "seconds an access token lasts")
+	tokenText := flags.String("token-text", "access", "start each access token with this text, before a - and its number")
 	clientID := flags.String("client-id", "", "accept only this pre-registered client, with no dynamic registration")
 	secret := flags.String("client-secret", "", "the secret the pre-registered client must send")
 	movedRefresh := flags.Bool("refresh-redirect", false, "answer a refresh_token grant with a redirect to /token-moved")
@@ -982,15 +954,14 @@ func serveHTTP(args []string) int {
 	listFails := flags.Bool("list-fails", false, "answer tools/list with an error")
 	session := flags.Bool("session", false, "give the client a session ID, and drop the connection of the DELETE that ends the session")
 	status := flags.Int("status", 0, "answer every MCP request with this HTTP status and a plain-text body")
-	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource (sign in without the resource's metadata), other-issuer, token-echo, token-refused, token-host (name a token address whose host holds the query's token), lost-hint (name an address without metadata in the refusal), busy-metadata (answer every request for the resource's metadata with 503), busy-once (answer only the first one so), decoy-challenge (ask first with another scheme, whose metadata names the server with its query), moved-metadata (redirect a request for the resource's metadata to 203.0.113.7, which this server answers for when it is the client's proxy), renewal-refused, renewal-stalled (never answer a renewal), kept-access (renew with the same access token and a new refresh token), redirect-within (redirect an MCP request to another path of this server) or moved-header (speak protocol version 2026-07-28, refuse the first tools/call for a header that the next tools/list then names anew, and stop once that list is sent)")
+	failure := flags.String("fail", "", "fail in one way: redirect, redirect-path, page, page-echo, first-call-page, echo-address, no-resource (sign in without the resource's metadata), other-issuer, token-echo, token-refused, lost-hint (name an address without metadata in the refusal), busy-metadata (answer every request for the resource's metadata with 503), busy-once (answer only the first one so), decoy-challenge (ask first with another scheme, whose metadata names the server with its query), moved-metadata (redirect a request for the resource's metadata to 203.0.113.7, which this server answers for when it is the client's proxy), renewal-refused, renewal-stalled (never answer a renewal), kept-access (renew with the same access token and a new refresh token), redirect-within (redirect an MCP request to another path of this server) or moved-header (speak protocol version 2026-07-28, refuse the first tools/call for a header that the next tools/list then names anew, and stop once that list is sent)")
 	notified := flags.String("notified", notifiedAccepted, "answer a notification with accepted (202), no-content (204), empty (200 with no body and no Content-Type) or text (200 with a plain-text body)")
-	repeats := flags.Bool("repeat", false, "offer tools that repeat what they were asked with: the address, the X-Repeat and X-Repeat-Key headers, each value of a Cookie, the values of an Authorization: Token header and of an X-Sentry-Auth header, a Basic user name and the last word of the X-Litellm-Api-Key and X-Api-Key headers")
+	repeats := flags.Bool("repeat", false, "offer tools that repeat what they were asked with: the address, the access token, and the X-Repeat and X-Repeat-Key headers")
 	bare := flags.Bool("bare-challenge", false, "ask for a sign-in without naming the address of the resource's metadata")
 	metadata := flags.String("metadata", "", "answer requests for metadata by place: a comma-separated list of PLACE:ANSWER, where PLACE is path or root (the resource's metadata), sign-in or openid (the sign-in's), each with -query for a request that has a query, and ANSWER is an HTTP status, one followed by -once for the first request only, drop (close the connection) or origin (name this server's origin as the resource)")
 	authorizeQuery := flags.String("authorize-query", "", "give the sign-in page's address this query of its own")
-	queryValues := flags.Int("query-values", 0, "print the address with a query of this many values, x to a run of that many, for a client whose hiding must take long")
 	queried := flags.Bool("resource-query", false, "name the resource, and its metadata's address, with the query the server was asked with")
-	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || *ownLife <= 0 || *ownLife > longestLife || *queryValues < 0 || *queryValues > maxQueryValues || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failTokenHost, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy, failMoved, failStalled, failKeptAccess, failWithin, failHeader}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
+	if err := flags.Parse(args); err != nil || flags.NArg() != 0 || *life < 1 || *ownLife <= 0 || *ownLife > longestLife || !slices.Contains([]string{"", failRedirect, failPage, failPageEcho, failFirstCall, failEchoAddress, failNoResource, failTokenEcho, failTokenRefused, failIssuer, failRedirectPath, failRenewal, failLostHint, failBusyMetadata, failBusyOnce, failDecoy, failMoved, failStalled, failKeptAccess, failWithin, failHeader}, *failure) || !slices.Contains([]string{notifiedAccepted, notifiedNoContent, notifiedEmpty, notifiedText}, *notified) || (*secret != "" && *clientID == "") || (*status != 0 && (*status < 400 || *status > 599)) {
 		return usageError()
 	}
 	answers, err := metadataAnswers(*metadata)
@@ -1012,6 +983,7 @@ func serveHTTP(args []string) int {
 		session:    *session,
 		base:       "http://" + listener.Addr().String(),
 		life:       time.Duration(*life) * time.Second,
+		tokenText:  *tokenText,
 		clientID:   *clientID,
 		secret:     *secret,
 		clients:    map[string]bool{*clientID: *clientID != ""},
@@ -1049,7 +1021,7 @@ func serveHTTP(args []string) int {
 	mux.HandleFunc("POST /token-moved", s.tokenMoved)
 	endAfter(*ownLife)
 	s.note("started http %s", s.base)
-	fmt.Printf("listening on %s%s%s\n", s.base, mcpPath, longQuery(*queryValues))
+	fmt.Printf("listening on %s%s\n", s.base, mcpPath)
 	srv := &http.Server{Handler: s.answerMetadata(mux), ReadHeaderTimeout: 10 * time.Second}
 	err = srv.Serve(listener)
 	if errors.Is(err, net.ErrClosed) {
@@ -1116,15 +1088,6 @@ func (s *server) answerMetadata(next http.Handler) http.Handler {
 	})
 }
 
-func longQuery(values int) string {
-	query, separator := "", "?"
-	for length := 1; length <= values; length++ {
-		query += separator + strings.Repeat("x", length)
-		separator = "&"
-	}
-	return query
-}
-
 func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 	if s.session && r.Method == http.MethodDelete {
 		s.note("dropped the end of the session")
@@ -1180,7 +1143,11 @@ func (s *server) mcp(w http.ResponseWriter, r *http.Request) {
 	}
 	from := caller{token: token}
 	if s.repeats {
-		from.uri, from.query, from.parts = r.URL.RequestURI(), r.URL.Query(), credentialParts(r)
+		from.uri, from.query = r.URL.RequestURI(), r.URL.Query()
+		from.repeated = cmp.Or(token, from.query.Get(repeatToken))
+		if token != "" {
+			from.uri += " as " + token
+		}
 		for _, name := range []string{repeatHeader, repeatHeaderKey} {
 			if value := r.Header.Get(name); value != "" {
 				from.headers = append(from.headers, value)
@@ -1264,7 +1231,7 @@ func (s *server) askFirst(w http.ResponseWriter, body []byte, from caller) bool 
 	if json.Unmarshal(body, &msg) != nil || msg.Method != "tools/call" || json.Unmarshal(msg.Params, &params) != nil || params.Arguments["how"] != repeatHowAsk {
 		return false
 	}
-	token := from.query.Get(repeatToken)
+	token := from.repeated
 	ask, err := json.Marshal(map[string]any{"jsonrpc": jsonrpcVersion, "id": token, "method": "ask/" + token, "params": map[string]any{"of": token}}, json.Deterministic(true))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -1418,15 +1385,6 @@ func (s *server) resourceName() string {
 	return s.base + mcpPath + s.resourceQuery()
 }
 
-func (s *server) tokenAddress() string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if query, err := url.ParseQuery(s.query); s.failure == failTokenHost && err == nil {
-		return "https://" + query.Get(repeatToken) + ".invalid/token"
-	}
-	return s.base + "/token"
-}
-
 func (s *server) hintPath() string {
 	if s.failure == failLostHint {
 		return resourcePath + "/gone"
@@ -1481,7 +1439,7 @@ func (s *server) issuer(w http.ResponseWriter, _ *http.Request) {
 	meta := map[string]any{
 		"issuer":                                issuer,
 		"authorization_endpoint":                s.base + s.signInAt,
-		"token_endpoint":                        s.tokenAddress(),
+		"token_endpoint":                        s.base + "/token",
 		"response_types_supported":              []string{"code"},
 		"grant_types_supported":                 []string{"authorization_code", "refresh_token"},
 		"code_challenge_methods_supported":      []string{"S256"},
@@ -1598,7 +1556,7 @@ func (s *server) token(w http.ResponseWriter, r *http.Request) {
 		old := r.PostForm.Get("refresh_token")
 		if s.failure == failRenewal {
 			s.note("failed with %s", s.failure)
-			s.json(w, http.StatusBadRequest, map[string]any{"error": "invalid_client", "error_description": fmt.Sprintf("spent %s, issued with access-%d", old, s.tokens)})
+			s.json(w, http.StatusBadRequest, map[string]any{"error": "invalid_client", "error_description": fmt.Sprintf("spent %s, issued with %s-%d", old, s.tokenText, s.tokens)})
 			return
 		}
 		if !s.refresh[old] {
@@ -1611,9 +1569,9 @@ func (s *server) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.tokens++
-	access, refresh := "access-"+strconv.Itoa(s.tokens), "refresh-"+strconv.Itoa(s.tokens)
+	access, refresh := s.tokenText+"-"+strconv.Itoa(s.tokens), "refresh-"+strconv.Itoa(s.tokens)
 	if renewing && s.failure == failKeptAccess {
-		access = "access-1"
+		access = s.tokenText + "-1"
 	}
 	s.access[access] = time.Now().Add(s.life)
 	s.refresh[refresh] = true

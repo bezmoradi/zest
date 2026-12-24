@@ -141,12 +141,12 @@ func (c *Client) savedSignIn(server Server, private *private) (*savedSource, err
 		return nil, nil
 	}
 	private.addToken(creds.Token)
-	private.add(credential, creds.ClientSecret)
+	private.add(creds.ClientSecret)
 	return &savedSource{
 		turn:    make(chan struct{}, 1),
 		server:  server.Name,
 		url:     server.URL,
-		client:  renewalClient(proxyWatch{base: notingTransport{base: c.http.Transport, private: private}, note: renewalProxy}),
+		client:  renewalClient(proxyWatch{base: notingTransport{base: c.http.Transport, private: private, address: server.URL}, note: renewalProxy}),
 		tokens:  c.cfg.Tokens,
 		current: creds.Token,
 		private: private,
@@ -192,16 +192,16 @@ func (c *Client) clientFor(server Server, private *private) (*http.Client, error
 	if err != nil {
 		return nil, err
 	}
-	var transport http.RoundTripper = notingTransport{base: c.http.Transport, private: private}
+	var transport http.RoundTripper = notingTransport{base: c.http.Transport, private: private, address: server.URL}
+	origin, err := url.Parse(server.URL)
+	if err != nil {
+		return nil, fmt.Errorf("reading the address of server %s: %w", server.Name, err)
+	}
 	if len(server.Headers) > 0 {
-		origin, err := url.Parse(server.URL)
-		if err != nil {
-			return nil, fmt.Errorf("reading the address of server %s: %w", server.Name, err)
-		}
 		transport = headerTransport{base: transport, scheme: origin.Scheme, host: origin.Host, headers: server.Headers}
 	}
 	if saved != nil {
-		transport = signedInTransport{base: transport, origin: private.origin, saved: saved}
+		transport = signedInTransport{base: transport, origin: originOf(origin), saved: saved}
 	}
 	return &http.Client{Transport: transport}, nil
 }

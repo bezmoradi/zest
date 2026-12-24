@@ -7,7 +7,7 @@ import (
 	"io"
 )
 
-func reword(data []byte, by func(depth int, text string) string) (jsontext.Value, error) {
+func reword(data []byte, by func(text string) string) (jsontext.Value, error) {
 	lenient := []jsontext.Options{jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true)}
 	in := jsontext.NewDecoder(bytes.NewReader(data), lenient...)
 	var out bytes.Buffer
@@ -30,16 +30,16 @@ func reword(data []byte, by func(depth int, text string) string) (jsontext.Value
 			used = used[:depth]
 		case parent == jsontext.KindBeginObject && count%2 == 0:
 			name := token.String()
-			reworded := by(depth, name)
+			reworded := by(name)
 			for reworded != name && used[depth][reworded] {
 				reworded += hiddenMark
 			}
 			used[depth][reworded] = true
 			token = jsontext.String(reworded)
 		case kind == jsontext.KindString:
-			token = jsontext.String(by(depth, token.String()))
+			token = jsontext.String(by(token.String()))
 		case kind == jsontext.KindNumber:
-			if number := token.String(); by(depth, number) != number {
+			if number := token.String(); by(number) != number {
 				token = jsontext.String(hiddenMark)
 			}
 		}
@@ -47,17 +47,4 @@ func reword(data []byte, by func(depth int, text string) string) (jsontext.Value
 			return nil, err
 		}
 	}
-}
-
-const envelopeDepth = 1
-
-func (p *private) hideInMessage(data []byte) (jsontext.Value, error) {
-	all := p.all()
-	credentials := credentialsIn(all)
-	return reword(data, func(depth int, text string) string {
-		if depth <= envelopeDepth {
-			return p.hide(text, credentials)
-		}
-		return p.hide(text, all)
-	})
 }
