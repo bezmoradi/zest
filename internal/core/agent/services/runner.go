@@ -328,7 +328,7 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 }
 
 func (r *Runner) runClaimed(rn *run, body func(*run) domain.RunEnd) domain.RunEnd {
-	defer r.setActiveRun("")
+	defer r.endActiveRun()
 	started := time.Now()
 	rn.trace("run_start", "session_id", rn.cfg.SessionID, "provider", rn.deps.Provider.Name(), "model", rn.cfg.Model)
 	end := rn.endRun(rn.finishTask(rn.summarize(body(rn))))

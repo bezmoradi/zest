@@ -168,11 +168,8 @@ func readOnlyFile(path string) (bool, error) {
 }
 
 func decode(raw []byte) (string, string, string, error) {
-	if len(raw) > maxInputBytes {
-		return "", "", "", fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
-	}
 	var in input
-	if err := toolinput.Decode(raw, &in); err != nil {
+	if err := toolinput.Decode(raw, maxInputBytes, &in); err != nil {
 		return "", "", "", err
 	}
 	fields := []struct {

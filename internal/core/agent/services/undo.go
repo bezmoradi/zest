@@ -206,7 +206,7 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 	if err := r.claimUndo(plan.Target.ID); err != nil {
 		return session.UndoRecord{}, err
 	}
-	defer r.setActiveRun("")
+	defer r.endActiveRun()
 	began := time.Now()
 	rec, err := r.deps.Snapshots.Undo(ctx, plan, overwrite, tell)
 	rec.Began = began

@@ -20,7 +20,6 @@ import (
 )
 
 const (
-	idleTimeout    = 90 * time.Second
 	requestTimeout = 60 * time.Minute
 	minBackoff     = 500 * time.Millisecond
 	maxBackoff     = 8 * time.Second

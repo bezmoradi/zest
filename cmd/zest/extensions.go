@@ -157,11 +157,7 @@ func (c extensionCheck) folders(grants []permission.Door) []grantFolder {
 			out = append(out, grantFolder{door: g, path: permission.ProjectFolder})
 			continue
 		}
-		folder := grantFolder{door: g, path: c.grantPath(g), fromRoot: g.Target == permission.ProjectFolder}
-		if real, ok := contain.RealPath(folder.path); ok {
-			folder.path = real
-		}
-		out = append(out, folder)
+		out = append(out, grantFolder{door: g, path: contain.RealOrGiven(c.grantPath(g)), fromRoot: g.Target == permission.ProjectFolder})
 	}
 	return out
 }
@@ -171,7 +167,7 @@ func (c extensionCheck) folderProblem(grants []permission.Door) (string, bool) {
 	own := slices.Concat(zestFolders(c.cfg.Paths), []string{filepath.Dir(c.cfg.Paths.UserConfig())}, hiddenSystemFolders)
 	state := slices.ContainsFunc(grants, func(d permission.Door) bool { return d.Kind == permission.DoorState })
 	for _, f := range folders {
-		if i := slices.IndexFunc(own, func(dir string) bool { return contain.Within(realOr(dir), f.path) }); i >= 0 {
+		if i := slices.IndexFunc(own, func(dir string) bool { return contain.Within(contain.RealOrGiven(dir), f.path) }); i >= 0 {
 			return c.where(f.fromRoot, fmt.Sprintf("grants %s, which is or lies inside %s, a folder no extension may reach", f.door, own[i])), f.fromRoot
 		}
 		if state && (f.path == "/" || contain.Within(stateGuestFolder, f.path)) {
@@ -223,13 +219,6 @@ func (c extensionCheck) grantPath(g permission.Door) string {
 		return filepath.Join(c.home, strings.TrimPrefix(g.Target, "~"))
 	}
 	return g.Target
-}
-
-func realOr(dir string) string {
-	if real, ok := contain.RealPath(dir); ok {
-		return real
-	}
-	return dir
 }
 
 var processExtensionLoader = sync.OnceValue(func() *wazero.Loader { return wazero.New(configs.Proxy, wire.NameProxy) })

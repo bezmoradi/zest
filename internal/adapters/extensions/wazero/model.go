@@ -24,7 +24,7 @@ func (d *doorCall) model(ctx context.Context, data []byte) doorAnswer {
 	if err := strict(data, &req); err != nil {
 		return badRequest(err)
 	}
-	m, problem := modelCall(d.ext.Name, req)
+	m, problem := modelCall(req)
 	if problem != nil {
 		return doorAnswer{err: problem}
 	}
@@ -58,7 +58,7 @@ func (d *doorCall) model(ctx context.Context, data []byte) doorAnswer {
 	return doorAnswer{ok: map[string]any{"text": res.Text, "stop": res.Stop, "input_tokens": res.InputTokens, "output_tokens": res.OutputTokens}}
 }
 
-func modelCall(entry string, req modelRequest) (domain.DoorModel, *domain.DoorError) {
+func modelCall(req modelRequest) (domain.DoorModel, *domain.DoorError) {
 	bad := func(format string, args ...any) (domain.DoorModel, *domain.DoorError) {
 		return domain.DoorModel{}, refused(domain.DoorBadRequest, format, args...).err
 	}
@@ -68,7 +68,7 @@ func modelCall(entry string, req modelRequest) (domain.DoorModel, *domain.DoorEr
 	if req.MaxTokens == nil || *req.MaxTokens < 1 || *req.MaxTokens > domain.MaxDoorModelTokens {
 		return bad("max_tokens must be 1 to %d", domain.MaxDoorModelTokens)
 	}
-	m := domain.DoorModel{Entry: entry, MaxTokens: *req.MaxTokens}
+	m := domain.DoorModel{MaxTokens: *req.MaxTokens}
 	size := 0
 	if req.System != nil {
 		m.System = *req.System

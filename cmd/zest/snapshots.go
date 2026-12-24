@@ -34,10 +34,7 @@ func newSnapshots(cfg configs.Config, left func(sessionID string, err error)) se
 }
 
 func rootInsideAny(root string, dirs []string) bool {
-	roots := []string{filepath.Clean(root)}
-	if real, ok := contain.RealPath(root); ok && real != roots[0] {
-		roots = append(roots, real)
-	}
+	roots := contain.Spellings(filepath.Clean(root))
 	for _, dir := range dirs {
 		if slices.ContainsFunc(roots, func(r string) bool { return contain.Within(dir, r) }) {
 			return true

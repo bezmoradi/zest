@@ -10,7 +10,10 @@ import (
 	"strings"
 )
 
-func Decode(raw []byte, v any) error {
+func Decode(raw []byte, maxBytes int, v any) error {
+	if len(raw) > maxBytes {
+		return fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxBytes)
+	}
 	err := json.Unmarshal(raw, v, json.RejectUnknownMembers(true))
 	if err == nil {
 		return nil

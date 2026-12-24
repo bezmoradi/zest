@@ -65,11 +65,8 @@ func (t *ReportTool) Spec() conversation.ToolSpec {
 }
 
 func (t *ReportTool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
-	if len(raw) > maxInputBytes {
-		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
-	}
 	var in reportInput
-	if err := toolinput.Decode(raw, &in); err != nil {
+	if err := toolinput.Decode(raw, maxInputBytes, &in); err != nil {
 		return domain.PreparedCall{}, err
 	}
 	if in.Tasks == nil {

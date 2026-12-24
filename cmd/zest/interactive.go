@@ -93,24 +93,11 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	}
 	fileModel := cfg.Model
 	opts.isolateOptions = opts.settle(cfg)
-	if err := configs.MakeStatePrivate(cfg.Paths); err != nil {
-		return agentdomain.ExitError, fmt.Errorf("preparing the state folder: %w", err)
-	}
-	if err := configs.MakePrivateIfPresent(cfg.Paths.Config); err != nil {
-		return agentdomain.ExitError, fmt.Errorf("checking the config folder: %w", err)
-	}
-	logger, closeLog, err := newLogger(ctx, cfg, stderr)
+	logger, closeLog, err := openLog(ctx, cfg, stderr)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	defer func() {
-		if cerr := closeLog(); cerr != nil {
-			err = errors.Join(err, cerr)
-			if code == agentdomain.ExitSuccess {
-				code = agentdomain.ExitError
-			}
-		}
-	}()
+	defer func() { failWith(&code, &err, closeLog()) }()
 
 	var notes bytes.Buffer
 	store, err := newJournalStore(cfg, sanitizer, &notes, logLeftFiles(ctx, logger))
@@ -127,24 +114,13 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		return telemetryExit(err), err
 	}
 	defer tel.finish(ctx)
-	defer func() {
-		if terr := finishTrace(tw, stderr, sanitizer); terr != nil {
-			err = errors.Join(err, terr)
-			if code == agentdomain.ExitSuccess {
-				code = agentdomain.ExitError
-			}
-		}
-	}()
+	defer func() { failWith(&code, &err, finishTrace(tw, stderr, sanitizer)) }()
 	sessions := &uiSessions{ctx: ctx, auto: opts.auto, readOnly: opts.readOnly, clean: opts.clean, cwd: cwd, store: store, lifecycle: lifecycle, kills: kills, sanitizer: sanitizer, logger: logger, shells: map[string]shell{}, trace: tw, tell: func(text string) error { return printNotice(stderr, text) }}
 	sessions.isolateOptions = opts.isolateOptions
 	defer sessions.releaseFirst()
 	defer func() {
-		if _, serr := sessions.stopBackground(); serr != nil {
-			err = errors.Join(err, serr)
-			if code == agentdomain.ExitSuccess {
-				code = agentdomain.ExitError
-			}
-		}
+		_, serr := sessions.stopBackground()
+		failWith(&code, &err, serr)
 	}()
 	root, keep := cwd, ""
 	if opts.resume != "" || opts.cont {

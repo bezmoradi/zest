@@ -110,25 +110,17 @@ func hooksValue(c Config) string {
 func hookText(h Hook, withDefaults bool) string {
 	command := Quote(h.ShellLine)
 	if h.ShellLine == "" {
-		command = tomlArray(h.Command)
+		command = quotedArray(h.Command)
 	}
 	extra := ""
 	if withDefaults || h.timeoutWritten {
 		extra += fmt.Sprintf(", timeout_seconds = %d", int64(h.Timeout.Seconds()))
 	}
 	if len(h.Tools) > 0 {
-		extra += ", tools = " + tomlArray(h.Tools)
+		extra += ", tools = " + quotedArray(h.Tools)
 	}
 	if h.Parallel {
 		extra += ", parallel = true"
 	}
 	return fmt.Sprintf("{ event = %s, command = %s%s }", Quote(h.Event), command, extra)
-}
-
-func tomlArray(items []string) string {
-	quoted := make([]string, len(items))
-	for i, s := range items {
-		quoted[i] = Quote(s)
-	}
-	return "[" + strings.Join(quoted, ", ") + "]"
 }

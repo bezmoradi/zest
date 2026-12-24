@@ -366,9 +366,9 @@ func (r ReviewReport) whoFinished() string {
 	if len(failed) == 0 {
 		return total
 	}
-	who := fmt.Sprintf("%d of %s, %s failed", len(r.Reviewers)-len(failed)-len(stopped), total, listed(failed))
+	who := fmt.Sprintf("%d of %s, %s failed", len(r.Reviewers)-len(failed)-len(stopped), total, conversation.JoinAnd(failed))
 	if len(stopped) > 0 {
-		who += ", " + listed(stopped) + " stopped"
+		who += ", " + conversation.JoinAnd(stopped) + " stopped"
 	}
 	return who
 }
@@ -378,7 +378,7 @@ func (r ReviewReport) nothingFound() string {
 	if len(names) == 0 {
 		return "No reviewer reported a finding."
 	}
-	return "No reviewer that finished reported a finding, and " + listed(names) + " didn't finish."
+	return "No reviewer that finished reported a finding, and " + conversation.JoinAnd(names) + " didn't finish."
 }
 
 func (r ReviewReport) nowhere(i int) string {
@@ -398,13 +398,6 @@ func fixExample(findings int) string {
 		return `"fix 1 and 2"`
 	}
 	return `"fix 1 and 3"`
-}
-
-func listed(names []string) string {
-	if len(names) < 2 {
-		return strings.Join(names, "")
-	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 var lineLocation = regexp.MustCompile("^([^`:]+):([0-9]+)(?:[-:][0-9]+)?$")

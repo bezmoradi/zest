@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"sync/atomic"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
@@ -147,12 +146,8 @@ type timing struct {
 func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []byte, betas string, key apiKey, req domain.Request, onText domain.OnText) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
 	defer cancelAttempt(nil)
-	var idle atomic.Bool
-	timer := time.AfterFunc(idleTimeout, func() {
-		idle.Store(true)
-		cancelAttempt(wire.Silence{For: idleTimeout})
-	})
-	defer timer.Stop()
+	silence := wire.WatchSilence(cancelAttempt)
+	defer silence.Stop()
 
 	httpReq, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, a.endpoint, bytes.NewReader(body))
 	if err != nil {
@@ -167,7 +162,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 	res, err := a.client.Do(httpReq)
 	t.firstByte = time.Since(t.start)
 	if err != nil {
-		pe := a.interrupted(ctx, reqCtx, idle.Load(), "", err)
+		pe := interrupted(ctx, reqCtx, silence.Silent(), err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
 	}
 	hidden := a.keysBeside(key)
@@ -185,7 +180,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 	if err := asm.web.resume(req.Messages); err != nil {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "reading the waiting web calls: " + err.Error()}}
 	}
-	answer := bufio.NewReader(&activityReader{r: wire.NewCappedReader(res.Body), timer: timer, idle: idleTimeout})
+	answer := bufio.NewReader(silence.Reader(wire.NewCappedReader(res.Body)))
 	if note, foreign := wire.ForeignAnswer(answer, hidden, a.sanitizer.Sanitize); foreign {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorMalformedStream, Status: res.StatusCode, RequestID: requestID, Message: note, CustomEndpoint: a.custom}}
 	}
@@ -199,7 +194,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 			err = asm.handle(ev)
 		}
 		if err != nil {
-			return attemptResult{err: a.streamFailure(ctx, reqCtx, idle.Load(), asm, req.Model, requestID, onText, err)}
+			return attemptResult{err: a.streamFailure(ctx, reqCtx, silence.Silent(), asm, req.Model, requestID, onText, err)}
 		}
 	}
 	if *asm.stopReason == "stop_sequence" {
@@ -227,21 +222,15 @@ func pricingModel(asm *assembler, requested string) string {
 	return requested
 }
 
-func (a *Adapter) interrupted(ctx, reqCtx context.Context, idle bool, requestID string, cause error) *domain.ProviderError {
-	pe := &domain.ProviderError{RequestID: requestID}
+func interrupted(ctx, reqCtx context.Context, idle bool, cause error) *domain.ProviderError {
+	pe := &domain.ProviderError{Kind: domain.ErrorTransport, Message: wire.ConnectionFailure(cause)}
 	switch {
 	case idle:
-		pe.Kind = domain.ErrorTransport
-		pe.Message = wire.Silence{For: idleTimeout}.Problem(cause)
+		pe.Message = wire.Silence{}.Problem(cause)
 	case ctx.Err() != nil:
-		pe.Kind = domain.ErrorCancelled
-		pe.Message = "the request was cancelled"
+		pe.Kind, pe.Message = domain.ErrorCancelled, "the request was cancelled"
 	case errors.Is(context.Cause(reqCtx), errRequestTimeout):
-		pe.Kind = domain.ErrorTimeout
-		pe.Message = fmt.Sprintf("the request ran for more than %s", requestTimeout)
-	default:
-		pe.Kind = domain.ErrorTransport
-		pe.Message = wire.ConnectionFailure(cause)
+		pe.Kind, pe.Message = domain.ErrorTimeout, fmt.Sprintf("the request ran for more than %s", requestTimeout)
 	}
 	return pe
 }
@@ -266,7 +255,7 @@ func (a *Adapter) streamFailure(ctx, reqCtx context.Context, idle bool, asm *ass
 	case errors.Is(cause, io.EOF), errors.Is(cause, io.ErrUnexpectedEOF):
 		pe = &domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"}
 	default:
-		pe = a.interrupted(ctx, reqCtx, idle, "", cause)
+		pe = interrupted(ctx, reqCtx, idle, cause)
 	}
 	pe.RequestID = requestID
 	pe.StreamStarted = true
@@ -294,18 +283,4 @@ func sleep(ctx context.Context, d time.Duration) error {
 	case <-t.C:
 		return nil
 	}
-}
-
-type activityReader struct {
-	r     io.Reader
-	timer *time.Timer
-	idle  time.Duration
-}
-
-func (r *activityReader) Read(p []byte) (int, error) {
-	n, err := r.r.Read(p)
-	if n > 0 {
-		r.timer.Reset(r.idle)
-	}
-	return n, err
 }

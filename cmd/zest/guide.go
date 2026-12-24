@@ -46,11 +46,7 @@ func guideText() (string, error) {
 	}
 	b.WriteString("\n## The `zest` command\n")
 	var exitCode int
-	root, err := newRootCommand(strings.NewReader(""), io.Discard, io.Discard, &exitCode, nil)
-	if err != nil {
-		return "", err
-	}
-	writeGuideCommand(&b, root)
+	writeGuideCommand(&b, newRootCommand(strings.NewReader(""), io.Discard, io.Discard, &exitCode, nil))
 	return b.String(), nil
 }
 

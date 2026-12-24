@@ -82,20 +82,11 @@ func byTransport(wire *jsonrpc.Error) bool {
 	return wire.Code == rejectedByTransport && wire.Message == rejection
 }
 
-type tracedError struct {
-	err     error
-	private *private
-}
-
-func (e tracedError) Error() string {
-	if refused, ok := tokenRefusal(e.err, e.private); ok {
+func tracedText(err error, private *private) string {
+	if refused, ok := tokenRefusal(err, private); ok {
 		return refused
 	}
-	return e.private.hide(withoutQueries(e.err.Error()))
-}
-
-func (e tracedError) Unwrap() error {
-	return e.err
+	return private.hide(withoutQueries(err.Error()))
 }
 
 type plainError struct {

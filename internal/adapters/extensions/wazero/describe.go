@@ -169,7 +169,6 @@ func validateDescribe(w *describeWire) (domain.ExtensionDescription, error) {
 	case w.Doors == nil:
 		return d, errors.New("describe has no doors; write [] for none")
 	}
-	d.BuiltRevision, d.MinRevision = *w.BuiltRevision, *w.MinRevision
 	resources, err := validateResources(w.Resources)
 	if err != nil {
 		return d, err

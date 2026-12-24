@@ -10,7 +10,6 @@ import (
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
-	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
@@ -243,7 +242,7 @@ func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, er
 	deps := Deps{
 		Provider:     rn.deps.Provider,
 		Tools:        rn.deps.BuilderTools,
-		Approver:     builderApprover{inner: rn.deps.Approver},
+		Approver:     labelledApprover{inner: rn.deps.Approver, label: func(req *permission.ApprovalRequest) { req.Agent = domain.BuilderAgent }},
 		Asker:        rn.deps.Asker,
 		Sink:         sink,
 		Hooks:        rn.deps.Hooks,
@@ -416,22 +415,4 @@ func (j *builderJournal) AppendSync(e session.Entry) error {
 
 func (*builderJournal) Close() error {
 	return nil
-}
-
-type builderApprover struct {
-	inner permissionports.Approver
-}
-
-func (a builderApprover) Decide(ctx context.Context, req permission.ApprovalRequest) (permission.Decision, error) {
-	req.Agent = domain.BuilderAgent
-	if later := req.Later; later != nil {
-		req.Later = func() []permission.ApprovalRequest {
-			out := later()
-			for i := range out {
-				out[i].Agent = domain.BuilderAgent
-			}
-			return out
-		}
-	}
-	return a.inner.Decide(ctx, req)
 }

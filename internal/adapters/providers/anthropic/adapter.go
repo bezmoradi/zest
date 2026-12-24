@@ -17,7 +17,6 @@ import (
 )
 
 const (
-	idleTimeout    = 90 * time.Second
 	requestTimeout = 60 * time.Minute
 	apiVersion     = "2026-10-21"
 	betaFeatures   = "thinking-binding-controls-2026-08-01"

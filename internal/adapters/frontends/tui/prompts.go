@@ -99,22 +99,10 @@ func (m *model) actionTitle() string {
 		return "Always allow this command?"
 	case a.session:
 		return sessionAsk
-	case a.isEdit() && a.req.Action.Edit.Change != "":
-		return "Change this file?"
-	case a.isEdit():
+	case a.isEdit() && a.req.Action.Edit.Create && a.req.Action.Edit.Change == "":
 		return "Apply this edit?"
-	case a.isMCP():
-		return "Call this MCP tool?"
-	case a.isExtension():
-		return "Call this extension tool?"
-	case a.isRead():
-		return "Read this file?"
-	case a.isSearch():
-		return searchTitle(a.req.Action.Read.Location)
-	case a.req.Action.Background:
-		return "Run this command in the background?"
 	}
-	return "Run this command?"
+	return a.req.Action.AskTitle()
 }
 
 func (m *model) approvalBody() []bodyLine {
@@ -279,23 +267,27 @@ func (m *model) addBatchCall(add, prose func(span, string, lipgloss.Style), call
 	}
 }
 
-func (m *model) addEdit(add func(span, string, lipgloss.Style), change permission.EditChange) {
+func (m *model) addPlace(add addLine, glyph, path, where, target string) {
 	th := m.th
-	path := m.revealLine(change.Path)
-	if path == "" {
-		path = "(no path)"
-	}
-	where := change.Location.Describe()
-	lead := span{glyphEdit + " ", th.command.Bold(true)}
+	lead := span{glyph + " ", th.command.Bold(true)}
 	if cellWidth(path+separator+where) <= m.width-4 {
 		add(lead, path+separator+where, th.plain)
 	} else {
 		add(lead, path, th.plain)
 		add(span{"  ", th.plain}, strings.TrimLeft(separator, " ")+where, th.plain)
 	}
-	if change.Target != "" {
-		add(span{"  ", th.plain}, "leads to "+m.revealLine(change.Target), th.warning)
+	if target != "" {
+		add(span{"  ", th.plain}, "leads to "+m.revealLine(target), th.warning)
 	}
+}
+
+func (m *model) addEdit(add func(span, string, lipgloss.Style), change permission.EditChange) {
+	th := m.th
+	path := m.revealLine(change.Path)
+	if path == "" {
+		path = "(no path)"
+	}
+	m.addPlace(add, glyphEdit, path, change.Location.Describe(), change.Target)
 	none := span{"", th.plain}
 	if change.Change != "" {
 		add(none, "change: "+m.reveal(change.Change), th.plain)

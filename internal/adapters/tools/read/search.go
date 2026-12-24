@@ -138,11 +138,8 @@ func (s *Search) Prepare(_ context.Context, callID string, raw []byte) (domain.P
 }
 
 func decodeSearch(raw []byte) (permission.SearchQuery, string, error) {
-	if len(raw) > maxInputBytes {
-		return permission.SearchQuery{}, "", fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
-	}
 	var in searchInput
-	if err := toolinput.Decode(raw, &in); err != nil {
+	if err := toolinput.Decode(raw, maxInputBytes, &in); err != nil {
 		return permission.SearchQuery{}, "", err
 	}
 	var q permission.SearchQuery

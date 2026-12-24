@@ -118,15 +118,19 @@ func parseIndexed(r io.Reader) (domain.Loaded, error) {
 		if lineNo == 1 {
 			return domain.Loaded{}, fmt.Errorf("%w: line 1: the header is longer than %s", domain.ErrDamaged, conversation.FormatSize(maxIndexedLine))
 		}
-		var prevSeq int64
-		prevID := ""
-		if n := len(loaded.Entries); n > 0 {
-			prevSeq, prevID = loaded.Entries[n-1].Seq, loaded.Entries[n-1].ID
-		}
+		prevSeq, prevID := lastEntry(loaded.Entries)
 		e, err := longEnvelope(lineNo, l, prevSeq, prevID)
 		if err != nil {
 			return domain.Loaded{}, err
 		}
 		loaded.Entries = append(loaded.Entries, e)
 	}
+}
+
+func lastEntry(entries []domain.Entry) (seq int64, id string) {
+	if len(entries) == 0 {
+		return 0, ""
+	}
+	last := entries[len(entries)-1]
+	return last.Seq, last.ID
 }

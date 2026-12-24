@@ -11,6 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -126,7 +127,7 @@ func plainEntries(entries []permission.Entry) string {
 	for _, e := range entries {
 		texts = append(texts, plainEntry(e))
 	}
-	return andList(texts)
+	return conversation.JoinAnd(texts)
 }
 
 func (m *model) answerDefaults(add bool) {

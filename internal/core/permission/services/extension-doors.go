@@ -62,6 +62,10 @@ func (p *Policy) askForExtension(ctx context.Context, req domain.ApprovalRequest
 	if req.OverLimit != "" {
 		return domain.Decision{Allowed: false, Source: domain.SourceExtension, Detail: req.OverLimit, Reason: req.Reason}, nil
 	}
+	return p.askAboutExtension(ctx, req)
+}
+
+func (p *Policy) askAboutExtension(ctx context.Context, req domain.ApprovalRequest) (domain.Decision, error) {
 	if p.cfg.NeverAsks != "" {
 		return domain.Decision{Allowed: false, Source: domain.SourceNoChannel, Detail: detailNobodyAnswers, Reason: req.Reason}, nil
 	}

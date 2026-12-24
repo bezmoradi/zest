@@ -38,7 +38,6 @@ const (
 	nothingWritten    = "nothing was written"
 	doorsNotConfirmed = "doors not confirmed; " + nothingWritten
 	buildNotTrusted   = "build not trusted; " + nothingWritten
-	mibBytes          = 1 << 20
 )
 
 const extensionLong = `Extensions are WebAssembly modules that filter what the model reads from a

@@ -82,12 +82,7 @@ func newEditTool(root string, sanitizer contracts.Sanitizer, paths configs.Paths
 }
 
 func personalAgents(home string) []string {
-	agents := filepath.Join(home, ".agents")
-	dirs := []string{agents}
-	if real, ok := contain.RealPath(agents); ok && real != agents {
-		dirs = append(dirs, real)
-	}
-	return dirs
+	return contain.Spellings(filepath.Join(home, ".agents"))
 }
 
 func rootHoldsHome(root string) bool {
@@ -99,11 +94,7 @@ func rootHoldsHome(root string) bool {
 	if err != nil {
 		return true
 	}
-	homes := []string{filepath.Clean(home)}
-	if real, ok := contain.RealPath(home); ok && real != homes[0] {
-		homes = append(homes, real)
-	}
-	return slices.ContainsFunc(homes, func(h string) bool { return contain.Within(root, h) || contain.UnderByIdentity(h, rootInfo) })
+	return slices.ContainsFunc(contain.Spellings(filepath.Clean(home)), func(h string) bool { return contain.Holds(root, rootInfo, h) })
 }
 
 func autopilotRefused() error {
@@ -116,10 +107,7 @@ func zestFolders(paths configs.Paths) []string {
 		if dir == "" {
 			continue
 		}
-		dirs = append(dirs, dir)
-		if real, ok := contain.RealPath(dir); ok && real != dir {
-			dirs = append(dirs, real)
-		}
+		dirs = append(dirs, contain.Spellings(dir)...)
 	}
 	return dirs
 }

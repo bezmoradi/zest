@@ -232,14 +232,7 @@ func (p *Policy) extensionExec(ctx context.Context, req domain.ApprovalRequest) 
 	if req.Reason == "" {
 		req.Reason = p.holdReason(req, hold)
 	}
-	if p.cfg.NeverAsks != "" {
-		return domain.Decision{Allowed: false, Source: domain.SourceNoChannel, Detail: detailNobodyAnswers, Reason: req.Reason}, nil
-	}
-	d, err := p.ask(ctx, req)
-	if d.Source == domain.SourceNoChannel {
-		d.Detail = detailNobodyAnswers
-	}
-	return d, err
+	return p.askAboutExtension(ctx, req)
 }
 
 func (p *Policy) extensionAsks(c domain.ExtensionCall) bool {

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,7 +9,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/prompters/terminal"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
@@ -67,24 +65,11 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	if err := configs.MakeStatePrivate(cfg.Paths); err != nil {
-		return agentdomain.ExitError, fmt.Errorf("preparing the state folder: %w", err)
-	}
-	if err := configs.MakePrivateIfPresent(cfg.Paths.Config); err != nil {
-		return agentdomain.ExitError, fmt.Errorf("checking the config folder: %w", err)
-	}
-	logger, closeLog, err := newLogger(ctx, cfg, stderr)
+	logger, closeLog, err := openLog(ctx, cfg, stderr)
 	if err != nil {
 		return agentdomain.ExitError, err
 	}
-	defer func() {
-		if cerr := closeLog(); cerr != nil {
-			err = errors.Join(err, cerr)
-			if code == agentdomain.ExitSuccess {
-				code = agentdomain.ExitError
-			}
-		}
-	}()
+	defer func() { failWith(&code, &err, closeLog()) }()
 	if opts.clean {
 		if err := printNotice(stderr, cleanNotice); err != nil {
 			return agentdomain.ExitError, err
@@ -160,14 +145,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return telemetryExit(err), err
 	}
 	defer tel.finish(ctx)
-	defer func() {
-		if terr := finishTrace(tw, stderr, sanitizer); terr != nil {
-			err = errors.Join(err, terr)
-			if code == agentdomain.ExitSuccess {
-				code = agentdomain.ExitError
-			}
-		}
-	}()
+	defer func() { failWith(&code, &err, finishTrace(tw, stderr, sanitizer)) }()
 	secrets := hiddenKeys(ctx, cfg)
 	provider, err := newProvider(cfg, keys, secrets, logger, tracerOf(tw), sanitizer, stderr)
 	if err != nil {
@@ -251,12 +229,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		if stopped > 0 {
 			serr = printNotice(stderr, stoppedShells(stopped))
 		}
-		if serr != nil {
-			err = errors.Join(err, serr)
-			if code == agentdomain.ExitSuccess {
-				code = agentdomain.ExitError
-			}
-		}
+		failWith(&code, &err, serr)
 	}()
 
 	sessions := agentservices.NewSessions(agentservices.SessionDeps{
@@ -364,14 +337,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err := startTrace(tw, started.Header.SessionID, info.Model, cfg.Provider, started.Header.Root); err != nil {
 		return agentdomain.ExitError, err
 	}
-	defer func() {
-		if terr := forgetUnsavedTrace(tw, store, cfg.Paths, started.Header.SessionID); terr != nil {
-			err = errors.Join(err, terr)
-			if code == agentdomain.ExitSuccess {
-				code = agentdomain.ExitError
-			}
-		}
-	}()
+	defer func() { failWith(&code, &err, forgetUnsavedTrace(tw, store, cfg.Paths, started.Header.SessionID)) }()
 	settings.ExploreApprover = exploreApprover(started.Header.Root)
 	settings.Asker = lineQuestioner{prompter: terminal.New(terminal.Config{Sanitizer: sanitizer})}
 	runner, err := sessions.Runner(ctx, started, settings, approver)

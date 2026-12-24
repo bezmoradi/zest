@@ -2,6 +2,7 @@ package configs
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -812,24 +813,19 @@ func show(v any) string {
 }
 
 func PlainList(items []string) string {
-	switch len(items) {
-	case 0:
-		return "nothing"
-	case 1:
-		return items[0]
-	}
-	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
+	return cmp.Or(conversation.JoinAnd(items), "nothing")
 }
 
 func orList(items []string) string {
+	return conversation.JoinOr(goQuoted(items))
+}
+
+func goQuoted(items []string) []string {
 	quoted := make([]string, len(items))
 	for i, s := range items {
-		quoted[i] = fmt.Sprintf("%q", s)
+		quoted[i] = strconv.Quote(s)
 	}
-	if len(quoted) < 2 {
-		return strings.Join(quoted, "")
-	}
-	return strings.Join(quoted[:len(quoted)-1], ", ") + " or " + quoted[len(quoted)-1]
+	return quoted
 }
 
 func sortedKeys[V any](table map[string]V) []string {

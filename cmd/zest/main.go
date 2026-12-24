@@ -221,6 +221,16 @@ func (k *killSwitch) wait(w io.Writer) error {
 	return err
 }
 
+func failWith(code *int, err *error, cause error) {
+	if cause == nil {
+		return
+	}
+	*err = errors.Join(*err, cause)
+	if *code == agentdomain.ExitSuccess {
+		*code = agentdomain.ExitError
+	}
+}
+
 func exitWith(code int, stderr io.Writer, text string) int {
 	if err := printNotice(stderr, text); err != nil && code == agentdomain.ExitSuccess {
 		return agentdomain.ExitError
@@ -309,10 +319,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int) {
 	}()
 
 	exitCode := agentdomain.ExitSuccess
-	root, err := newRootCommand(stdin, stdout, stderr, &exitCode, kills)
-	if err != nil {
-		return exitWith(agentdomain.ExitError, stderr, err.Error())
-	}
+	root := newRootCommand(stdin, stdout, stderr, &exitCode, kills)
 	help := &failureRecorder{to: stdout}
 	root.SetOut(help)
 	root.SetArgs(args)

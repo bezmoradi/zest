@@ -136,7 +136,6 @@ type DoorModelMessage struct {
 }
 
 type DoorModel struct {
-	Entry     string
 	System    string
 	Messages  []DoorModelMessage
 	MaxTokens int
@@ -585,7 +584,6 @@ func RecordText(text string) string {
 }
 
 type DoorLine struct {
-	Entry   string
 	Text    string
 	Refused bool
 }

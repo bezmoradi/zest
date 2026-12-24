@@ -4,8 +4,6 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/lipgloss/v2"
-
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -21,19 +19,12 @@ type exploreStart struct {
 
 func (m *model) commitExploreCall(callID string, a permission.Action) {
 	m.explores[callID] = exploreStart{costless: a.HelperOp == permission.HelperClose}
-	m.commit(func() string {
-		var lines []string
-		add := func(lead span, text string, style lipgloss.Style) {
-			for _, l := range m.exactLines(lead, text, style) {
-				lines = append(lines, spans(append([]span{l.lead}, l.parts...)...))
-			}
-		}
+	m.commitExact(func(add addLine) {
 		text := a.HelperLabel()
 		if a.HelperOp != permission.HelperClose {
 			text += " " + m.reveal(a.Question)
 		}
 		add(span{glyphExplore + " ", m.th.command.Bold(true)}, text, m.th.command)
-		return strings.Join(lines, "\n")
 	})
 }
 

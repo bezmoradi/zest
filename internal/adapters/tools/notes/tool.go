@@ -55,11 +55,8 @@ func (t *Tool) Spec() conversation.ToolSpec {
 }
 
 func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
-	if len(raw) > maxInputBytes {
-		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
-	}
 	var in input
-	if err := toolinput.Decode(raw, &in); err != nil {
+	if err := toolinput.Decode(raw, maxInputBytes, &in); err != nil {
 		return domain.PreparedCall{}, err
 	}
 	if in.Text == nil {

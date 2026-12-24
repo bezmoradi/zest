@@ -24,23 +24,30 @@ var userFields = map[string][]string{
 	domain.DoorUserAsk:  {"question", "choices"},
 }
 
-func (d *doorCall) user(ctx context.Context, data []byte) doorAnswer {
+func decodeOp(data []byte, req any, op *string, opFields map[string][]string, choices string) *domain.DoorError {
 	var fields map[string]jsontext.Value
 	if err := json.Unmarshal(data, &fields); err != nil {
-		return badRequest(err)
+		return badRequest(err).err
 	}
-	var req userRequest
-	if err := strict(data, &req); err != nil {
-		return badRequest(err)
+	if err := strict(data, req); err != nil {
+		return badRequest(err).err
 	}
-	allowed, ok := userFields[req.Op]
+	allowed, ok := opFields[*op]
 	if !ok {
-		return refused(domain.DoorBadRequest, "op must be show or ask")
+		return refused(domain.DoorBadRequest, "%s", choices).err
 	}
 	for name := range fields {
 		if name != "op" && !slices.Contains(allowed, name) {
-			return refused(domain.DoorBadRequest, "%s isn't a field of %s", name, req.Op)
+			return refused(domain.DoorBadRequest, "%s isn't a field of %s", name, *op).err
 		}
+	}
+	return nil
+}
+
+func (d *doorCall) user(ctx context.Context, data []byte) doorAnswer {
+	var req userRequest
+	if problem := decodeOp(data, &req, &req.Op, userFields, "op must be show or ask"); problem != nil {
+		return doorAnswer{err: problem}
 	}
 	if req.Op == domain.DoorUserShow {
 		return d.userShow(ctx, req)

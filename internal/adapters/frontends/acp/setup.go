@@ -124,12 +124,10 @@ func (a *Agent) register(s *sess) error {
 	return nil
 }
 
-func (a *Agent) unregister(id string) *sess {
+func (a *Agent) unregister(id string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	s := a.sessions[id]
 	delete(a.sessions, id)
-	return s
 }
 
 func (a *Agent) newSession(ctx context.Context, params jsontext.Value) (any, error) {

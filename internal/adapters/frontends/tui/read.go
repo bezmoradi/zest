@@ -13,13 +13,6 @@ func (a *pendingApproval) isRead() bool {
 	return a.kind == promptApproval && !a.batch && a.req.Action.Kind == permission.ActionRead
 }
 
-func searchTitle(where permission.Location) string {
-	if where == permission.LocationOutside {
-		return "Search outside the project?"
-	}
-	return "Search inside the project?"
-}
-
 func (a *pendingApproval) isSearch() bool {
 	return a.kind == promptApproval && !a.batch && a.req.Action.Kind == permission.ActionSearch
 }
@@ -42,16 +35,7 @@ func (m *model) addSearch(add func(span, string, lipgloss.Style), action permiss
 	read := action.Read
 	path := m.revealLine(read.Shown)
 	where := read.Where()
-	lead := span{glyphRead + " ", th.command.Bold(true)}
-	if cellWidth(path+separator+where) <= m.width-4 {
-		add(lead, path+separator+where, th.plain)
-	} else {
-		add(lead, path, th.plain)
-		add(span{"  ", th.plain}, strings.TrimLeft(separator, " ")+where, th.plain)
-	}
-	if read.Linked {
-		add(span{"  ", th.plain}, "leads to "+m.revealLine(read.Real), th.warning)
-	}
+	m.addPlace(add, glyphRead, path, where, linkedFile(read))
 	add(span{"  ", th.plain}, m.revealLine(action.Search.Describe("")), th.muted)
 }
 
@@ -74,15 +58,13 @@ func (m *model) addRead(add func(span, string, lipgloss.Style), read permission.
 	th := m.th
 	path := m.revealLine(read.Shown)
 	where := read.Where()
-	lead := span{glyphRead + " ", th.command.Bold(true)}
-	if cellWidth(path+separator+where) <= m.width-4 {
-		add(lead, path+separator+where, th.plain)
-	} else {
-		add(lead, path, th.plain)
-		add(span{"  ", th.plain}, strings.TrimLeft(separator, " ")+where, th.plain)
-	}
-	if read.Linked {
-		add(span{"  ", th.plain}, "leads to "+m.revealLine(read.Real), th.warning)
-	}
+	m.addPlace(add, glyphRead, path, where, linkedFile(read))
 	add(span{"  ", th.plain}, read.Range(), th.muted)
+}
+
+func linkedFile(read permission.FileRead) string {
+	if !read.Linked {
+		return ""
+	}
+	return read.Real
 }

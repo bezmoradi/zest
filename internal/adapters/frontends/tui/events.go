@@ -346,13 +346,19 @@ func (m *model) commitAssistant(text, mark string, skip int) {
 }
 
 func (m *model) commitCommand(command string) {
+	m.commitExact(func(add addLine) { m.addCommand(add, command) })
+}
+
+type addLine = func(lead span, text string, style lipgloss.Style)
+
+func (m *model) commitExact(draw func(add addLine)) {
 	m.commit(func() string {
 		var lines []string
-		m.addCommand(func(lead span, text string, style lipgloss.Style) {
+		draw(func(lead span, text string, style lipgloss.Style) {
 			for _, l := range m.exactLines(lead, text, style) {
 				lines = append(lines, spans(append([]span{l.lead}, l.parts...)...))
 			}
-		}, command)
+		})
 		return strings.Join(lines, "\n")
 	})
 }
@@ -513,10 +519,7 @@ func (m *model) commitEndReason(end agentdomain.RunEnd) {
 		if message != "" {
 			text += ": " + message
 		}
-		m.commit(func() string {
-			lines := wrapLines(text, m.width-2)
-			return strings.Join(gutter(span{glyphError + " ", m.th.danger.Bold(true)}, "  ", lines, m.th.danger), "\n")
-		})
+		m.commitError(text)
 	}
 }
 

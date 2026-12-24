@@ -24,7 +24,6 @@ const (
 )
 
 type arrayUpdate struct {
-	key   string
 	edit  func(old User, data []byte, blank bool) ([]byte, error)
 	holds func(old, updated User) bool
 }
@@ -37,7 +36,6 @@ func AddAllow(path string, entries []permission.Entry) (User, int, error) {
 	}
 	var added []permission.Entry
 	user, err := updateArray(path, arrayUpdate{
-		key: "allow",
 		edit: func(old User, data []byte, blank bool) ([]byte, error) {
 			list := old.Allowlist()
 			for _, e := range entries {
@@ -90,7 +88,6 @@ func addToolEntry[E comparable](path string, l toolList[E], entry E) (User, perm
 	kind := permission.EffectAllowlistHad
 	index := -1
 	user, err := updateArray(path, arrayUpdate{
-		key: l.key,
 		edit: func(old User, data []byte, blank bool) ([]byte, error) {
 			list := l.entries(old)
 			index = slices.IndexFunc(list, func(e E) bool { return l.tool(e) == l.tool(entry) })
@@ -285,7 +282,6 @@ func entryLines(entries []permission.Entry) string {
 }
 
 type allowSite struct {
-	inTable  bool
 	hasTable bool
 	tableEnd int
 	open     int
@@ -332,7 +328,6 @@ func locateArray(data []byte, key string) (allowSite, error) {
 				return site, err
 			}
 			site.found, site.open, site.close = true, open, end-1
-			site.inTable = slices.Equal(table, []string{"permissions"})
 		}
 	}
 	if err := p.Error(); err != nil {

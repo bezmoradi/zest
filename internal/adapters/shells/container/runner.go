@@ -618,25 +618,18 @@ func checkGuarded(given, root string, cfg Config) error {
 			inside = contain.UnderByIdentity(root, info)
 		}
 		if inside {
-			return refuse("the session root %s is inside %s, one of Zest's own folders, where an isolated command could rewrite session journals or settings; start Zest in the project's own folder", root, shownPath(g))
+			return refuse("the session root %s is inside %s, one of Zest's own folders, where an isolated command could rewrite session journals or settings; start Zest in the project's own folder", root, contain.RealOrGiven(g))
 		}
 	}
 	return nil
 }
 
 func guardedRelation(root string, rootInfo fs.FileInfo, guarded, isWhat, holdsWhy string) string {
-	shown := shownPath(guarded)
+	shown := contain.RealOrGiven(guarded)
 	if info, err := os.Stat(guarded); err == nil && os.SameFile(rootInfo, info) {
 		return shown + " is " + isWhat
 	}
 	return root + " holds " + shown + ", " + holdsWhy
-}
-
-func shownPath(path string) string {
-	if real, ok := contain.RealPath(path); ok {
-		return real
-	}
-	return path
 }
 
 func checkNotRepository(root string) error {

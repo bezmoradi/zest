@@ -66,6 +66,24 @@ func RealPath(path string) (string, bool) {
 	return NewResolver().RealPath(path)
 }
 
+func RealOrGiven(path string) string {
+	if real, ok := RealPath(path); ok {
+		return real
+	}
+	return path
+}
+
+func Spellings(path string) []string {
+	if real, ok := RealPath(path); ok && real != path {
+		return []string{path, real}
+	}
+	return []string{path}
+}
+
+func Holds(root string, rootInfo fs.FileInfo, path string) bool {
+	return Within(root, path) || UnderByIdentity(path, rootInfo)
+}
+
 func Exists(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil

@@ -38,15 +38,7 @@ func (m *model) commitMCPCall(callID string, call permission.MCPCall) {
 		m.mcpCalls = map[string]permission.MCPCall{}
 	}
 	m.mcpCalls[callID] = call
-	m.commit(func() string {
-		var lines []string
-		m.addMCPCall(func(lead span, text string, style lipgloss.Style) {
-			for _, l := range m.exactLines(lead, text, style) {
-				lines = append(lines, spans(append([]span{l.lead}, l.parts...)...))
-			}
-		}, call)
-		return strings.Join(lines, "\n")
-	})
+	m.commitExact(func(add addLine) { m.addMCPCall(add, call) })
 }
 
 func (m *model) addMCPCall(add func(span, string, lipgloss.Style), call permission.MCPCall) {

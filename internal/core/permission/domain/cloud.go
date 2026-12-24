@@ -334,14 +334,14 @@ func (c cloudCall) given(options ...string) bool {
 	return false
 }
 
-func (c cloudCall) only(option string, values []string) bool {
+func (c cloudCall) dryRun() bool {
 	if len(c.ops) == 0 || slices.Contains(c.tool.runsRest, c.op(0)) {
 		return false
 	}
 	cleared := false
 	for i, a := range c.args {
-		if name, value, _ := strings.Cut(opening(a), "="); name == option {
-			cleared = slices.Contains(values, value) && (cleared || c.isOption(i))
+		if name, value, _ := strings.Cut(opening(a), "="); name == "--dry-run" {
+			cleared = slices.Contains(dryRunValues, value) && (cleared || c.isOption(i))
 		}
 	}
 	return cleared
@@ -355,7 +355,7 @@ func judgeTerraform(c cloudCall) cloudVerdict {
 }
 
 func judgeKubectl(c cloudCall) cloudVerdict {
-	if c.empty() || c.names(0, kubectlReads) || c.names(1, kubectlGroupReads[c.op(0)]) || c.only("--dry-run", dryRunValues) {
+	if c.empty() || c.names(0, kubectlReads) || c.names(1, kubectlGroupReads[c.op(0)]) || c.dryRun() {
 		return cloudReads
 	}
 	return c.changesUnlessUnread()
@@ -365,7 +365,7 @@ func judgeHelm(c cloudCall) cloudVerdict {
 	switch {
 	case c.names(0, helmPlugins):
 		return c.addsOnUnless(helmPluginReads)
-	case c.empty(), c.names(0, helmReads), c.only("--dry-run", dryRunValues):
+	case c.empty(), c.names(0, helmReads), c.dryRun():
 		return cloudReads
 	}
 	return c.changesUnlessUnread()
@@ -391,7 +391,7 @@ func judgeGitHub(c cloudCall) cloudVerdict {
 	case group == "issue" && c.names(1, []string{"develop"}) && c.given("-l", "--list"):
 		return cloudReads
 	case c.empty(), c.names(0, ghReads), c.names(1, ghListed[group]), group == "repo" && c.names(2, ghKept[c.op(1)]),
-		group == "pr" && c.names(1, []string{"create"}) && c.only("--dry-run", dryRunValues),
+		group == "pr" && c.names(1, []string{"create"}) && c.dryRun(),
 		known && c.certain(0) && (len(c.ops) == 1 && !c.open() || c.names(1, ghShared) || c.names(1, own)):
 		return cloudReads
 	}

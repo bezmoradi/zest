@@ -87,7 +87,6 @@ type funcType struct {
 type importEntry struct {
 	module string
 	name   string
-	kind   byte
 	typeOf uint32
 }
 
@@ -104,7 +103,6 @@ type moduleInfo struct {
 	memories      int
 	initialPages  uint32
 	exports       []exportEntry
-	codeBytes     int
 	bodies        int
 	functionNames uint32
 }
@@ -384,7 +382,7 @@ func (m *moduleInfo) importSection(r *reader) error {
 		if err != nil {
 			return err
 		}
-		m.imports = append(m.imports, importEntry{module: module, name: name, kind: kind, typeOf: typeOf})
+		m.imports = append(m.imports, importEntry{module: module, name: name, typeOf: typeOf})
 	}
 	return nil
 }
@@ -637,7 +635,6 @@ func (m *moduleInfo) codeSection(r *reader) error {
 	if len(r.data) > maxCodeBytes {
 		return refuse("the module's code section is %s bytes; ABI 1 allows at most %s (8 MiB)", permission.GroupDigits(uint64(len(r.data))), permission.GroupDigits(maxCodeBytes))
 	}
-	m.codeBytes = len(r.data)
 	n, err := r.count("function bodies", maxFunctions)
 	if err != nil {
 		return err

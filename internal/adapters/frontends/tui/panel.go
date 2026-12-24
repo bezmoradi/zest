@@ -219,24 +219,9 @@ func (m *model) listed(choices []settingChoice, value, what string) bool {
 			names = append(names, m.reveal(c.value))
 		}
 	}
-	text := fmt.Sprintf("%s %s isn't on the list; choose %s", what, m.reveal(value), orList(names))
+	text := fmt.Sprintf("%s %s isn't on the list; choose %s", what, m.reveal(value), conversation.JoinOr(names))
 	m.commitWrapped(span{glyphError + " ", m.th.danger.Bold(true)}, text, m.th.danger)
 	return false
-}
-
-func orList(items []string) string {
-	return joinList(items, " or ")
-}
-
-func andList(items []string) string {
-	return joinList(items, " and ")
-}
-
-func joinList(items []string, last string) string {
-	if len(items) < 2 {
-		return strings.Join(items, "")
-	}
-	return strings.Join(items[:len(items)-1], ", ") + last + items[len(items)-1]
 }
 
 func (m *model) settingRows() []settingRow {
@@ -427,14 +412,8 @@ func (m *model) openSetting(kind settingKind) {
 		p.title = "Fork from a prompt"
 		p.note = "a new session starts with the conversation before the prompt you choose"
 	case settingSession:
-		mine, err := m.folderSessions()
-		if err != nil {
-			m.commitError("couldn't list the sessions: " + m.sanitize(err.Error()))
-			return
-		}
-		shown := shortPath(m.reveal(m.session.Info.Root), m.home)
+		mine, shown := m.folderSessions()
 		if len(mine) == 0 {
-			m.commitInfo([]span{{"no saved sessions in ", m.th.muted}, {shown, m.th.plain}})
 			return
 		}
 		p.choices = m.sessionChoices(mine)

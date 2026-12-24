@@ -693,7 +693,7 @@ func (u *unwrapper) rebase(call Call, given gitWords) bool {
 }
 
 func (u *unwrapper) submodule(call Call, rest []string) bool {
-	rest = afterOptions(rest, foreachOptions)
+	rest = afterForeachOptions(rest)
 	if len(rest) > 0 && rest[0] != "foreach" {
 		return false
 	}
@@ -701,7 +701,7 @@ func (u *unwrapper) submodule(call Call, rest []string) bool {
 	if len(rest) == 0 {
 		return false
 	}
-	if rest = afterOptions(rest[1:], foreachOptions); len(rest) == 0 {
+	if rest = afterForeachOptions(rest[1:]); len(rest) == 0 {
 		return true
 	}
 	call.Place = call.Enter()
@@ -720,8 +720,8 @@ func (u *unwrapper) submodule(call Call, rest []string) bool {
 	return false
 }
 
-func afterOptions(words, options []string) []string {
-	for len(words) > 0 && slices.Contains(options, words[0]) {
+func afterForeachOptions(words []string) []string {
+	for len(words) > 0 && slices.Contains(foreachOptions, words[0]) {
 		words = words[1:]
 	}
 	return words
