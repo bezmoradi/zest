@@ -412,14 +412,8 @@ func (m *model) openSetting(kind settingKind) {
 		p.title = "Fork from a prompt"
 		p.note = "a new session starts with the conversation before the prompt you choose"
 	case settingSession:
-		mine, err := m.folderSessions()
-		if err != nil {
-			m.commitError("couldn't list the sessions: " + m.sanitize(err.Error()))
-			return
-		}
-		shown := shortPath(m.reveal(m.session.Info.Root), m.home)
+		mine, shown := m.folderSessions()
 		if len(mine) == 0 {
-			m.commitInfo([]span{{"no saved sessions in ", m.th.muted}, {shown, m.th.plain}})
 			return
 		}
 		p.choices = m.sessionChoices(mine)

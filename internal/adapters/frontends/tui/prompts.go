@@ -267,23 +267,27 @@ func (m *model) addBatchCall(add, prose func(span, string, lipgloss.Style), call
 	}
 }
 
-func (m *model) addEdit(add func(span, string, lipgloss.Style), change permission.EditChange) {
+func (m *model) addPlace(add addLine, glyph, path, where, target string) {
 	th := m.th
-	path := m.revealLine(change.Path)
-	if path == "" {
-		path = "(no path)"
-	}
-	where := change.Location.Describe()
-	lead := span{glyphEdit + " ", th.command.Bold(true)}
+	lead := span{glyph + " ", th.command.Bold(true)}
 	if cellWidth(path+separator+where) <= m.width-4 {
 		add(lead, path+separator+where, th.plain)
 	} else {
 		add(lead, path, th.plain)
 		add(span{"  ", th.plain}, strings.TrimLeft(separator, " ")+where, th.plain)
 	}
-	if change.Target != "" {
-		add(span{"  ", th.plain}, "leads to "+m.revealLine(change.Target), th.warning)
+	if target != "" {
+		add(span{"  ", th.plain}, "leads to "+m.revealLine(target), th.warning)
 	}
+}
+
+func (m *model) addEdit(add func(span, string, lipgloss.Style), change permission.EditChange) {
+	th := m.th
+	path := m.revealLine(change.Path)
+	if path == "" {
+		path = "(no path)"
+	}
+	m.addPlace(add, glyphEdit, path, change.Location.Describe(), change.Target)
 	none := span{"", th.plain}
 	if change.Change != "" {
 		add(none, "change: "+m.reveal(change.Change), th.plain)

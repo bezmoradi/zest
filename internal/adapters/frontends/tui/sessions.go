@@ -296,8 +296,7 @@ func closeSession(s Session) error {
 
 func (m *model) commitError(text string) {
 	m.commit(func() string {
-		lines := wrapLines(text, m.width-2)
-		return strings.Join(gutter(span{glyphError + " ", m.th.danger.Bold(true)}, "  ", lines, m.th.danger), "\n")
+		return strings.Join(problemRows(m.th, text, m.width), "\n")
 	})
 }
 
@@ -352,14 +351,8 @@ func (m *model) sessionsCommand(args []string) {
 		m.commitUsage("usage: /sessions, with no arguments")
 		return
 	}
-	mine, err := m.folderSessions()
-	if err != nil {
-		m.commitError("couldn't list the sessions: " + m.sanitize(err.Error()))
-		return
-	}
-	shown := shortPath(m.reveal(m.session.Info.Root), m.home)
+	mine, shown := m.folderSessions()
 	if len(mine) == 0 {
-		m.commitInfo([]span{{"no saved sessions in ", m.th.muted}, {shown, m.th.plain}})
 		return
 	}
 	rows := make([]reportRow, 0, len(mine))
@@ -377,18 +370,22 @@ func (m *model) sessionsCommand(args []string) {
 	m.commitReport(report{heading: "Sessions in " + shown, groups: [][]reportRow{rows}, closing: "/resume <id> switches to one"})
 }
 
-func (m *model) folderSessions() ([]session.Summary, error) {
+func (m *model) folderSessions() (mine []session.Summary, folder string) {
 	all, err := m.sessions.List()
 	if err != nil {
-		return nil, err
+		m.commitError("couldn't list the sessions: " + m.sanitize(err.Error()))
+		return nil, ""
 	}
-	var mine []session.Summary
+	folder = shortPath(m.reveal(m.session.Info.Root), m.home)
 	for _, s := range all {
 		if s.Root == m.session.Info.Root || (s.Root == "" && s.Unreadable != "") {
 			mine = append(mine, s)
 		}
 	}
-	return mine, nil
+	if len(mine) == 0 {
+		m.commitInfo([]span{{"no saved sessions in ", m.th.muted}, {folder, m.th.plain}})
+	}
+	return mine, folder
 }
 
 func (m *model) sessionCols(s session.Summary) []string {
