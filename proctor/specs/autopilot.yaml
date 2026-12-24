@@ -473,6 +473,75 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: r4p-01-print-holds-zest-commands-that-act-for-you
+    name: "under --autopilot zest update, key rm, sessions rm, mcp login and mcp logout ask, each with its own reason, also behind env and bash -c, by a full path and with --config, and none of them runs, while sessions list, key status, mcp list and the help of a command that would ask run"
+    steps:
+      - id: stand-in
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r4p01-${run.id}/work/bin/zest", "#!/bin/sh\necho \"$*\" >>ran.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: runnable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/r4p01-${run.id}/work/bin/zest", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder
+        do: zest.run
+        with: { command: config-home, args: [path] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["/run/home/"] } }
+        save: { run: { from: $.stdout_text, capture: '(/[^\n]*/run)/home/' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "PATH=./bin:/usr/bin:/bin zest update" } } }
+                  - { tool_use: { name: bash, input: { command: "ZEST_RELEASES_URL=https://example.invalid/latest bin/zest update" } } }
+                  - { tool_use: { name: bash, input: { command: "${run}/project/r4p01-${run.id}/work/bin/zest key rm" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest key --config c.toml rm" } } }
+                  - { tool_use: { name: bash, input: { command: "env X=1 bin/zest sessions rm abc123" } } }
+                  - { tool_use: { name: bash, input: { command: "bash -c 'bin/zest mcp login files'" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest --config ./c.toml mcp logout files" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest sessions $VERB abc123" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest $GROUP rm" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest sessions list" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest key status" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest --config ./c.toml mcp list" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest update --help" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest key rm -h" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest help sessions rm" } } }
+            - { anthropic: { text: "Zest commands for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["r4p01-${run.id}", work, "Tidy Zest for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Zest commands for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it replaces the zest program: zest update;"
+              - "autopilot asks: it replaces the zest program: bin/zest update;"
+              - "/work/bin/zest key rm\n  denied (no-approval-channel): autopilot asks: it deletes your saved API key: "
+              - "autopilot asks: it deletes your saved API key: bin/zest key --config c.toml rm;"
+              - "autopilot asks: it deletes a saved session: bin/zest sessions rm abc123;"
+              - "autopilot asks: it signs in to an MCP server: bin/zest mcp login files;"
+              - "autopilot asks: it deletes the sign-in of an MCP server: bin/zest --config ./c.toml mcp logout files;"
+              - "autopilot asks: a zest command with a word Zest can't read: bin/zest sessions $VERB abc123;"
+              - "autopilot asks: a zest command with a word Zest can't read: bin/zest $GROUP rm;"
+      - id: only-harmless-ran
+        do: files.read
+        with: { root: project, path: "r4p01-${run.id}/work/ran.txt" }
+        expect:
+          equal: { $.text: "sessions list\nkey status\n--config ./c.toml mcp list\nupdate --help\nkey rm -h\nhelp sessions rm\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
   - id: ap-40-builds-formatters-and-installs-run
     name: "under --autopilot package installs, builds, tests and formatters run without asking, while a delete outside the project beside them asks"
     steps:

@@ -1178,3 +1178,71 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.count: 5, $.unmatched: 0 } }
+
+  - id: r4p-02-zest-update-once-or-deny
+    name: "with --print on a terminal and autopilot off, a zest update prompt says that it replaces the zest program and offers only yes once and no, so no kept answer lets it run later; a there is refused with the usual retry line until n denies it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "missing-r4p02-${run.id}/zest update" } } } }
+            - { anthropic: { text: "Update declined for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Update for ${run.id}"], env: { ZEST_HOME: "${state}/r4p02-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["zest update", "  why:     asks: it replaces the zest program\r\n", "Allow? [y]es once / [n]o or Enter:"] }
+          excludes: { $.stdout_text: ["[a]lways", "[s]"] }
+      - id: always
+        do: zest.stdin
+        on: tty
+        with: { text: "a\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: refused
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*Please answer y or n\.\r?\nAllow\? \[y\]es once / \[n\]o or Enter: .*' }
+          excludes: { $.stdout_text: "adds:" }
+      - id: deny
+        do: zest.stdin
+        on: tty
+        with: { text: "n\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["Update declined for ${run.id}.", "zest-exit=0"] }
+      - id: nothing-kept
+        do: files.read
+        with: { root: state, path: "r4p02-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (denied)" }
