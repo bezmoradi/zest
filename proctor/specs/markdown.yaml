@@ -140,12 +140,83 @@ tables:
         - "| A | B | C | D |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |\n| 5 | 6 | 7 | 8 |"
         - 'A: 1\n  B: 2\n  C: 3\n  D: 4\n\n  A: 5\n  B: 6\n  C: 7\n  D: 8'
         - ["|---", "| 1"]
+      - - r4v-05-open-backticks
+        - open-backticks
+        - "100"
+        - "One *``b*c` end"
+        - 'One ``bc` end'
+        - ["*"]
+      - - r4v-07-open-backticks-in-a-link
+        - open-backticks-in-a-link
+        - "100"
+        - "See [a``b`c]`](x) end"
+        - 'See a``bc\] \(x\) end'
+        - ["[a"]
       - - md-029-table-emoji-width
         - table-emoji-width
         - "100"
         - "| Sev | Note |\n|---|---|\n| \u26A0\uFE0F | warn |\n| \u26A0 | bare |\n| \u00D7 | fail |\n| \u2714\uFE0F | done |"
         - 'Sev │ Note\n  ────┼─────\n  ⚠\x{FE0F}  │ warn\n  ⚠   │ bare\n  ×   │ fail\n  ✔\x{FE0F}  │ done'
         - ["|---", "| bare"]
+
+  - id: r4v-04-many-links-in-a-paragraph
+    name: a paragraph of thousands of brackets, links or images, open, nested or with code in them, or behind a web address, is shown to the end of the answer within seconds, with what never closes as text
+    steps:
+      - id: text
+        do: zest.run
+        with: { command: read-fixture, args: ["open-links-${row.shape}", "r4v04-${run.id}-${row.shape}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Finished r4v04-${run.id}-${row.shape}-end." }
+        save: { answer: $.stdout_text }
+      - id: text-file
+        do: files.read
+        with: { root: project, path: "r4v04-${run.id}-${row.shape}/answer.md" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "${answer}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Show ${row.shape} for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: shown-to-the-end
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["${row.shown}", "Finished r4v04-${run.id}-${row.shape}-end."] }
+      - id: one-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Show ${row.shape} for ${run.id}" }
+    columns: [case, shape, shown]
+    rows:
+      - [r4v-04-brackets, brackets, "[word1 [word2 "]
+      - [r4v-04-addresses, addresses, "[a1](x[a2](x"]
+      - [r4v-04-images, images, "![word1 ![word2 "]
+      - [r4v-04-code, code, "*word1 "]
+      - [r4v-04-nested, nested, "(x)"]
+      - [r4v-06-address-end, address-end, "https://example.com/"]
 
 scenarios:
   - id: md-013-streamed

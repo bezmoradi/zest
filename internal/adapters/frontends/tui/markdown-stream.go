@@ -25,7 +25,7 @@ func takesInlineMarks(b mdBlock) bool {
 
 func openMarks(text string) (int, string) {
 	var open []string
-	unclosed := map[string]bool{}
+	marks := readMarks(text)
 	closers := func() string {
 		out := slices.Clone(open)
 		slices.Reverse(out)
@@ -37,8 +37,8 @@ func openMarks(text string) (int, string) {
 			i += 2
 			continue
 		case '`':
-			if _, n, ok := codeSpan(text[i:]); ok {
-				i += n
+			if end := marks.places[i].codeEnd; end != unclosed {
+				i = end
 				continue
 			}
 			run := runLength(text[i:], c)
@@ -47,8 +47,8 @@ func openMarks(text string) (int, string) {
 			}
 			return len(text), strings.Repeat("`", run) + closers()
 		case '*':
-			if _, n, _, ok := emphasis(text, i, unclosed); ok {
-				i += n
+			if _, end, _, ok := marks.emphasis(i, len(text)); ok {
+				i = end
 				continue
 			}
 			run := runLength(text[i:], c)
