@@ -124,11 +124,8 @@ func (c *Command) unknownField(key string) error {
 }
 
 func (c *Command) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
-	if len(raw) > maxInputBytes {
-		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
-	}
 	var values map[string]*string
-	if err := toolinput.Decode(raw, &values); err != nil {
+	if err := toolinput.Decode(raw, maxInputBytes, &values); err != nil {
 		return domain.PreparedCall{}, err
 	}
 	if values == nil {

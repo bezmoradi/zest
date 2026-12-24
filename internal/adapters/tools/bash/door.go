@@ -46,12 +46,8 @@ func (d *DoorCommands) Run(ctx context.Context, c domain.DoorCommand) (domain.Do
 	}
 	return domain.DoorCommandResult{
 		ExitCode: res.ExitCode, Signal: res.Signal, TimedOut: res.TimedOut, Cancelled: res.Cancelled, Duration: res.Duration,
-		Stdout: captured(res.Stdout), Stderr: captured(res.Stderr),
+		Stdout: rawStream(res.Stdout), Stderr: rawStream(res.Stderr),
 	}, nil
-}
-
-func captured(c execution.Captured) domain.RawStream {
-	return domain.RawStream{Head: string(c.Head), Tail: string(c.Tail), Total: c.Total}
 }
 
 func unmovedFolder(root, dir string) error {

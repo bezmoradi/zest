@@ -149,11 +149,8 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 }
 
 func decode(raw []byte) (permission.FileRead, error) {
-	if len(raw) > maxInputBytes {
-		return permission.FileRead{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), maxInputBytes)
-	}
 	var in input
-	if err := toolinput.Decode(raw, &in); err != nil {
+	if err := toolinput.Decode(raw, maxInputBytes, &in); err != nil {
 		return permission.FileRead{}, err
 	}
 	switch {

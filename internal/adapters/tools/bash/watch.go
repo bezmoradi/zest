@@ -205,11 +205,8 @@ type watchInput struct {
 }
 
 func (t *WatchTool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
-	if len(raw) > shellInputBytes {
-		return domain.PreparedCall{}, fmt.Errorf("the input is %d bytes, over the %d-byte limit", len(raw), shellInputBytes)
-	}
 	var in watchInput
-	if err := toolinput.Decode(raw, &in); err != nil {
+	if err := toolinput.Decode(raw, shellInputBytes, &in); err != nil {
 		return domain.PreparedCall{}, err
 	}
 	if in.ID == nil {
