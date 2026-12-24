@@ -1192,7 +1192,7 @@ scenarios:
         expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n\n[ui]\nverbosity = \"normal\"\n" } }
 
   - id: cs-62-two-broken-keys-repaired
-    name: "a config file with a wrong agent.max_turns and an explore.model of the other provider is repaired one key after the other: agent.max_turns first at once, and whoever starts with explore.model is told to correct agent.max_turns, which then works"
+    name: "a config file with a wrong agent.max_turns and an explore.model of the other provider is repaired one key after the other: agent.max_turns first at once, or explore.model first, which is saved with a warning that names agent.max_turns, and agent.max_turns after it"
     steps:
       - id: state
         do: zest.run
@@ -1227,27 +1227,21 @@ scenarios:
         do: zest.run
         with: { command: config-set, args: ["explore.model", "claude-haiku-5-5"], env: { ZEST_HOME: "${state}/keys/cs62-${run.id}" } }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "agent.max_turns must be a whole number of model replies from 0 (no limit) to 10000, got -1; nothing was written\n" }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Set explore.model = \"claude-haiku-5-5\" in ", $.stderr_text: "agent.max_turns must be a whole number of model replies from 0 (no limit) to 10000, got -1\n" }
       - id: turns-as-told
         do: zest.run
         with: { command: config-unset, args: ["agent.max_turns"], env: { ZEST_HOME: "${state}/keys/cs62-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
           contains: { $.stdout_text: "Removed agent.max_turns from " }
-      - id: explore-after
-        do: zest.run
-        with: { command: config-set, args: ["explore.model", "claude-haiku-5-5"], env: { ZEST_HOME: "${state}/keys/cs62-${run.id}" } }
-        expect:
-          equal: { $.exit_code: 0, $.stderr_text: "" }
-          contains: { $.stdout_text: "Set explore.model = \"claude-haiku-5-5\" in " }
       - id: repaired-again
         do: files.read
         with: { root: state, path: "keys/cs62-${run.id}/config.toml" }
         expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[agent]\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
 
   - id: cs-63-unknown-provider-and-wrong-explore-model-repaired
-    name: "a config file with a provider Zest doesn't have, or one that isn't text, and an explore.model of neither provider is repaired one key after the other: whoever starts with explore.model is told to correct provider.name, which then works, set or unset, and so does explore.model after it"
+    name: "a config file with a provider Zest doesn't have, or one that isn't text, and an explore.model of neither provider is repaired one key after the other: explore.model first, which is saved with a warning that names provider.name, or provider.name first, set or unset, and explore.model after it"
     steps:
       - id: state
         do: zest.run
@@ -1262,8 +1256,12 @@ scenarios:
         do: zest.run
         with: { command: config-unset, args: ["explore.model"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
         expect:
-          equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: "provider.name \"opnai\" is not a provider this Zest has" }
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Removed explore.model from ", $.stderr_text: "provider.name \"opnai\" is not a provider this Zest has" }
+      - id: wrong-again
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs63-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"opnai\"\n\n[explore]\nmodel = \"claude-haiku-4-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: provider-as-told
         do: zest.run
         with: { command: config-set, args: ["provider.name", "openai"], env: { ZEST_HOME: "${state}/keys/cs63-${run.id}" } }
@@ -1763,6 +1761,63 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/cs64-${run.id}/config.toml" }
         expect: { equal: { $.text: "schema_version = 1\n" } }
+
+  - id: cs-80-a-correct-value-is-saved-beside-a-wrong-one
+    name: "zest config set and unset save a correct change while another key is wrong and name what is still wrong, refuse a wrong new value and leave the file as it was, and don't touch a file of another format version"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: broken
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/cs80-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = -1 # mine\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: set
+        do: zest.run
+        with: {"command": "config-set", "args": ["model.id", "claude-sonnet-5-6"], "env": {"ZEST_HOME": "${state}/keys/cs80-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Set model.id = \"claude-sonnet-5-6\" in ", "$.stderr_text": ["something else in the config file is still wrong, and Zest doesn't start until you correct it: ", "agent.max_turns must be a whole number of model replies from 0 (no limit) to 10000, got -1"]}}
+      - id: set-written
+        do: files.read
+        with: {"root": "state", "path": "keys/cs80-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nmax_turns = -1 # mine\n\n[model]\nid = \"claude-sonnet-5-6\"\n"}}
+      - id: wrong
+        do: zest.run
+        with: {"command": "config-set", "args": ["ui.verbosity", "loud"], "env": {"ZEST_HOME": "${state}/keys/cs80-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["ui.verbosity must be ", "nothing was written"]}}
+      - id: wrong-model
+        do: zest.run
+        with: {"command": "config-set", "args": ["explore.model", "claude-haiku-4-5"], "env": {"ZEST_HOME": "${state}/keys/cs80-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["explore.model \"claude-haiku-4-5\" isn't a model of the anthropic provider", "nothing was written"]}}
+      - id: wrong-not-written
+        do: files.read
+        with: {"root": "state", "path": "keys/cs80-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nmax_turns = -1 # mine\n\n[model]\nid = \"claude-sonnet-5-6\"\n"}}
+      - id: unset
+        do: zest.run
+        with: {"command": "config-unset", "args": ["model.id"], "env": {"ZEST_HOME": "${state}/keys/cs80-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Removed model.id from ", "$.stderr_text": ["something else in the config file is still wrong, and Zest doesn't start until you correct it: ", "agent.max_turns must be a whole number of model replies from 0 (no limit) to 10000, got -1"]}}
+      - id: correct
+        do: zest.run
+        with: {"command": "config-set", "args": ["agent.max_turns", "5"], "env": {"ZEST_HOME": "${state}/keys/cs80-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stderr_text": ""}, "contains": {"$.stdout_text": "Set agent.max_turns = 5 in "}}
+      - id: corrected
+        do: files.read
+        with: {"root": "state", "path": "keys/cs80-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[agent]\nmax_turns = 5 # mine\n\n[model]\n"}}
+      - id: other-format
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/cs80-${run.id}/config.toml", "schema_version = 2\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "config-set", "args": ["model.id", "claude-sonnet-5-6"], "env": {"ZEST_HOME": "${state}/keys/cs80-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["schema_version must be the whole number 1, got 2", "nothing was written"]}}
+      - id: format-kept
+        do: files.read
+        with: {"root": "state", "path": "keys/cs80-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 2\n"}}
 
 tables:
   - id: cs-03-set-refuses-invalid-values

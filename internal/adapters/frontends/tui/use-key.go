@@ -26,6 +26,11 @@ type keyUse struct {
 
 var betweenRuns = []string{modelKey, exploreModelKey, builderKey, readOnlyKey, webKey}
 
+var modeKeys = map[settingKind]string{
+	settingAutopilot: autopilotKey,
+	settingReadOnly:  readOnlyKey,
+}
+
 var rowOfKey = map[string]settingKind{
 	modelKey:       settingModel,
 	runCostKey:     settingLimit,
@@ -35,7 +40,7 @@ var rowOfKey = map[string]settingKind{
 	"ui.verbosity": settingVerbosity,
 }
 
-func (m *model) useKey(key string) {
+func (m *model) useKey(key, value string) {
 	kind, ok := rowOfKey[key]
 	if key == m.effortKey() {
 		kind, ok = settingEffort, true
@@ -45,7 +50,7 @@ func (m *model) useKey(key string) {
 	}
 	now, err := m.cfg.Settings.UseKey(key)
 	if err != nil {
-		m.commitFailure(err, "it is saved, but this session doesn't use it yet; /reload tries again")
+		m.keyBesideProblem(key, value, err)
 		return
 	}
 	used := keyUse{key: key, when: now.When}
@@ -56,6 +61,22 @@ func (m *model) useKey(key string) {
 	if m.cfg.Reload != nil {
 		m.reload(used)
 	}
+}
+
+func (m *model) keyBesideProblem(key, value string, problem error) {
+	for kind, name := range modeKeys {
+		on := value == "true"
+		if key != name || !tightens(kind, on) {
+			continue
+		}
+		m.startMode(kind, on)
+		if err := m.switchMode(kind, on); err != nil {
+			m.commitFailure(err, "")
+		}
+		m.noteFileProblem()
+		return
+	}
+	m.commitFailure(problem, "it is saved, but this session doesn't use it: correct the rest of the config file, then /reload")
 }
 
 func (m *model) effortKey() string {

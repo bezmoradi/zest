@@ -121,7 +121,7 @@ func (m *model) writeKey(p *settingsPanel, value string) {
 	}, func() {
 		m.panelLeft(p)
 		m.commitDone([]span{{key + " = " + m.reveal(literal), m.th.plain}, {", saved in the config file", m.th.muted}})
-		m.useKey(key)
+		m.useKey(key, literal)
 	})
 }
 
@@ -132,7 +132,7 @@ func (m *model) keyUnset(key string, wrote bool) {
 		m.commitInfo([]span{{key + " isn't set in the config file, so nothing was written", m.th.muted}})
 	}
 	if wrote || key == autopilotKey || key == readOnlyKey {
-		m.useKey(key)
+		m.useKey(key, "false")
 	}
 }
 

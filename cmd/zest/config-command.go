@@ -21,6 +21,8 @@ import (
 	"github.com/bezmoradi/zest/internal/core/contracts"
 )
 
+const stillWrong = "something else in the config file is still wrong, and Zest doesn't start until you correct it: "
+
 type configLoader func() (configs.Config, error)
 
 type configLocator func() (configs.Paths, error)
@@ -82,10 +84,10 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 	cmd.AddCommand(&cobra.Command{
 		Use:   "set <key> <value>",
 		Short: "Set one key in the config file",
-		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new file must pass the\nsame checks as loading, a new ui.theme must load as starting Zest loads it, a\nnew shell.executable must be bash and lie outside the current folder, and a new\nexplore.model or provider.name must leave explore.model a model of the\nprovider, or nothing is written. Put -- before a value that starts with -.",
+		Long:  "zest config set sets one key that zest config show lists and that holds one\nvalue, such as model.id or agent.max_run_cost_usd. The new value must pass the\nsame checks as loading, a new ui.theme must load as starting Zest loads it, a\nnew shell.executable must be bash and lie outside the current folder, and a new\nexplore.model or provider.name must leave explore.model a model of the\nprovider, or nothing is written. When another key is already wrong, a correct\nvalue is saved all the same, with a warning that names what is still wrong.\nPut -- before a value that starts with -.",
 		Args:  exactArgs(2, "zest config set takes a key and a value, such as zest config set model.id claude-sonnet-5-6"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return setConfig(cmd.Context(), stdout, exitCode, sources(), args[0], args[1])
+			return setConfig(cmd.Context(), stdout, stderr, exitCode, sources(), args[0], args[1])
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -100,10 +102,10 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 	cmd.AddCommand(&cobra.Command{
 		Use:   "unset <key>",
 		Short: "Remove one key from the config file, so its default applies",
-		Long:  "zest config unset removes one key that zest config set takes from the config\nfile, keeping every other byte, so its default applies again. A key that isn't\nset leaves the file as it is. The new file must pass the same checks as\nloading, and without provider.name explore.model must be a model of the default\nprovider, or nothing is written.",
+		Long:  "zest config unset removes one key that zest config set takes from the config\nfile, keeping every other byte, so its default applies again. A key that isn't\nset leaves the file as it is. The new file must pass the same checks as\nloading, except that a key which was wrong before may stay wrong, with a warning\nthat names it, and without provider.name explore.model must be a model of the\ndefault provider, or nothing is written.",
 		Args:  exactArgs(1, "zest config unset takes a key, such as zest config unset model.id"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return unsetConfig(cmd.Context(), stdout, exitCode, sources(), args[0])
+			return unsetConfig(cmd.Context(), stdout, stderr, exitCode, sources(), args[0])
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -165,7 +167,7 @@ func getConfig(stdout io.Writer, exitCode *int, src configs.Sources, key string)
 	return err
 }
 
-func unsetConfig(ctx context.Context, stdout io.Writer, exitCode *int, src configs.Sources, key string) error {
+func unsetConfig(ctx context.Context, stdout, stderr io.Writer, exitCode *int, src configs.Sources, key string) error {
 	sanitizer := newSanitizer()
 	change, err := configs.UnsetValue(ctx, src, key)
 	if err != nil {
@@ -176,8 +178,17 @@ func unsetConfig(ctx context.Context, stdout io.Writer, exitCode *int, src confi
 		_, err = fmt.Fprintf(stdout, "%s isn't set in %s, so nothing was written.\n", key, sanitizer.Reveal(change.Path))
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "Removed %s from %s.\n", key, sanitizer.Reveal(change.Path))
-	return err
+	if _, err = fmt.Fprintf(stdout, "Removed %s from %s.\n", key, sanitizer.Reveal(change.Path)); err != nil {
+		return err
+	}
+	return noteStillWrong(stderr, sanitizer, change.StillWrong)
+}
+
+func noteStillWrong(stderr io.Writer, sanitizer contracts.Sanitizer, problem error) error {
+	if problem == nil {
+		return nil
+	}
+	return printNotice(stderr, "warning: "+stillWrong+sanitizer.Reveal(problem.Error()))
 }
 
 func settingText(s configs.Setting, sanitizer contracts.Sanitizer) string {
@@ -190,7 +201,7 @@ func settingText(s configs.Setting, sanitizer contracts.Sanitizer) string {
 	return sanitizer.Reveal(s.Value) + " (" + sanitizer.Reveal(s.Note) + ")"
 }
 
-func setConfig(ctx context.Context, stdout io.Writer, exitCode *int, src configs.Sources, key, value string) error {
+func setConfig(ctx context.Context, stdout, stderr io.Writer, exitCode *int, src configs.Sources, key, value string) error {
 	sanitizer := newSanitizer()
 	paths, err := configs.Locate(src)
 	if err != nil {
@@ -206,8 +217,10 @@ func setConfig(ctx context.Context, stdout io.Writer, exitCode *int, src configs
 		*exitCode = configWriteExit(err)
 		return errors.New(sanitizer.Reveal(err.Error()))
 	}
-	_, err = fmt.Fprintf(stdout, "Set %s = %s in %s.\n", key, sanitizer.Reveal(change.Literal), sanitizer.Reveal(change.Path))
-	return err
+	if _, err = fmt.Fprintf(stdout, "Set %s = %s in %s.\n", key, sanitizer.Reveal(change.Literal), sanitizer.Reveal(change.Path)); err != nil {
+		return err
+	}
+	return noteStillWrong(stderr, sanitizer, change.StillWrong)
 }
 
 func valueWorks(ctx context.Context, paths configs.Paths, key, value string) error {

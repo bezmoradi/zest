@@ -38,6 +38,7 @@ const (
 
 type Settings interface {
 	File() string
+	Problem() error
 	Limit() (string, error)
 	SaveLimit(ctx context.Context, dollars string) error
 	ValidLimit(dollars string) bool
@@ -937,6 +938,12 @@ func (m *model) switchProvider(to *ProviderSwitch) {
 	delete(m.sessionOnly, settingEffort)
 }
 
+func (m *model) noteFileProblem() {
+	if err := m.cfg.Settings.Problem(); err != nil {
+		m.commitWarning("something else in the config file is still wrong, and Zest doesn't start until you correct it: " + m.sanitize(err.Error()))
+	}
+}
+
 func (m *model) saveProvider(name string) {
 	p, settings := m.panel, m.cfg.Settings
 	dropped := false
@@ -968,6 +975,7 @@ func (m *model) providerSaved(name string, dropped bool) {
 		tail += "; model.id is removed, so " + label + "'s default model is used"
 	}
 	m.commitDone([]span{{"provider " + label, m.th.plain}, {tail, m.th.muted}})
+	m.noteFileProblem()
 }
 
 func (m *model) webRow() string {

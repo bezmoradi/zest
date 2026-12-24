@@ -85,11 +85,12 @@ func (m *model) modeRow(kind settingKind) string {
 }
 
 func (m *model) chooseMode(kind settingKind, value string) error {
+	on := value == "on"
 	saved, err := m.savedMode(kind)
-	if err != nil {
+	if err != nil && !tightens(kind, on) {
 		return err
 	}
-	if (value == "on") == saved {
+	if err == nil && on == saved {
 		return m.applyMode(kind, value, modeAsSaved)
 	}
 	switch m.scopeFor(true) {
@@ -163,6 +164,7 @@ func (m *model) applyMode(kind settingKind, value string, write modeWrite) error
 				m.startMode(kind, on)
 			}
 			m.modeChosen(kind, on, when, savedLine(when))
+			m.noteFileProblem()
 		})
 	}
 	return nil

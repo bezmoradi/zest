@@ -293,6 +293,11 @@ func (s uiSettings) File() string {
 	return s.path
 }
 
+func (s uiSettings) Problem() error {
+	_, err := loadConfig(s.src.File)
+	return err
+}
+
 func (s uiSettings) Limit() (string, error) {
 	cfg, err := loadConfig(s.src.File)
 	if err != nil {
