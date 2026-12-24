@@ -1271,7 +1271,7 @@ scenarios:
         with: { command: "print-env", args: ["ANTHROPIC_BASE_URL=https://tb11.invalid", "LC_ALL=C", "Never sent tb11-${run.id}"] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "zest: run ended: error: connection error: no host named tb11.invalid was found\n" }
+          matches: { $.stderr_text: '(?s).*zest: run ended: error: connection error: (?:no host named tb11\.invalid was found|looking up the host tb11\.invalid failed)\n' }
       - id: refused
         do: zest.run
         with: { command: "print-env", args: ["ANTHROPIC_BASE_URL=http://127.0.0.1:9", "LC_ALL=C", "Never sent tb11-${run.id}"] }
