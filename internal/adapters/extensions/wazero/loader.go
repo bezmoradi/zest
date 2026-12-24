@@ -135,6 +135,9 @@ func (l *Loader) load(ctx context.Context, name, module, pin string) (domain.Loa
 
 func refusal(name string, err error) error {
 	if shape, ok := errors.AsType[*shapeError](err); ok {
+		if shape.cut {
+			return domain.RefuseExtension(name, "the module is damaged or incomplete: %s; build or download it again", shape.problem)
+		}
 		return domain.RefuseExtension(name, "%s", shape.problem)
 	}
 	return err
@@ -162,7 +165,7 @@ func (l *Loader) compile(ctx context.Context, name string, data []byte) (wazero.
 	select {
 	case result := <-done:
 		if result.err != nil {
-			return nil, domain.RefuseExtension(name, "can't be compiled: %v", result.err)
+			return nil, domain.RefuseExtension(name, "can't be compiled: %s", domain.ExtensionShown(result.err.Error()))
 		}
 		return result.module, nil
 	case <-timer.C:

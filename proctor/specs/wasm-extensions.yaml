@@ -32,7 +32,7 @@ tables:
         expect: { equal: { $.exists: false } }
     columns: [case, key, module, message]
     rows:
-      - [ext-188-trailing-byte, trailing, trailing-byte, "the module ends in the middle of a declaration"]
+      - [ext-188-trailing-byte, trailing, trailing-byte, "the module is damaged or incomplete: it ends in the middle of a declaration; build or download it again"]
   - id: ext-02
     name: zest extension add refuses an import from another module, an unknown zest function, and a zest import whose door describe doesn't declare, naming each
     steps:
@@ -347,6 +347,22 @@ tables:
     columns: [case]
     rows:
       - [ext-144]
+  - id: r4e-05
+    name: zest extension add says that a module cut short is damaged or incomplete, how it can tell and what to do, wherever the cut is
+    steps:
+      - id: add
+        do: zest.run
+        with: { command: wx, args: ["r4e-05-${row.key}-${run.id}", add, "wasm:${row.module}", --command-check, bash] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension ${row.module}: the module is damaged or incomplete: ${row.sign}; build or download it again\n" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "wx/r4e-05-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+    columns: [case, key, module, sign]
+    rows:
+      - [r4e-05-section, section, cut-section, "a section is longer than the module"]
+      - [r4e-05-header, header, cut-header, "it ends inside its header"]
 scenarios:
   - id: ext-06
     name: A describe answer with an unknown kind beside a known one loads; the unknown kind is skipped
@@ -1726,3 +1742,27 @@ scenarios:
         do: files.read
         with: { root: state, path: "wx/ext-08c-warn-${run.id}/config.toml" }
         expect: { contains: { $.text: "grants = [\"clock\"]\n" } }
+  - id: r4e-06-compile-error-is-one-line
+    name: zest extension add answers a module whose code can't be compiled with one short line naming the function and the reason, not with the compiler's whole report
+    steps:
+      - id: add
+        do: zest.run
+        with: { command: wx, args: ["r4e-06-${run.id}", add, "wasm:invalid-code", --command-check, bash] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension invalid-code: can't be compiled: invalid function[3]: too many results\n" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "wx/r4e-06-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+  - id: r4e-07-crash-in-plain-words
+    name: an extension that crashes is reported with what went wrong and nothing of the runtime's own wording
+    steps:
+      - id: add
+        do: zest.run
+        with: { command: wx, args: ["r4e-07-${run.id}", add, "wasm:traps", --command-check, bash] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension traps: didn't answer describe: it crashed: unreachable\n" }
+      - id: nothing-written
+        do: files.read
+        with: { root: state, path: "wx/r4e-07-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }

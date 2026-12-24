@@ -135,7 +135,14 @@ func runInstance(ctx context.Context, r wazero.Runtime, compiled wazero.Compiled
 	case isExit:
 		return &runFailure{reason: domain.ReasonExitCode, detail: withDetail(fmt.Sprintf("it exited with code %d", exit.ExitCode()), detail)}
 	}
-	return &runFailure{reason: domain.ReasonTrap, detail: withDetail("it trapped: "+firstLine(err.Error()), detail)}
+	return &runFailure{reason: domain.ReasonTrap, detail: withDetail("it crashed: "+firstLine(rootCause(err).Error()), detail)}
+}
+
+func rootCause(err error) error {
+	for inner := errors.Unwrap(err); inner != nil; inner = errors.Unwrap(inner) {
+		err = inner
+	}
+	return err
 }
 
 func applyGrants(ctx context.Context, config wazero.ModuleConfig, e domain.ActiveExtension, door *doorCall) (wazero.ModuleConfig, error) {
@@ -228,7 +235,7 @@ func instantiateHost(ctx context.Context, r wazero.Runtime) error {
 func callOf(ctx context.Context) *hostCall {
 	call, ok := ctx.Value(callKey{}).(*hostCall)
 	if !ok {
-		panic("a zest host function ran outside an extension request")
+		panic(errors.New("a zest host function ran outside an extension request"))
 	}
 	return call
 }
@@ -237,13 +244,13 @@ func hostResultCall(ctx context.Context, mod api.Module, stack []uint64) {
 	call := callOf(ctx)
 	ptr, size := api.DecodeU32(stack[0]), api.DecodeU32(stack[1])
 	if call.pending == nil {
-		panic("zest.result was called with no response pending")
+		panic(errors.New("zest.result was called with no response pending"))
 	}
 	if size < uint32(len(call.pending)) {
-		panic("zest.result was given a buffer shorter than the pending response")
+		panic(errors.New("zest.result was given a buffer shorter than the pending response"))
 	}
 	if !mod.Memory().Write(ptr, call.pending) {
-		panic("zest.result was given a buffer outside the extension's memory")
+		panic(errors.New("zest.result was given a buffer outside the extension's memory"))
 	}
 	stack[0] = api.EncodeU32(uint32(len(call.pending)))
 	call.pending = nil
@@ -256,7 +263,7 @@ func notInDescribe() []byte {
 func noise() string {
 	var seed [8]byte
 	if _, err := rand.Read(seed[:]); err != nil {
-		panic(fmt.Sprintf("reading random bytes failed: %v", err))
+		panic(fmt.Errorf("reading random bytes failed: %w", err))
 	}
 	key := binary.LittleEndian.Uint32(seed[:4])
 	pick := binary.LittleEndian.Uint32(seed[4:])

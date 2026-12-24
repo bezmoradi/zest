@@ -41,6 +41,9 @@ type module struct {
 	bodyNops     int
 	denseCode    int
 	wideBodies   int
+	leftOnStack  bool
+	trapsAtStart bool
+	cutTo        int
 	pages        uint32
 	markers      []string
 	reactor      bool
@@ -177,11 +180,17 @@ func (m module) build() []byte {
 		b.Write(section(0, append(label, make([]byte, size-len(label))...)))
 	}
 	b.Write(m.trailing)
+	if m.cutTo > 0 {
+		b.Truncate(m.cutTo)
+	}
 	return b.Bytes()
 }
 
 func (m module) bodies() [][]byte {
 	call := []byte{0x41, 0x01, 0x41, 0x00, 0x41, 0x01, 0x41, 0x08, 0x10, 0x00, 0x1a, opEnd}
+	if m.trapsAtStart {
+		call = []byte{opTrap, opEnd}
+	}
 	bodies := [][]byte{funcBody([]byte{0x00}, call), funcBody([]byte{0x00}, []byte{opEnd})}
 	if m.wideBodies > 0 {
 		bodies = append(bodies, funcBody([]byte{0x00}, []byte{opTrap, opEnd}))
@@ -227,6 +236,9 @@ func fillCode(bodies [][]byte, want int) [][]byte {
 
 func (m module) wideBody(callee uint64) []byte {
 	call := append([]byte{opCall}, uleb(callee)...)
+	if m.leftOnStack {
+		return funcBody([]byte{0x00}, slices([]byte{opTrap}, call, []byte{opEnd}))
+	}
 	calls := bytes.Repeat(call, (mib-4)/len(call))
 	return funcBody([]byte{0x00}, slices([]byte{opTrap}, calls, []byte{opTrap, opEnd}))
 }
@@ -308,6 +320,10 @@ func variants() map[string]module {
 	})
 	set("code-8mib", func(m *module) { m.denseCode = 8 * mib })
 	set("slow-compile", func(m *module) { m.types, m.wideBodies = wideType+1, 7 })
+	set("invalid-code", func(m *module) { m.types, m.wideBodies, m.leftOnStack = wideType+1, 1, true })
+	set("traps", func(m *module) { m.trapsAtStart = true })
+	set("cut-section", func(m *module) { m.cutTo = 100 })
+	set("cut-header", func(m *module) { m.cutTo = 6 })
 	set("trailing-byte", func(m *module) { m.trailing = []byte{0x00} })
 	return v
 }
