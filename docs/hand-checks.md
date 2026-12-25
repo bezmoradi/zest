@@ -583,6 +583,13 @@ Proctor can't make the cleanup after a command fail: that needs a leftover proce
 - Steps: on Linux, with passwordless `sudo` for `sleep`, in a scratch project, in a terminal, run `zest --print "Run exactly this command: sudo -n sleep 60 & echo ran-once"` with the model simulator answering that one `bash` call, then a text reply, and answer `y` at the prompt (autopilot still asks before `sudo`).
 - Expected: the result the model gets starts with `exit code: 0`, shows `ran-once` on stdout and ends with `the command ran, but cleaning up its processes failed: …`; it never says `the command could not be started` or `cancelled before the command started`.
 
+### HC-450: A background shell that Zest can't kill doesn't hold up its stop
+
+Proctor has no program that Zest may not signal, which takes one that runs as another user, such as `sudo`'s.
+
+- Steps: on Linux or macOS, with passwordless `sudo` for `sleep`, in a scratch project, run `zest` with the model simulator answering a `bash` call with `command: "sudo -n sleep 120"` and `background: true`, then a `shell_stop` call for `bg1`, then a text reply, and answer `y` at the prompt. Then type `/shells`, and quit.
+- Expected: `shell_stop` fails within about 6 seconds with `bg1 still runs, since Zest couldn't stop its process group N (…)`, which names what is left and how to end it; `/shells` still lists `bg1` as running; and Zest quits within about 6 seconds and says the same on stderr, while `sleep 120` still runs.
+
 ### HC-248: A force quit doesn't signal a background shell that has already ended
 
 Proctor can't make the operating system hand an ended shell's process group number to another program.

@@ -28,6 +28,7 @@ const (
 	stoppedAtEnd  = "stopped when the session ended"
 	notStarted    = "not started"
 	mostNamed     = 5
+	stuckWait     = 3 * time.Second
 )
 
 type Background struct {
@@ -189,17 +190,21 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell, out *outputPipe) {
 }
 
 func describeStopped(names []string) string {
-	slices.Sort(names)
-	switch count := len(names); {
-	case count == 0:
+	switch len(names) {
+	case 0:
 		return ""
-	case count == 1:
+	case 1:
 		return "; Zest stopped a process it left running: " + names[0]
-	case count > mostNamed:
-		return fmt.Sprintf("; Zest stopped %d processes it left running: %s and %d more", count, strings.Join(names[:mostNamed], ", "), count-mostNamed)
-	default:
-		return fmt.Sprintf("; Zest stopped %d processes it left running: %s", count, strings.Join(names, ", "))
 	}
+	return fmt.Sprintf("; Zest stopped %d processes it left running: %s", len(names), someNames(names))
+}
+
+func someNames(names []string) string {
+	slices.Sort(names)
+	if len(names) > mostNamed {
+		return fmt.Sprintf("%s and %d more", strings.Join(names[:mostNamed], ", "), len(names)-mostNamed)
+	}
+	return strings.Join(names, ", ")
 }
 
 func (s *bgShell) keep(p []byte) {
@@ -324,11 +329,30 @@ func (b *Background) stop(s *bgShell, why string) (domain.ShellOutput, error) {
 	if !s.empty.Load() {
 		err = b.runner.stopGroup(s.pgid, &s.termAt)
 	}
-	<-s.done
-	if err != nil {
-		return s.read(), fmt.Errorf("stopping %s (process group %d): %w", s.id, s.pgid, err)
+	if err == nil {
+		<-s.done
+		return s.read(), nil
 	}
-	return s.read(), nil
+	select {
+	case <-s.done:
+		return s.read(), fmt.Errorf("stopping %s (process group %d): %w", s.id, s.pgid, err)
+	case <-time.After(stuckWait):
+	}
+	return s.read(), s.leftRunning(err)
+}
+
+func (s *bgShell) leftRunning(cause error) error {
+	s.mu.Lock()
+	if s.end == "" {
+		s.stopped = ""
+	}
+	s.mu.Unlock()
+	members, err := groupMembers(s.pgid)
+	what := ""
+	if len(members) > 0 {
+		what = " (" + someNames(slices.Collect(maps.Values(members))) + ")"
+	}
+	return errors.Join(fmt.Errorf("%s still runs, since Zest couldn't stop its process group %d%s: %w; end it yourself, such as with sudo kill -KILL -- -%d", s.id, s.pgid, what, cause, s.pgid), err)
 }
 
 func (b *Background) forget(id string) {
@@ -365,13 +389,13 @@ func (b *Background) StopAll() error {
 	var mu sync.Mutex
 	for _, s := range shells {
 		wg.Go(func() {
-			_, err := b.stop(s, stoppedAtEnd)
-			<-s.done
-			if err != nil {
+			if _, err := b.stop(s, stoppedAtEnd); err != nil {
 				mu.Lock()
 				errs = append(errs, err)
 				mu.Unlock()
+				return
 			}
+			<-s.done
 		})
 	}
 	wg.Wait()

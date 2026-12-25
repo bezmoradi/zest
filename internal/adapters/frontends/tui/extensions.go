@@ -102,7 +102,6 @@ const (
 	extensionLeadRead     = "PgUp PgDn to scroll"
 	extensionLeadShort    = "make the window taller to see all of it"
 	extensionDown         = "unavailable in this session"
-	keysExtensionList     = "↑↓ to move · Enter to choose · Esc to close"
 )
 
 var kindLabels = map[string]string{
@@ -771,7 +770,7 @@ func (m *model) extensionLines() []string {
 		keys := panelListKeys
 		switch p.kind {
 		case settingExtensions:
-			keys = keysExtensionList
+			keys = panelPickKeys
 		case settingExtensionCopy, settingExtensionKinds:
 			keys = keysExtensionChecks
 		}

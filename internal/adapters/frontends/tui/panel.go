@@ -393,6 +393,9 @@ func (m *model) openList(kind settingKind) {
 		if micro, err := m.cfg.Settings.ParseLimit(saved); err != nil || micro != 0 {
 			p.field.set(m.reveal(saved))
 		}
+	default:
+		m.commitFailure(errUnknownSetting, "")
+		return
 	}
 	p.editing = true
 }
@@ -655,7 +658,7 @@ func (m *model) applySettingScope(kind settingKind, value string, save bool) err
 	case settingLimit:
 		return m.applyLimit(value, save)
 	}
-	return nil
+	return errUnknownSetting
 }
 
 func (m *model) askScope(kind settingKind, value string) {

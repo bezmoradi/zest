@@ -6494,3 +6494,49 @@ scenarios:
             $.unmatched: 0
           matches:
             "$.entries[2].body.messages[4].content[0].content": 'bg1 ended: exit code 0(; Zest stopped 2 processes it left running: sh, sleep\.\n\nsession|\.\n\ngroup)-${run.id}\n'
+
+  - id: bg-93-late-watch
+    name: "watching a shell that has long printed nothing sends no notice for the times already past: the model hears of its silence once, when the next one is due"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/bg93-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nwatch_notice_seconds = 10\nwatch_repeat_seconds = 10\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/bg93-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "watch_repeat_seconds = 10" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 90", background: true } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 22" } } } }
+            - { anthropic: { tool_use: { name: shell_watch, input: { id: bg1, watch: true } } } }
+            - { anthropic: { text: "Waiting bg93 for ${run.id}." } }
+            - { anthropic: { tool_use: { name: shell_stop, input: { id: bg1 } } } }
+            - { anthropic: { text: "Told once bg93 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: [--autopilot, "Watch it late for ${run.id}"], env: { ZEST_HOME: "${state}/cfg/bg93-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Waiting bg93 for ${run.id}.\nTold once bg93 for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+          contains:
+            "$.entries[3].body.messages[-1].content[0].content": "Watching bg1."
+          matches:
+            "$.entries[4].body.messages[-1].content[0].text": '(?s).*printed nothing for [3-9][0-9]s\. .*'
+          absent: ["$.entries[3].body.messages[-1].content[1]", "$.entries[4].body.messages[-1].content[1]"]

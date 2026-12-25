@@ -62,8 +62,39 @@ func Mention(path string) string {
 	return b.String()
 }
 
+func MentionInside(folder string) string {
+	return strings.TrimRight(Mention(folder), quotes)
+}
+
 func MentionTyped(word string) string {
-	return strings.TrimLeft(strings.TrimPrefix(word, mentionMark), quotes)
+	typed := strings.TrimPrefix(word, mentionMark)
+	if opensQuote(typed) {
+		return typed[1:]
+	}
+	var b strings.Builder
+	skipWord(typed, 0, &b)
+	return b.String()
+}
+
+func TypedMention(line string) (string, bool) {
+	start := len(line)
+	for i := 0; i < len(line); {
+		if r, size := utf8.DecodeRuneInString(line[i:]); breaksWord(r) {
+			i += size
+			start = len(line)
+			continue
+		}
+		start = i
+		if quoted, mention := strings.CutPrefix(line[i:], mentionMark); mention && opensQuote(quoted) && closing(quoted, 1, quoted[0]) < 0 {
+			break
+		}
+		_, _, i = nextWord(line, i)
+	}
+	return line[start:], strings.HasPrefix(line[start:], mentionMark)
+}
+
+func opensQuote(text string) bool {
+	return text != "" && strings.IndexByte(quotes, text[0]) >= 0
 }
 
 func DroppedPaths(text string) ([]string, bool) {
@@ -119,33 +150,32 @@ func words(text string) iter.Seq2[string, bool] {
 				i += size
 				continue
 			}
-			var b strings.Builder
-			start := i
-			if text[i] == '@' && i+1 < len(text) && (text[i+1] == '\'' || text[i+1] == '"') {
-				b.WriteByte('@')
-				i++
-			}
-			if quote := text[i]; (quote == '\'' || quote == '"') && (i == start || b.Len() > 0) {
-				if end := closing(text, i+1, quote); end > 0 {
-					writeRunes(&b, text[i+1:end])
-					i = end + 1
-					quoted := true
-					if r, _ := utf8.DecodeRuneInString(text[i:]); i < len(text) && !breaksWord(r) {
-						i = skipWord(text, i, &b)
-						quoted = false
-					}
-					if !yield(b.String(), quoted) {
-						return
-					}
-					continue
-				}
-			}
-			i = skipWord(text, i, &b)
-			if !yield(b.String(), false) {
+			word, quoted, end := nextWord(text, i)
+			if !yield(word, quoted) {
 				return
+			}
+			i = end
+		}
+	}
+}
+
+func nextWord(text string, i int) (word string, quoted bool, end int) {
+	var b strings.Builder
+	if text[i] == '@' && opensQuote(text[i+1:]) {
+		b.WriteByte('@')
+		i++
+	}
+	if opensQuote(text[i:]) {
+		if shut := closing(text, i+1, text[i]); shut > 0 {
+			writeRunes(&b, text[i+1:shut])
+			i = shut + 1
+			if r, _ := utf8.DecodeRuneInString(text[i:]); i == len(text) || breaksWord(r) {
+				return b.String(), true, i
 			}
 		}
 	}
+	end = skipWord(text, i, &b)
+	return b.String(), false, end
 }
 
 func writeRunes(b *strings.Builder, text string) {

@@ -53,7 +53,7 @@ func pathsFor(paths []projectPath, token string) []string {
 	for _, p := range paths {
 		isFolder := strings.HasSuffix(p.path, "/")
 		switch {
-		case isFolder && agentdomain.Mention(p.path) == token:
+		case isFolder && completedMention(p.path) == token:
 		case strings.HasPrefix(p.folded, typed):
 			first = append(first, p.path)
 		case strings.Contains(p.folded, typed):
@@ -127,9 +127,8 @@ func pieceCost(path []rune, at int) int {
 }
 
 func completedMention(path string) string {
-	mention := agentdomain.Mention(path)
-	if strings.HasSuffix(mention, "/") {
-		return mention
+	if strings.HasSuffix(path, "/") {
+		return agentdomain.MentionInside(path)
 	}
-	return mention + " "
+	return agentdomain.Mention(path) + " "
 }

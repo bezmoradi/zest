@@ -137,6 +137,9 @@ What changed for Zest's users in each release, newest first. Each release starts
 - With `telemetry.include_content = true`, images in tool results are named too, and an image is a part of type `image`; before, it was a `blob` without the content that the OpenTelemetry format asks for.
 - While `zest mcp login` waits for the browser, it says at once when the browser doesn't open, and a refusal that comes back without the sign-in's `state`, which any page can send, no longer ends it: Zest says once that one arrived and still waits ([mcp.md](docs/reference/mcp.md#remote-servers-and-sign-in)).
 - A variable that `api_key_env` names after Zest started is kept from commands from the next session after `/reload` or a change of provider, and from MCP servers, which then start again; before, the first session still passed it on, and MCP servers kept it until you quit. The first session of a new provider also gets images at that provider's size ([keys.md](docs/reference/keys.md#the-keys-other-protections)).
+- When the model starts to watch a [background shell](docs/reference/background-shells.md) that has printed nothing for a long time, it gets no notices for the times already past; before, it got them all at once.
+- A [background shell](docs/reference/background-shells.md) that Zest isn't allowed to stop, such as one running `sudo`, no longer holds up `shell_stop`, `/shells stop` or Zest's end until it ends by itself: Zest gives up after about 6 seconds, says what still runs and how to end it.
+- [`/review`](docs/reference/review.md) of uncommitted work tells its reviewer to compare with `HEAD` throughout; before, its instructions also spoke of the main branch, so it could have reviewed the branch's commits too.
 
 ## 0.5.1 (2026-12-24)
 

@@ -45,7 +45,7 @@ func startableAfter(changed string, wasLoadable bool, cfg configs.Config) (still
 		case what == "":
 		case slices.Contains(check.keys, changed):
 			return nil, errors.New(what + detail)
-		case changed != providerKey || !wasLoadable:
+		case changed != configs.ProviderNameKey || !wasLoadable:
 			stillWrong = cmp.Or(stillWrong, errors.New(what+detail))
 		default:
 			return nil, fmt.Errorf("%s, so %s first", what, check.first)

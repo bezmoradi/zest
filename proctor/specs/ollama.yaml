@@ -1271,3 +1271,165 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "ollama_show"}}
         expect: {"equal": {"$.count": 1}}
+
+  - id: ol-14-welcome-long-list
+    name: "on the welcome screen, a list longer than the window moves with the chosen row, so the title, the question and that row stay on the screen, also after a resize and in the provider list of a very short window"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ol14-${run.id}/config.toml", "schema_version = 1\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ol14-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n"}}
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/ol14-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: installed
+        do: anthropic.respond
+        as: installed
+        with:
+          route: ollama_tags
+          answers:
+            - {"json": {"models": [{"name": "model-01", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-02", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-03", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-04", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-05", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-06", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-07", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-08", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-09", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-10", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-11", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-12", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-13", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-14", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-15", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-16", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-17", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-18", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-19", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-20", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-21", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-22", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-23", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-24", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-25", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-26", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-27", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-28", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-29", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-30", "size": 1000000000, "capabilities": ["completion", "tools"]}]}}
+            - {"json": {"models": [{"name": "model-01", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-02", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-03", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-04", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-05", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-06", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-07", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-08", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-09", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-10", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-11", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-12", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-13", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-14", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-15", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-16", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-17", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-18", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-19", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-20", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-21", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-22", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-23", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-24", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-25", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-26", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-27", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-28", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-29", "size": 1000000000, "capabilities": ["completion", "tools"]}, {"name": "model-30", "size": 1000000000, "capabilities": ["completion", "tools"]}]}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-nokey", "ol14-${run.id}", "100", "20", "ol14-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: providers
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ol14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Welcome to Zest\n", "? Provider", "  › Anthropic\n"]}}
+      - id: down
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "ol14-${run.id}", "Down", "Down", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: found
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ol14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Ollama\n"]}}
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "ol14-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: models
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ol14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Welcome to Zest\n", "✓ Provider Ollama\n", "? Model", "  › 1 model-01 "]}, "excludes": {"$.stdout_text": ["model-30"]}}
+      - id: further
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["repeat", "ol14-${run.id}", "15", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: followed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ol14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Welcome to Zest\n", "? Model", "  › 16 model-16 "]}, "excludes": {"$.stdout_text": ["1 model-01 ", "model-30"]}}
+      - id: back-up
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["repeat", "ol14-${run.id}", "16", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: wrapped
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ol14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Welcome to Zest\n", "? Model", "  › 30 model-30 "]}, "excludes": {"$.stdout_text": ["1 model-01 "]}}
+      - id: narrow
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["resize", "ol14-${run.id}", "40", "20"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: narrowed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ol14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Welcome to Zest\n", "? Model", "  › 30 model-30 ", "1.0 GB\nexited=0\n"]}, "excludes": {"$.stdout_text": ["1 model-01 "]}}
+      - id: back
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "ol14-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: providers-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ol14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Provider", "› Ollama\n"]}}
+      - id: short
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["resize", "ol14-${run.id}", "100", "7"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: shortened
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ol14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Welcome to Zest\n", "? Provider", "› Ollama\n"]}, "excludes": {"$.stdout_text": ["Anthropic\n"]}}
+      - id: tall
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["resize", "ol14-${run.id}", "100", "20"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: whole-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ol14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Welcome to Zest\n", "    Anthropic\n", "› Ollama\n"]}}
+      - id: pick-again
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "ol14-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: models-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ol14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Model", "  › 1 model-01 "]}}
+      - id: second
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "ol14-${run.id}", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ol14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  › 2 model-02 "]}}
+      - id: choose
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "ol14-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: session
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["ol14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: config-saved
+        do: files.read
+        with: {"root": "state", "path": "keys/ol14-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["name = \"ollama\"", "id = \"model-02\""]}}
+      - id: listed
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_tags"}}
+        expect: {"equal": {"$.count": 2}}

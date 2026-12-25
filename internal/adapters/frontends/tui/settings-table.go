@@ -2,6 +2,7 @@ package tui
 
 import (
 	"cmp"
+	"errors"
 	"slices"
 	"strings"
 )
@@ -30,6 +31,8 @@ type setting struct {
 }
 
 const currentProvider = "provider.*."
+
+var errUnknownSetting = errors.New("a setting of a kind Zest doesn't know; this is a bug in Zest")
 
 var settingsTable = []setting{
 	{key: "provider.*.base_url", heading: headingModel, name: "API address", about: "Where Zest reaches the provider's API"},

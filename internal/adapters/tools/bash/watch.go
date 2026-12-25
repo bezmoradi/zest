@@ -101,7 +101,7 @@ func (w *Watcher) follow(id string, done <-chan struct{}, stop chan struct{}) {
 	defer w.drop(id, stop)
 	shell, found := w.shell(id)
 	quietSince := lastActivity(shell)
-	nudges := 0
+	nudges := w.passed(quietSince)
 	for found {
 		due := quietSince.Add(w.quiet.First + time.Duration(nudges)*w.quiet.Every)
 		timer := time.NewTimer(time.Until(due))
@@ -122,9 +122,17 @@ func (w *Watcher) follow(id string, done <-chan struct{}, stop chan struct{}) {
 		}
 		if found && shell.Running {
 			w.add(id, w.quietNotice(shell, time.Since(quietSince)))
-			nudges++
+			nudges = w.passed(quietSince)
 		}
 	}
+}
+
+func (w *Watcher) passed(quietSince time.Time) int {
+	quiet := time.Since(quietSince)
+	if quiet < w.quiet.First {
+		return 0
+	}
+	return 1 + int((quiet-w.quiet.First)/w.quiet.Every)
 }
 
 func (w *Watcher) ended(id string) {

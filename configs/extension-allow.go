@@ -55,7 +55,7 @@ func (d *userDecoder) extensionTools(t map[string]any) ([]permission.ExtensionAl
 		if err != nil {
 			return nil, err
 		}
-		if !lowerHex(sum, sha256HexDigits) {
+		if !sha256Hex(sum) {
 			return nil, d.err("%s: sha256 must be the 64 lowercase hex digits of the extension's module, got %s", where, Quote(sum))
 		}
 		if _, twice := permission.FindExtensionAllow(entries, tool); twice {

@@ -57,8 +57,8 @@ func checkShape(info *moduleInfo, wasi map[string]funcType) error {
 			return refuse("imports %s.%s: a module imports only from wasi_snapshot_preview1 and zest, so build it for WASI preview 1, not for a browser or another host", imp.module, imp.name)
 		}
 	}
-	start, hasStart := info.export(startExport, externFunc)
-	_, reactor := info.export(reactorInit, externFunc)
+	start, hasStart := info.exportedFunc(startExport)
+	_, reactor := info.exportedFunc(reactorInit)
 	if reactor || !hasStart {
 		return refuse("is a reactor: build it as a command module, not a reactor (it must export _start and not _initialize)")
 	}
@@ -132,8 +132,8 @@ func (m *moduleInfo) typeAt(index uint32) (funcType, bool) {
 	return m.types[index], true
 }
 
-func (m *moduleInfo) export(name string, kind byte) (exportEntry, bool) {
-	i := slices.IndexFunc(m.exports, func(e exportEntry) bool { return e.name == name && e.kind == kind })
+func (m *moduleInfo) exportedFunc(name string) (exportEntry, bool) {
+	i := slices.IndexFunc(m.exports, func(e exportEntry) bool { return e.name == name && e.kind == externFunc })
 	if i < 0 {
 		return exportEntry{}, false
 	}
