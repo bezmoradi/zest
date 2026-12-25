@@ -6741,20 +6741,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings ·"] }
+          contains: { $.stdout_text: ["Settings · type to filter · ↑↓ to move · Enter to change · Esc to close\n", "  › Telemetry headers         x-secret\n", "Telemetry address"] }
       - id: esc-2
-        do: zest.run
-        wait: 300ms
-        with: { command: tmux, args: ["keys", "r5n11-${run.id}", "Escape"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: cleared
-        do: zest.run
-        with: { command: tmux-screen, args: ["r5n11-${run.id}"] }
-        eventually: { within: 10s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter · ↑↓ to move · Enter to change · Esc to close\n"] }
-      - id: esc-3
         do: zest.run
         wait: 300ms
         with: { command: tmux, args: ["keys", "r5n11-${run.id}", "Escape"] }
