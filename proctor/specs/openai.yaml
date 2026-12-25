@@ -1036,7 +1036,7 @@ scenarios:
         with: { command: openai-home, args: [zest, --print, "Use a refused key for ${run.id}"], env: { ZEST_HOME: "${state}/oa15-${run.id}" } }
         expect:
           equal: { $.exit_code: 1 }
-          contains: { $.stderr_text: ["the API refused the API key", "req-oa15-${run.id}"] }
+          contains: { $.stderr_text: ["the API refused the API key", "req-oa15-${run.id}", "zest key status shows which key Zest sent and where it came from"] }
           excludes: { $.stderr_text: "procto****" }
       - id: requests
         do: anthropic.received

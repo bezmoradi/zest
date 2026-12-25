@@ -3657,7 +3657,7 @@ scenarios:
       - id: s05
         do: logins.run
         with: {"command": "home", "args": ["sg17d-${run.id}", "zest", "--print", "hello ${run.id}"]}
-        expect: {"equal": {"$.exit_code": 1}, "excludes": {"$.stderr_text": ["proctor-plan-access", "proctor-plan-refresh"]}, "matches": {"$.stderr_text": "(?s).*renewing the ChatGPT sign-in failed for now, and the sign-in is kept: ChatGPT's sign-in didn't answer in time; zest key status shows which key Zest sent and where it came from\n.*"}}
+        expect: {"equal": {"$.exit_code": 1}, "excludes": {"$.stderr_text": ["proctor-plan-access", "proctor-plan-refresh"]}, "matches": {"$.stderr_text": "(?s).*renewing the ChatGPT sign-in failed for now, and the sign-in is kept: ChatGPT's sign-in didn't answer in time\n.*"}}
       - id: s06
         do: anthropic.received
         with: {"text_contains": "${run.id}", "where": {"$.route": "responses"}}
