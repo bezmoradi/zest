@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 
@@ -179,7 +180,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	for _, e := range entries {
 		if e.Agent == AgentBuilder {
 			builder = append(builder, e)
-			undo.edited(e, undo.runs[e.ParentCallID])
+			undo.edited(e)
 			if e.Type == RecordUserMessage {
 				r.BuilderUndo = ""
 			}
@@ -319,11 +320,14 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := applyCall(open, e, actions); err != nil {
 				return Resumed{}, err
 			}
-			undo.started(e, actions)
-			if e.Type == RecordToolStarted {
+			switch e.Type {
+			case RecordToolStarted:
+				undo.started(e)
 				r.Worked = true
+			case RecordToolLaunched:
+				undo.launched(e, actions[e.CallID])
 			}
-			undo.edited(e, e.RunID)
+			undo.edited(e)
 			if e.Type == RecordToolCompleted && e.Result.Report != nil {
 				if r.Builds == nil {
 					r.Builds = map[int][]BuildReport{}
@@ -589,38 +593,40 @@ func (u *taskLog) apply(e Entry) {
 	}
 }
 
-func (u *taskLog) edited(e Entry, runID string) {
+func (u *taskLog) edited(e Entry) {
 	if e.Type == RecordToolRequested && e.Action.Kind == ActionEdit {
 		u.edits[e.CallID] = e.Action.Path
 	}
-	t := u.find(runID)
-	if t == nil {
+	path, ok := u.edits[e.CallID]
+	if !ok || !e.completes() {
 		return
 	}
-	switch {
-	case e.Type == RecordEditWriting:
-		t.Edited = append(t.Edited, u.edits[e.CallID])
-	case e.Type == RecordToolCompleted && e.Result.Status != ResultCompleted:
-		if i := slices.Index(t.Edited, u.edits[e.CallID]); i >= 0 {
-			t.Edited = slices.Delete(t.Edited, i, i+1)
-		}
+	if t := u.find(u.runs[cmp.Or(e.ParentCallID, e.CallID)]); t != nil {
+		t.Edited = append(t.Edited, path)
 	}
 }
 
-func (u *taskLog) started(e Entry, actions map[string]Action) {
-	if e.Type != RecordToolStarted {
-		return
-	}
+func (e Entry) completes() bool {
+	return e.Type == RecordToolCompleted && e.Result.Status == ResultCompleted || e.Type == RecordRecovery && e.Recovery.Result.Status == ResultCompleted
+}
+
+func (u *taskLog) started(e Entry) {
 	u.runs[e.CallID] = e.RunID
-	t := u.find(e.RunID)
-	if t == nil {
-		return
+	if u.find(e.RunID) != nil {
+		u.ran[e.RunID] = true
 	}
-	u.ran[e.RunID] = true
-	if a := actions[e.CallID]; a.Kind == ActionCommand && a.Background && t.Before != "" {
-		u.background[e.CallID] = e.RunID
+}
+
+func (u *taskLog) launched(e Entry, a Action) {
+	runID := u.runs[e.CallID]
+	if t := u.find(runID); t != nil && a.runsInBackground() && t.Before != "" {
+		u.background[e.CallID] = runID
 		t.Waiting++
 	}
+}
+
+func (a Action) runsInBackground() bool {
+	return a.Kind == ActionCommand && a.Background
 }
 
 func (u *taskLog) result() ([]Undoable, []string) {

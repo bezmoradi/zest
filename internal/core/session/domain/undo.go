@@ -520,8 +520,8 @@ func RanTaskDuring(entries []Entry, from, to time.Time) bool {
 				open[e.RunID] = 1
 			}
 		case RecordToolRequested:
-			background[e.CallID] = e.Action.Kind == ActionCommand && e.Action.Background
-		case RecordToolStarted:
+			background[e.CallID] = e.Action.runsInBackground()
+		case RecordToolLaunched:
 			if open[e.RunID] > 0 && background[e.CallID] {
 				open[e.RunID]++
 			}
