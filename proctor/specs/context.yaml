@@ -26,7 +26,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: empty-context
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /context] }
@@ -66,7 +66,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Context answer for ${run.id}.*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Context answer for ${run.id}.*\n› Describe a task or hit / for commands.*' }
       - id: context-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -333,7 +333,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "f-${run.id}", "Read api for ${run.id}"] }
@@ -355,7 +355,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Read api for ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Read api for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: context-idle
         do: zest.run
         with: { command: tmux-screen, args: ["f-${run.id}"] }
@@ -451,7 +451,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Measure ctx06"] }
@@ -466,7 +466,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Overhead answer ctx06\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Overhead answer ctx06\..*\n› Describe a task or hit / for commands.*' }
       - id: context-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }

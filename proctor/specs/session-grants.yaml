@@ -41,7 +41,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Make the marker twice for ${run.id}"] }
@@ -115,7 +115,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Granted twice for ${run.id}\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Granted twice for ${run.id}\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: permissions-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -150,7 +150,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: new-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -172,7 +172,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ new session", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ new session", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: prompt-new
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Make the marker after new for ${run.id}"] }
@@ -208,7 +208,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Asked after new for ${run.id}\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Asked after new for ${run.id}\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: resume-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -231,7 +231,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ resumed session ${sid}", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ resumed session ${sid}", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: prompt-resume
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Make the marker after resume for ${run.id}"] }
@@ -268,7 +268,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Asked after resume for ${run.id}\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Asked after resume for ${run.id}\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: denied-requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -346,7 +346,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Make the marker for ${run.id}"] }
@@ -385,7 +385,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Granted once for ${run.id}\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Granted once for ${run.id}\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: remove-marker
         do: zest.run
         with: { command: fixture, args: [remove, "project/sg02-${run.id}-marker", "-"] }
@@ -432,7 +432,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Denied despite the grant for ${run.id}\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Denied despite the grant for ${run.id}\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -510,7 +510,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Try the compound command for ${run.id}"] }
@@ -566,7 +566,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Both declined for ${run.id}\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Both declined for ${run.id}\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -783,7 +783,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Make the marker for ${run.id}"] }
@@ -822,7 +822,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Granted once for ${run.id}\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Granted once for ${run.id}\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: remove-marker
         do: zest.run
         with: { command: fixture, args: [remove, "project/sg06-${run.id}-marker", "-"] }
@@ -881,7 +881,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Asked despite the grant for ${run.id}\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Asked despite the grant for ${run.id}\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

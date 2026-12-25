@@ -393,7 +393,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "pm6-${run.id}", /permissions] }
@@ -1084,7 +1084,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: open
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/permissions"] }
@@ -1229,7 +1229,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)! this\\s+folder\\s+is\\s+your\\s+home\\s+folder\\s+or\\s+holds\\s+it:\\s+reads\\s+and\\s+searches\\s+ask\\s+here,\\s+autopilot\\s+stays\\s+off\\s+and\\s+/undo\\s+has\\s+no\\s+snapshots\\.\\s+Start\\s+Zest\\s+in\\s+a\\s+project\\s+folder(?s:\n.*)"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)! this\\s+folder\\s+is\\s+your\\s+home\\s+folder\\s+or\\s+holds\\s+it:\\s+reads\\s+and\\s+searches\\s+ask\\s+here,\\s+autopilot\\s+stays\\s+off\\s+and\\s+/undo\\s+has\\s+no\\s+snapshots\\.\\s+Start\\s+Zest\\s+in\\s+a\\s+project\\s+folder(?s:\n.*)"}}
       - id: home-40
         do: zest.run
         with: {"command": "tmux", "args": ["start-default-home", "s-${run.id}", "40", "40", "pm90-${run.id}", "."]}
@@ -1238,7 +1238,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)! this\\s+folder\\s+is\\s+your\\s+home\\s+folder\\s+or\\s+holds\\s+it:\\s+reads\\s+and\\s+searches\\s+ask\\s+here,\\s+autopilot\\s+stays\\s+off\\s+and\\s+/undo\\s+has\\s+no\\s+snapshots\\.\\s+Start\\s+Zest\\s+in\\s+a\\s+project\\s+folder(?s:\n.*)"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)! this\\s+folder\\s+is\\s+your\\s+home\\s+folder\\s+or\\s+holds\\s+it:\\s+reads\\s+and\\s+searches\\s+ask\\s+here,\\s+autopilot\\s+stays\\s+off\\s+and\\s+/undo\\s+has\\s+no\\s+snapshots\\.\\s+Start\\s+Zest\\s+in\\s+a\\s+project\\s+folder(?s:\n.*)"}}
       - id: read-only
         do: zest.run
         with: {"command": "tmux", "args": ["start-default-home", "s-${run.id}", "80", "40", "pm90-${run.id}", ".", "--read-only"]}
@@ -1247,7 +1247,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)! this\\s+folder\\s+is\\s+your\\s+home\\s+folder\\s+or\\s+holds\\s+it:\\s+reads\\s+and\\s+searches\\s+ask\\s+here,\\s+autopilot\\s+stays\\s+off\\s+and\\s+/undo\\s+has\\s+no\\s+snapshots\\.\\s+Start\\s+Zest\\s+in\\s+a\\s+project\\s+folder(?s:\n.*)"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only", "cursor-row=› Describe a task or hit / for commands\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)! this\\s+folder\\s+is\\s+your\\s+home\\s+folder\\s+or\\s+holds\\s+it:\\s+reads\\s+and\\s+searches\\s+ask\\s+here,\\s+autopilot\\s+stays\\s+off\\s+and\\s+/undo\\s+has\\s+no\\s+snapshots\\.\\s+Start\\s+Zest\\s+in\\s+a\\s+project\\s+folder(?s:\n.*)"}}
       - id: work
         do: zest.run
         with: {"command": "tmux", "args": ["start-default-home", "s-${run.id}", "80", "40", "pm90-${run.id}", "work"]}
@@ -1256,4 +1256,4 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["home folder"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["home folder"]}}

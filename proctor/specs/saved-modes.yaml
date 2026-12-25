@@ -309,7 +309,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /settings] }
@@ -410,7 +410,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: read-only-command
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/read-only on"] }
@@ -425,7 +425,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ read-only: on\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ read-only: on\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: read-only-open
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /settings] }
@@ -476,7 +476,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no", "✓ read-only: off, as saved for new sessions\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["busy=no", "✓ read-only: off, as saved for new sessions\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: left-file
         do: files.read
         with: { root: state, path: "keys/sm06-${run.id}/config.toml" }
@@ -560,7 +560,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ read-only: off, this session only\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ read-only: off, this session only\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: off-file
         do: files.read
         with: { root: state, path: "keys/sm06-${run.id}/config.toml" }
@@ -584,7 +584,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /settings] }
@@ -628,7 +628,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["read-only: still on\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["read-only: still on\n", "cursor-row=› Describe a task or hit / for commands\n"] }
 
   - id: sm-08-reload-names-mode-keys
     name: /reload after agent.builder, agent.autopilot and agent.read_only changed in the config file names them as waiting for a restart of Zest, not as other settings
@@ -661,7 +661,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: change
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/keys/sm08-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\nautopilot = true\nread_only = true\n"] }
@@ -730,7 +730,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: {"$.exit_code": 0}
-          contains: {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}
+          contains: {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}
       - id: reload-type
         do: zest.run
         with: {"command": "tmux", "args": ["type", "sh61-${run.id}", "/reload"]}
@@ -746,7 +746,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: {"$.exit_code": 0}
-          contains: {"$.stdout_text": ["config reloaded: nothing changed\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}
+          contains: {"$.stdout_text": ["config reloaded: nothing changed\n", "cursor-row=› Describe a task or hit / for commands\n"]}
       - id: effort-type
         do: zest.run
         with: {"command": "tmux", "args": ["type", "sh61-${run.id}", "/effort low"]}
@@ -775,7 +775,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: {"$.exit_code": 0}
-          contains: {"$.stdout_text": ["✓ effort low from the next request, and saved for new sessions\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}
+          contains: {"$.stdout_text": ["✓ effort low from the next request, and saved for new sessions\n", "cursor-row=› Describe a task or hit / for commands\n"]}
       - id: settings-type
         do: zest.run
         with: {"command": "tmux", "args": ["type", "sh61-${run.id}", "/settings"]}
@@ -851,7 +851,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: {"$.exit_code": 0}
-          contains: {"$.stdout_text": ["busy=no", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}
+          contains: {"$.stdout_text": ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"]}
       - id: in-the-file
         do: files.read
         with: {"root": "state", "path": "keys/sh61-${run.id}/config.toml"}
@@ -876,7 +876,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: {"$.exit_code": 0}
-          contains: {"$.stdout_text": ["✓ new session ", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}
+          contains: {"$.stdout_text": ["✓ new session ", "cursor-row=› Describe a task or hit / for commands\n"]}
         save: {"sid": {"from": "$.stdout_text", "capture": "new session ([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
       - id: reload-2-type
         do: zest.run
@@ -910,7 +910,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: {"$.exit_code": 0}
-          contains: {"$.stdout_text": ["Answer sh61 for ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}
+          contains: {"$.stdout_text": ["Answer sh61 for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"]}
           excludes: {"$.stdout_text": ["Ctrl+C to stop"]}
       - id: record
         do: files.read

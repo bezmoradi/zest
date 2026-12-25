@@ -228,7 +228,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Describe a task or hit / for commands.*' }
           excludes: { $.stdout_text: "autopilot is on" }
       - id: status
         do: zest.stdin

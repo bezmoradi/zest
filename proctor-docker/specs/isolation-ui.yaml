@@ -519,7 +519,7 @@ scenarios:
         on: one
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["Seen ${run.id}.", "› Ask Zest"] }
+          contains: { $.text: ["Seen ${run.id}.", "› Describe a task"] }
       - id: there-quit
         do: zest.stdin
         on: one
@@ -546,7 +546,7 @@ scenarios:
         on: two
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["--isolate is on: ", "› Ask Zest"] }
+          contains: { $.text: ["--isolate is on: ", "› Describe a task"] }
       - id: gone
         do: zest.run
         with: { command: fixture, args: ["write", "hostile/iui06-${run.id}/gone", "${run.id}\n"] }
@@ -634,7 +634,7 @@ scenarios:
         on: one
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["Seen ${run.id}.", "› Ask Zest"] }
+          contains: { $.text: ["Seen ${run.id}.", "› Describe a task"] }
       - id: there-quit
         do: zest.stdin
         on: one
@@ -661,7 +661,7 @@ scenarios:
         on: two
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["--isolate is on: ", "› Ask Zest"] }
+          contains: { $.text: ["--isolate is on: ", "› Describe a task"] }
       - id: gone
         do: zest.run
         with: { command: fixture, args: ["write", "hostile/iui07-${run.id}/gone", "${run.id}\n"] }
@@ -819,7 +819,7 @@ scenarios:
         on: one
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["Seen ${run.id}.", "› Ask Zest"] }
+          contains: { $.text: ["Seen ${run.id}.", "› Describe a task"] }
       - id: there-quit
         do: zest.stdin
         on: one
@@ -846,7 +846,7 @@ scenarios:
         on: two
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["! this folder's git repository is outside it, at /srv/here/.git/modules/m, which commands under --isolate can't see, so git commands on that repository fail.", "› Ask Zest"] }
+          contains: { $.text: ["! this folder's git repository is outside it, at /srv/here/.git/modules/m, which commands under --isolate can't see, so git commands on that repository fail.", "› Describe a task"] }
           excludes: { $.text: ["/srv/there/"] }
       - id: resume
         do: zest.stdin
@@ -894,7 +894,7 @@ scenarios:
         on: two
         eventually: { within: 60s, every: 200ms }
         expect:
-          contains: { $.text: ["--isolate is on: ", "› Ask Zest"] }
+          contains: { $.text: ["--isolate is on: ", "› Describe a task"] }
       - id: config
         do: zest.run
         with: { command: fixture, args: ["write", "zest-home/ui/iui10-${run.id}/config.toml", "schema_version = 1\n\n[shell]\ntimeout_seconds = 77\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n"] }

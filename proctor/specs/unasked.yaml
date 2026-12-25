@@ -258,7 +258,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: delete
         do: zest.run
         with: { command: fixture, args: [remove, "project/una06-${run.id}", "-"] }
@@ -284,7 +284,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["could not be started", "Tried it una06 ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["could not be started", "Tried it una06 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["ran without asking"] }
       - id: sent
         do: anthropic.received

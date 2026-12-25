@@ -120,7 +120,7 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 	cmd.AddCommand(&cobra.Command{
 		Use:   "add <list-key> <entry>",
 		Short: "Add one entry to a list in the config file",
-		Long:  "zest config add adds one entry to a list key, keeping every other byte of the\nfile. permissions.allow, permissions.deny and permissions.ask take a command,\nsuch as 'npm test', or 'npm *' for every npm command. hooks, tools,\npermissions.allow_mcp_tools and mcp.servers take one TOML inline table, such as\n'{event = \"turn_end\", command = [\"make\", \"check\"]}'; an mcp.servers entry\nalso holds the server's name = \"…\". The new file must pass the same checks as\nloading, or nothing is written. telemetry.headers holds secrets: edit it by\nhand.",
+		Long:  "zest config add adds one entry to a list key, keeping every other byte of the\nfile. permissions.allow, permissions.deny and permissions.ask take a command,\nsuch as 'npm test', or 'npm *' for every npm command. hooks, tools,\npermissions.allow_mcp_tools, permissions.allow_extension_tools and mcp.servers\ntake one TOML inline table, such as\n'{event = \"turn_end\", command = [\"make\", \"check\"]}'; an mcp.servers entry\nalso holds the server's name = \"…\". The new file must pass the same checks as\nloading, or nothing is written. telemetry.headers holds secrets: edit it by\nhand.",
 		Args:  exactArgs(2, "zest config add takes a list key and an entry, such as zest config add permissions.allow 'npm test'"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return addConfig(cmd.Context(), stdout, stderr, exitCode, sources(), args[0], args[1])

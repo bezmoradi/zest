@@ -32,7 +32,7 @@ func (d *userDecoder) extensionTools(t map[string]any) ([]permission.ExtensionAl
 	}
 	list, ok := raw.([]any)
 	if !ok {
-		return nil, d.err("permissions.allow_extension_tools must be an array of tables %s; zest extension show prints each extension's sha256", extensionAllowShape)
+		return nil, d.err("permissions.allow_extension_tools must be an array of tables %s; an extension's sha256 is in its [[extensions]] entry", extensionAllowShape)
 	}
 	entries := make([]permission.ExtensionAllowEntry, 0, len(list))
 	for i, item := range list {

@@ -349,7 +349,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Describe a task or hit / for commands\n"] }
       - id: one
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "First ${run.id}"] }
@@ -364,7 +364,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› First ${run.id}\n! the model answered with nothing; send another prompt to go on\n\n─.*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\n› First ${run.id}\n! the model answered with nothing; send another prompt to go on\n\n─.*\n› Describe a task or hit / for commands.*' }
       - id: two
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Second ${run.id}"] }
@@ -379,7 +379,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› Second ${run.id}\n! the model answered with nothing; send another prompt to go on\n\n─.*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\n› Second ${run.id}\n! the model answered with nothing; send another prompt to go on\n\n─.*\n› Describe a task or hit / for commands.*' }
       - id: three
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Third ${run.id}"] }
@@ -474,7 +474,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Describe a task or hit / for commands\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "First ${run.id}"] }
@@ -545,7 +545,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: first-typed
         do: zest.run
         with: { command: tmux, args: ["type", "st52-${run.id}", "First ${run.id}"] }
@@ -561,7 +561,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["◆ Alpha half", "\n  (interrupted)\n", "response_interrupted", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["◆ Alpha half", "\n  (interrupted)\n", "response_interrupted", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
       - id: second-typed
         do: zest.run
@@ -578,7 +578,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["◆ Alpha half", "◆ Beta half", "response_interrupted", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["◆ Alpha half", "◆ Beta half", "response_interrupted", "cursor-row=› Describe a task or hit / for commands\n"] }
           matches: { $.stdout_text: '(?s).*◆ Beta half[^\n]*\n  \(interrupted\)\n.*' }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
       - id: third-typed
@@ -596,7 +596,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["◆ Alpha half", "◆ Beta half", "◆ Whole st52 for ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["◆ Alpha half", "◆ Beta half", "◆ Whole st52 for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
       - id: requests
         do: anthropic.received

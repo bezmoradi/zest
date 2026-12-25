@@ -1111,7 +1111,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: first
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "One proctor-dummy-key-not-a-secret k31 ${run.id}"] }
@@ -1145,7 +1145,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Two [Zest's API key, hidden] k31 ${run.id}", "Second answer k31 ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["› Two [Zest's API key, hidden] k31 ${run.id}", "Second answer k31 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
       - id: up
         do: zest.run
@@ -1171,7 +1171,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: paste
         do: zest.run
         with: { command: tmux, args: [paste, "s-${run.id}", "line one\nline two\nline three\nline four\nline five\nline six\nline seven proctor-dummy-key-not-a-secret\nline eight\nline nine\nline ten\nline eleven k31 ${run.id}"] }
@@ -1188,7 +1188,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Third answer k31 ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Third answer k31 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
       - id: export-idle
         do: zest.run
@@ -1421,7 +1421,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: named
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "see @k42-${run.id}/a/shot-proctor-dummy-key-not-a-secret.png"] }
@@ -1439,7 +1439,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Answer one k42 ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Answer one k42 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: drop
         do: zest.run
         with: { command: "tmux", args: ["paste", "s-${run.id}", "${dir}/b/shot-proctor-dummy-key-not-a-secret.png"] }
@@ -1469,7 +1469,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Answer two k42 ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Answer two k42 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: up
         do: zest.run
         wait: 300ms
@@ -1496,7 +1496,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Answer three k42 ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Answer three k42 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
       - id: sent
         do: anthropic.received
@@ -1625,7 +1625,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: first
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "First k44"] }
@@ -1669,7 +1669,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Second answer k44 ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Second answer k44 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
       - id: review-idle
         do: zest.run
@@ -1695,7 +1695,7 @@ scenarios:
         eventually: { within: 40s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
       - id: compact-idle
         do: zest.run
@@ -1721,7 +1721,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ conversation compacted", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ conversation compacted", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
       - id: sent
         do: anthropic.received
@@ -1948,7 +1948,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: {"within": "20s", "every": "200ms"}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: ask
         do: zest.run
         with: {"command": "tmux", "args": ["type", "s-${run.id}", "Use it k81 ${run.id}"]}
@@ -1977,7 +1977,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: {"within": "20s", "every": "200ms"}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["The key k81 ${run.id} is [Zest's API key, hidden] indeed.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["proctor-dummy-key-not-a-secret"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["The key k81 ${run.id} is [Zest's API key, hidden] indeed.", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["proctor-dummy-key-not-a-secret"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}

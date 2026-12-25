@@ -1568,7 +1568,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Describe a task or hit / for commands\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Long ${run.id}"] }
@@ -1648,7 +1648,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Describe a task or hit / for commands\n"] }
       - id: first-prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "first ${run.id}"] }
@@ -1772,7 +1772,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Describe a task or hit / for commands\n"] }
       - id: first-prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "first ${run.id}"] }
@@ -1920,7 +1920,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["Describe a task or hit / for commands\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Wide ${run.id}"] }

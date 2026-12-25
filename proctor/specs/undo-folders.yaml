@@ -50,7 +50,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "f01-${run.id}", "Change uf01 ${run.id}"] }
@@ -65,7 +65,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf01 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed uf01 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: vault-open
         do: files.read
         with: { root: project, path: "uf01-${run.id}/vault" }
@@ -239,7 +239,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "f02-${run.id}", "Change uf02 ${run.id}"] }
@@ -254,7 +254,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf02 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed uf02 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: vault-gone
         do: files.read
         with: { root: project, path: "uf02-${run.id}/vault" }
@@ -405,7 +405,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "f03-${run.id}", "Change uf03 ${run.id}"] }
@@ -420,7 +420,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf03 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed uf03 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: kept-after
         do: files.read
         with: { root: project, path: "uf03-${run.id}/kept" }
@@ -591,7 +591,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "f04-${run.id}", "Change uf04 ${run.id}"] }
@@ -606,7 +606,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf04 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed uf04 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: shut-closed
         do: files.read
         with: { root: project, path: "uf04-${run.id}/shut" }
@@ -643,7 +643,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-undo
         do: zest.run
         with: { command: tmux, args: [type, "f04b-${run.id}", "/undo"] }
@@ -772,7 +772,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "f05-${run.id}", "Change uf05 ${run.id}"] }
@@ -787,7 +787,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf05 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed uf05 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: since
         do: zest.run
         with: { command: fixture, args: [mode, "project/uf05-${run.id}/mine", "750"] }
@@ -918,7 +918,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "f06-${run.id}", "Change uf06 ${run.id}"] }
@@ -933,7 +933,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf06 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed uf06 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: since
         do: zest.run
         with: { command: fixture, args: [mode, "project/uf06-${run.id}/mine", "750"] }
@@ -1060,7 +1060,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "f07-${run.id}", "Change uf07 ${run.id}"] }
@@ -1075,7 +1075,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf07 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed uf07 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: d-gone
         do: zest.run
         with: { command: fixture, args: [remove, "project/uf07-${run.id}/d", "-"] }
@@ -1238,7 +1238,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "f08-${run.id}", "Change uf08 ${run.id}"] }
@@ -1253,7 +1253,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf08 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed uf08 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: ab-open
         do: files.read
         with: { root: project, path: "uf08-${run.id}/a/b" }
@@ -1401,7 +1401,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "f09-${run.id}", "Change uf09 ${run.id}"] }
@@ -1416,7 +1416,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf09 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed uf09 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["f09-${run.id}"] }
@@ -1530,7 +1530,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "f10-${run.id}", "Change uf10 ${run.id}"] }
@@ -1545,7 +1545,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf10 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed uf10 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: root-open
         do: files.read
         with: { root: project, path: "uf10-${run.id}" }
@@ -1682,7 +1682,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "f11-${run.id}", "Change uf11 ${run.id}"] }
@@ -1697,7 +1697,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf11 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed uf11 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: skip-changed
         do: files.read
         with: { root: project, path: "uf11-${run.id}/skip" }
@@ -1776,7 +1776,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "f12-${run.id}", "Change uf12 ${run.id}"] }
@@ -1791,7 +1791,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf12 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed uf12 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["f12-${run.id}"] }
@@ -1919,7 +1919,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "f13-${run.id}", "Change uf13 ${run.id}"] }
@@ -1934,7 +1934,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf13 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed uf13 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["f13-${run.id}"] }
@@ -2035,7 +2035,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "f14-${run.id}", "Change uf14 ${run.id}"] }
@@ -2050,7 +2050,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf14 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed uf14 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: d-link
         do: zest.run
         with: { command: fixture, args: [link, "project/uf14-${run.id}/d", "e"] }
@@ -2181,7 +2181,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "f15-${run.id}", "Change uf15 ${run.id}"] }
@@ -2196,7 +2196,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf15 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed uf15 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: session-snapshots
         do: files.tree
         with: { root: state, path: "keys/uf15-${run.id}/snapshots", depth: 1 }
@@ -2318,7 +2318,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf16-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] } }
       - id: type-task
         do: zest.run
         with: { command: tmux, args: ["type", "uf16-${run.id}", "Turn 1 for ${run.id}"] }
@@ -2331,7 +2331,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf16-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf16-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf16-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
       - id: type-plan
         do: zest.run
         with: { command: tmux, args: ["type", "uf16-${run.id}", "/undo"] }
@@ -2416,7 +2416,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf17-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] } }
       - id: type-task
         do: zest.run
         with: { command: tmux, args: ["type", "uf17-${run.id}", "Turn 1 for ${run.id}"] }
@@ -2429,7 +2429,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf17-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf17-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf17-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
       - id: set-3
         do: zest.run
         with: { command: fixture, args: ["mode", "project/uf17-${run.id}/x", "311"] }
@@ -2537,7 +2537,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf18-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] } }
       - id: type-task
         do: zest.run
         with: { command: tmux, args: ["type", "uf18-${run.id}", "Turn 1 for ${run.id}"] }
@@ -2550,7 +2550,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf18-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf18-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf18-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
       - id: set-4
         do: zest.run
         with: { command: fixture, args: ["mode", "project/uf18-${run.id}/d", "555"] }
@@ -2714,7 +2714,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf19-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] } }
       - id: type-task
         do: zest.run
         with: { command: tmux, args: ["type", "uf19-${run.id}", "Turn 1 for ${run.id}"] }
@@ -2727,7 +2727,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf19-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf19-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf19-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
       - id: set-11
         do: zest.run
         with: { command: fixture, args: ["mode", "project/uf19-${run.id}/x", "555"] }
@@ -2832,7 +2832,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf20-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] } }
       - id: type-task
         do: zest.run
         with: { command: tmux, args: ["type", "uf20-${run.id}", "Turn 1 for ${run.id}"] }
@@ -2845,7 +2845,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf20-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf20-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf20-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
       - id: set-3
         do: zest.run
         with: { command: fixture, args: ["mode", "project/uf20-${run.id}/x", "555"] }
@@ -2954,7 +2954,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf21-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] } }
       - id: type-task
         do: zest.run
         with: { command: tmux, args: ["type", "uf21-${run.id}", "Turn 1 for ${run.id}"] }
@@ -2967,7 +2967,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf21-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf21-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf21-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
       - id: set-3
         do: zest.run
         with: { command: fixture, args: ["mode", "project/uf21-${run.id}/x", "000"] }
@@ -3076,7 +3076,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf22-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] } }
       - id: type-task
         do: zest.run
         with: { command: tmux, args: ["type", "uf22-${run.id}", "Turn 1 for ${run.id}"] }
@@ -3089,7 +3089,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf22-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf22-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uf22-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
       - id: type-plan
         do: zest.run
         with: { command: tmux, args: ["type", "uf22-${run.id}", "/undo"] }
@@ -3188,7 +3188,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf23-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] } }
       - id: type-close
         do: zest.run
         with: { command: tmux, args: ["type", "uf23-${run.id}", "Close for ${run.id}"] }
@@ -3201,7 +3201,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf23-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Closed for uf23-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Closed for uf23-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
       - id: type-make
         do: zest.run
         with: { command: tmux, args: ["type", "uf23-${run.id}", "Make for ${run.id}"] }
@@ -3214,7 +3214,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf23-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Made for uf23-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Made for uf23-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
       - id: type-plan
         do: zest.run
         with: { command: tmux, args: ["type", "uf23-${run.id}", "/undo"] }
@@ -3295,7 +3295,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf24-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] } }
       - id: type-change
         do: zest.run
         with: { command: tmux, args: ["type", "uf24-${run.id}", "Change for ${run.id}"] }
@@ -3308,7 +3308,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf24-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Changed for uf24-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Changed for uf24-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
       - id: folder-gone
         do: zest.run
         with: { command: fixture, args: ["remove", "project/uf24-${run.id}/d", "-"] }
@@ -3405,7 +3405,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf25-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] } }
       - id: type-change
         do: zest.run
         with: { command: tmux, args: ["type", "uf25-${run.id}", "Change for ${run.id}"] }
@@ -3418,7 +3418,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uf25-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Changed for uf25-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Changed for uf25-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
       - id: mode-x
         do: zest.run
         with: { command: fixture, args: ["mode", "project/uf25-${run.id}/x", "000"] }

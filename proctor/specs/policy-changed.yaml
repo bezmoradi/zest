@@ -408,7 +408,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Describe a task or hit / for commands.*' }
           excludes: { $.stdout_text: "autopilot is on" }
       - id: resumed-exit
         do: zest.stdin
@@ -889,7 +889,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n", "Older pc10 for ${run.id}."] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "Older pc10 for ${run.id}."] }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "p10-${run.id}", C-d] }

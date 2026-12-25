@@ -30,7 +30,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -46,7 +46,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["/review needs a git repository, and this folder isn't in one", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["/review needs a git repository, and this folder isn't in one", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }
@@ -99,7 +99,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -169,7 +169,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -263,7 +263,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "First prompt rv04 ${run.id}"] }
@@ -278,14 +278,14 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Model reply rv04 that the reviewer never sees ${run.id}", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Model reply rv04 that the reviewer never sees ${run.id}", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: run-ended
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Model reply rv04 that the reviewer never sees ${run.id}.*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Model reply rv04 that the reviewer never sees ${run.id}.*\n› Describe a task or hit / for commands.*' }
       - id: type-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -308,7 +308,7 @@ scenarios:
         eventually: { within: 60s, every: 300ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "Only the uncommitted work is reviewed: the edits and the new files not yet committed, against HEAD.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "Only the uncommitted work is reviewed: the edits and the new files not yet committed, against HEAD.", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: one-reviewer
         do: anthropic.received
@@ -403,7 +403,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -491,7 +491,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -607,7 +607,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -636,7 +636,7 @@ scenarios:
         eventually: { within: 60s, every: 300ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished: 5 findings (5 fix now, 0 your decision, 0 won't fix)", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished: 5 findings (5 fix now, 0 your decision, 0 won't fix)", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: all
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
@@ -698,7 +698,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: hello
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Hello first rv47 ${run.id}"] }
@@ -714,14 +714,14 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: run-ended
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*\n› Describe a task or hit / for commands.*' }
       - id: type-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -782,7 +782,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["a /review reviewer's command from before the crash was still running in process group", "you chose to terminate it", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["a /review reviewer's command from before the crash was still running in process group", "you chose to terminate it", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: status-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -835,7 +835,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: main-conversation
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -907,7 +907,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -935,7 +935,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: git-gone
         do: files.read
@@ -1028,7 +1028,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "First prompt rv49 ${run.id}"] }
@@ -1043,14 +1043,14 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Model reply rv49 that the reviewer never sees ${run.id}", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Model reply rv49 that the reviewer never sees ${run.id}", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: run-ended
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Model reply rv49 that the reviewer never sees ${run.id}.*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Model reply rv49 that the reviewer never sees ${run.id}.*\n› Describe a task or hit / for commands.*' }
       - id: type-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -1073,7 +1073,7 @@ scenarios:
         eventually: { within: 60s, every: 300ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "Main is origin/main at ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "Main is origin/main at ", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: one-reviewer
         do: anthropic.received
@@ -1188,7 +1188,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -1230,7 +1230,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: denied-not-run
         do: files.read
@@ -1312,7 +1312,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: autopilot-on
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", BTab] }
@@ -1359,7 +1359,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: denied-not-run
         do: files.read
@@ -1442,7 +1442,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -1482,7 +1482,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["Run this command?"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: allowlist
@@ -1579,7 +1579,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -1607,7 +1607,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: before-tool-ran
         do: files.read
@@ -1700,7 +1700,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -1716,7 +1716,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["review stopped at its spending limit (max_run_cost_usd = $20); it has cost $", "; what it had found is saved", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["review stopped at its spending limit (max_run_cost_usd = $20); it has cost $", "; what it had found is saved", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["✓ review finished"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: saved
@@ -1746,7 +1746,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: nothing-attached
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1826,7 +1826,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -1842,7 +1842,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "! review finished: no list of findings, only the reviewer's own report, in ", "The reviewer handed in no list of findings that Zest can use (it stopped at its limit of 1 tool call, so its report is the summary it wrote then), so its own report follows as it wrote it.", "Summary at the limit for ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "! review finished: no list of findings, only the reviewer's own report, in ", "The reviewer handed in no list of findings that Zest can use (it stopped at its limit of 1 tool call, so its report is the summary it wrote then), so its own report follows as it wrote it.", "Summary at the limit for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: three-requests
         do: anthropic.received
@@ -1918,7 +1918,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -1934,7 +1934,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished: 3 findings (0 fix now, 2 your decision, 1 won't fix)", "1. Medium: Notes run long rv09 (notes.txt:2)", "2. Open risk: Nobody read the wiki rv09", "3. High: Notes leak rv09 ${run.id} (notes.txt:1)", "Adjudicator: REFUTED; fix: untested.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished: 3 findings (0 fix now, 2 your decision, 1 won't fix)", "1. Medium: Notes run long rv09 (notes.txt:2)", "2. Open risk: Nobody read the wiki rv09", "3. High: Notes leak rv09 ${run.id} (notes.txt:1)", "Adjudicator: REFUTED; fix: untested.", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["/review of "] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: adversarial-asked
@@ -2022,7 +2022,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -2038,7 +2038,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished: 1 finding (1 fix now, 0 your decision, 0 won't fix)", "1. Critical: Notes leak rv26 ${run.id} (notes.txt:1)", "Adjudicator: not checked (its verdict couldn't be read).", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished: 1 finding (1 fix now, 0 your decision, 0 won't fix)", "1. Critical: Notes leak rv26 ${run.id} (notes.txt:1)", "Adjudicator: not checked (its verdict couldn't be read).", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["won't fix\n", "/review of ", "adjudicator: Notes leak"] }
       - id: adversarial-asked
         do: anthropic.received
@@ -2103,7 +2103,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -2119,7 +2119,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: prompt
         do: zest.run
@@ -2136,7 +2136,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Fix what the review found rv10 ${run.id}", "Hello from the Anthropic simulator.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["› Fix what the review found rv10 ${run.id}", "Hello from the Anthropic simulator.", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["review-report"] }
       - id: attached
         do: anthropic.received
@@ -2156,7 +2156,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*› Fix what the review found rv10 ${run.id}.*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*› Fix what the review found rv10 ${run.id}.*\n› Describe a task or hit / for commands.*' }
       - id: older-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -2179,7 +2179,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["You asked the reviewer to start with: older focus rv10 ${run.id}", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["You asked the reviewer to start with: older focus rv10 ${run.id}", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: newer-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -2202,7 +2202,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["You asked the reviewer to start with: newer focus rv10 ${run.id}", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["You asked the reviewer to start with: newer focus rv10 ${run.id}", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: exit-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -2239,7 +2239,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["resumed session ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["resumed session ", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: after-resume
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "After the resume rv10 ${run.id}"] }
@@ -2255,7 +2255,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› After the resume rv10 ${run.id}", "Hello from the Anthropic simulator.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["› After the resume rv10 ${run.id}", "Hello from the Anthropic simulator.", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["review-report"] }
       - id: attached-after-resume
         do: anthropic.received
@@ -2326,7 +2326,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -2358,7 +2358,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished: no findings", "Review report\n", "The reviewer reported no finding.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished: no findings", "Review report\n", "The reviewer reported no finding.", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["/review of ", "• adversarial reviewer  $"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: adversarial-asked
@@ -2432,7 +2432,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -2494,7 +2494,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished: 2 findings (2 fix now, 0 your decision, 0 won't fix)", "1. High: One rv14 (notes.txt:1)", "Adjudicator: HOLDS; fix: untested.", "2. High: Two rv14 (notes.txt:1)", "Adjudicator: not checked (stopped by you).", "cursor-row=› Ask Zest to do something or hit / for commands\n", "autopilot off"] }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished: 2 findings (2 fix now, 0 your decision, 0 won't fix)", "1. High: One rv14 (notes.txt:1)", "Adjudicator: HOLDS; fix: untested.", "2. High: Two rv14 (notes.txt:1)", "Adjudicator: not checked (stopped by you).", "cursor-row=› Describe a task or hit / for commands\n", "autopilot off"] }
           excludes: { $.stdout_text: ["Up/Down to pick · x to stop · Tab or Esc to go back"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: adversarial-asked
@@ -2577,7 +2577,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -2653,7 +2653,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished: 1 finding (1 fix now, 0 your decision, 0 won't fix)", "1. High: Notes ramble rv15 (notes.txt:1)", "Adjudicator: HOLDS; fix: untested.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished: 1 finding (1 fix now, 0 your decision, 0 won't fix)", "1. High: Notes ramble rv15 (notes.txt:1)", "Adjudicator: HOLDS; fix: untested.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: adversarial-asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
@@ -2729,7 +2729,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -2770,7 +2770,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished: 1 finding (1 fix now, 0 your decision, 0 won't fix)", "1. High: Notes leak rv16 (notes.txt:1)", "Adjudicator: not checked (stopped by you).", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished: 1 finding (1 fix now, 0 your decision, 0 won't fix)", "1. High: Notes leak rv16 (notes.txt:1)", "Adjudicator: not checked (stopped by you).", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["won't fix\n", "REFUTED"] }
       - id: adversarial-asked
         do: anthropic.received
@@ -2851,7 +2851,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -2879,7 +2879,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! review stopped by you; what it had found is saved", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! review stopped by you; what it had found is saved", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["/review of ", "✓ review finished"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: adversarial-asked
@@ -2961,7 +2961,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -2990,7 +2990,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! review stopped by you; the reviewer hadn't finished, so nothing was saved", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! review stopped by you; the reviewer hadn't finished, so nothing was saved", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["Saved to", "/review of ", "never arrives"] }
       - id: adversarial-asked
         do: anthropic.received
@@ -3065,7 +3065,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -3162,7 +3162,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -3287,7 +3287,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type-start
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/rev"] }
@@ -3327,7 +3327,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["the /review focus has 10001 characters; it takes at most 10000", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["the /review focus has 10001 characters; it takes at most 10000", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["/review of "] }
       - id: help-idle
         do: zest.run
@@ -3351,7 +3351,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
           matches: { $.stdout_text: '(?s).*\n */review +One adversarial reviewer tries to break your uncommitted work or branch *\n.*' }
       - id: focused
         do: zest.run
@@ -3368,7 +3368,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished: 1 finding (1 fix now, 0 your decision, 0 won't fix)", "You asked the reviewer to start with: look at notes.txt first rv20 ${run.id}", "It started there, and still reviewed the whole change.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished: 1 finding (1 fix now, 0 your decision, 0 won't fix)", "You asked the reviewer to start with: look at notes.txt first rv20 ${run.id}", "It started there, and still reviewed the whole change.", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: adversarial-asked
         do: anthropic.received
@@ -3813,7 +3813,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -3891,7 +3891,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -3972,7 +3972,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -3988,7 +3988,7 @@ scenarios:
         eventually: { within: 60s, every: 300ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished", "Main is origin/main at ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished", "Main is origin/main at ", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: program-never-ran
         do: files.read
         with: { root: project, path: "gpg-ran-${run.id}" }
@@ -4042,7 +4042,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -4058,7 +4058,7 @@ scenarios:
         eventually: { within: 90s, every: 500ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: "argument list too long" }
       - id: one-reviewer
         do: anthropic.received
@@ -4109,7 +4109,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -4125,7 +4125,7 @@ scenarios:
         eventually: { within: 90s, every: 500ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: one-reviewer
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
@@ -4189,7 +4189,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -4205,7 +4205,7 @@ scenarios:
         eventually: { within: 60s, every: 300ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: filter-never-ran
         do: files.read
         with: { root: project, path: "filter-ran-${run.id}" }
@@ -4275,7 +4275,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -4291,7 +4291,7 @@ scenarios:
         eventually: { within: 30s, every: 300ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: one-reviewer
         do: anthropic.received
@@ -4417,7 +4417,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -4433,7 +4433,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "! review finished: no list of findings, only the reviewer's own report, in ", "The reviewer handed in no list of findings that Zest can use (its report_findings call wasn't valid: it repeats a field name), so its own report follows as it wrote it.", "Report of the adversarial reviewer rv32.", "The report_findings call Zest couldn't use:", "Notes leak rv32", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "! review finished: no list of findings, only the reviewer's own report, in ", "The reviewer handed in no list of findings that Zest can use (its report_findings call wasn't valid: it repeats a field name), so its own report follows as it wrote it.", "Report of the adversarial reviewer rv32.", "The report_findings call Zest couldn't use:", "Notes leak rv32", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: adversarial-asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
@@ -4502,7 +4502,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -4518,7 +4518,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished: 1 finding (0 fix now, 1 your decision, 0 won't fix)", "Notes leak rv44 ${run.id}", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished: 1 finding (0 fix now, 1 your decision, 0 won't fix)", "Notes leak rv44 ${run.id}", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: "handed in no list" }
         save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: adversarial-asked
@@ -4646,7 +4646,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -4662,7 +4662,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "! review finished: no list of findings, only the reviewer's own report, in ", "The reviewer handed in no list of findings that Zest can use (its report_findings call wasn't valid: it isn't valid JSON), so its own report follows as it wrote it.", "Report of the adversarial reviewer rv34.", "The report_findings call Zest couldn't use:", "Notes leak rv34", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "! review finished: no list of findings, only the reviewer's own report, in ", "The reviewer handed in no list of findings that Zest can use (its report_findings call wasn't valid: it isn't valid JSON), so its own report follows as it wrote it.", "Report of the adversarial reviewer rv34.", "The report_findings call Zest couldn't use:", "Notes leak rv34", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: adversarial-asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
@@ -4731,7 +4731,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: hello
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Hello first rv33 ${run.id}"] }
@@ -4747,14 +4747,14 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: run-ended
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*\n› Describe a task or hit / for commands.*' }
       - id: first-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -4777,7 +4777,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "You asked the reviewer to start with: first focus rv33 ${run.id}", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "✓ review finished", "You asked the reviewer to start with: first focus rv33 ${run.id}", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' } }
       - id: second-idle
         do: zest.run
@@ -4813,7 +4813,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! review stopped by you", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! review stopped by you", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: adversarial-asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
@@ -4860,7 +4860,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["resumed session ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["resumed session ", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: after-resume
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "After the resume rv33 ${run.id}"] }
@@ -4876,7 +4876,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› After the resume rv33 ${run.id}", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["› After the resume rv33 ${run.id}", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: attached-after-resume
         do: anthropic.received
         with: { after: "${resumed_mark}", where: { $.route: messages } }
@@ -5141,7 +5141,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -5157,7 +5157,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished: 1 finding", "Adjudicator: HOLDS; fix: untested.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished: 1 finding", "Adjudicator: HOLDS; fix: untested.", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: adversarial-asked
         do: anthropic.received
@@ -5188,7 +5188,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: main-asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages }, text_contains: "Hello rv54 ${run.id}" }
@@ -5252,7 +5252,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review the tests"] }
@@ -5268,7 +5268,7 @@ scenarios:
         eventually: { within: 60s, every: 300ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to", "✓ review finished", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to", "✓ review finished", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { review: { from: $.stdout_text, capture: 'reviews/(?:\n  )?([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/' } }
       - id: saved-while-open
         do: files.tree
@@ -5421,7 +5421,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -5476,7 +5476,7 @@ scenarios:
         eventually: { within: 40s, every: 300ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["\n  Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: denied-not-run
         do: files.read
         with: { root: project, path: "rv56-${run.id}/rv56-one-${run.id}" }
@@ -5543,7 +5543,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
@@ -5587,7 +5587,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! review stopped by you", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! review stopped by you", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: "stopping the review" }
       - id: adversarial-asked
         do: anthropic.received
@@ -5639,7 +5639,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: number
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/review 123"] }
@@ -5655,7 +5655,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! /review opens no pull request, link or commit range, so it reviews the uncommitted work and passes 123 on as what to look at first", "You asked the reviewer to start with: 123", "/review opens no pull request, link or commit range, so what was reviewed is the uncommitted work.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! /review opens no pull request, link or commit range, so it reviews the uncommitted work and passes 123 on as what to look at first", "You asked the reviewer to start with: 123", "/review opens no pull request, link or commit range, so what was reviewed is the uncommitted work.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: number-clear-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -5678,7 +5678,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
           excludes: { $.stdout_text: ["opens no pull request"] }
       - id: link
         do: zest.run
@@ -5695,7 +5695,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! /review opens no pull request, link or commit range, so it reviews the uncommitted work and passes https://example.invalid/pull/7 on as what to look at first", "You asked the reviewer to start with: https://example.invalid/pull/7", "/review opens no pull request, link or commit range, so what was reviewed is the uncommitted work.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! /review opens no pull request, link or commit range, so it reviews the uncommitted work and passes https://example.invalid/pull/7 on as what to look at first", "You asked the reviewer to start with: https://example.invalid/pull/7", "/review opens no pull request, link or commit range, so what was reviewed is the uncommitted work.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: link-clear-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -5718,7 +5718,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
           excludes: { $.stdout_text: ["opens no pull request"] }
       - id: range
         do: zest.run
@@ -5735,7 +5735,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! /review opens no pull request, link or commit range, so it reviews the uncommitted work and passes main..feature-60 on as what to look at first", "You asked the reviewer to start with: main..feature-60", "/review opens no pull request, link or commit range, so what was reviewed is the uncommitted work.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! /review opens no pull request, link or commit range, so it reviews the uncommitted work and passes main..feature-60 on as what to look at first", "You asked the reviewer to start with: main..feature-60", "/review opens no pull request, link or commit range, so what was reviewed is the uncommitted work.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: range-clear-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -5758,7 +5758,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
           excludes: { $.stdout_text: ["opens no pull request"] }
       - id: words
         do: zest.run
@@ -5775,7 +5775,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["You asked the reviewer to start with: the 2 new lines in notes.txt", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["You asked the reviewer to start with: the 2 new lines in notes.txt", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["opens no pull request"] }
       - id: words-clear-idle
         do: zest.run
@@ -5799,7 +5799,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
           excludes: { $.stdout_text: ["the 2 new lines"] }
       - id: path
         do: zest.run
@@ -5816,7 +5816,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["You asked the reviewer to start with: src/../notes.txt", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["You asked the reviewer to start with: src/../notes.txt", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["opens no pull request"] }
       - id: asked
         do: anthropic.received
@@ -5862,7 +5862,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: review
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
@@ -5878,7 +5878,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Saved to ", "A merge isn't finished here, so the change can also hold the other branch's work and conflict markers.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Saved to ", "A merge isn't finished here, so the change can also hold the other branch's work and conflict markers.", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { review: { from: $.stdout_text, capture: "reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\\.md)" } }
       - id: told
         do: files.read
@@ -5930,7 +5930,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: review
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
@@ -5946,7 +5946,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Medium: Real ${run.id} (notes.txt:1)", "Medium: Past ${run.id} (notes.txt:999, which is past the file's current end: the file has 1 line)", "Medium: Gone ${run.id} (gone.txt:3, which doesn't exist: no such file)", "Medium: Vague ${run.id} (the whole design)", "fix 1 and 3", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Medium: Real ${run.id} (notes.txt:1)", "Medium: Past ${run.id} (notes.txt:999, which is past the file's current end: the file has 1 line)", "Medium: Gone ${run.id} (gone.txt:3, which doesn't exist: no such file)", "Medium: Vague ${run.id} (the whole design)", "fix 1 and 3", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: adversarial-asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
@@ -5997,7 +5997,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: review
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
@@ -6086,7 +6086,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: review
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
@@ -6161,7 +6161,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: review
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
@@ -6177,7 +6177,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Medium: Here ${run.id} (inner.txt:1)", "Medium: Top ${run.id} (sub/inner.txt:1)", "Medium: Past ${run.id} (inner.txt:50, which is past the file's current end: the file has 1 line)", "Medium: Gone ${run.id} (gone.txt:3, which doesn't exist: no such file)", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Medium: Here ${run.id} (inner.txt:1)", "Medium: Top ${run.id} (sub/inner.txt:1)", "Medium: Past ${run.id} (inner.txt:50, which is past the file's current end: the file has 1 line)", "Medium: Gone ${run.id} (gone.txt:3, which doesn't exist: no such file)", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: adversarial-asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
@@ -6330,7 +6330,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -6642,7 +6642,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: review
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -6682,7 +6682,7 @@ scenarios:
         eventually: { within: 40s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Queued answer rv69 ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Queued answer rv69 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -6762,7 +6762,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: first
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "First rv70 ${run.id}"] }
@@ -6780,7 +6780,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["First answer rv70 ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["First answer rv70 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: quit-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -6812,7 +6812,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: delete
         do: zest.run
         with: { command: "fixture", args: ["remove", "zest-home/keys/rv70-${run.id}/sessions", "-"] }
@@ -6847,7 +6847,7 @@ scenarios:
         eventually: { within: 40s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! this session's file was deleted: it goes on, but it can't be opened again\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! this session's file was deleted: it goes on, but it can't be opened again\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: asked-adversarial
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: "reviewer_adversarial" } }
@@ -6916,7 +6916,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: review
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "/review"] }
@@ -6934,7 +6934,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! stopped\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! stopped\n", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["cursor-row=› continue"] }
       - id: sent
         do: anthropic.received
@@ -7022,7 +7022,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: step-15
         do: zest.run
         wait: 300ms
@@ -7161,7 +7161,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: step-15
         do: zest.run
         wait: 300ms
@@ -7263,7 +7263,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -7451,7 +7451,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: step-15
         do: zest.run
         wait: 300ms
@@ -7571,7 +7571,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: step-15
         do: zest.run
         wait: 300ms
@@ -7694,7 +7694,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: step-15
         do: zest.run
         wait: 300ms
@@ -7779,7 +7779,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: review
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
@@ -7795,7 +7795,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished: 1 finding (1 fix now, 0 your decision, 0 won't fix)", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished: 1 finding (1 fix now, 0 your decision, 0 won't fix)", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { review: { from: $.stdout_text, capture: "reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\\.md)" } }
       - id: saved
         do: files.read
@@ -7858,7 +7858,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: review
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
@@ -7874,7 +7874,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["1. Medium: Stray ` in ${run.id}, not in sh (pkg/__init__.py:1)\n", "Evidence: It ends with `` here", "Fix (untested): Write __all__", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["1. Medium: Stray ` in ${run.id}, not in sh (pkg/__init__.py:1)\n", "Evidence: It ends with `` here", "Fix (untested): Write __all__", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { review: { from: $.stdout_text, capture: "reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\\.md)" } }
       - id: reviewer-asked
         do: anthropic.received
@@ -7931,7 +7931,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: review
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
@@ -7947,7 +7947,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["1. Medium: pkg/__init__.py lacks __all__ in ${run.id} (pkg/__init__.py:1)\n", "Evidence: free(**p) and _private, not snake_case or 2 * 3; [a](b) <script>\n", "\n     Fix (untested): Add this:\n       __all__ = [\n         \"a_b\",\n       ]\n     Then run __main__\n  2. Low: Second ${run.id}", "\n     Fix (untested):\n       make a_b\n       make c_d\n\n", "\n  HEAD and the change's files stayed as they were during the review.\n", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["1. Medium: pkg/__init__.py lacks __all__ in ${run.id} (pkg/__init__.py:1)\n", "Evidence: free(**p) and _private, not snake_case or 2 * 3; [a](b) <script>\n", "\n     Fix (untested): Add this:\n       __all__ = [\n         \"a_b\",\n       ]\n     Then run __main__\n  2. Low: Second ${run.id}", "\n     Fix (untested):\n       make a_b\n       make c_d\n\n", "\n  HEAD and the change's files stayed as they were during the review.\n", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { review: { from: $.stdout_text, capture: "reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\\.md)" } }
       - id: reviewer-asked
         do: anthropic.received
@@ -8008,7 +8008,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: review
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
@@ -8024,7 +8024,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! review finished: no list of findings, only the reviewer's own report, in ", "\n    x := 1\n", "\n  HEAD and the change's files stayed as they were during the review.\n", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! review finished: no list of findings, only the reviewer's own report, in ", "\n    x := 1\n", "\n  HEAD and the change's files stayed as they were during the review.\n", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { review: { from: $.stdout_text, capture: "reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\\.md)" } }
       - id: saved
         do: files.read
@@ -8081,7 +8081,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: review
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
@@ -8097,7 +8097,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Evidence: re \\.go$ and \\\\srv\\share\n", "\n     Fix (untested): Do:\n       x := 1\n     ## Fix now\n  2. Low: Second ${run.id}", "\n     Fix (untested):\n       make a\n     - run _it_\n  3. Low: Third ${run.id}", "\n     Fix (untested): Do: -\n       y := 2\n     12. go on\n\n", "\n  HEAD and the change's files stayed as they were during the review.\n", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Evidence: re \\.go$ and \\\\srv\\share\n", "\n     Fix (untested): Do:\n       x := 1\n     ## Fix now\n  2. Low: Second ${run.id}", "\n     Fix (untested):\n       make a\n     - run _it_\n  3. Low: Third ${run.id}", "\n     Fix (untested): Do: -\n       y := 2\n     12. go on\n\n", "\n  HEAD and the change's files stayed as they were during the review.\n", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { review: { from: $.stdout_text, capture: "reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\\.md)" } }
       - id: reviewer-asked
         do: anthropic.received
@@ -8158,7 +8158,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: review
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
@@ -8174,7 +8174,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! review finished: no list of findings, only the reviewer's own report, in ", "\n    x := `\n        ```\n    more\n", "\n  Then:\n", "\n    y := `\n        ```\n    left\n", "\n  HEAD and the change's files stayed as they were during the review.\n", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! review finished: no list of findings, only the reviewer's own report, in ", "\n    x := `\n        ```\n    more\n", "\n  Then:\n", "\n    y := `\n        ```\n    left\n", "\n  HEAD and the change's files stayed as they were during the review.\n", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { review: { from: $.stdout_text, capture: "reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\\.md)" } }
       - id: saved
         do: files.read
@@ -8231,7 +8231,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: review
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
@@ -8247,7 +8247,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n     Fix (untested): Do:\n       func f() {\n           if x {\n               return\n           ```\n           }\n       }\n     then go on\n", "\n  HEAD and the change's files stayed as they were during the review.\n", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["\n     Fix (untested): Do:\n       func f() {\n           if x {\n               return\n           ```\n           }\n       }\n     then go on\n", "\n  HEAD and the change's files stayed as they were during the review.\n", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { review: { from: $.stdout_text, capture: "reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\\.md)" } }
       - id: reviewer-asked
         do: anthropic.received
@@ -8299,7 +8299,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -8315,7 +8315,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
           matches: { $.stdout_text: "(?s).*/review can't use this folder's git repository; git says: (?:not a git repository: /nowhere/rv93|gitfile does not point to a valid repository:\\s+/[^✗]*/rv93-[^✗]*\\.git)\n.*" }
       - id: nothing-sent
         do: anthropic.received
@@ -8388,7 +8388,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: ask
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/review"] }
@@ -8425,7 +8425,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished: ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished: ", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: "trying again" }
       - id: adversarial-asked
         do: anthropic.received
@@ -8601,7 +8601,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: send
         do: zest.run
         with: {"command": "tmux", "args": ["type", "s-${run.id}", "/review"]}
@@ -8671,7 +8671,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": ["Esc to go back"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task\n"]}, "excludes": {"$.stdout_text": ["Esc to go back"]}}
       - id: one-reviewer
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": {"contains": "reviewer_"}}}
@@ -8732,7 +8732,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -8748,7 +8748,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! /review starts its adversarial reviewer on the uncommitted work\n", "✓ review finished: no findings in ", "The reviewer reported no finding.", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! /review starts its adversarial reviewer on the uncommitted work\n", "✓ review finished: no findings in ", "The reviewer reported no finding.", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["reviewers", "Skipped"] }
       - id: one-request
         do: anthropic.received
@@ -8811,7 +8811,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -8827,7 +8827,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! review finished: no list of findings, only the reviewer's own report, in ", "The reviewer handed in no list of findings that Zest can use (it ended without calling report_findings, also after Zest reminded it), so its own report follows as it wrote it.", "Report of the adversarial reviewer r5v02.", "1. High: notes.txt names a secret ${run.id}.", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! review finished: no list of findings, only the reviewer's own report, in ", "The reviewer handed in no list of findings that Zest can use (it ended without calling report_findings, also after Zest reminded it), so its own report follows as it wrote it.", "Report of the adversarial reviewer r5v02.", "1. High: notes.txt names a secret ${run.id}.", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["✓ review finished", "Second look r5v02.", "asks:", "The reviewer reported no finding", "by number"] }
         save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: reminded-once
@@ -8873,7 +8873,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Hello from the Anthropic simulator.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: attached
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -8955,7 +8955,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -8971,7 +8971,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished: 2 findings (0 fix now, 1 your decision, 1 won't fix) in ", "1. Low: Minor r5v03 (notes.txt:1)", "2. Critical: Worst r5v03 (notes.txt:1)", "Adjudicator: REFUTED; fix: untested.", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished: 2 findings (0 fix now, 1 your decision, 1 won't fix) in ", "1. Low: Minor r5v03 (notes.txt:1)", "2. Critical: Worst r5v03 (notes.txt:1)", "Adjudicator: REFUTED; fix: untested.", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["max_tool_calls", "report_findings", "asks:"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' } }
       - id: two-requests
@@ -9048,7 +9048,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -9089,7 +9089,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! review stopped by you; the reviewer hadn't finished, so nothing was saved", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! review stopped by you; the reviewer hadn't finished, so nothing was saved", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["Saved to", "never arrives"] }
       - id: asked-once
         do: anthropic.received
@@ -9146,7 +9146,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -9162,7 +9162,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished: 1 finding (1 fix now, 0 your decision, 0 won't fix) in ", "1. High: Notes leak r5v05 (notes.txt:1)", "Adjudicator: HOLDS; fix: untested.", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished: 1 finding (1 fix now, 0 your decision, 0 won't fix) in ", "1. High: Notes leak r5v05 (notes.txt:1)", "Adjudicator: HOLDS; fix: untested.", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["handed in no list"] }
         save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: reminded-once
@@ -9229,7 +9229,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -9254,7 +9254,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! review stopped by you; what it had found is saved", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! review stopped by you; what it had found is saved", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
         save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: saved
         do: files.read
@@ -9312,7 +9312,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -9328,7 +9328,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! review finished: no list of findings, only the reviewer's own report, in ", "refused r5v07), so its own report", "Report of the adversarial reviewer r5v07 ${run.id}.", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! review finished: no list of findings, only the reviewer's own report, in ", "refused r5v07), so its own report", "Report of the adversarial reviewer r5v07 ${run.id}.", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["✓ review finished"] }
         save: { review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: reminded-once
@@ -9389,7 +9389,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -9405,7 +9405,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished: 1 finding (0 fix now, 1 your decision, 0 won't fix) in ", "1. Low: Notes leak r5v08 (notes.txt:1)", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished: 1 finding (0 fix now, 1 your decision, 0 won't fix) in ", "1. Low: Notes leak r5v08 (notes.txt:1)", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["asks: Run this command?"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' } }
       - id: usual-requests
@@ -9472,7 +9472,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -9488,7 +9488,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! review finished: no list of findings, only the reviewer's own report, in ", "Report r5v09.", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! review finished: no list of findings, only the reviewer's own report, in ", "Report r5v09.", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["asks: Run this command?"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' } }
       - id: usual-requests
@@ -9567,7 +9567,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
@@ -9583,7 +9583,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["review stopped at its spending limit (max_run_cost_usd = $20); it has cost $", "; what it had found is saved", "Saved to ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["review stopped at its spending limit (max_run_cost_usd = $20); it has cost $", "; what it had found is saved", "Saved to ", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["✓ review finished"] }
         save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
       - id: saved
@@ -9657,7 +9657,7 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}-${row.key}", "/review"] }
@@ -9673,7 +9673,7 @@ tables:
         eventually: { within: 60s, every: 300ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Describe a task or hit / for commands\n"] }
           matches: { $.stdout_text: '(?s).*Main is origin/main at [0-9a-f]+, as fetched ${row.shown} ago \(Zest doesn.t fetch; run git fetch for a newer one\)\..*' }
     columns: [case, key, age, shown]
     rows:

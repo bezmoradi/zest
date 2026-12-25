@@ -226,7 +226,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Describe a task or hit / for commands.*' }
       - id: notes
         do: zest.stdin
         on: zest
@@ -282,7 +282,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Describe a task or hit / for commands.*' }
       - id: notes
         do: zest.stdin
         on: zest

@@ -36,7 +36,7 @@ tables:
         expect:
           equal: { $.exited: true, $.exit_code: 2 }
           contains: { $.stdout_text: ["theme bad", "${state}/${row.home}-${run.id}/themes/bad.json", "${row.problem}", "zest config set ui.theme default"] }
-          excludes: { $.stdout_text: "Ask Zest to do something" }
+          excludes: { $.stdout_text: "Describe a task" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }
@@ -211,7 +211,7 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 2 }
           contains: { $.stdout_text: ["theme ${run.id}", "${state}/th03-${run.id}/themes/${run.id}.json", "not found"] }
-          excludes: { $.stdout_text: "Ask Zest to do something" }
+          excludes: { $.stdout_text: "Describe a task" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }
@@ -480,7 +480,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/theme"] }
@@ -843,7 +843,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: slash
         do: zest.run
         with: { command: tmux, args: [type, "th09-${run.id}", "/"] }
@@ -917,7 +917,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: dark
         do: zest.run
         with: {"command": "tmux-colors", "args": ["s-${run.id}"]}

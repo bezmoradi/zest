@@ -34,7 +34,7 @@ const (
 	backgroundWait  = 250 * time.Millisecond
 	inputMaxHeight  = 8
 	inputMaxLines   = 10_000
-	placeholder     = "Ask Zest to do something"
+	placeholder     = "Describe a task"
 	commandsHint    = " or hit / for commands"
 )
 

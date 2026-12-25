@@ -26,7 +26,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "st1-${run.id}", /settings] }
@@ -268,7 +268,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
           excludes: { $.stdout_text: "Esc to close" }
       - id: prompt
         do: zest.run
@@ -303,7 +303,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Settings answer for ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Settings answer for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: quit-idle
         do: zest.run
         with: { command: tmux-screen, args: ["st1-${run.id}"] }
@@ -345,7 +345,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "st2-${run.id}", /settings] }
@@ -411,7 +411,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "st2-${run.id}", C-d] }
@@ -455,7 +455,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: slash-model
         do: zest.run
         with: { command: tmux, args: [type, "st3-${run.id}", /mod] }
@@ -490,7 +490,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
           excludes: { $.stdout_text: [Esc to close, from the next request] }
       - id: effort-type
         do: zest.run
@@ -517,7 +517,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ effort low from the next request, and saved for new sessions\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ effort low from the next request, and saved for new sessions\n", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: Esc to close }
       - id: theme-type
         do: zest.run
@@ -544,7 +544,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ theme st03 now, and saved for new sessions\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ theme st03 now, and saved for new sessions\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: edits-type
         do: zest.run
         with: { command: tmux, args: [type, "st3-${run.id}", /autopilot] }
@@ -570,7 +570,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! autopilot is on: most commands and edits run without asking\n", "\n autopilot on (Shift+Tab to turn off)  ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! autopilot is on: most commands and edits run without asking\n", "\n autopilot on (Shift+Tab to turn off)  ", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: model-type
         do: zest.run
         with: { command: tmux, args: [type, "st3-${run.id}", /model] }
@@ -596,7 +596,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ model Sonnet 5.5 from the next request, and saved for new sessions\n", " Sonnet 5.5 (low) · ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ model Sonnet 5.5 from the next request, and saved for new sessions\n", " Sonnet 5.5 (low) · ", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "st3-${run.id}", "Hello after the pickers ${run.id}"] }
@@ -630,7 +630,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Picker answer for ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Picker answer for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: quit-idle
         do: zest.run
         with: { command: tmux-screen, args: ["st3-${run.id}"] }
@@ -687,7 +687,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: bad-model
         do: zest.run
         with: { command: tmux, args: [type, "st4-${run.id}", /model claude-nosuch] }
@@ -840,7 +840,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Typed values answer for ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Typed values answer for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: quit-idle
         do: zest.run
         with: { command: tmux-screen, args: ["st4-${run.id}"] }
@@ -899,7 +899,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "st5-${run.id}", /settings] }
@@ -981,7 +981,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: "Esc to close" }
       - id: set-bell
         do: zest.run
@@ -1047,7 +1047,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "st5-${run.id}", C-d] }
@@ -1092,7 +1092,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "st6-${run.id}", /settings] }
@@ -1271,7 +1271,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: theme
         do: zest.run
         with: { command: tmux, args: [type, "st6-${run.id}", /theme calm] }
@@ -1297,7 +1297,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ theme calm now, this session only\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ theme calm now, this session only\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: cost
         do: zest.run
         with: { command: tmux, args: [type, "st6-${run.id}", /status] }
@@ -1349,7 +1349,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Scope answer for ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Scope answer for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: reload-session-idle
         do: zest.run
         with: { command: tmux-screen, args: ["st6-${run.id}"] }
@@ -1387,7 +1387,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ effort high from the next request, this session only\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ effort high from the next request, this session only\n", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: "· ↑↓ and Enter ·" }
       - id: effort-high-not-saved
         do: files.read
@@ -1427,7 +1427,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ effort medium from the next request, and saved for new sessions\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ effort medium from the next request, and saved for new sessions\n", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: "· ↑↓ and Enter ·" }
       - id: effort-medium-saved
         do: files.read
@@ -1480,7 +1480,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "st8-${run.id}", "/settings"] }
@@ -1592,7 +1592,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: again
         do: zest.run
         with: { command: tmux, args: [type, "st8-${run.id}", "/model claude-sonnet-5-5"] }
@@ -1704,7 +1704,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "st7-${run.id}", /settings] }
@@ -1795,7 +1795,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "st7-${run.id}", "Hello after the provider switch ${run.id}"] }
@@ -1837,7 +1837,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Provider answer for ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Provider answer for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: new-idle
         do: zest.run
         with: { command: tmux-screen, args: ["st7-${run.id}"] }
@@ -1859,7 +1859,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["model GPT-6.2 Sol\n", "provider OpenAI from this session, as provider.name says\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["model GPT-6.2 Sol\n", "provider OpenAI from this session, as provider.name says\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: openai-prompt
         do: zest.run
         with: { command: tmux, args: [type, "st7-${run.id}", "Hello on OpenAI ${run.id}"] }
@@ -1886,7 +1886,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*OpenAI answer for ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*OpenAI answer for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: quit-idle
         do: zest.run
         with: { command: tmux-screen, args: ["st7-${run.id}"] }
@@ -1927,7 +1927,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "st9-${run.id}", /settings] }
@@ -1980,7 +1980,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: model
         do: zest.run
         with: { command: tmux, args: [type, "st9-${run.id}", "/model claude-haiku-5-5"] }
@@ -2035,7 +2035,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: elsewhere
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/keys/st10-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-sonnet-5-5\"\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
@@ -2097,7 +2097,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "st10-${run.id}", C-d] }
@@ -2131,7 +2131,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: elsewhere
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/keys/st11-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
@@ -2180,7 +2180,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "st11-${run.id}", C-d] }
@@ -2219,7 +2219,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "st12-${run.id}", /settings] }
@@ -2290,7 +2290,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "st13-${run.id}", /settings] }
@@ -2380,7 +2380,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "st13-${run.id}", C-d] }
@@ -2416,7 +2416,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "st15-${run.id}", /settings] }
@@ -2494,7 +2494,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "st15-${run.id}", C-d] }
@@ -2533,7 +2533,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "st14-${run.id}", /settings] }
@@ -2702,7 +2702,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: unsaved
         do: files.read
         with: { root: state, path: "keys/st14-${run.id}/config.toml" }
@@ -2744,7 +2744,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "st16-${run.id}", "/settings"] }
@@ -2890,7 +2890,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
 
   - id: st-17-spending-limit-one-way
     name: on an 80-column window the spending limit field opens empty when there is no limit, so typing doesn't add to a 0, a negative limit is refused ending with nothing was written, 1e2 is shown as $100 and written as 100, and 2.50 is shown as $2.50 in the question, the line, the row and after the panel opens again, and written as 2.5
@@ -2910,7 +2910,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/settings"] }
@@ -3107,7 +3107,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/settings"] }
@@ -3199,7 +3199,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: open
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/settings"] }
@@ -3290,7 +3290,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         with: { command: tmux, args: ["type", "st20-${run.id}", "/settings"] }
@@ -3433,7 +3433,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: hooks-idle
         do: zest.run
         with: { command: tmux-screen, args: ["st20-${run.id}"] }
@@ -3556,7 +3556,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         with: { command: tmux, args: ["type", "st21-${run.id}", "/settings"] }
@@ -3652,7 +3652,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: other-provider
         do: zest.run
         with: { command: fixture, args: ["write", "zest-home/keys/st22-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.anthropic]\nmax_retries = 2\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\nmax_retries = 0\n"] }
@@ -3692,7 +3692,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["provider OpenAI from this session", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["provider OpenAI from this session", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "Fail once ${run.id}"] }
@@ -3708,7 +3708,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["First refusal ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["First refusal ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: "Sent again" }
       - id: sent-once
         do: anthropic.received
@@ -3746,7 +3746,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
       - id: settings
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/settings"] }
@@ -3822,7 +3822,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: answers
         do: anthropic.respond
         as: answers
@@ -3861,7 +3861,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["provider OpenAI from this session, as provider.name says\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["provider OpenAI from this session, as provider.name says\n", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: "couldn't start" }
       - id: ask
         do: zest.run
@@ -3931,7 +3931,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: late-key
         do: zest.run
         with: { command: fixture, args: ["write", "zest-home/keys/r5k01-${run.id}/api-key", "proctor-late-key-r5k01-${run.id}"] }
@@ -3997,7 +3997,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: new-idle
         do: zest.run
         with: { command: tmux-screen, args: ["r5k01-${run.id}"] }
@@ -4021,7 +4021,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["provider Anthropic from this session", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["provider Anthropic from this session", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: ask
         do: zest.run
         wait: 300ms
@@ -4121,7 +4121,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -4218,7 +4218,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: here
         do: zest.run
         wait: 300ms
@@ -4266,7 +4266,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["provider OpenAI from this session, as provider.name says\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["provider OpenAI from this session, as provider.name says\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: there
         do: zest.run
         wait: 300ms
@@ -4345,7 +4345,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -4437,7 +4437,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: new-idle
         do: zest.run
         with: { command: tmux-screen, args: ["r5k03-${run.id}"] }
@@ -4461,7 +4461,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["provider Anthropic", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["provider Anthropic", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: ask
         do: zest.run
         wait: 300ms
@@ -4528,7 +4528,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -4698,7 +4698,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -4901,7 +4901,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -4982,7 +4982,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -5083,7 +5083,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -5196,7 +5196,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: ask
         do: zest.run
         wait: 300ms
@@ -5377,7 +5377,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -5460,7 +5460,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -5597,7 +5597,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["Esc to close"] }
 
   - id: r5n-03-setting-screen
@@ -5626,7 +5626,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -5803,7 +5803,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -5930,7 +5930,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -6000,7 +6000,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: mod
         do: zest.run
         wait: 300ms
@@ -6050,7 +6050,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["Esc to close"] }
       - id: time
         do: zest.run
@@ -6088,7 +6088,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: comp
         do: zest.run
         wait: 300ms
@@ -6158,7 +6158,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: number
         do: zest.run
         wait: 300ms
@@ -6182,7 +6182,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› /command-timeout 300\n", "✓ shell.timeout_seconds = 300, saved in the config file\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["› /command-timeout 300\n", "✓ shell.timeout_seconds = 300, saved in the config file\n", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["Enter to save"] }
       - id: bad
         do: zest.run
@@ -6207,7 +6207,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✗ shell.timeout_seconds takes a whole number, got \"abc\"; nothing was written\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✗ shell.timeout_seconds takes a whole number, got \"abc\"; nothing was written\n", "cursor-row=› Describe a task or hit / for commands\n"] }
           excludes: { $.stdout_text: ["Enter to save"] }
       - id: switch
         do: zest.run
@@ -6232,7 +6232,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ updates.check = false, saved in the config file\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ updates.check = false, saved in the config file\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: written
         do: files.read
         with: { root: state, path: "keys/r5n07-${run.id}/config.toml" }
@@ -6261,7 +6261,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✗ update check maybe isn't on the list; choose on or off\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✗ update check maybe isn't on the list; choose on or off\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: key-source
         do: zest.run
         wait: 300ms
@@ -6285,7 +6285,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✗ API key source nope isn't on the list; choose file, env or keychain\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✗ API key source nope isn't on the list; choose file, env or keychain\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: unset
         do: zest.run
         wait: 300ms
@@ -6309,7 +6309,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ shell.timeout_seconds removed from the config file, so its default applies\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ shell.timeout_seconds removed from the config file, so its default applies\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: path
         do: zest.run
         wait: 300ms
@@ -6353,7 +6353,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: type-0
         do: zest.run
         wait: 300ms
@@ -6377,7 +6377,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: type-1
         do: zest.run
         wait: 300ms
@@ -6401,7 +6401,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: type-2
         do: zest.run
         wait: 300ms
@@ -6425,7 +6425,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: type-3
         do: zest.run
         wait: 300ms
@@ -6449,7 +6449,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
 
   - id: r5n-09-lists-without-the-settings
     name: "the / list and /help show /settings and none of the settings, say that a setting's name can be typed, and /provider and the other names still work"
@@ -6469,7 +6469,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: slash
         do: zest.run
         wait: 300ms
@@ -6540,7 +6540,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: first
         do: zest.run
         wait: 300ms
@@ -6590,7 +6590,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: config-kept
         do: files.read
         with: { root: state, path: "keys/r5n10-${run.id}/config.toml" }
@@ -6678,7 +6678,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -6753,7 +6753,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: typed
         do: zest.run
         wait: 300ms
@@ -6828,7 +6828,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: warned
         do: zest.run
         with: { command: tmux-screen, args: ["r5n12-${run.id}"] }
@@ -6962,7 +6962,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: slash
         do: zest.run
         wait: 300ms
@@ -7037,7 +7037,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: und
         do: zest.run
         wait: 300ms
@@ -7252,7 +7252,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: model
         do: zest.run
         wait: 300ms
@@ -7276,7 +7276,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: [" this session only\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: [" this session only\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: effort
         do: zest.run
         wait: 300ms
@@ -7300,7 +7300,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› /effort low\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["› /effort low\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: limit
         do: zest.run
         wait: 300ms
@@ -7324,7 +7324,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› /spending-limit 5\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["› /spending-limit 5\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: verbosity
         do: zest.run
         wait: 300ms
@@ -7348,7 +7348,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› /verbosity verbose\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["› /verbosity verbose\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: notify
         do: zest.run
         wait: 300ms
@@ -7372,7 +7372,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› /notifications off\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["› /notifications off\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: builder
         do: zest.run
         wait: 300ms
@@ -7396,7 +7396,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› /builder on\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["› /builder on\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: changed
         do: zest.run
         wait: 300ms
@@ -7432,7 +7432,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: model-unset
         do: zest.run
         wait: 300ms
@@ -7456,7 +7456,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ model.id isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ model.id isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: effort-unset
         do: zest.run
         wait: 300ms
@@ -7480,7 +7480,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ provider.anthropic.effort isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ provider.anthropic.effort isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: limit-unset
         do: zest.run
         wait: 300ms
@@ -7504,7 +7504,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ agent.max_run_cost_usd isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ agent.max_run_cost_usd isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: verbosity-unset
         do: zest.run
         wait: 300ms
@@ -7528,7 +7528,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ ui.verbosity isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ ui.verbosity isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: notify-unset
         do: zest.run
         wait: 300ms
@@ -7552,7 +7552,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ ui.notify isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ ui.notify isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: builder-unset
         do: zest.run
         wait: 300ms
@@ -7576,7 +7576,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ agent.builder isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ agent.builder isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: default
         do: zest.run
         wait: 300ms
@@ -7631,7 +7631,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: settings
         do: zest.run
         wait: 300ms
@@ -7794,7 +7794,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: slash
         do: zest.run
         wait: 300ms
@@ -7818,7 +7818,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["busy=no", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: all
         do: zest.run
         wait: 300ms
@@ -7869,7 +7869,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: typed
         do: zest.run
         wait: 300ms
@@ -7908,7 +7908,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
       - id: listed
         do: zest.run
         wait: 300ms

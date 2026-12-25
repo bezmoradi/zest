@@ -45,7 +45,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk01-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: before
         do: zest.run
         with: { command: tree-text, args: ["uk01-${run.id}"] }
@@ -62,7 +62,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk01-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk01-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk01-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk01-${run.id}"] }
@@ -147,7 +147,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk02-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: before
         do: zest.run
         with: { command: tree-text, args: ["uk02-${run.id}"] }
@@ -164,7 +164,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk02-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 2 for uk02-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 2 for uk02-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk02-${run.id}"] }
@@ -270,7 +270,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk03-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: first
         do: zest.run
         with: { command: tree-text, args: ["uk03-${run.id}"] }
@@ -287,7 +287,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk03-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk03-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk03-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: set-3
         do: zest.run
         with: { command: fixture, args: ["write", "project/uk03-${run.id}/a", "two\n"] }
@@ -312,7 +312,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk03-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 2 for uk03-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 2 for uk03-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk03-${run.id}"] }
@@ -417,7 +417,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk04-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: before
         do: zest.run
         with: { command: tree-text, args: ["uk04-${run.id}"] }
@@ -434,7 +434,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk04-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 2 for uk04-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 2 for uk04-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk04-${run.id}"] }
@@ -519,7 +519,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk05-${run.id}"] }
         eventually: { within: 150s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: type-task-1
         do: zest.run
         with: { command: tmux, args: ["type", "uk05-${run.id}", "Turn 1 for ${run.id}"] }
@@ -532,7 +532,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk05-${run.id}"] }
         eventually: { within: 150s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk05-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk05-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk05-${run.id}"] }
@@ -647,7 +647,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk06-${run.id}"] }
         eventually: { within: 60s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: type-task-1
         do: zest.run
         with: { command: tmux, args: ["type", "uk06-${run.id}", "Turn 1 for ${run.id}"] }
@@ -660,7 +660,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk06-${run.id}"] }
         eventually: { within: 60s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk06-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk06-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk06-${run.id}"] }
@@ -814,7 +814,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk07-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: before
         do: zest.run
         with: { command: tree-text, args: ["uk07-${run.id}"] }
@@ -831,7 +831,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk07-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk07-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk07-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk07-${run.id}"] }
@@ -915,7 +915,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk08-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: before
         do: zest.run
         with: { command: tree-text, args: ["uk08-${run.id}"] }
@@ -932,7 +932,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk08-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk08-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk08-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk08-${run.id}"] }
@@ -1066,7 +1066,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk09-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: before
         do: zest.run
         with: { command: tree-text, args: ["uk09-${run.id}"] }
@@ -1083,7 +1083,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk09-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk09-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk09-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: type-task-2
         do: zest.run
         with: { command: tmux, args: ["type", "uk09-${run.id}", "Turn 2 for ${run.id}"] }
@@ -1096,7 +1096,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk09-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 2 for uk09-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 2 for uk09-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk09-${run.id}"] }
@@ -1180,7 +1180,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk10-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] } }
       - id: before
         do: zest.run
         with: { command: tree-text, args: ["uk10-${run.id}"] }
@@ -1197,7 +1197,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk10-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk10-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk10-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk10-${run.id}"] }
@@ -1343,7 +1343,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk11-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: before
         do: zest.run
         with: { command: tree-text, args: ["uk11-${run.id}"] }
@@ -1360,7 +1360,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk11-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk11-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk11-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk11-${run.id}"] }
@@ -1444,7 +1444,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk12-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: before
         do: zest.run
         with: { command: tree-text, args: ["uk12-${run.id}"] }
@@ -1484,7 +1484,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk12-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk12-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk12-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk12-${run.id}"] }
@@ -1564,7 +1564,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk13-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: before
         do: zest.run
         with: { command: tree-text, args: ["uk13-${run.id}"] }
@@ -1581,7 +1581,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk13-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk13-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk13-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk13-${run.id}"] }
@@ -1686,7 +1686,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk14-${run.id}"] }
         eventually: { within: 60s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: type-task-1
         do: zest.run
         with: { command: tmux, args: ["type", "uk14-${run.id}", "Turn 1 for ${run.id}"] }
@@ -1699,7 +1699,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk14-${run.id}"] }
         eventually: { within: 60s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk14-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk14-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk14-${run.id}"] }
@@ -1758,7 +1758,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk14-${run.id}"] }
         eventually: { within: 60s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: type-rest-idle
         do: zest.run
         with: { command: tmux-screen, args: ["uk14-${run.id}"] }
@@ -1871,7 +1871,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk15-${run.id}"] }
         eventually: { within: 60s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: type-task-1
         do: zest.run
         with: { command: tmux, args: ["type", "uk15-${run.id}", "Turn 1 for ${run.id}"] }
@@ -1884,7 +1884,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk15-${run.id}"] }
         eventually: { within: 60s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk15-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk15-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk15-${run.id}"] }
@@ -1984,7 +1984,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk16-${run.id}"] }
         eventually: { within: 60s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: type-task-1
         do: zest.run
         with: { command: tmux, args: ["type", "uk16-${run.id}", "Turn 1 for ${run.id}"] }
@@ -1997,7 +1997,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk16-${run.id}"] }
         eventually: { within: 60s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk16-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk16-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk16-${run.id}"] }
@@ -2077,7 +2077,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk17-${run.id}"] }
         eventually: { within: 60s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
       - id: type-task-1
         do: zest.run
         with: { command: tmux, args: ["type", "uk17-${run.id}", "Turn 1 for ${run.id}"] }
@@ -2090,7 +2090,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["uk17-${run.id}"] }
         eventually: { within: 60s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk17-${run.id}.", "› Ask Zest to do something or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for uk17-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: "Ctrl+C to stop" } }
       - id: after
         do: zest.run
         with: { command: tree-text, args: ["uk17-${run.id}"] }

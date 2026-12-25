@@ -1187,6 +1187,35 @@ scenarios:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: "permissions.allow is a list: zest config show prints it" }
 
+  - id: r6n-06-extension-tool-list-help
+    name: a permissions.allow_extension_tools that isn't a list is refused with where an extension's sha256 stands, and the help of zest config add names that key among the lists it takes
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/r6n06-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow_extension_tools = \"x_x__run\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/r6n06-${run.id}/config.toml" }
+        expect: { contains: { $.text: "allow_extension_tools" } }
+      - id: check
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/r6n06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "permissions.allow_extension_tools must be an array of tables { tool = \"x_<extension>__<tool>\", sha256 = \"<64 hex digits>\" }; an extension's sha256 is in its [[extensions]] entry" }
+      - id: help
+        do: zest.run
+        with: { command: config-home, args: [add, --help], env: { ZEST_HOME: "${state}/cfg/r6n06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "permissions.allow_extension_tools" }
+
   - id: cfg-22-unset
     name: zest config unset removes one key's line from the config file, keeping every other byte, so the default applies again; a key that isn't set, or no file at all, succeeds, says so and writes nothing; an unknown key, schema_version and a list are refused with exit 2 and the file is left as it was
     steps:

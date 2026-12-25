@@ -243,7 +243,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest" }
+          contains: { $.stdout_text: "cursor-row=› Describe a task" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Search on screen for ${run.id}"] }
@@ -530,7 +530,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Describe a task or hit / for commands\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Search between ${run.id}"] }
@@ -650,7 +650,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Describe a task or hit / for commands\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Search between ${run.id}"] }
@@ -748,7 +748,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Describe a task or hit / for commands\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Search and think ${run.id}"] }
@@ -925,7 +925,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["w16-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["web search w16 b [Zest's API key, hidden]", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["proctor-dummy-key-not-a-secret"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["web search w16 b [Zest's API key, hidden]", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["proctor-dummy-key-not-a-secret"]}}
       - id: three
         do: zest.run
         with: {"command": "tmux", "args": ["type", "w16-${run.id}", "Search three"]}
@@ -939,7 +939,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["w16-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer c ${run.id}.", "web search w16 c [Zest's API key, hidden]", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["proctor-dummy-key-not-a-secret"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer c ${run.id}.", "web search w16 c [Zest's API key, hidden]", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["proctor-dummy-key-not-a-secret"]}}
       - id: journal
         do: files.read
         with: {"root": "state", "path": "keys/w16-${run.id}/sessions/${sid}.jsonl"}
@@ -971,7 +971,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["w17-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: prompt
         do: zest.run
         with: {"command": "tmux", "args": ["type", "w17-${run.id}", "Search and run"]}
@@ -1051,7 +1051,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["w18-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: retry
         do: zest.run
         with: {"command": "tmux", "args": ["type", "w18-${run.id}", "/retry"]}
@@ -1065,7 +1065,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["w18-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Retried ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Retried ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -1174,7 +1174,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["w21-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: retry
         do: zest.run
         with: {"command": "tmux", "args": ["type", "w21-${run.id}", "/retry"]}
@@ -1188,7 +1188,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["w21-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Retried ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Retried ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -1238,7 +1238,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["w22-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: retry
         do: zest.run
         with: {"command": "tmux", "args": ["type", "w22-${run.id}", "/retry"]}
@@ -1252,7 +1252,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["w22-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Retried ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Retried ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -1298,7 +1298,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["w23-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: retry
         do: zest.run
         with: {"command": "tmux", "args": ["type", "w23-${run.id}", "/retry"]}
@@ -1312,7 +1312,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["w23-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Retried ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Retried ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
