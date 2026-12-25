@@ -2072,8 +2072,8 @@ scenarios:
           contains:
             "$.entries[2].body.messages[2].content[0].content": "Outcome unknown"
 
-  - id: bm-15-review-keeps-reviewers-under-builder-mode
-    name: under builder mode /review still runs its reviewers with read, search and bash, as without it, and no reviewer gets edit or build; the security reviewer's request matches only through the simulator's route that takes exactly those three tools
+  - id: bm-15-review-keeps-its-reviewer-under-builder-mode
+    name: "under builder mode /review still runs its reviewer with read, search and bash, as without it, and the reviewer gets neither edit nor build"
     steps:
       - id: config
         do: zest.run
@@ -2136,11 +2136,11 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Ask Zest to do something\n"] }
-      - id: reviewers
+      - id: one-reviewer
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
         expect:
-          equal: { $.count: 2, $.unmatched: 0 }
+          equal: { $.count: 1, $.unmatched: 0 }
       - id: adversarial
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
@@ -2150,12 +2150,8 @@ scenarios:
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": read
             "$.entries[0].body.tools[2].name": search
-          length: { "$.entries[0].body.tools": 3 }
-      - id: security
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: reviewer_security } }
-        expect:
-          equal: { $.count: 1, $.unmatched: 0 }
+            "$.entries[0].body.tools[3].name": report_findings
+          length: { "$.entries[0].body.tools": 4 }
     cleanup:
       - id: folder-removed-1
         do: zest.run

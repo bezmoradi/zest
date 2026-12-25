@@ -125,6 +125,11 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 		}
 	}
 	for i := 0; i < len(calls); {
+		if taken, ok := rn.findings.take(calls[i]); ok {
+			results = append(results, taken)
+			i++
+			continue
+		}
 		if h != nil {
 			out := notRun(h.rest)
 			rn.traceUnrun(calls[i], out)
@@ -220,7 +225,11 @@ func (rn *run) callsTogether(resp conversation.Response, batch, later []conversa
 }
 
 func (rn *run) toolNames() string {
-	return rn.usableTools(rn.deps.Tools.Specs(), rn.mode(), rn.webNow())
+	names := rn.usableTools(rn.deps.Tools.Specs(), rn.mode(), rn.webNow())
+	if rn.findings != nil {
+		names += ", " + domain.FindingsTool
+	}
+	return names
 }
 
 type admittedCall struct {

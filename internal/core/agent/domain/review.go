@@ -15,7 +15,7 @@ const (
 	ReviewInlineMax      = 256 << 10
 	MaxReviewPromptBytes = 32 << 10
 
-	ReviewAsksNotice   = "autopilot is on, but a reviewer's commands still ask, so the review waits for you at each one"
+	ReviewAsksNotice   = "autopilot is on, but the reviewer's commands still ask, so the review waits for you at each one"
 	reviewOpensNoOther = "/review opens no pull request, link or commit range, "
 )
 
@@ -80,12 +80,8 @@ func ReviewFocusNotice(change ReviewChange, focus string) string {
 	return reviewOpensNoOther + "so it reviews " + change.What() + " and passes " + focus + " on as what to look at first"
 }
 
-func ReviewStart(change ReviewChange, reviewers []ReviewerPrompt) string {
-	names := make([]string, len(reviewers))
-	for i, r := range reviewers {
-		names[i] = r.Name
-	}
-	return "/review starts " + CountOf(len(reviewers), "reviewer", "reviewers") + " on " + change.What() + ": " + conversation.JoinAnd(names)
+func ReviewStart(change ReviewChange) string {
+	return "/review starts its adversarial reviewer on " + change.What()
 }
 
 func RecentPrompts(prompts []string, maxBytes int) (kept []string, left int) {
@@ -191,7 +187,7 @@ func (c ReviewChange) LeftOutLine(show func(string) string) string {
 	if left == "" {
 		return ""
 	}
-	return "\nLeft out of the diff the reviewers got: " + left + ".\n"
+	return "\nLeft out of the diff the reviewer got: " + left + ".\n"
 }
 
 func (c ReviewChange) What() string {
@@ -217,7 +213,7 @@ type ReviewBrief struct {
 func (b ReviewBrief) Text() string {
 	c := b.Change
 	var s strings.Builder
-	s.WriteString("Review this change. The caller adjudicates: Zest merges every reviewer's findings and sends each Critical or High one to an adjudicator of its own.\n\n")
+	s.WriteString("Review this change. The caller adjudicates: Zest sends each Critical or High finding to an adjudicator of its own.\n\n")
 	fmt.Fprintf(&s, "The repository's top level is %s.\n", c.Top)
 	for _, line := range c.Opening(b.Now) {
 		s.WriteString(line + "\n")
@@ -239,7 +235,7 @@ func (b ReviewBrief) Text() string {
 		fmt.Fprintf(&s, "Left out of the diff, since a package manager writes these lock files: %s. Read one with git diff or read when a finding depends on it.\n", strings.Join(c.Locks, ", "))
 	}
 	if b.Focus != "" {
-		s.WriteString("\nThe user asked the reviewers to start here, then cover the rest of the change:\n<focus>\n")
+		s.WriteString("\nThe user asked you to start here, then cover the rest of the change:\n<focus>\n")
 		s.WriteString(b.Focus)
 		s.WriteString("\n</focus>\n")
 	}
@@ -268,8 +264,13 @@ func (b ReviewBrief) Text() string {
 	return s.String()
 }
 
-func ReviewerSystem(name, prompt string) string {
-	return fmt.Sprintf("You are part of Zest's /review, as its %s reviewer.\n\n%s", name, prompt)
+type ReviewPrompts struct {
+	Reviewer    string
+	Adjudicator string
+}
+
+func ReviewerSystem(prompt string) string {
+	return "You are part of Zest's /review, as its adversarial reviewer.\n\n" + prompt
 }
 
 func AdjudicatorSystem(prompt string) string {

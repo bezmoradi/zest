@@ -20,10 +20,10 @@ A *model* row in [the mechanism register](mechanisms.md) whose re-check is "Runs
 
 ### HC-239: /review leaves out the oldest prompts past 32 KiB
 
-Proctor keeps only the first 64 KiB of a request, and a reviewer's request already holds its instructions, so a brief with 32 KiB of prompts can't be checked in a spec.
+Proctor keeps only the first 64 KiB of a request, and the reviewer's request already holds its instructions, so a brief with 32 KiB of prompts can't be checked in a spec.
 
 - Steps: with `--trace`, in an interactive session in a git repository with a change, paste three prompts of about 20,000, 20,000 and 10,000 characters, one at a time, then run `/review`.
-- Expected: in the trace, each reviewer's first message lists the second and third prompts and, before them, the line `[1 older prompt left out, to keep this brief short]`; the first prompt isn't there.
+- Expected: in the trace, the reviewer's first message lists the second and third prompts and, before them, the line `[1 older prompt left out, to keep this brief short]`; the first prompt isn't there.
 
 ### HC-240: The terminal UI's glyphs on WSL 2
 
@@ -287,12 +287,12 @@ Every Proctor run points `ANTHROPIC_BASE_URL` or `OPENAI_BASE_URL` at the simula
 - Steps: with a real key, no `base_url` and no `ANTHROPIC_BASE_URL`, run `zest --print` with `--model claude-no-such-model` so the API answers 400 while web is on; repeat with `provider.name = "openai"` and a made-up `model.id`. Then set `ANTHROPIC_BASE_URL=https://api.anthropic.com` and repeat the first.
 - Expected: each run exits 1 with the API's own message and request ID, and no line about the web tools, including when the variable names the default endpoint.
 
-### HC-279: Reviewer requests reuse OpenAI's cache
+### HC-279: /review's requests reuse OpenAI's cache
 
-Live runs saw every turn of `/review`'s reviewers on OpenAI pay full price for the whole system prompt while Zest sent it in `instructions`, which the models put after `input` and never cache. It is now the first item of `input`. The simulator doesn't cache, so whether each reviewer's requests keep one growing prefix is checked here, from the trace, which names the tools and each input item, the system prompt's `developer` message first, by hash.
+Live runs saw every turn of `/review` on OpenAI pay full price for the whole system prompt while Zest sent it in `instructions`, which the models put after `input` and never cache. It is now the first item of `input`. The simulator doesn't cache, so whether the requests of the reviewer and of each adjudicator keep one growing prefix is checked here, from the trace, which names the tools and each input item, the system prompt's `developer` message first, by hash.
 
 - Steps: with your own OpenAI key, `provider.name = "openai"` and a fresh `ZEST_HOME`, make a small change in a git project, start `zest --trace`, run `/review`, and quit when it ends. In `logs/trace-<session-id>.jsonl`, group the `request` and `response` records by `parent_call_id` (`review-1`, `review-2`, …); each `response` follows its `request`.
-- Expected: no request has `instructions` or `prompt_cache_key`. Within one reviewer, every request has the same `tools` hash and the same first `input` hash, its system prompt, and its `input` list starts with the whole `input` list of the request before it; from the second request on, the response's `input_tokens`, which with OpenAI counts only input not read from or written to the cache, is a small part of the request, about the input items added since the request before, and well below the size of the system prompt alone. If the prefix holds but the cache doesn't, note the hit rate per request and whether the reviewers' requests overlap in time, and record it.
+- Expected: no request has `instructions` or `prompt_cache_key`. Within one `parent_call_id`, every request has the same `tools` hash and the same first `input` hash, its system prompt, and its `input` list starts with the whole `input` list of the request before it; from the second request on, the response's `input_tokens`, which with OpenAI counts only input not read from or written to the cache, is a small part of the request, about the input items added since the request before, and well below the size of the system prompt alone. If the prefix holds but the cache doesn't, note the hit rate per request and whether requests of several adjudicators overlap in time, and record it.
 
 ## Session runner checks
 
@@ -781,9 +781,9 @@ Proctor can't wait twelve minutes in a run, hold a session's lock from another Z
 
 ### HC-262: /review can't save the copy it sends the model
 
-Proctor can't make one output file fail to save while the review's own file and the reviewers' outputs still save, since every output's name carries the time and the run's ID.
+Proctor can't make one output file fail to save while the review's own file and the agents' outputs still save, since every output's name carries the time and the run's ID.
 
-- Steps: in a scratch Git repository on a branch with one commit past `main`, run `zest` with the simulator answering every reviewer and the merge, and type `/review`; while the merge runs, make the session's output folder under `ZEST_HOME` read-only (`chmod 0500`).
+- Steps: in a scratch Git repository on a branch with one commit past `main`, run `zest` with the simulator answering the reviewer with one High finding, and type `/review`; while its adjudicator runs, make the session's output folder under `ZEST_HOME` read-only (`chmod 0500`).
 - Expected: the review ends with an error that starts `saving the review's copy for the model:` and names the path; no message names Claude.
 
 ### HC-263: The macOS Keychain stores, reads and deletes the key
@@ -1002,10 +1002,10 @@ The sign-in waits 5 minutes, longer than a step of the specifications may take.
 
 ### HC-330: A real /review with both providers
 
-The simulator's reviewers answer with fixed text, so no specification shows whether a real review finds a real mistake.
+The simulator's reviewer answers with fixed text, so no specification shows whether a real review finds a real mistake.
 
 - Steps, with the maintainer's own keys and a fresh `ZEST_HOME`: in a small git project of about 10 files in a language you know, commit it on `main`, make a branch, and commit a change of about 50 lines that holds two planted mistakes: an error that is ignored, and a value from outside that reaches a shell command or a file path unchecked. Add one odd-looking but correct line, with its reason in the commit message. Run `zest`, then `/review`, and read the report. Then do it again with `provider.name = "openai"`.
-- Expected: with each provider every reviewer ends with a report and none with an error; both planted mistakes are in the findings, each with the right file and line, what goes wrong and a fix that works; the correct line isn't called a mistake, or only with its reason answered; the same finding isn't listed twice; the last line's counts match the list; `/status` shows what the review cost; and `git status` shows no change. Note the findings that are wrong and the cost.
+- Expected: with each provider the reviewer hands in its list of findings, so the last line starts with `✓`, and nothing ends with an error; both planted mistakes are in the findings, each with the right file and line, what goes wrong and a fix that works; the correct line isn't called a mistake, or only with its reason answered; the same finding isn't listed twice; the last line's counts match the list; `/status` shows what the review cost; and `git status` shows no change. Note the findings that are wrong and the cost.
 
 ### HC-331: A day's cost against the provider's own bill
 

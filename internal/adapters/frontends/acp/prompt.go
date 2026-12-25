@@ -30,7 +30,7 @@ const (
 var localCommands = []availableCommand{
 	{Type: "command", Name: commandCompact, Description: "Summarize the conversation so far to free context, keeping what the optional focus names.", Input: &commandInput{Hint: "what the summary should keep (optional)"}},
 	{Type: "command", Name: commandRetry, Description: "Send the request whose answer was discarded again."},
-	{Type: "command", Name: commandReview, Description: "Review uncommitted work, or else this branch, with several reviewers.", Input: &commandInput{Hint: "where the reviewers should start (optional)"}},
+	{Type: "command", Name: commandReview, Description: "One adversarial reviewer tries to break your uncommitted work or branch.", Input: &commandInput{Hint: "where the reviewer should start (optional)"}},
 }
 
 const (

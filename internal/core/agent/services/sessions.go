@@ -28,9 +28,9 @@ type SessionDeps struct {
 	Changes            ports.ChangeFinder
 	Commits            ports.CommitReader
 	Reviews            sessionports.ReviewStore
-	ReviewPrompts      []domain.ReviewerPrompt
+	ReviewPrompts      domain.ReviewPrompts
 	ReviewInstructions ports.ProjectInstructions
-	MergeTool          ports.MergeTool
+	FindingsTool       ports.FindingsTool
 	Notes              ports.SessionNotes
 	TypedText          func(message string) string
 	Snapshots          sessionports.SnapshotStore
@@ -196,7 +196,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		ReviewTools:        sess.workspace.ReviewTools,
 		ReviewPrompts:      s.deps.ReviewPrompts,
 		ReviewInstructions: s.deps.ReviewInstructions,
-		MergeTool:          s.deps.MergeTool,
+		FindingsTool:       s.deps.FindingsTool,
 		Reviews:            s.deps.Reviews,
 		Notes:              s.deps.Notes,
 		Watch:              sess.workspace.Watch,

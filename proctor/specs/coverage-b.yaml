@@ -2545,7 +2545,7 @@ scenarios:
           equal: { $.count: 5 }
 
   - id: tb-26-review-panel-at-40-columns
-    name: "at 40 columns the panel of a running /review keeps each reviewer, its cost and its time whole"
+    name: "at 40 columns the panel of a running /review keeps its reviewer, the cost and the time whole, and the report wraps"
     steps:
       - id: init
         do: zest.run
@@ -2593,7 +2593,7 @@ scenarios:
         with:
           route: reviewer_adversarial
           answers:
-            - { anthropic: { text: "Report.\n\n## Findings table\n\nNo findings.\n" }, delay: "8s" }
+            - { anthropic: { text: "Report.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } }, delay: "8s" }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: server
@@ -2628,10 +2628,17 @@ scenarios:
       - id: panel
         do: zest.run
         with: { command: "tmux-screen", args: ["tb26-${run.id}"] }
+        eventually: { within: 7s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  • adversarial reviewer  \$0\.00 +[0-9]+s  [^\n]*\n─{40}\n.*' }
+      - id: finished
+        do: zest.run
+        with: { command: "tmux-screen", args: ["tb26-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  Reviewers:\n\n  • adversarial: no findings\n  • security: no findings\n", "\n  • docker (no Docker builds or Compose\n    files in the change)\n", "\n  Saved to ", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["\n  The reviewer reported no finding.\n", "\n  Saved to ", "cursor-row=› Ask Zest to do something\n"] }
       - id: asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: "reviewer_adversarial" } }
@@ -6207,8 +6214,8 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["$ echo typed-$((40+2))\n", "\ntyped-42\n"] }
 
-  - id: tb-59-every-reviewer-fails
-    name: "when every reviewer fails, /review says so and never that nothing was found"
+  - id: tb-59-the-reviewer-fails
+    name: "when the reviewer fails, /review says so and why, and never that nothing was found"
     steps:
       - id: write-a-txt
         do: zest.run
@@ -6240,15 +6247,6 @@ scenarios:
         with: { root: "project", path: "tb59-${run.id}/notes.txt" }
         expect:
           equal: { $.type: "file", $.text: "Plain notes.\n" }
-      - id: security
-        do: anthropic.respond
-        as: sec
-        with:
-          route: reviewer_security
-          answers:
-            - { status: 400, json: { type: "error", error: { type: "invalid_request_error", message: "refused tb59" } } }
-        expect: { equal: { $.active: true } }
-        save: { sec_mark: $.last_seq }
       - id: answer
         do: anthropic.respond
         as: adv
@@ -6293,19 +6291,13 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n✗ error: every reviewer failed; the first: invalid request (HTTP 400): refused tb59\n"] }
+          contains: { $.stdout_text: ["\n✗ error: the adversarial reviewer failed: invalid request (HTTP 400): refused tb59\n"] }
           excludes: { $.stdout_text: ["no findings", "found nothing", "✓ review finished"] }
       - id: asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: "reviewer_adversarial" } }
         expect:
           equal: { $.count: 1 }
-      - id: asked-security
-        do: anthropic.received
-        with: { after: "${sec_mark}", where: { $.route: "reviewer_security" } }
-        expect:
-          equal: { $.count: 1 }
-
   - id: tb-60-leaving-with-two-shells
     name: "leaving Zest with two background shells running says how many it stopped, and neither goes on"
     steps:

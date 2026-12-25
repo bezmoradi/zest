@@ -3881,18 +3881,9 @@ scenarios:
         with:
           route: reviewer_adversarial
           answers:
-            - { anthropic: { text: "Report one tc65.\n\n## Findings table\n\n| # | Severity | Finding | Location |\n|---|---|---|---|\n| 1 | Low | Oldest finding tc65 | notes.txt:1 |\n" } }
+            - { anthropic: { text: "Report one tc65.", tool_use: { name: report_findings, input: { findings: [{ title: "Oldest finding tc65", severity: Low, location: "notes.txt:1", evidence: "Seen in the notes.", fix: "", tested: untested, group: "fix now", claim: "Oldest finding tc65" }], risks: [] } } } }
         expect: { equal: { $.active: true } }
         save: { advone: $.last_seq }
-      - id: merge-one
-        do: anthropic.respond
-        as: merge_one
-        with:
-          route: review_merge
-          answers:
-            - { anthropic: { content: [{ tool_use: { name: merged_findings, input: { findings: [{ title: "Oldest finding tc65", severity: Low, location: "notes.txt:1", sources: [adversarial], evidence: "Seen in the notes.", fix: "", tested: untested, group: "fix now", claim: "Oldest finding tc65" }], risks: [] } } }] } }
-        expect: { equal: { $.active: true } }
-        save: { mergeone: $.last_seq }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -3956,28 +3947,15 @@ scenarios:
         do: anthropic.received
         with: { after: "${advone}", where: { $.route: reviewer_adversarial } }
         expect: { equal: { $.count: 1 } }
-      - id: merge-1
-        do: anthropic.received
-        with: { after: "${mergeone}", where: { $.route: review_merge } }
-        expect: { equal: { $.count: 1 } }
       - id: adv-two
         do: anthropic.respond
         as: adv_two
         with:
           route: reviewer_adversarial
           answers:
-            - { anthropic: { text: "Report two tc65.\n\n## Findings table\n\n| # | Severity | Finding | Location |\n|---|---|---|---|\n| 1 | Low | Newest finding tc65 | notes.txt:1 |\n" } }
+            - { anthropic: { text: "Report two tc65.", tool_use: { name: report_findings, input: { findings: [{ title: "Newest finding tc65", severity: Low, location: "notes.txt:1", evidence: "Seen in the notes.", fix: "", tested: untested, group: "fix now", claim: "Newest finding tc65" }], risks: [] } } } }
         expect: { equal: { $.active: true } }
         save: { advtwo: $.last_seq }
-      - id: merge-two
-        do: anthropic.respond
-        as: merge_two
-        with:
-          route: review_merge
-          answers:
-            - { anthropic: { content: [{ tool_use: { name: merged_findings, input: { findings: [{ title: "Newest finding tc65", severity: Low, location: "notes.txt:1", sources: [adversarial], evidence: "Seen in the notes.", fix: "", tested: untested, group: "fix now", claim: "Newest finding tc65" }], risks: [] } } }] } }
-        expect: { equal: { $.active: true } }
-        save: { mergetwo: $.last_seq }
       - id: review-2-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -4002,10 +3980,6 @@ scenarios:
       - id: adv-2
         do: anthropic.received
         with: { after: "${advtwo}", where: { $.route: reviewer_adversarial } }
-        expect: { equal: { $.count: 1 } }
-      - id: merge-2
-        do: anthropic.received
-        with: { after: "${mergetwo}", where: { $.route: review_merge } }
         expect: { equal: { $.count: 1 } }
       - id: compact-idle
         do: zest.run

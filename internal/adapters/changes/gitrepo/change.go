@@ -416,7 +416,7 @@ func (f Finder) Moved(ctx context.Context, c domain.ReviewChange) (string, []str
 	return head, changed, err
 }
 
-func (Finder) Nowhere(c domain.ReviewChange, sessionRoot string, findings []domain.MergedFinding) (nowhere map[int]string, err error) {
+func (Finder) Nowhere(c domain.ReviewChange, sessionRoot string, findings []domain.ReviewFinding) (nowhere map[int]string, err error) {
 	start, err := filepath.EvalSymlinks(sessionRoot)
 	if err != nil {
 		return nil, err

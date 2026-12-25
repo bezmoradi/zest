@@ -53,8 +53,8 @@ type Deps struct {
 	Changes            ports.ChangeFinder
 	Commits            ports.CommitReader
 	ReviewTools        ports.ToolRegistry
-	MergeTool          ports.MergeTool
-	ReviewPrompts      []domain.ReviewerPrompt
+	FindingsTool       ports.FindingsTool
+	ReviewPrompts      domain.ReviewPrompts
 	ReviewInstructions ports.ProjectInstructions
 	Reviews            sessionports.ReviewStore
 	Notes              ports.SessionNotes
@@ -201,6 +201,7 @@ type Runner struct {
 	worked           atomic.Bool
 	denials          int
 	noLongerFits     bool
+	findings         *findingsIntake
 }
 
 var (
@@ -523,7 +524,11 @@ func (rn *run) turns() domain.RunEnd {
 			if end, ok := rn.keep(resp); !ok {
 				return end
 			}
-			if end, stop := rn.runCalls(resp); stop {
+			end, stop := rn.runCalls(resp)
+			if rn.findings.over() && end.Reason != domain.EndError {
+				return domain.RunEnd{Reason: domain.EndFinished}
+			}
+			if stop {
 				return end
 			}
 			if rn.awaitsServerTool() {

@@ -798,7 +798,7 @@ scenarios:
         expect: { equal: { $.exists: false } }
 
   - id: ro-08-review-without-commands
-    name: in read-only mode /review's reviewers get no bash and run no hook, so a reviewer's command is refused by Zest without asking, and the review still finishes
+    name: "in read-only mode the reviewer of /review gets no bash and runs no hook, so a command it asks for is refused by Zest without asking, and the review still finishes with the findings it hands in"
     steps:
       - id: config
         do: zest.run
@@ -849,7 +849,7 @@ scenarios:
           route: reviewer_adversarial_read_only
           answers:
             - { anthropic: { tool_use: { name: bash, input: { command: "touch ro08-ran" } } } }
-            - { anthropic: { text: "Report of the adversarial reviewer. The command said:\n{{body.messages.2.content.0.content}}\nEnd of the adversarial command.\n\n## Findings table\n\nNo findings.\n" } }
+            - { anthropic: { text: "Report of the adversarial reviewer. The command said:\n{{body.messages.2.content.0.content}}\nEnd of the adversarial command.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: server

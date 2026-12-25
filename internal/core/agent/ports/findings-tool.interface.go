@@ -5,7 +5,7 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-type MergeTool interface {
+type FindingsTool interface {
 	Spec() conversation.ToolSpec
-	Decode(input []byte) (domain.MergedFindings, error)
+	Decode(input []byte) (domain.ReviewFindings, error)
 }

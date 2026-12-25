@@ -157,7 +157,7 @@ var slashCommands = []slashCommand{
 	{"/queue <message>", "During a run, hold a message until the run ends, as Alt+Enter does", "/queue"},
 	{"/compact [<focus>]", "Summarize the conversation so far to free context", "/compact"},
 	{"/retry", "Send the request whose answer was discarded again", "/retry"},
-	{"/review [<focus>]", "Review uncommitted work, or else this branch, with several reviewers", "/review"},
+	{"/review [<focus>]", "One adversarial reviewer tries to break your uncommitted work or branch", "/review"},
 	{"/undo [yes|overwrite]", "Show what undoing the last task does; /undo yes undoes it", "/undo"},
 	{"/fork [<n> [undo|keep]]", "Start a new session from an earlier prompt of this one", "/fork"},
 	{"/export [<file>]", "Save the conversation as Markdown, by default in Zest's exports/ folder", "/export"},

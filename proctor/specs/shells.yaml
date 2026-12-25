@@ -2296,15 +2296,7 @@ scenarios:
         with:
           route: reviewer_adversarial
           answers:
-            - { delay: 4s, anthropic: { text: "Report of the adversarial reviewer bg50.\n\n## Findings table\n\nNo findings.\n" } }
-        expect: { equal: { $.active: true } }
-      - id: security
-        do: anthropic.respond
-        as: security
-        with:
-          route: reviewer_security
-          answers:
-            - { delay: 4s, anthropic: { text: "Report of the security reviewer bg50.\n\n## Findings table\n\nNo findings.\n" } }
+            - { delay: 4s, anthropic: { text: "Report of the adversarial reviewer bg50.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
         expect: { equal: { $.active: true } }
       - id: server
         do: zest.start
@@ -2384,11 +2376,6 @@ scenarios:
       - id: asked-adversarial
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
-        expect:
-          equal: { $.count: 1, $.unmatched: 0 }
-      - id: asked-security
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
     cleanup:
@@ -3700,14 +3687,6 @@ scenarios:
           answers:
             - { delay: 60s, anthropic: { text: "Never kept bg58." } }
         expect: { equal: { $.active: true } }
-      - id: security
-        do: anthropic.respond
-        as: security
-        with:
-          route: reviewer_security
-          answers:
-            - { delay: 60s, anthropic: { text: "Never kept bg58." } }
-        expect: { equal: { $.active: true } }
       - id: server
         do: zest.start
         as: tmux
@@ -3755,12 +3734,6 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
-      - id: asked-security
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: reviewer_security } }
-        eventually: { within: 30s, every: 200ms }
-        expect:
-          equal: { $.count: 1, $.unmatched: 0 }
       - id: release-a
         do: zest.run
         with: { command: fixture, args: ["write", "project/bg58-${run.id}/a", "go\n"] }
@@ -3775,7 +3748,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Ctrl+C to stop all"] }
+          contains: { $.stdout_text: ["s · Ctrl+C to stop\n"] }
           excludes: { $.stdout_text: ["1 shell"] }
       - id: a-journal
         do: files.tree
@@ -3835,7 +3808,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: bg-59-news-during-a-failed-review
-    name: "in the terminal UI, a watched command that ends while /review runs starts its turn also when every reviewer failed"
+    name: "in the terminal UI, a watched command that ends while /review runs starts its turn also when the reviewer failed"
     steps:
       - id: init
         do: zest.run
@@ -3898,14 +3871,6 @@ scenarios:
           answers:
             - { delay: 12s, status: 400, json: { type: error, error: { type: invalid_request_error, message: "refused bg59" } } }
         expect: { equal: { $.active: true } }
-      - id: security
-        do: anthropic.respond
-        as: security
-        with:
-          route: reviewer_security
-          answers:
-            - { delay: 12s, status: 400, json: { type: error, error: { type: invalid_request_error, message: "refused bg59" } } }
-        expect: { equal: { $.active: true } }
       - id: server
         do: zest.start
         as: tmux
@@ -3953,12 +3918,6 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
-      - id: asked-security
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: reviewer_security } }
-        eventually: { within: 30s, every: 200ms }
-        expect:
-          equal: { $.count: 1, $.unmatched: 0 }
       - id: release-a
         do: zest.run
         with: { command: fixture, args: ["write", "project/bg59-${run.id}/a", "go\n"] }
@@ -3973,7 +3932,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Ctrl+C to stop all"] }
+          contains: { $.stdout_text: ["s · Ctrl+C to stop\n"] }
           excludes: { $.stdout_text: ["1 shell"] }
       - id: woken
         do: zest.run

@@ -1,4 +1,4 @@
-package mergedfindings
+package reportfindings
 
 import (
 	"bytes"
@@ -14,86 +14,84 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const mergedFindingsSchema = `{"type":"object","additionalProperties":false,"required":["findings","risks"],"properties":{` +
-	`"findings":{"type":"array","items":{"type":"object","additionalProperties":false,` +
-	`"required":["title","severity","location","sources","evidence","fix","tested","group","claim"],"properties":{` +
+const schema = `{"type":"object","additionalProperties":false,"required":["findings","risks"],"properties":{` +
+	`"findings":{"type":"array","description":"Every finding of your report, most severe first; empty when there are none.","items":{"type":"object","additionalProperties":false,` +
+	`"required":["title","severity","location","evidence","fix","tested","group","claim"],"properties":{` +
 	`"title":{"type":"string","description":"A one-line title."},` +
 	`"severity":{"type":"string","enum":["Critical","High","Medium","Low"]},` +
-	`"location":{"type":"string","description":"The main path:line."},` +
-	`"sources":{"type":"array","items":{"type":"string"},"description":"The names of the reviewers that reported it."},` +
-	`"evidence":{"type":"string"},` +
-	`"fix":{"type":"string"},` +
-	`"tested":{"type":"string","enum":["tested","untested"]},` +
-	`"group":{"type":"string","enum":["fix now","your decision","won't fix"]},` +
-	`"claim":{"type":"string"}}}},` +
-	`"risks":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["title","check","sources"],"properties":{` +
-	`"title":{"type":"string"},"check":{"type":"string"},"sources":{"type":"array","items":{"type":"string"}}}}}}}`
+	`"location":{"type":"string","description":"The main path:line, or a short description when there is none."},` +
+	`"evidence":{"type":"string","description":"The decisive lines or reasoning, in at most three sentences."},` +
+	`"fix":{"type":"string","description":"The correction you propose, or an empty string when you have none."},` +
+	`"tested":{"type":"string","enum":["tested","untested"],"description":"tested only when you ran the fix and the failure went away."},` +
+	`"group":{"type":"string","enum":["fix now","your decision","won't fix"],"description":"fix now for a defect the change introduces that should be fixed before it merges, every Critical and High one included; your decision for a trade-off, a scope question or a fix whose cost the user should weigh; won't fix for a finding not worth fixing, one outside the change that it doesn't make worse, or one a recorded decision accepts."},` +
+	`"claim":{"type":"string","description":"The finding as one testable claim, with its trigger, mechanism and consequence and the paths involved, but not your reasoning: an adjudicator who never saw your report checks it on its own."}}}},` +
+	`"risks":{"type":"array","description":"The open risks and unproven concerns of your report, which are no findings; empty when there are none.","items":{"type":"object","additionalProperties":false,"required":["title","check"],"properties":{` +
+	`"title":{"type":"string"},"check":{"type":"string","description":"The check that would settle it."}}}}}}`
+
+const about = "Hands Zest the findings and open risks of your report and ends your review. Call it once, in the message that holds the report, after its text. Zest numbers the findings, shows them to the user and has each Critical or High one checked."
 
 var (
 	topKeys     = []string{"findings", "risks"}
-	findingKeys = []string{"title", "severity", "location", "sources", "evidence", "fix", "tested", "group", "claim"}
-	riskKeys    = []string{"title", "check", "sources"}
+	findingKeys = []string{"title", "severity", "location", "evidence", "fix", "tested", "group", "claim"}
+	riskKeys    = []string{"title", "check"}
 )
 
 type Tool struct{}
 
-var _ ports.MergeTool = Tool{}
+var _ ports.FindingsTool = Tool{}
 
 func (Tool) Spec() conversation.ToolSpec {
 	return conversation.ToolSpec{
-		Name:        domain.MergedFindingsTool,
-		Description: "Give Zest the merged list of findings and open risks. Call it once.",
-		InputSchema: []byte(mergedFindingsSchema),
+		Name:        domain.FindingsTool,
+		Description: about,
+		InputSchema: []byte(schema),
 	}
 }
 
-func (Tool) Decode(input []byte) (domain.MergedFindings, error) {
+func (Tool) Decode(input []byte) (domain.ReviewFindings, error) {
 	if err := strictJSON(input); err != nil {
-		return domain.MergedFindings{}, err
+		return domain.ReviewFindings{}, err
 	}
 	top, err := object(input, topKeys)
 	if err != nil {
-		return domain.MergedFindings{}, err
+		return domain.ReviewFindings{}, err
 	}
-	var out domain.MergedFindings
+	var out domain.ReviewFindings
 	findings, err := list(top["findings"], "findings")
 	if err != nil {
-		return domain.MergedFindings{}, err
+		return domain.ReviewFindings{}, err
 	}
 	for i, raw := range findings {
 		f, err := decodeFinding(raw)
 		if err != nil {
-			return domain.MergedFindings{}, fmt.Errorf("finding %d: %w", i+1, err)
+			return domain.ReviewFindings{}, fmt.Errorf("finding %d: %w", i+1, err)
 		}
 		out.Findings = append(out.Findings, f)
 	}
 	risks, err := list(top["risks"], "risks")
 	if err != nil {
-		return domain.MergedFindings{}, err
+		return domain.ReviewFindings{}, err
 	}
 	for i, raw := range risks {
 		r, err := decodeRisk(raw)
 		if err != nil {
-			return domain.MergedFindings{}, fmt.Errorf("risk %d: %w", i+1, err)
+			return domain.ReviewFindings{}, fmt.Errorf("risk %d: %w", i+1, err)
 		}
 		out.Risks = append(out.Risks, r)
 	}
 	return out, nil
 }
 
-func decodeFinding(raw jsontext.Value) (domain.MergedFinding, error) {
+func decodeFinding(raw jsontext.Value) (domain.ReviewFinding, error) {
 	fields, err := object(raw, findingKeys)
 	if err != nil {
-		return domain.MergedFinding{}, err
+		return domain.ReviewFinding{}, err
 	}
-	var f domain.MergedFinding
+	var f domain.ReviewFinding
 	if err := stringFields(fields, stringField{"title", &f.Title}, stringField{"severity", &f.Severity},
 		stringField{"location", &f.Location}, stringField{"evidence", &f.Evidence}, stringField{"fix", &f.Fix},
 		stringField{"tested", &f.Tested}, stringField{"group", &f.Group}, stringField{"claim", &f.Claim}); err != nil {
-		return domain.MergedFinding{}, err
-	}
-	if f.Sources, err = stringList(fields["sources"]); err != nil {
-		return domain.MergedFinding{}, fmt.Errorf("sources: %w", err)
+		return domain.ReviewFinding{}, err
 	}
 	return f, nil
 }
@@ -106,9 +104,6 @@ func decodeRisk(raw jsontext.Value) (domain.OpenRisk, error) {
 	var r domain.OpenRisk
 	if err := stringFields(fields, stringField{"title", &r.Title}, stringField{"check", &r.Check}); err != nil {
 		return domain.OpenRisk{}, err
-	}
-	if r.Sources, err = stringList(fields["sources"]); err != nil {
-		return domain.OpenRisk{}, fmt.Errorf("sources: %w", err)
 	}
 	return r, nil
 }
@@ -150,14 +145,6 @@ func list(raw jsontext.Value, name string) ([]jsontext.Value, error) {
 	var out []jsontext.Value
 	if err := json.Unmarshal(raw, &out); err != nil || bytes.Equal(bytes.TrimSpace(raw), []byte("null")) {
 		return nil, fmt.Errorf("%s isn't a list", name)
-	}
-	return out, nil
-}
-
-func stringList(raw jsontext.Value) ([]string, error) {
-	var out []string
-	if err := json.Unmarshal(raw, &out); err != nil || out == nil {
-		return nil, errors.New("it isn't a list of strings")
 	}
 	return out, nil
 }

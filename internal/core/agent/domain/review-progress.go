@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"fmt"
 	"slices"
 	"time"
 )
@@ -10,7 +9,6 @@ type ReviewRowKind int
 
 const (
 	ReviewerRow ReviewRowKind = iota + 1
-	MergeRow
 	AdjudicatorRow
 )
 
@@ -95,10 +93,7 @@ func (r ReviewRow) Result() string {
 	case RowFailed:
 		return "failed: " + OneLine(r.Why)
 	case RowDone:
-		switch r.Kind {
-		case MergeRow:
-			return "merged into " + CountOf(r.Findings, "finding", "findings")
-		case AdjudicatorRow:
+		if r.Kind == AdjudicatorRow {
 			if r.Verdict == "" {
 				return "not checked: its verdict couldn't be read"
 			}
@@ -107,7 +102,7 @@ func (r ReviewRow) Result() string {
 		result := CountOf(r.Findings, "finding", "findings")
 		switch {
 		case r.Findings < 0:
-			result = "findings not counted"
+			result = "no list of findings"
 		case r.Findings == 0:
 			result = "no findings"
 		}
@@ -119,23 +114,9 @@ func (r ReviewRow) Result() string {
 	return r.Doing
 }
 
-func (p ReviewProgress) Counts() (running, done int) {
-	for _, r := range p.Rows {
-		if r.Finished() {
-			done++
-		} else {
-			running++
-		}
+func ReviewStoppedSummary(why string, reported bool) string {
+	if !reported {
+		return "review " + why + "; the reviewer hadn't finished, so nothing was saved"
 	}
-	return running, done
-}
-
-func ReviewStoppedSummary(why string, finished int) string {
-	switch finished {
-	case 0:
-		return "review " + why + "; no reviewer had finished, so nothing was saved"
-	case 1:
-		return "review " + why + "; the 1 finished report is saved"
-	}
-	return fmt.Sprintf("review %s; the %d finished reports are saved", why, finished)
+	return "review " + why + "; what it had found is saved"
 }
