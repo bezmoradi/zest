@@ -1432,6 +1432,8 @@ tables:
       - [uv-run, uv-run, "uv run", '"uv", "run"', '\["uv", "run", "r4p03-[^\n]*"\]']
       - [java, java, "java", '"java"', '\["java", "r4p03-[^\n]*"\]']
       - [lua-version, lua-version, "lua5.4", '"lua5.4"', '\["lua5.4", "r4p03-[^\n]*"\]']
+      - [r9m-14-ditto, ditto, "ditto", '"ditto"', '\["ditto", "r4p03-[^\n]*"\]']
+      - [r9m-14-pax-options, pax-options, "pax -rw", '"pax", "-rw"', '\["pax", "-rw", "r4p03-[^\n]*"\]']
       - [cat, cat, "cat", '"cat"', '\{ prefix = \["cat"\] \}']
       - [gofmt, gofmt, "gofmt -w", '"gofmt", "-w"', '\{ prefix = \["gofmt", "-w"\] \}']
       - [subcommand, subcommand, "npm run", '"npm", "run"', '\{ prefix = \["npm", "run"\] \}']
