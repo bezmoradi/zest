@@ -126,6 +126,19 @@ func (a *Adapter) keyFailure(err error) error {
 	return &keyError{source: a.keys.Source(), err: err}
 }
 
+type signInError string
+
+func (e signInError) Error() string { return string(e) }
+
+func (signInError) Is(target error) bool { return target == domain.ErrKeyRejected }
+
+func (a *Adapter) signInRefused(res *http.Response, what string) error {
+	if pe, ok := errors.AsType[*domain.ProviderError](a.explained(res, what)); ok && pe.Kind != domain.ErrorAuthentication {
+		return pe
+	}
+	return signInError(a.service.signIn)
+}
+
 func (a *Adapter) fetch(ctx context.Context, path, what string) (_ []byte, err error) {
 	key, err := a.keys.Load(ctx)
 	if err != nil {
@@ -151,6 +164,8 @@ func (a *Adapter) fetch(ctx context.Context, path, what string) (_ []byte, err e
 		}
 	}()
 	switch {
+	case res.StatusCode == http.StatusUnauthorized && a.service.explain != nil:
+		return nil, a.signInRefused(res, what)
 	case res.StatusCode == http.StatusUnauthorized:
 		return nil, fmt.Errorf("%w (status %d)", domain.ErrKeyRejected, res.StatusCode)
 	case a.service.keyRefusal != nil && a.service.keyRefusal(res.StatusCode, nil) != "":

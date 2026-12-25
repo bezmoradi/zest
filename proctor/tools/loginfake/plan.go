@@ -314,6 +314,10 @@ func (f *fake) models(w http.ResponseWriter, r *http.Request) {
 		planRefused(w, http.StatusForbidden, "subscription_sharing_user_not_eligible", "")
 		return
 	}
+	if f.refusesLaterLists() {
+		answer(w, http.StatusUnauthorized, map[string]any{"detail": "Unauthorized"})
+		return
+	}
 	models := []any{
 		map[string]any{"slug": "gpt-6.2-sol", "display_name": "GPT-6.2 Sol", "visibility": "list"},
 		map[string]any{"slug": "gpt-6-plan", "display_name": "GPT-6 Plan", "visibility": "list"},

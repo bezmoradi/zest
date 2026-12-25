@@ -1,6 +1,7 @@
 package responses
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -133,7 +134,7 @@ func (a *Adapter) listed(ctx context.Context, req domain.Request) (Model, *domai
 			return Model{}, &domain.ProviderError{Kind: domain.ErrorCancelled, Message: "cancelled while reading the model list"}
 		}
 		if errors.Is(err, domain.ErrKeyRejected) {
-			return Model{}, &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: refusedKey}
+			return Model{}, &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: cmp.Or(a.service.signIn, refusedKey)}
 		}
 		if refused, ok := errors.AsType[*domain.ProviderError](err); ok && !refused.Unavailable() {
 			return Model{}, refused
