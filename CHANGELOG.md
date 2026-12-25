@@ -74,6 +74,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A themes folder that can't be read is reported while you type only when the `/` list suggests Theme; before, a bare `/` reported it too ([themes.md](docs/reference/themes.md)).
 - A session that starts with autopilot on says so in one line, `autopilot is on (config file): most commands and edits run without asking`, instead of a paragraph; so do `--print` and an editor.
 - The notice of the first run is one sentence, `Zest isn't a sandbox: commands can reach anything your account can. Review each one, or use zest --isolate`, in the terminal, with `--print` and in an editor; the whole text is in [the security model](docs/security.md).
+- The offer of `/allowlist-defaults` no longer stands at the top of the first session: it shows once, after you answer the first approval prompt for a command that one of its entries would cover, or, when a reply asks for several commands, after the last of those answers ([commands.md](docs/reference/commands.md#in-the-session)).
 - The empty input says `Describe a task or hit / for commands`, and the line under it no longer repeats `/ for commands`, which leaves it more room.
 - The model lists in `/model`, `/settings`, the welcome screen and an editor no longer show prices, which go out of date when a provider changes them. The cost Zest shows and the spending limit work as before.
 - The descriptions in `/settings` and of the skills in the `/` list end without a dot, as in `/help`.

@@ -731,7 +731,9 @@ func (m *model) reply(answer permission.Answer) {
 	case m.approval.reply <- answer:
 	default:
 	}
+	asked := m.approval.req
 	m.closeApproval()
+	m.noteAnswered(asked, answer.Choice)
 }
 
 func (m *model) closeApproval() {

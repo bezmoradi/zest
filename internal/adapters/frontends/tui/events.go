@@ -80,6 +80,7 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.commitDenied(ev.Decision, m.blockedCalls[ev.CallID])
 		}
 		delete(m.blockedCalls, ev.CallID)
+		m.offerDefaults()
 	case agentdomain.EventActionResult:
 		defer m.commitAfterHooks(ev.CallID)
 		if ev.Outcome.Status == agentdomain.StatusNotRun || ev.Outcome.Status == agentdomain.StatusCancelled {

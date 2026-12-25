@@ -181,6 +181,14 @@ func (a Allowlist) MissingDefaults() []Entry {
 	return missing
 }
 
+func (a Allowlist) MissingDefaultCovers(s Survey) bool {
+	if !s.Listable() || s.AlwaysAsks != "" {
+		return false
+	}
+	_, covered := Allowlist{Entries: a.MissingDefaults()}.Match(s.Words)
+	return covered
+}
+
 func (a Allowlist) Has(entry Entry) bool {
 	return slices.ContainsFunc(a.Entries, entry.Equal)
 }

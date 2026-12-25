@@ -434,7 +434,7 @@ func (p *Policy) asklist() domain.Asklist {
 func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (domain.Decision, bool) {
 	switch req.Action.Kind {
 	case domain.ActionCommand:
-		if !req.Shell.Simple || req.Shell.PathTrap != "" {
+		if !req.Shell.Listable() {
 			return domain.Decision{}, false
 		}
 		decision, ok := p.listed(*req)
@@ -527,7 +527,7 @@ func (p *Policy) offer(req domain.ApprovalRequest) domain.Offer {
 	var o domain.Offer
 	switch req.Action.Kind {
 	case domain.ActionCommand:
-		if p.cfg.Allowlist != nil && req.Shell.Simple && req.Shell.PathTrap == "" && len(req.Shell.Words) > 0 && !alwaysAsks(req) {
+		if p.cfg.Allowlist != nil && req.Shell.Listable() && len(req.Shell.Words) > 0 && !alwaysAsks(req) {
 			if _, listed := p.listed(req); !listed {
 				o.AlwaysAllow = true
 				o.AllowlistPath = p.cfg.Allowlist.Path()

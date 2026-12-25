@@ -231,7 +231,7 @@ A line is a command only when it starts with `/` and a name with no other `/`, s
 | `/review` | Have a reviewer try to break your uncommitted work or, when everything is committed, your branch, and show one numbered report. The next prompt you send carries the report to the model. Zest fixes nothing by itself ([`/review`](review.md)). |
 | `/review <focus>` | The same, with the reviewer asked to start where the text says. The focus doesn't limit what is reviewed. At most 10,000 characters. |
 | `/export [<file>]` | Write the conversation as Markdown. See [Exporting the conversation](#exporting-the-conversation). |
-| `/allowlist-defaults` | Offer `ls (any arguments)`, `pwd` and `git status --porcelain` for the allowlist, those it lacks, and ask before adding them. |
+| `/allowlist-defaults` | Offer `ls (any arguments)`, `pwd` and `git status --porcelain` for the allowlist, those it lacks, and ask before adding them. Once per state folder, a notice names it after your answer to the first prompt for a command that one of the missing ones covers. |
 | `/settings` | Open the list of [every setting](#settings), to read or change one. |
 | `/update` | Install the newest Zest release, as [`zest update`](#zest-update) does. The new version runs from the next start. |
 | `/reload` | Read `config.toml` and the theme again. A file that starting Zest would refuse changes nothing, and the error says why. What applies only to a new session, such as a changed extension, waits for `/new`. |

@@ -103,6 +103,7 @@ type Config struct {
 	OpeningGrace  time.Duration
 	JobControl    func() error
 	Allowlist     permissionports.AllowlistStore
+	OfferDefaults func() (string, error)
 	Theme         Theme
 	Themes        Themes
 	Reload        func() (Reloaded, error)

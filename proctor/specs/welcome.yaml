@@ -1223,7 +1223,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest\n\n✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "\n! Zest isn't a sandbox: commands can reach anything your account can.\n  Review each one, or use zest --isolate\n", "\n! using the API endpoint ", "\n! /allowlist-defaults offers "] }
+          contains: { $.stdout_text: ["Welcome to Zest\n\n✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "\n! Zest isn't a sandbox: commands can reach anything your account can.\n  Review each one, or use zest --isolate\n", "\n! using the API endpoint "] }
+          excludes: { $.stdout_text: "/allowlist-defaults" }
 
   - id: wl-15-steps-leave-no-copy
     name: "in a terminal whose first program is Zest, going through the welcome screen's provider, key and model steps, and back with Esc, leaves one copy of the welcome screen in the scrollback, what it settled, not one per step"

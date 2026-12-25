@@ -218,13 +218,6 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 			notices = append(notices, sanitizer.Sanitize(line))
 		}
 	}
-	offer, ok, err := takeAllowlistOffer(cfg.Paths, cfg.User.Allowlist())
-	if err != nil {
-		return agentdomain.ExitError, err
-	}
-	if ok {
-		notices = append(notices, offer)
-	}
 	attach, err := newAttachments(ctx, cfg)
 	if err != nil {
 		return agentdomain.ExitUsage, err
@@ -253,6 +246,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		OpeningGrace:  openingGrace,
 		JobControl:    underJobControl,
 		Allowlist:     allowlist,
+		OfferDefaults: func() (string, error) { return takeAllowlistOffer(cfg.Paths, allowlist.Current()) },
 		Theme:         theme,
 		Themes:        themes,
 		Reload:        reload.reload,
