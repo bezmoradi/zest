@@ -47,15 +47,18 @@ func (f *findingsIntake) report(before, text string) string {
 }
 
 func (f *findingsIntake) take(call conversation.ToolCall) (conversation.ToolResult, bool) {
-	if f == nil || call.Name != domain.FindingsTool && !f.reminded {
+	if f == nil {
 		return conversation.ToolResult{}, false
 	}
+	if f.closed() {
+		return conversation.ToolResult{CallID: call.ID, Content: "Not run: the review is over, and Zest takes no more calls.", IsError: true}, true
+	}
 	if call.Name != domain.FindingsTool {
+		if !f.reminded {
+			return conversation.ToolResult{}, false
+		}
 		f.strayed = true
 		return conversation.ToolResult{CallID: call.ID, Content: "Not run: the review is done, and Zest takes only " + domain.FindingsTool + " now.", IsError: true}, true
-	}
-	if f.closed() {
-		return conversation.ToolResult{CallID: call.ID, Content: "The review is over: Zest takes no more findings.", IsError: true}, true
 	}
 	f.attempts++
 	findings, err := f.tool.Decode(call.Input)

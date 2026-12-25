@@ -9346,6 +9346,171 @@ scenarios:
         with: { command: fixture, args: [remove, "project/r5v07-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
 
+  - id: r5v-08-call-after-the-list
+    name: "a command the reviewer asks for after its list of findings, in the same message, neither asks nor runs, since the review ends with the list, while a call before the list runs as always"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "r5v08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "r5v08-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r5v08-${run.id}/notes.txt", "Plain notes r5v08 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "r5v08-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { content: [{ text: "Report r5v08" }, { tool_use: { name: read, input: { path: notes.txt } } }, { tool_use: { name: report_findings, input: { findings: [{ title: "Notes leak r5v08", severity: Low, location: "notes.txt:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "your decision", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } }, { tool_use: { name: bash, input: { command: "touch r5v08-ran" } } }] } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "200", "60", "r5v08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ review finished: 1 finding (0 fix now, 1 your decision, 0 won't fix) in ", "1. Low: Notes leak r5v08 (notes.txt:1)", "Saved to ", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["asks: Run this command?"] }
+        save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' } }
+      - id: usual-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: { contains: "review" } } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+      - id: later-call-not-run
+        do: files.read
+        with: { root: project, path: "r5v08-${run.id}/r5v08-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: earlier-call-ran
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          matches: { $.text: '(?s).*"type":"tool_completed"[^\n]*"parent_call_id":"review-1"[^\n]*Plain notes r5v08.*' }
+          excludes: { $.text: "r5v08-ran" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/r5v08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: r5v-09-call-after-the-second-refused-list
+    name: "a command the reviewer asks for after a second list that isn't valid, in the same message, neither asks nor runs, since Zest takes no third list"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "r5v09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "r5v09-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r5v09-${run.id}/notes.txt", "Plain notes r5v09 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "r5v09-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Report r5v09.", tool_use: { name: report_findings, input: { findings: [{ title: "Notes leak r5v09", severity: Low, location: "notes.txt:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "your decision", claim: "notes.txt line 1 leaks a secret", sources_note: "x" }], risks: [] } } } }
+            - { anthropic: { content: [{ text: "Again r5v09" }, { tool_use: { name: read, input: { path: notes.txt } } }, { tool_use: { name: report_findings, input: { findings: [{ title: "Notes leak r5v09", severity: Low, location: "notes.txt:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "your decision", claim: "notes.txt line 1 leaks a secret", sources_note: "x" }], risks: [] } } }, { tool_use: { name: bash, input: { command: "touch r5v09-ran" } } }] } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "200", "60", "r5v09-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["! review finished: no list of findings, only the reviewer's own report, in ", "Report r5v09.", "Saved to ", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["asks: Run this command?"] }
+        save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' } }
+      - id: usual-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: { contains: "review" } } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: later-call-not-run
+        do: files.read
+        with: { root: project, path: "r5v09-${run.id}/r5v09-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: earlier-call-ran
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          matches: { $.text: '(?s).*"type":"tool_completed"[^\n]*"parent_call_id":"review-1"[^\n]*Plain notes r5v09.*' }
+          excludes: { $.text: "r5v09-ran" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/r5v09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows
