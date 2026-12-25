@@ -641,6 +641,7 @@ The model could otherwise let its own commands run: `zest permissions add allow 
 | any [`zest extension`](extensions.md#managing-extensions) command | `zest extension always asks`, since `add` and `pin` grant a module its doors |
 
 - A `zest` command with a word Zest can't read asks too, as in `zest sessions $VERB`.
+- A link to `zest` under another name counts as `zest` when the command gives its path, as in `./zz update`. One found through `PATH` doesn't.
 - Every other `zest` command, such as `zest config get model.id` or `zest sessions list`, is an ordinary command, and so is one that only prints help.
 - Under autopilot an edit or a shell write into Zest's own config or state folders, or the file `--config` names, asks too, wherever they are: `autopilot asks: it writes to Zest's own config or state folder`.
 - An allowlist entry you write yourself that covers the command lets it run without asking.

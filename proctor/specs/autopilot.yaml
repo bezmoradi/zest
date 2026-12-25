@@ -542,6 +542,76 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
 
+  - id: r9m-11-zest-by-a-link-with-another-name
+    name: "under --autopilot a link to the zest program under another name is judged as zest, whether it was there before or the same command makes it, also with its folder in front, so an update, a change of the rules and an extension command ask, while a harmless zest command through it and a link to another program run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9m11-${run.id}/work/bin/zest", "#!/bin/sh\necho \"$*\" >>ran.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/r9m11-${run.id}/work/bin/zest", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9m11-${run.id}/work/bin/other", "#!/bin/sh\necho \"$*\" >>ran.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/r9m11-${run.id}/work/bin/other", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: [link, "project/r9m11-${run.id}/work/zz", "bin/zest"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: [link, "project/r9m11-${run.id}/work/oo", "bin/other"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "./zz update" } } }
+                  - { tool_use: { name: bash, input: { command: "../work/zz config set ui.theme dark" } } }
+                  - { tool_use: { name: bash, input: { command: "ln -s bin/zest q1; ./q1 key rm" } } }
+                  - { tool_use: { name: bash, input: { command: "./zz sessions $VERB" } } }
+                  - { tool_use: { name: bash, input: { command: "./zz extension list" } } }
+                  - { tool_use: { name: bash, input: { command: "./zz version" } } }
+                  - { tool_use: { name: bash, input: { command: "ln -s bin/zest q2; ./q2 sessions list" } } }
+                  - { tool_use: { name: bash, input: { command: "./oo update" } } }
+            - { anthropic: { text: "Judged for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["r9m11-${run.id}", work, "Judge these for ${run.id}"] }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "Judged for ${run.id}.\n" } }
+      - id: only-harmless-ran
+        do: files.read
+        with: { root: project, path: "r9m11-${run.id}/work/ran.txt" }
+        expect: { equal: { $.text: "version\nsessions list\nupdate\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[5].is_error"
+            - "$.entries[1].body.messages[2].content[6].is_error"
+            - "$.entries[1].body.messages[2].content[7].is_error"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it replaces the zest program: ./zz update"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it changes Zest's own config or permissions: "
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it deletes your saved API key: ./q1 key rm"
+            "$.entries[1].body.messages[2].content[3].content": "autopilot asks: a zest command with a word Zest can't read: ./zz sessions $VERB"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: zest extension always asks"
+
   - id: r5p-02-print-last-help-flag-decides
     name: "under --autopilot a help flag set to false, as in --help=false, -h=0 or -hh=false, makes a zest command ask again when it comes last, and for a gcloud or az command wherever it stands, while --help=true and a --help after --help=false count as help; the same for the --list of gh issue develop"
     steps:

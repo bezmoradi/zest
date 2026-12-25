@@ -165,10 +165,17 @@ func shellWord(w string) string {
 }
 
 func HoldBuiltin(calls [][]string) string {
+	if hold := alwaysAskHold(calls); hold != "" {
+		return hold
+	}
+	return SelfGrantHold(calls)
+}
+
+func alwaysAskHold(calls [][]string) string {
 	if e, ok := matchCalls(builtinAsk, calls); ok {
 		return autopilotAsks + strings.Join(e.Words, " ") + alwaysAsks
 	}
-	return SelfGrantHold(calls)
+	return ""
 }
 
 func AlwaysAsksWhy(calls [][]string, ask Asklist) string {
@@ -218,7 +225,10 @@ func (s Spot) CallHold(step Step) string {
 			return HoldOn(HoldUnreadCommand, call.Words[0])
 		}
 		name := ProgramKey(call.Words[0])
-		hold := s.commandHold(name, call)
+		hold := s.reachedZestHold(call)
+		if hold == "" {
+			hold = s.commandHold(name, call)
+		}
 		if hold == "" {
 			hold = s.listedHold(name, call)
 		}
