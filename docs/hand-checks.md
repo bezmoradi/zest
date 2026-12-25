@@ -647,7 +647,7 @@ The Docker suite (`proctor-docker/`) runs only on Docker, on Linux in CI and on 
 
 ### HC-14: Start time per call (ISO-07)
 
-- Steps: on Docker on Linux, on rootless Podman on Linux, and on Docker Desktop on macOS, run ten times `time docker run --rm --pull=never --network none --cap-drop ALL --security-opt no-new-privileges --init --pids-limit 1024 --log-driver none --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m,mode=1777 --user "$(id -u):$(id -g)" --mount "type=bind,source=$PWD,target=$PWD,bind-recursive=disabled" --workdir "$PWD" --entrypoint bash debian:bookworm-slim -c true` (Podman: `podman`, `--userns=keep-id` instead of `--user`, `bind-nonrecursive` instead of `bind-recursive=disabled`).
+- Steps: on Docker on Linux, on rootless Podman on Linux, and on Docker Desktop on macOS, run ten times `time docker run --rm --pull=never --network none --cap-drop ALL --security-opt no-new-privileges --init --read-only --pids-limit 1024 --cgroupns private --log-driver none --tmpfs /tmp:rw,exec,nosuid,nodev,size=512m,mode=1777 --env HOME=/tmp --env LANG=C.UTF-8 --env TERM=dumb --env GIT_TERMINAL_PROMPT=0 --env GIT_EDITOR=false --env GIT_SEQUENCE_EDITOR=false --env AGENT=zest --env ZEST=1 --user "$(id -u):$(id -g)" --mount "type=bind,source=$PWD,target=$PWD,bind-recursive=disabled" --workdir "$PWD" --entrypoint bash debian:bookworm-slim -c true` (Podman: `podman`, `--userns=keep-id` instead of `--user`, `bind-nonrecursive` instead of `bind-recursive=disabled`).
 - Expected: record the mean, the runtime version and the platform under Results. If a container adds much more or less than [isolation.md](reference/isolation.md#start-time-per-call) says, correct it there.
 
 ### HC-15: Podman, rootless and rootful (ISO-01, ISO-02)
