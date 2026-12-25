@@ -74,7 +74,7 @@ func (a *Adapter) exchange(ctx context.Context, req domain.Request, opts bodyOpt
 			opts.without[name] = true
 		}
 		opts.effortInPlace = opts.effortInPlace && !opts.without[betaEffort]
-		a.trace(req.Trace, "decision", "decision", "send again without "+strings.Join(refused, ", "), "reason", "the API endpoint refused a beta feature", "status", pe.Status)
+		a.trace.Write(req.Trace, "decision", "decision", "send again without "+strings.Join(refused, ", "), "reason", "the API endpoint refused a beta feature", "status", pe.Status)
 		a.logger.Warn(ctx, "the API endpoint refused a beta feature; sending the request again without", "features", strings.Join(refused, ", "), "status", pe.Status, "request_id", pe.RequestID)
 	}
 }

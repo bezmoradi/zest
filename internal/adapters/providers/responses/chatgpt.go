@@ -3,6 +3,7 @@ package responses
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -16,11 +17,12 @@ const (
 	PlanName     = "ChatGPT plan"
 	PlanUsageURL = "https://chatgpt.com/settings/usage"
 
-	planCode    = "subscription_sharing_"
-	planListed  = "list"
-	planSignIn  = "ChatGPT didn't accept Zest's sign-in: zest key login signs in again"
-	planNoScope = "ChatGPT didn't let Zest use your plan: zest key login --another-account asks for that permission again, or use an API key"
-	planTool    = "tools"
+	planCode     = "subscription_sharing_"
+	planListed   = "list"
+	planSignIn   = "ChatGPT didn't accept Zest's sign-in: zest key login signs in again"
+	planNoScope  = "ChatGPT didn't let Zest use your plan: zest key login --another-account asks for that permission again, or use an API key"
+	planTool     = "tools"
+	planNoSearch = "your " + PlanName + " doesn't allow web search in Zest, so the model works without it"
 )
 
 var ChatGPT = &Service{
@@ -41,6 +43,7 @@ var ChatGPT = &Service{
 	readModels:     planModels,
 	installed:      planInstalled,
 	explain:        planRefusal,
+	searchRefusal:  planSearchRefusal,
 }
 
 type planModel struct {
@@ -57,7 +60,7 @@ func planList(list []byte) ([]planModel, error) {
 		return nil, err
 	}
 	if answer.Models == nil {
-		return nil, fmt.Errorf("it isn't a JSON object with a models list")
+		return nil, errors.New("it isn't a JSON object with a models list")
 	}
 	return slices.DeleteFunc(answer.Models, func(m planModel) bool { return domain.ModelProblem(m.Slug) != "" }), nil
 }
@@ -74,34 +77,34 @@ func planModels(list []byte) ([]Model, error) {
 	return models, nil
 }
 
-func planInstalled(ctx context.Context, a *Adapter) ([]ModelChoice, error) {
+func planInstalled(ctx context.Context, a *Adapter) ([]wire.ModelChoice, error) {
 	data, err := a.modelList(ctx)
 	if err != nil {
 		return nil, err
 	}
 	listed, err := planList(data)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errModelList, err)
+		return nil, fmt.Errorf("%w: %w", wire.ErrModelList, err)
 	}
 	if err := a.keepModels(data); err != nil {
 		return nil, err
 	}
-	var choices []ModelChoice
+	var choices []wire.ModelChoice
 	for _, m := range listed {
 		if m.Visibility != planListed {
 			continue
 		}
-		choice := ModelChoice{ID: m.Slug, Name: m.Name}
+		choice := wire.ModelChoice{ID: m.Slug, Name: m.Name}
 		if choice.Name == "" {
 			choice.Name = m.Slug
 		}
-		if at := slices.IndexFunc(OpenAI.Models, func(c ModelChoice) bool { return c.ID == m.Slug }); at >= 0 {
+		if at := slices.IndexFunc(OpenAI.Models, func(c wire.ModelChoice) bool { return c.ID == m.Slug }); at >= 0 {
 			choice.Strength = OpenAI.Models[at].Strength
 		}
 		choices = append(choices, choice)
 	}
 	if len(choices) == 0 {
-		return nil, fmt.Errorf("your ChatGPT plan offers no model to Zest")
+		return nil, errors.New("your ChatGPT plan offers no model to Zest")
 	}
 	return choices, nil
 }
@@ -131,4 +134,11 @@ func planRefusal(e apiError) (domain.ErrorKind, string, bool) {
 		return domain.ErrorPermission, planNoScope, true
 	}
 	return 0, "", false
+}
+
+func planSearchRefusal(message string) string {
+	if strings.Contains(message, `"`+planTool) || strings.Contains(message, webSearchName) {
+		return planNoSearch
+	}
+	return ""
 }

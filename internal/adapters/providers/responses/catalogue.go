@@ -1,6 +1,7 @@
 package responses
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -100,7 +101,7 @@ func (a *Adapter) loadModels(ctx context.Context) error {
 	if _, ok := a.catalogue.of(a.base); ok {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, catalogueTimeout)
+	ctx, cancel := a.answerWithin(ctx, catalogueTimeout)
 	defer cancel()
 	list, err := a.modelList(ctx)
 	if err != nil {
@@ -109,10 +110,14 @@ func (a *Adapter) loadModels(ctx context.Context) error {
 	return a.keepModels(list)
 }
 
+func (a *Adapter) answerWithin(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, limit, fmt.Errorf("%s at %s didn't answer within %s", a.service.Label, a.server.Address, limit))
+}
+
 func (a *Adapter) keepModels(list []byte) error {
 	models, err := a.service.readModels(list)
 	if err != nil {
-		return fmt.Errorf("%w: %w", errModelList, err)
+		return fmt.Errorf("%w: %w", wire.ErrModelList, err)
 	}
 	byID := make(map[string]Model, len(models))
 	for _, m := range models {
@@ -133,7 +138,7 @@ func (a *Adapter) listed(ctx context.Context, req domain.Request) (Model, *domai
 			return Model{}, &domain.ProviderError{Kind: domain.ErrorCancelled, Message: "cancelled while reading the model list"}
 		}
 		if errors.Is(err, domain.ErrKeyRejected) {
-			return Model{}, &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: refusedKey}
+			return Model{}, &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: cmp.Or(a.service.signIn, refusedKey)}
 		}
 		if refused, ok := errors.AsType[*domain.ProviderError](err); ok && !refused.Unavailable() {
 			return Model{}, refused
@@ -169,7 +174,7 @@ func (a *Adapter) prepared(ctx context.Context, req domain.Request) (Model, *dom
 	for _, spec := range req.Tools {
 		overhead += len(spec.Description) + len(spec.InputSchema)
 	}
-	if m.tight != "" && m.window < int64(2*overhead/bytesPerToken) {
+	if m.tight != "" && m.window < 2*wire.TokensIn(int64(overhead)) {
 		return Model{}, &domain.ProviderError{Kind: domain.ErrorModelUnavailable, Message: m.tight}
 	}
 	return m, nil

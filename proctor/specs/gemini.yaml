@@ -3247,6 +3247,73 @@ scenarios:
         with: {"after": "${mark}"}
         expect: {"equal": {"$.count": 0, "$.unmatched": 0}}
 
+  - id: gm-40-image-in-an-estimate
+    name: "with Gemini, the estimated prompt of an answer without token counts has the tokens Google counts for an image, not one for every four bytes of its data"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm40-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "gm40-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: images
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["padded", "project/gm40-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: images-there
+        do: files.read
+        with: {"root": "project", "path": "gm40-${run.id}/padded.png"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Seen for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm40-${run.id}", "--image", "padded.png", "Describe for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm40-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[?@.type=='usage'].estimated": true
+          at_least:
+            "$.stdout_json.records[?@.type=='usage'].input_tokens": 1120
+          at_most:
+            "$.stdout_json.records[?@.type=='usage'].input_tokens": 30000
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 1}}
+
 tables:
   - id: gm-08-base-url-refused
     name: "a Gemini base URL over plain http to another machine, or with a user name and password, stops zest with exit 2 naming the setting before any request, and the password never appears"

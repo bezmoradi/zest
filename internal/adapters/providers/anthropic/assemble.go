@@ -602,7 +602,7 @@ func (b *blockState) finish() (domain.Block, error) {
 	if err != nil {
 		return out, err
 	}
-	out.Provider = domain.ProviderData{Provider: providerName, Raw: []byte(encoded)}
+	out.Provider = domain.ProviderData{Provider: Name, Raw: []byte(encoded)}
 	return out, nil
 }
 
@@ -730,13 +730,13 @@ func refusalDetail(d *stopDetails) string {
 	return strings.Join(parts, ": ")
 }
 
-func (a *assembler) finalUsage(model string, requestBytes int) domain.Usage {
+func (a *assembler) finalUsage(model string, prompt func() int64) domain.Usage {
 	estimated := false
 	if !a.usage.inputSeen && len(a.usage.iterations) == 0 {
-		a.usage.input, estimated = int64(requestBytes+3)/4, true
+		a.usage.input, estimated = prompt(), true
 	}
 	if !a.usage.outputSeen && len(a.usage.iterations) == 0 {
-		a.usage.output, estimated = (a.deltaBytes+3)/4, true
+		a.usage.output, estimated = wire.TokensIn(a.deltaBytes), true
 	}
 	u := a.usage.usage(model)
 	u.Estimated = estimated
@@ -744,7 +744,7 @@ func (a *assembler) finalUsage(model string, requestBytes int) domain.Usage {
 }
 
 func (a *assembler) estimatedUsage(model string) domain.Usage {
-	a.usage.output = max(a.usage.output, (a.deltaBytes+3)/4)
+	a.usage.output = max(a.usage.output, wire.TokensIn(a.deltaBytes))
 	u := a.usage.usage(model)
 	u.Estimated = true
 	return u

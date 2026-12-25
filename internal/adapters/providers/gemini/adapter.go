@@ -2,8 +2,6 @@ package gemini
 
 import (
 	"context"
-	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -19,12 +17,8 @@ import (
 )
 
 const (
-	requestTimeout = 60 * time.Minute
-	maxRetryAfter  = 60 * time.Second
-	maxResends     = 2
-	resendWait     = 2 * time.Second
-	compactTask    = "Write a summary of the conversation so far, so the work can continue from the summary alone."
-	compactClosing = "Answer with the summary only, as text; call no tools."
+	maxResends = 2
+	resendWait = 2 * time.Second
 )
 
 type Config struct {
@@ -50,7 +44,7 @@ type Adapter struct {
 	client    *http.Client
 	effort    atomic.Pointer[string]
 	logger    contracts.Logger
-	tracer    contracts.Tracer
+	trace     wire.Trace
 	tuning    atomic.Pointer[wire.Tuning]
 	sanitizer contracts.Sanitizer
 	hideKeys  func(text string) string
@@ -75,14 +69,11 @@ func New(cfg Config) (*Adapter, error) {
 		at:        at,
 		keys:      cfg.Keys,
 		client:    &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-		logger:    cfg.Logger,
-		tracer:    cfg.Tracer,
+		logger:    wire.LoggerOrSilent(cfg.Logger),
+		trace:     wire.NewTrace(cfg.Tracer, cfg.HideKeys),
 		sanitizer: cfg.Sanitizer,
 		hideKeys:  cfg.HideKeys,
 		custom:    at != google,
-	}
-	if a.logger == nil {
-		a.logger = nopLogger{}
 	}
 	if err := a.SetEffort(cfg.Effort); err != nil {
 		return nil, fmt.Errorf("gemini provider: the effort level: %w", err)
@@ -145,7 +136,11 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 	}
-	r := a.send(ctx, req, body, onText)
+	prompt, err := promptTokens(req, body)
+	if err != nil {
+		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "estimating the request: " + err.Error()}
+	}
+	r := a.send(ctx, req, body, prompt, onText)
 	if r.err != nil {
 		return domain.Response{}, r.err
 	}
@@ -157,41 +152,25 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 }
 
 func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string) (domain.Response, error) {
-	body, err := buildBody(req, a.effortFor(req), wire.SummaryInstructions(compactTask, focus, compactClosing))
+	body, err := buildBody(req, a.effortFor(req), wire.CompactPrompt(focus))
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the compaction request: " + err.Error()}
 	}
-	r := a.send(ctx, req, body, nil)
+	prompt, err := promptTokens(req, body)
+	if err != nil {
+		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "estimating the compaction request: " + err.Error()}
+	}
+	r := a.send(ctx, req, body, prompt, nil)
 	if r.err != nil && !r.unusable {
 		return domain.Response{}, r.err
 	}
-	resp := r.resp
-	summary := strings.TrimSpace(resp.Message.Text())
-	if r.unusable || resp.Stop.Kind != domain.StopFinished || wire.SaysNothing(summary) {
-		if r.unusable {
-			resp.Usage = r.err.Usage
-		}
-		resp.Stop = domain.StopReason{Kind: domain.StopCompactionFailed, Raw: resp.Stop.Raw, Detail: "the model wrote no summary"}
-		return resp, nil
+	if r.unusable {
+		r.resp.Usage = r.err.Usage
 	}
-	raw, err := json.Marshal(compactionData{Type: compactionMarker, Summary: summary})
-	if err != nil {
-		return domain.Response{}, fmt.Errorf("encoding the compaction summary: %w", err)
-	}
-	resp.Message = domain.Message{Role: domain.RoleAssistant, Blocks: []domain.Block{{Kind: domain.BlockOpaque, Provider: domain.ProviderData{Provider: Name, Raw: raw}}}}
-	resp.Stop = domain.StopReason{Kind: domain.StopCompacted, Raw: compactionMarker}
-	resp.Usage.Compactions = 1
-	resp.Summary = summary
-	return resp, nil
+	return wire.Compacted(r.resp, Name, "")
 }
 
-type timing struct {
-	start      time.Time
-	firstByte  time.Duration
-	firstEvent time.Duration
-}
-
-func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, onText domain.OnText) attemptResult {
+func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, prompt int64, onText domain.OnText) attemptResult {
 	scope := req.Trace
 	key, err := a.keys.Load(ctx)
 	if err != nil {
@@ -200,18 +179,18 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, onT
 		}
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: "loading the API key from " + a.keys.Source() + ": " + err.Error()}}
 	}
-	reqCtx, cancel := context.WithTimeoutCause(ctx, requestTimeout, errRequestTimeout)
+	reqCtx, cancel := wire.LimitRequest(ctx)
 	defer cancel()
 	var unusable domain.Usage
 	retries, resends := 0, 0
 	for attempt := 1; ; attempt++ {
-		a.traceRequest(scope, attempt, body)
-		t := &timing{start: time.Now()}
-		r := a.attempt(ctx, reqCtx, req.Model, body, key, onText, t)
-		took := time.Since(t.start)
+		a.trace.Request(scope, attempt, body)
+		t := &wire.Timing{Start: time.Now()}
+		r := a.attempt(ctx, reqCtx, req.Model, body, prompt, key, onText, t)
+		took := time.Since(t.Start)
 		if r.err == nil {
-			r.resp.FirstChunk = t.firstEvent
-			a.trace(scope, "response", "attempt", attempt, "status", http.StatusOK, "first_byte_ms", t.firstByte.Milliseconds(), "first_event_ms", t.firstEvent.Milliseconds(), "duration_ms", took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
+			r.resp.FirstChunk = t.FirstEvent
+			a.trace.Write(scope, "response", "attempt", attempt, "status", http.StatusOK, "first_byte_ms", t.FirstByte.Milliseconds(), "first_event_ms", t.FirstEvent.Milliseconds(), "duration_ms", took.Milliseconds(), "stop", r.resp.Stop.Raw, "input_tokens", r.resp.Usage.InputTokens, "output_tokens", r.resp.Usage.OutputTokens)
 			r.resp.Usage = withCostOf(r.resp.Usage, unusable)
 			return r
 		}
@@ -221,37 +200,30 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, onT
 		if r.unusable && resends > 0 {
 			pe.Message += fmt.Sprintf(", %d times in a row", resends+1)
 		}
-		pe.Message = a.keysBeside(key).Message(pe.Message)
+		pe.Message = wire.NewKeyHider(a.hideKeys, key).Message(pe.Message)
 		maxRetries := a.tuning.Load().MaxRetries
-		if r.retry && r.wait > maxRetryAfter {
+		if note, tooLong := wire.AsksTooLong(r.wait); r.retry && tooLong {
 			r.retry = false
-			pe.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
+			pe.Message += note
 		}
 		var wait time.Duration
 		switch {
 		case r.unusable && resends < min(maxResends, maxRetries):
 			resends++
 			wait = resendWait
-		case r.retry && retries < maxRetries && !pe.StreamStarted:
+		case r.retry && retries < maxRetries:
 			retries++
 			wait = wire.RetryWait(retries, r.wait)
 		default:
-			a.trace(scope, "request_failed", "attempt", attempt, "status", pe.Status, "first_byte_ms", t.firstByte.Milliseconds(), "duration_ms", took.Milliseconds(), "error", pe.Message)
+			a.trace.Write(scope, "request_failed", "attempt", attempt, "status", pe.Status, "first_byte_ms", t.FirstByte.Milliseconds(), "duration_ms", took.Milliseconds(), "error", pe.Message)
 			return r
 		}
-		a.trace(scope, "retry", "attempt", attempt, "status", pe.Status, "wait_ms", wait.Milliseconds(), "error", pe.Message)
+		a.trace.Write(scope, "retry", "attempt", attempt, "status", pe.Status, "wait_ms", wait.Milliseconds(), "error", pe.Message)
 		a.logger.Warn(ctx, "retrying the model request", "session", scope.SessionID, "kind", pe.Kind.String(), "status", pe.Status, "error", pe.Message, "wait", wait.String())
 		req.Waits(pe.Kind, wait)
-		timer := time.NewTimer(wait)
-		select {
-		case <-reqCtx.Done():
-			timer.Stop()
-			stopped := &domain.ProviderError{Kind: domain.ErrorTimeout, Message: "the request ran past its time limit while waiting to retry", Usage: unusable}
-			if ctx.Err() != nil {
-				stopped.Kind, stopped.Message = domain.ErrorCancelled, "cancelled while waiting to retry"
-			}
+		if stopped := wire.WaitToRetry(ctx, reqCtx, wait); stopped != nil {
+			stopped.Usage = unusable
 			return attemptResult{err: stopped}
-		case <-timer.C:
 		}
 	}
 }
@@ -261,23 +233,3 @@ func withCostOf(answered, unusable domain.Usage) domain.Usage {
 	answered.Estimated = answered.Estimated || unusable.Estimated
 	return answered
 }
-
-func (a *Adapter) trace(scope domain.TraceScope, kind string, fields ...any) {
-	if a.tracer == nil {
-		return
-	}
-	a.tracer.Trace(kind, append(scope.Fields(), fields...)...)
-}
-
-func (a *Adapter) traceRequest(scope domain.TraceScope, attempt int, body []byte) {
-	if a.tracer == nil {
-		return
-	}
-	a.trace(scope, "request", "attempt", attempt, "body", jsontext.Value(a.hideKeys(string(body))))
-}
-
-type nopLogger struct{}
-
-func (nopLogger) Error(context.Context, string, ...any) {}
-func (nopLogger) Info(context.Context, string, ...any)  {}
-func (nopLogger) Warn(context.Context, string, ...any)  {}

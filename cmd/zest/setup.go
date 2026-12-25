@@ -312,7 +312,7 @@ func uiModels(cfg configs.Config) []tui.ModelChoice {
 	}
 	var models []tui.ModelChoice
 	for _, c := range wiring.models() {
-		models = append(models, tui.ModelChoice{ID: c.id, Name: c.name, About: c.strength})
+		models = append(models, tui.ModelChoice{ID: c.ID, Name: c.Name, About: c.Strength})
 	}
 	if wiring.installed == nil {
 		slices.SortStableFunc(models, func(a, b tui.ModelChoice) int {
@@ -325,8 +325,8 @@ func uiModels(cfg configs.Config) []tui.ModelChoice {
 func modelDisplayName(id string) string {
 	for _, w := range append(slices.Collect(maps.Values(providerWirings)), chatGPTWiring) {
 		for _, c := range w.models() {
-			if c.id == id {
-				return strings.TrimPrefix(c.name, tui.VendorPrefix)
+			if c.ID == id {
+				return strings.TrimPrefix(c.Name, tui.VendorPrefix)
 			}
 		}
 	}

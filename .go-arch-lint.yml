@@ -119,6 +119,8 @@ deps:
   otel-logger:
     mayDependOn: [contracts, conversation-domain]
     canUse: [otel]
+  provider-wire:
+    mayDependOn: [conversation-domain, contracts]
   providers:
     mayDependOn: [provider-wire, conversation-domain, conversation-ports, keys-ports, contracts]
   shells:

@@ -209,21 +209,17 @@ func (s *answer) forward(text string, onText domain.OnText) {
 	onText(domain.TextDelta{Text: text})
 }
 
-func (s *answer) spent(body []byte, now time.Time) domain.Usage {
+func (s *answer) spent(prompt int64, now time.Time) domain.Usage {
 	if s.usage != nil && s.status != "" {
 		return priced(s.model, s.usage.tokens(), now)
 	}
-	u := domain.Usage{InputTokens: quarter(int64(len(body)))}
+	u := domain.Usage{InputTokens: prompt}
 	if s.usage != nil && s.usage.Input > 0 {
 		u = s.usage.tokens()
 	}
-	u.OutputTokens = max(u.OutputTokens, quarter(s.received))
+	u.OutputTokens = max(u.OutputTokens, wire.TokensIn(s.received))
 	u.Estimated = true
 	return priced(s.model, u, now)
-}
-
-func quarter(bytes int64) int64 {
-	return (bytes + 3) / 4
 }
 
 func (st *step) encoded() (jsontext.Value, error) {

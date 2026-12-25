@@ -18,7 +18,7 @@ type Service struct {
 	BaseURLEnv     string
 	Efforts        []string
 	Images         domain.ImageLimits
-	Models         []ModelChoice
+	Models         []wire.ModelChoice
 
 	keyPath     string
 	searchTool  string
@@ -39,17 +39,12 @@ type Service struct {
 	noToolChoice       bool
 	countsCuts         bool
 	signIn             string
+	searchRefusal      func(message string) (notice string)
 	readAddress        func(value string) string
 	checkAddress       func(base string) error
 	prepare            func(ctx context.Context, a *Adapter, model string) (Model, *domain.ProviderError)
-	installed          func(ctx context.Context, a *Adapter) ([]ModelChoice, error)
+	installed          func(ctx context.Context, a *Adapter) ([]wire.ModelChoice, error)
 	shows              func(ctx context.Context, a *Adapter, model string) (Model, bool, error)
-}
-
-type ModelChoice struct {
-	ID       string
-	Name     string
-	Strength string
 }
 
 func (s *Service) blockOrigin() string {

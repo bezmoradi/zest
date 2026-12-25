@@ -2090,3 +2090,106 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [remove, "project/r9c22-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: r9c-24-openai-refusal-that-stays
+    name: "with OpenAI, a refusal that names a request field, and stays when Zest leaves that field out because the word is in a tool's schema, ends the run with the API's own message after two requests"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/r9c24-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[[tools]]\nname = \"note\"\ndescription = \"Keeps a note.\"\ncommand = [\"/bin/echo\", \"{allowed_tools}\"]\n\n[tools.inputs]\nallowed_tools = \"The tools to note.\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "r9c24-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[[tools]]\nname = \"note\"\ndescription = \"Keeps a note.\"\ncommand = [\"/bin/echo\", \"{allowed_tools}\"]\n\n[tools.inputs]\nallowed_tools = \"The tools to note.\"\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "Invalid schema for function 'note': 'allowed_tools' is not a permitted property name.", "code": null, "param": null}}}
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "Invalid schema for function 'note': 'allowed_tools' is not a permitted property name.", "code": null, "param": null}}}
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "Invalid schema for function 'note': 'allowed_tools' is not a permitted property name.", "code": null, "param": null}}}
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "Invalid schema for function 'note': 'allowed_tools' is not a permitted property name.", "code": null, "param": null}}}
+            - {"openai_responses": {"text": "Too late.", "usage": {"input_tokens": 100, "output_tokens": 10}}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest", "--print", "Note ${run.id}"], "env": {"ZEST_HOME": "${state}/r9c24-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "'allowed_tools' is not a permitted property name."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: r9c-25-refused-field-of-one-model
+    name: "with OpenAI, a request field that one model refuses stays out of that model's requests and goes on in those of another model"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/r9c25-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "r9c25-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"openai\"\n"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/r9c25-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "Unknown parameter: 'input[0].content[0].prompt_cache_breakpoint'.", "code": null, "param": null}}}
+            - {"openai_responses": {"text": "One.", "usage": {"input_tokens": 100, "output_tokens": 10}}}
+            - {"openai_responses": {"text": "Two.", "usage": {"input_tokens": 100, "output_tokens": 10}}}
+            - {"openai_responses": {"text": "Three.", "usage": {"input_tokens": 100, "output_tokens": 10}}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/r9c25-${run.id}/script.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}, \"as\": \"new\", \"save\": {\"sid\": \"result.sessionId\"}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"First ${run.id}\"}]}}},\n{\"wait\": {\"id\": 3}, \"as\": \"r3\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle3\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 4, \"method\": \"session/set_config_option\", \"params\": {\"sessionId\": \"{{sid}}\", \"configId\": \"model\", \"type\": \"id\", \"value\": \"gpt-6.1-terra\"}}},\n{\"wait\": {\"id\": 4}, \"as\": \"r4\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 5, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Second ${run.id}\"}]}}},\n{\"wait\": {\"id\": 5}, \"as\": \"r5\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle5\", \"after\": \"idle3\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 6, \"method\": \"session/set_config_option\", \"params\": {\"sessionId\": \"{{sid}}\", \"configId\": \"model\", \"type\": \"id\", \"value\": \"gpt-6.2-sol\"}}},\n{\"wait\": {\"id\": 6}, \"as\": \"r6\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 7, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Third ${run.id}\"}]}}},\n{\"wait\": {\"id\": 7}, \"as\": \"r7\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle7\", \"after\": \"idle5\"}\n]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-there
+        do: files.read
+        with: {"root": "state", "path": "r9c25-${run.id}/script.json"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}, \"as\": \"new\", \"save\": {\"sid\": \"result.sessionId\"}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"First ${run.id}\"}]}}},\n{\"wait\": {\"id\": 3}, \"as\": \"r3\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle3\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 4, \"method\": \"session/set_config_option\", \"params\": {\"sessionId\": \"{{sid}}\", \"configId\": \"model\", \"type\": \"id\", \"value\": \"gpt-6.1-terra\"}}},\n{\"wait\": {\"id\": 4}, \"as\": \"r4\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 5, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Second ${run.id}\"}]}}},\n{\"wait\": {\"id\": 5}, \"as\": \"r5\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle5\", \"after\": \"idle3\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 6, \"method\": \"session/set_config_option\", \"params\": {\"sessionId\": \"{{sid}}\", \"configId\": \"model\", \"type\": \"id\", \"value\": \"gpt-6.2-sol\"}}},\n{\"wait\": {\"id\": 6}, \"as\": \"r6\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 7, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Third ${run.id}\"}]}}},\n{\"wait\": {\"id\": 7}, \"as\": \"r7\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle7\", \"after\": \"idle5\"}\n]}"
+      - id: talk
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest-acp-client", "${state}/r9c25-${run.id}/script.json", "acp"], "env": {"ZEST_HOME": "${state}/r9c25-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0}, "absent": ["$.stdout_json.error"]}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "responses"}}
+        expect:
+          equal:
+            "$.count": 4
+            "$.unmatched": 0
+            "$.entries[2].body.model": "gpt-6.1-terra"
+            "$.entries[2].body.input[0].content[0].prompt_cache_breakpoint": {"mode": "explicit"}
+            "$.entries[3].body.model": "gpt-6.2-sol"
+          contains:
+            "$.entries[1].body.input[0].content": "You are running inside Zest"
+            "$.entries[3].body.input[0].content": "You are running inside Zest"

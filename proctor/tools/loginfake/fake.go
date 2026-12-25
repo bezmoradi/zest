@@ -22,17 +22,19 @@ import (
 )
 
 const (
-	keyBits      = 2048
-	maxBody      = 8 << 20
-	keyPath      = "/openrouter/v1/auth/keys"
-	accessStart  = "proctor-plan-access-"
-	refreshStart = "proctor-plan-refresh-"
-	keyStart     = "proctor-openrouter-login-key-"
-	dynamic      = "dynamic_agent_client"
-	planScope    = "chatgpt.tokens.use.direct"
-	tokenPath    = "/api/accounts/oauth/token"
-	revokePath   = "/api/accounts/oauth/revoke"
-	jwksPath     = "/.well-known/jwks.json"
+	keyBits = 2048
+	maxBody = 8 << 20
+
+	mostSearchRefusals = 10
+	keyPath            = "/openrouter/v1/auth/keys"
+	accessStart        = "proctor-plan-access-"
+	refreshStart       = "proctor-plan-refresh-"
+	keyStart           = "proctor-openrouter-login-key-"
+	dynamic            = "dynamic_agent_client"
+	planScope          = "chatgpt.tokens.use.direct"
+	tokenPath          = "/api/accounts/oauth/token"
+	revokePath         = "/api/accounts/oauth/revoke"
+	jwksPath           = "/.well-known/jwks.json"
 )
 
 type grant struct {

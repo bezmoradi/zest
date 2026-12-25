@@ -1683,3 +1683,47 @@ scenarios:
             "$.entries[1].body.input[1].content[0]": {"type": "input_text", "text": "An image, left out because this model doesn't take images"}
           excludes:
             "$.entries[1].body": "input_image"
+
+  - id: or-21-model-list-that-does-not-answer
+    name: "with OpenRouter, a model list that doesn't come in time ends the run with a sentence that names the server and the limit"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or21-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\nmax_retries = 0\n\n[model]\nid = \"small/coder\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or21-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\nmax_retries = 0\n\n[model]\nid = \"small/coder\"\n"
+      - id: list
+        do: anthropic.respond
+        as: lists
+        with:
+          route: openrouter_models
+          answers:
+            - {"delay": "32s", "json": {"data": []}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/or21-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          matches:
+            "$.stderr_text": "(?s).*OpenRouter's model list can't be read[^\\n]*: OpenRouter at [^\\s/]+ didn't answer within 30s\\n.*"
+          excludes:
+            "$.stderr_text": "deadline"
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_models"}}
+        expect: {"equal": {"$.count": 1}}

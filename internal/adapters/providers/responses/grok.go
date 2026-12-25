@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -26,7 +27,7 @@ var Grok = &Service{
 	APIKeyEnv:      "XAI_API_KEY",
 	Efforts:        grokEfforts,
 	Images:         OpenAI.Images,
-	Models: []ModelChoice{
+	Models: []wire.ModelChoice{
 		{ID: "grok-4.7", Name: "Grok 4.7", Strength: "The most capable"},
 		{ID: "grok-4.6", Name: "Grok 4.6", Strength: "Very capable"},
 		{ID: "grok-4.5", Name: "Grok 4.5", Strength: "Capable"},

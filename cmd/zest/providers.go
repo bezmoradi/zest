@@ -48,7 +48,7 @@ type providerWiring struct {
 	baseURL string
 	efforts func(model string) []string
 	longest int
-	models  func() []modelChoice
+	models  func() []wire.ModelChoice
 	images  func() conversation.ImageLimits
 
 	anyListed bool
@@ -61,20 +61,14 @@ func (w providerWiring) needsKey() bool {
 	return w.keyEnv != ""
 }
 
-type modelChoice struct {
-	id       string
-	name     string
-	strength string
-}
-
 var providerWirings = map[string]providerWiring{
-	anthropic.Name:            {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, configs.DefaultModel), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: sameEfforts(anthropic.Efforts), models: anthropicModels, images: anthropic.ImageLimits},
+	anthropic.Name:            {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, configs.DefaultModel), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: sameEfforts(anthropic.Efforts), models: anthropic.ModelChoices, images: anthropic.ImageLimits},
 	responses.OpenAI.Name:     serviceWiring(responses.OpenAI, openAIKeyFile),
 	responses.OpenRouter.Name: serviceWiring(responses.OpenRouter, "openrouter-api-key"),
 	responses.Vercel.Name:     serviceWiring(responses.Vercel, "vercel-api-key"),
 	responses.Grok.Name:       serviceWiring(responses.Grok, "grok-api-key"),
 	responses.Ollama.Name:     ollamaWiring(),
-	gemini.Name:               {label: "Google Gemini", decode: providerFacts(gemini.DecodeSettings, gemini.DefaultModel), build: newGemini, keyEnv: gemini.APIKeyEnv, keyFile: "gemini-api-key", baseURL: gemini.DefaultBaseURL, efforts: gemini.EffortsOf, longest: gemini.MaxOutputTokens, models: geminiModels, images: gemini.ImageLimits},
+	gemini.Name:               {label: "Google Gemini", decode: providerFacts(gemini.DecodeSettings, gemini.DefaultModel), build: newGemini, keyEnv: gemini.APIKeyEnv, keyFile: "gemini-api-key", baseURL: gemini.DefaultBaseURL, efforts: gemini.EffortsOf, longest: gemini.MaxOutputTokens, models: gemini.ModelChoices, images: gemini.ImageLimits},
 }
 
 var chatGPTWiring = newChatGPTWiring()
@@ -88,14 +82,6 @@ func wiringOf(cfg configs.Config) providerWiring {
 
 func sameEfforts(levels []string) func(string) []string {
 	return func(string) []string { return levels }
-}
-
-func geminiModels() []modelChoice {
-	var choices []modelChoice
-	for _, c := range gemini.ModelChoices() {
-		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength})
-	}
-	return choices
 }
 
 func serviceWiring(service *responses.Service, keyFile string) providerWiring {
@@ -118,26 +104,11 @@ func catalogueWiring(service *responses.Service, catalogue *responses.Catalogue,
 }
 
 func ollamaWiring() providerWiring {
-	service, installed := responses.Ollama, &installedModels{}
-	w := serviceWiring(service, "")
-	w.models, w.countless = installed.choices, true
-	w.installed = func(ctx context.Context, cfg configs.Config) error {
-		adapter, err := listingAdapter(service, responses.NewCatalogue(), cfg, noKey{})
-		if err != nil {
-			return err
-		}
-		models, err := adapter.Installed(ctx)
-		if err != nil {
-			return err
-		}
-		installed.keep(choicesOf(models))
-		return nil
-	}
+	catalogue, listed := responses.NewCatalogue(), &installedModels{}
+	w := catalogueWiring(responses.Ollama, catalogue, "")
+	w.models, w.countless = listed.choices, true
+	w.installed = listed.from(responses.Ollama, catalogue, func(configs.Config) (keyports.KeyStore, error) { return noKey{}, nil })
 	return w
-}
-
-func listingAdapter(service *responses.Service, catalogue *responses.Catalogue, cfg configs.Config, keys keyports.KeyStore) (*responses.Adapter, error) {
-	return responses.New(responses.Config{Service: service, Catalogue: catalogue, BaseURL: cfg.BaseURL, Keys: keys, Tuning: tuningOf(cfg), Sanitizer: newSanitizer(), HideKeys: hideReadKeys()})
 }
 
 func hideReadKeys() keyHider {
@@ -148,27 +119,34 @@ func hideReadKeys() keyHider {
 
 type installedModels struct {
 	mu     sync.Mutex
-	models []modelChoice
+	models []wire.ModelChoice
 }
 
-func (i *installedModels) keep(models []modelChoice) {
-	i.mu.Lock()
-	defer i.mu.Unlock()
-	i.models = models
+func (i *installedModels) from(service *responses.Service, catalogue *responses.Catalogue, keysOf func(cfg configs.Config) (keyports.KeyStore, error)) func(ctx context.Context, cfg configs.Config) error {
+	return func(ctx context.Context, cfg configs.Config) error {
+		keys, err := keysOf(cfg)
+		if err != nil {
+			return err
+		}
+		adapter, err := responses.New(responses.Config{Service: service, Catalogue: catalogue, BaseURL: cfg.BaseURL, Keys: keys, Tuning: tuningOf(cfg), Sanitizer: newSanitizer(), HideKeys: hideReadKeys()})
+		if err != nil {
+			return err
+		}
+		models, err := adapter.Installed(ctx)
+		if err != nil {
+			return err
+		}
+		i.mu.Lock()
+		defer i.mu.Unlock()
+		i.models = models
+		return nil
+	}
 }
 
-func (i *installedModels) choices() []modelChoice {
+func (i *installedModels) choices() []wire.ModelChoice {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	return slices.Clone(i.models)
-}
-
-func choicesOf(models []responses.ModelChoice) []modelChoice {
-	choices := make([]modelChoice, 0, len(models))
-	for _, c := range models {
-		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength})
-	}
-	return choices
 }
 
 func installedNotices(ctx context.Context, cfg configs.Config) []string {
@@ -189,8 +167,8 @@ func (w providerWiring) listed() string {
 	return "the installed models"
 }
 
-func modelsOf(service *responses.Service) func() []modelChoice {
-	return func() []modelChoice { return choicesOf(service.Models) }
+func modelsOf(service *responses.Service) func() []wire.ModelChoice {
+	return func() []wire.ModelChoice { return service.Models }
 }
 
 type settingsDecoder func(table map[string]any, getenv func(string) string) (wire.Settings, error)
@@ -246,16 +224,9 @@ func newGemini(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logg
 	return adapter, nil
 }
 
-func anthropicModels() []modelChoice {
-	var choices []modelChoice
-	for _, c := range anthropic.ModelChoices() {
-		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength})
-	}
-	return choices
-}
-
 type wiredProvider interface {
 	conversationports.Provider
+	agentports.EffortSwitch
 	ListsModel(ctx context.Context, id string) (bool, error)
 	ChecksKey(ctx context.Context) error
 	Retune(t wire.Tuning) error
@@ -308,19 +279,6 @@ func effortFlag(cfg configs.Config, level string) (configs.Config, error) {
 	return cfg, nil
 }
 
-var (
-	_ agentports.EffortSwitch = (*anthropic.Adapter)(nil)
-	_ agentports.EffortSwitch = (*responses.Adapter)(nil)
-	_ agentports.EffortSwitch = (*gemini.Adapter)(nil)
-)
-
-func effortSwitch(provider conversationports.Provider) agentports.EffortSwitch {
-	if s, ok := provider.(agentports.EffortSwitch); ok {
-		return s
-	}
-	return nil
-}
-
 func providerDecoders() map[string]configs.ProviderDecoder {
 	decoders := make(map[string]configs.ProviderDecoder, len(providerWirings))
 	for name, w := range providerWirings {
@@ -341,7 +299,7 @@ func providerKeyVariables(cfg configs.Config) []string {
 	return slices.DeleteFunc(vars, func(name string) bool { return name == "" })
 }
 
-func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
+func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (wiredProvider, error) {
 	provider, err := buildProvider(cfg, keys, logger, tracer, false)
 	if err != nil {
 		return nil, err

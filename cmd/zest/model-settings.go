@@ -59,10 +59,10 @@ func exploreModelProblem(cfg configs.Config) (what, detail string) {
 	}
 	var ids []string
 	for _, c := range wiringOf(cfg).models() {
-		if c.id == cfg.ExploreModel {
+		if c.ID == cfg.ExploreModel {
 			return "", ""
 		}
-		ids = append(ids, c.id)
+		ids = append(ids, c.ID)
 	}
 	return fmt.Sprintf("%s %q isn't a model of the %s provider", exploreModelKey, cfg.ExploreModel, cfg.Provider), "; its models are " + strings.Join(ids, ", ")
 }

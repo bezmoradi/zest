@@ -83,8 +83,6 @@ func (m *model) hasScreen(kind settingKind) bool {
 	switch kind {
 	case settingKey:
 		return false
-	case settingEffort:
-		return m.cfg.Effort != nil
 	case settingTheme:
 		return m.cfg.Themes != nil
 	case settingBuilder:

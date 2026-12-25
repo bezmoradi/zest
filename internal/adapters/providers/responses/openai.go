@@ -25,7 +25,7 @@ var OpenAI = &Service{
 	BaseURLEnv:     "OPENAI_BASE_URL",
 	Efforts:        allEfforts,
 	Images:         domain.ImageLimits{MaxBytes: openAIImageBytes, MaxEdge: openAIImageEdge, MaxCount: openAIPromptImages, MaxTotalBytes: openAIPromptBytes},
-	Models: []ModelChoice{
+	Models: []wire.ModelChoice{
 		{ID: "gpt-6.3-astra", Name: "GPT-6.3 Astra", Strength: "The most capable"},
 		{ID: "gpt-6.2-sol", Name: "GPT-6.2 Sol", Strength: "Very capable"},
 		{ID: "gpt-6.1-terra", Name: "GPT-6.1 Terra", Strength: "Fast"},

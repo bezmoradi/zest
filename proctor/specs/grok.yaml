@@ -687,3 +687,58 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "grok_responses"}}
         expect: {"equal": {"$.count": 1}}
+
+  - id: gk-10-gif-in-an-estimate
+    name: "with Grok, the estimated prompt of an answer without token counts leaves out the PNG that went for a GIF, not the larger GIF, so the text is still counted"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gk10-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "gk10-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"}}
+      - id: images
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["padded", "project/gk10-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: images-there
+        do: files.read
+        with: {"root": "project", "path": "gk10-${run.id}/padded.png"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: grok_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-4.7","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Seen for ${run.id}","annotations":[]}]}]}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": ["gk10-${run.id}", "--image", "padded.gif", "Describe for ${run.id}"], "env": {"ZEST_HOME": "${state}/gk10-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[?@.type=='usage'].estimated": true
+          at_least:
+            "$.stdout_json.records[?@.type=='usage'].input_tokens": 1000
+          at_most:
+            "$.stdout_json.records[?@.type=='usage'].input_tokens": 30000
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "grok_responses"}}
+        expect: {"equal": {"$.count": 1}}

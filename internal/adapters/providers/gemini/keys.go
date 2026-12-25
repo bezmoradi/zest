@@ -15,12 +15,9 @@ import (
 )
 
 const (
-	modelPageSize     = 1000
-	maxModelPages     = 100
-	maxModelListBytes = 8 << 20
+	modelPageSize = 1000
+	maxModelPages = 100
 )
-
-var errModelList = errors.New("the model list answer isn't valid")
 
 type modelPage struct {
 	Models *[]modelInfo `json:"models"`
@@ -61,10 +58,10 @@ func (a *Adapter) ListsModel(ctx context.Context, id string) (bool, error) {
 		}
 		next = page.Next
 	}
-	return false, fmt.Errorf("%w: it has more than %d pages", errModelList, maxModelPages)
+	return false, fmt.Errorf("%w: it has more than %d pages", wire.ErrModelList, maxModelPages)
 }
 
-func (a *Adapter) loadKey(ctx context.Context) (apiKey, error) {
+func (a *Adapter) loadKey(ctx context.Context) (wire.Key, error) {
 	key, err := a.keys.Load(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("loading the API key from %s: %w", a.keys.Source(), err)
@@ -72,7 +69,7 @@ func (a *Adapter) loadKey(ctx context.Context) (apiKey, error) {
 	return key, nil
 }
 
-func (a *Adapter) modelPage(ctx context.Context, key apiKey, token string) (_ modelPage, err error) {
+func (a *Adapter) modelPage(ctx context.Context, key wire.Key, token string) (_ modelPage, err error) {
 	query := url.Values{"pageSize": {strconv.Itoa(modelPageSize)}}
 	if token != "" {
 		query.Set("pageToken", token)
@@ -94,7 +91,7 @@ func (a *Adapter) modelPage(ctx context.Context, key apiKey, token string) (_ mo
 			err = errors.Join(err, fmt.Errorf("closing the model list answer: %w", cerr))
 		}
 	}()
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxModelListBytes+1))
+	data, err := io.ReadAll(io.LimitReader(res.Body, wire.MaxModelListBytes+1))
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return modelPage{}, ctxErr
@@ -108,12 +105,12 @@ func (a *Adapter) modelPage(ctx context.Context, key apiKey, token string) (_ mo
 		}
 		return modelPage{}, fmt.Errorf("the model list request failed with status %d", res.StatusCode)
 	}
-	if len(data) > maxModelListBytes {
-		return modelPage{}, fmt.Errorf("%w: it is larger than %d bytes", errModelList, maxModelListBytes)
+	if len(data) > wire.MaxModelListBytes {
+		return modelPage{}, fmt.Errorf("%w: it is larger than %d bytes", wire.ErrModelList, wire.MaxModelListBytes)
 	}
 	var page modelPage
 	if err := json.Unmarshal(data, &page); err != nil || page.Models == nil {
-		return modelPage{}, fmt.Errorf("%w: it isn't a JSON object with a models list", errModelList)
+		return modelPage{}, fmt.Errorf("%w: it isn't a JSON object with a models list", wire.ErrModelList)
 	}
 	return page, nil
 }

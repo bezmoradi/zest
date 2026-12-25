@@ -235,7 +235,7 @@ func (m *model) keepSessionOnly() {
 			m.session.Info.Model = id
 		}
 	}
-	if id, ok := m.sessionOnly[settingEffort]; ok && m.cfg.Effort != nil && id != m.cfg.Effort.Effort() {
+	if id, ok := m.sessionOnly[settingEffort]; ok && id != m.cfg.Effort.Effort() {
 		if err := m.cfg.Effort.SetEffort(id); err != nil {
 			m.commitWarning("couldn't keep effort " + m.reveal(effortLabel(id)) + " for this session: " + m.sanitize(err.Error()))
 		}

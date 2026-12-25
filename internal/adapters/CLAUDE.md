@@ -9,10 +9,11 @@ Each folder directly under `internal/adapters/` is a category, such as `provider
 ## Rules
 
 - An adapter imports the core, never another adapter. When one adapter needs another's work, the core gets a port for it and `cmd/` wires the two.
-- Shared code needs a component of its own, never a move into the core, since go-arch-lint refuses imports between the packages of one component. [Shared packages](#shared-packages) lists them; each imports only the standard library.
+- Shared code needs a component of its own, never a move into the core, since go-arch-lint refuses imports between the packages of one component. [Shared packages](#shared-packages) lists them; each imports only the standard library, except `providers/wire`, which also uses the conversation domain and the contracts.
 - Each adapter asserts its port at compile time: `var _ ports.Provider = (*Adapter)(nil)`.
 - Adapters own every wire format. They decode model output with `encoding/json/v2` and reject unknown fields, duplicate keys and invalid UTF-8; never `encoding/json` v1 for anything the model wrote.
 - A provider adapter keeps its vendor's specifics to itself: caching, beta headers, API versions, retries and prices never reach the core. Of the effort the core knows only the level's name and the message it starts from, since the conversation keeps both; how a provider asks for it stays in the adapter.
+- A loop that sends a request again with something turned off ends as soon as that thing is already off, and returns the server's error.
 - `cmd/` constructs each adapter and wires it in with one line in the file for its concern.
 - A process number is Zest's only until its process is collected; after that the system can give it, and with it an empty group's number, to any program. So whatever keeps one to signal a group stops what is left of the group as soon as its first process is collected, then forgets the number (`tools/mcp`'s `group`, the shell runner's `leftBehind`); a number read back from a journal is signalled only while its start time still matches (`shells/local`'s `Inspector`). For a single process use `os.Process`, which refuses a signal once it is collected.
 - Every child process Zest starts must be one the process cleanup knows about. Commands start only through `shells/local`, which tracks them. Start any other helper with `os/exec` and no `Setsid`, so it stays in Zest's own session. On Linux Zest is a child subreaper, and it kills every child outside its session that isn't a live local shell or in a live shell's session or process group (SHL-04), so a helper started with `Setsid` elsewhere is killed as a leftover. A child in a session no local shell started, such as a program that detached itself with `setsid`, is spared while any background shell runs, and killed once none does or when Zest force-quits.
@@ -22,7 +23,7 @@ Each folder directly under `internal/adapters/` is a category, such as `provider
 | Package | Component | Use it for |
 |---|---|---|
 | `tools/toolinput` | `tool-input` | The strict decoder every tool adapter uses for its input, with the same error wording |
-| `providers/wire` | `provider-wire` | What every provider adapter does the same way: the `retry-after` hint, the size cap on one streamed reply, the instructions a compaction summary is asked to follow, and the words for a connection that failed |
+| `providers/wire` | `provider-wire` | What every provider adapter does the same way: the time and size limits of a request, the wait before a retry, the trace, the summary Zest asks for itself at a compaction, the tokens of a prompt no API counted, and the words for a request that was cut off. How an API's stream is read stays with its adapter |
 | `contain` | `contain` | The path checks the shell, file, classifier and read adapters and `cmd/zest` share: whether a path is inside a folder, by name, by name in any letter case or by file identity, and a path with its symbolic links resolved |
 | `hide` | `hide` | Replacing Zest's API keys in a stream or a whole text before the shell, read, search and MCP adapters cut it |
 | `procgroup` | `process-group` | Ending a process group for the shell and MCP adapters, and saying whether one is still there |

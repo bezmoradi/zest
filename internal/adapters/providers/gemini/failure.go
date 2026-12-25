@@ -197,7 +197,7 @@ func readError(body []byte) (apiError, bool) {
 		return *list[0].Error, true
 	}
 	for line := range bytes.Lines(body) {
-		data, isData := bytes.CutPrefix(line, []byte(dataPrefix))
+		data, isData := bytes.CutPrefix(line, []byte(wire.DataPrefix))
 		if isData && json.Unmarshal(bytes.TrimSpace(data), &one) == nil && one.Error != nil {
 			return *one.Error, true
 		}

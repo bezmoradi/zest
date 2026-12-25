@@ -1,20 +1,17 @@
 package gemini
 
 import (
-	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"slices"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
-	summaryLead      = "Summary of the conversation so far, written when it was compacted:\n\n"
-	compactionMarker = "compaction"
-	unsignedCall     = "c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I="
+	unsignedCall = "c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I="
 
 	userInputStep      = "user_input"
 	modelOutputStep    = "model_output"
@@ -81,11 +78,6 @@ type apiRequest struct {
 	Stream            bool             `json:"stream"`
 }
 
-type compactionData struct {
-	Type    string `json:"type"`
-	Summary string `json:"summary"`
-}
-
 func textOf(text string) textPart {
 	return textPart{Type: "text", Text: text}
 }
@@ -128,11 +120,11 @@ func buildBody(req domain.Request, effort, summaryPrompt string) ([]byte, error)
 }
 
 func convert(messages []domain.Message, dropThinking bool) ([]any, error) {
-	start, summary := lastSummary(messages)
-	messages = messages[start+1:]
+	start, summary := wire.LastSummary(messages, Name)
+	messages = messages[start:]
 	out := make([]any, 0, len(messages)+2)
-	if start >= 0 {
-		out = append(out, contentStep{Type: userInputStep, Content: []any{textOf(summaryLead + summary)}})
+	if summary != "" {
+		out = append(out, contentStep{Type: userInputStep, Content: []any{textOf(summary)}})
 	}
 	toolNames := map[string]string{}
 	for _, m := range messages {
@@ -155,21 +147,6 @@ func convert(messages []domain.Message, dropThinking bool) ([]any, error) {
 		out = append(out, steps...)
 	}
 	return out, nil
-}
-
-func lastSummary(messages []domain.Message) (int, string) {
-	for i, m := range slices.Backward(messages) {
-		for _, b := range m.Blocks {
-			if b.Kind != domain.BlockOpaque || b.Provider.Provider != Name || !bytes.Contains(b.Provider.Raw, []byte(compactionMarker)) {
-				continue
-			}
-			var c compactionData
-			if err := json.Unmarshal(b.Provider.Raw, &c); err == nil && c.Type == compactionMarker {
-				return i, c.Summary
-			}
-		}
-	}
-	return -1, ""
 }
 
 func userSteps(m domain.Message, toolNames map[string]string) ([]any, error) {
