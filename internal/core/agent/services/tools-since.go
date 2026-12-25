@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -46,23 +47,15 @@ func commandChanged(old, now conversation.ToolSpec) bool {
 	return old.Runs != now.Runs || !strings.HasPrefix(old.Description, now.Opening) || !bytes.Equal(old.InputSchema, now.InputSchema)
 }
 
-func namedTools(names []string) string {
-	named := strings.Join(names[:min(len(names), maxNamedTools)], ", ")
-	if more := len(names) - maxNamedTools; more > 0 {
-		named += fmt.Sprintf(" and %d more", more)
-	}
-	return named
-}
-
 func rebuiltNotice(rebuilt []string) string {
 	if len(rebuilt) == 1 {
 		return "an extension's tool has a new build since this session started: " + rebuilt[0] + ". The model still has its old description; a new session gives it the new one"
 	}
-	return fmt.Sprintf("%d tools of extensions have a new build since this session started: %s. The model still has their old descriptions; a new session gives it the new ones", len(rebuilt), namedTools(rebuilt))
+	return fmt.Sprintf("%d tools of extensions have a new build since this session started: %s. The model still has their old descriptions; a new session gives it the new ones", len(rebuilt), domain.FirstNamed(rebuilt, maxNamedTools))
 }
 
 func goneNotice(gone []string) string {
-	named := namedTools(gone)
+	named := domain.FirstNamed(gone, maxNamedTools)
 	if len(gone) == 1 {
 		return "a tool this session started with is gone: " + named + ". The model still knows it, and a call to it is refused; a new session offers only the tools there are now"
 	}

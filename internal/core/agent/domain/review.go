@@ -169,15 +169,11 @@ func (c ReviewChange) LeftOut(show func(string) string) string {
 		if len(g.paths) == 0 {
 			continue
 		}
-		named := make([]string, 0, maxLeftOutNamed)
-		for _, path := range g.paths[:min(len(g.paths), maxLeftOutNamed)] {
+		named := make([]string, 0, len(g.paths))
+		for _, path := range g.paths {
 			named = append(named, show(path))
 		}
-		list := strings.Join(named, ", ")
-		if more := len(g.paths) - len(named); more > 0 {
-			list += fmt.Sprintf(" and %d more", more)
-		}
-		groups = append(groups, CountOf(len(g.paths), g.one, g.many)+" ("+list+")")
+		groups = append(groups, CountOf(len(g.paths), g.one, g.many)+" ("+FirstNamed(named, maxLeftOutNamed)+")")
 	}
 	return strings.Join(groups, ", ")
 }

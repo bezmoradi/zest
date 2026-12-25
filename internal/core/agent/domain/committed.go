@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
@@ -36,11 +35,7 @@ func CommittedSecrets(added, hiddenKeys []string) string {
 	if len(named) > 1 {
 		suggests, which = "names suggest secrets", "one"
 	}
-	list := strings.Join(named[:min(len(named), maxNamedCommitted)], ", ")
-	if more := len(named) - maxNamedCommitted; more > 0 {
-		list += fmt.Sprintf(" and %d more", more)
-	}
-	return fmt.Sprintf(committedNotice, list, suggests, which)
+	return fmt.Sprintf(committedNotice, FirstNamed(named, maxNamedCommitted), suggests, which)
 }
 
 func CommittedUnread(err error) string {
