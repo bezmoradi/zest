@@ -291,7 +291,7 @@ Costs are Zest's estimate from list prices, not the bill.
 
 ### `run_end`
 
-How the run ended. Always the last record.
+How a run ended. The last record of the output is one ([Reading the stream](#reading-the-stream)).
 
 | Field | Type | Meaning |
 |---|---|---|

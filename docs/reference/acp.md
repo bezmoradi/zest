@@ -68,7 +68,20 @@ A session is a Zest session: its ID is the one `zest sessions list` shows, its j
 | `session/close` | Cancels the session's work, closes its journal and its MCP servers. Closing a session that isn't open succeeds. |
 | `session/delete` | Closes the session if it is open, then deletes its journal, as `zest sessions rm` does. Deleting one that doesn't exist succeeds. |
 
-The editor's MCP servers in `session/new` and `session/resume` (stdio, with an absolute `command`, and http) start for that session only, beside those in your config file, in your home folder, never the session's folder, with the editor's `env` entries added to Zest's command environment. Their names follow the config file's rules. When your config file has a server of the same name, both run: the editor's is named `<name>-editor` in Zest, and a notice says so. Two servers of the editor with one name both run too, the second as `<name>-2`. Another number follows when a name is taken as well, and a long name is shortened to fit. The names are the same each time the editor lists the same servers. The very same server, with the same program or address, arguments, variables and headers, starts once, as your config file or the editor's first entry has it, without a notice. Zest never saves them, logs them or shows their `env` and header values. A header value that the server repeats isn't hidden ([mcp.md](mcp.md#keys-a-remote-server-repeats)). Zest can't sign in to an editor's http server with OAuth, since `zest mcp login` takes only servers in your config file, and it never uses a sign-in saved for a configured server, even one of the same name and address: one that needs a sign-in is off for the session, with a notice saying to add it to your config file and run `zest mcp login` there, or to have the editor send a header that signs in. Their tools reach the model as `<server>__<tool>` and ask before each call, like a configured server's; *always allow* adds the tool to `permissions.allow_mcp_tools` in your config under the name the server has in Zest, so an entry for your own server never covers the editor's. It covers the tool only while the editor names the same program with the same arguments, or the same address: another server of that name asks again, also when its tool is identical, while other environment variables or header values don't matter ([mcp.md](mcp.md#fingerprints)).
+### The editor's MCP servers
+
+The editor can name MCP servers in `session/new` and `session/resume`: stdio, with an absolute `command`, and http. They start for that session only, beside those in your config file, in your home folder, never the session's folder, with the editor's `env` entries added to Zest's command environment. Zest never saves them, logs them or shows their `env` and header values. A header value that the server repeats isn't hidden ([mcp.md](mcp.md#keys-a-remote-server-repeats)).
+
+**Names** follow the config file's rules, and are the same each time the editor lists the same servers:
+
+- When your config file has a server of the same name, both run: the editor's is named `<name>-editor` in Zest, and a notice says so.
+- Two servers of the editor with one name both run too, the second as `<name>-2`.
+- Another number follows when a name is taken as well, and a long name is shortened to fit.
+- The very same server, with the same program or address, arguments, variables and headers, starts once, as your config file or the editor's first entry has it, without a notice.
+
+**Approval.** Their tools reach the model as `<server>__<tool>` and ask before each call, like a configured server's. *Always allow* adds the tool to `permissions.allow_mcp_tools` in your config under the name the server has in Zest, so an entry for your own server never covers the editor's. It covers the tool only while the editor names the same program with the same arguments, or the same address: another server of that name asks again, also when its tool is identical, while other environment variables or header values don't matter ([mcp.md](mcp.md#fingerprints)).
+
+**Sign-in.** Zest can't sign in to an editor's http server with OAuth, since `zest mcp login` takes only servers in your config file, and it never uses a sign-in saved for a configured server, even one of the same name and address. One that needs a sign-in is off for the session, with a notice saying to add it to your config file and run `zest mcp login` there, or to have the editor send a header that signs in.
 
 ## Prompts
 
@@ -84,7 +97,28 @@ The editor's MCP servers in `session/new` and `session/resume` (stdio, with an a
 
 A prompt that by Zest's estimate can't fit in the model's context window even after compaction is refused with `-32602`, naming its estimated size and the window, and nothing is sent ([Compaction](config.md#compaction)).
 
-A prompt whose first text starts with `/compact` or `/retry` runs that command, as in the terminal UI, and appears as its own user message, and with a file or image in it, before or after the text, it is refused: text after `/compact` is its focus, up to 10,000 characters, and `/retry` takes none. A prompt that starts with another command of the terminal session, such as `/undo` or `/status`, sends nothing to the model and costs nothing, whatever text, file or image comes with it: it appears as its own user message, a `warning` notice says so and what to do instead: for most commands how to open the session in a terminal, where the command works (or, before the session's first message, that there is nothing to resume yet), for a command that needs no session of yours, such as `/settings`, a [setting's name](commands.md#settings) such as `/command-timeout`, or `/hooks`, to run `zest` there (what these, `/permissions`, `/allowlist-defaults` and `/extensions` change applies here once the editor starts `zest acp` again), and for one the editor has its own way for, such as `/new`, `/model` or `/exit`, that way, and the session goes idle with `end_turn`. `/undo` there also takes back what a run in the editor changed. A prompt `/review [focus]` runs a review of the change ([Reviews](review.md)), with the same focus limit, and is refused with a file or image in it: the reviewer and each adjudicator are a `tool_call_update` each, named `review`, kind `other`, titled `adversarial reviewer` or `adjudicator: <finding's title>`, `in_progress` while it works and then `completed`, `failed`, or `cancelled` with its result; a finished review ends with an `info` notice giving the summary and an `agent_message` with the report, a stopped one with a `warning` notice saying where it was saved, and one that can't start with an `error` notice. `session/cancel` stops the whole review. A prompt `/<skill> [arguments]` starts a skill that can be started as a command ([Skills](skills.md)), as `/<skill>` does in the terminal UI: The model gets the skill's instructions with the arguments, the editor's user message stays as typed, and a notice says the skill started. Any other `/word` is an ordinary prompt.
+### Commands in a prompt
+
+A prompt whose first text starts with a command appears as its own user message:
+
+| Command | What happens |
+|---|---|
+| `/compact [focus]`, `/retry` | Runs as in the terminal UI. The focus is up to 10,000 characters, and `/retry` takes none. Refused with a file or image in the prompt, before or after the text |
+| `/review [focus]` | Reviews the change ([Reviews](review.md)), with the same focus limit; refused with a file or image in it |
+| `/<skill> [arguments]` | Starts a skill that can be started as a command ([Skills](skills.md)): the model gets the skill's instructions with the arguments, the user message stays as typed, and a notice says the skill started |
+| Another command of the terminal session, such as `/undo` or `/status` | Sends nothing to the model and costs nothing, whatever text, file or image comes with it. A `warning` notice says so and what to do instead, and the session goes idle with `end_turn` |
+| Any other `/word` | An ordinary prompt |
+
+What the notice for another command says to do:
+
+- For most commands, how to open the session in a terminal, where the command works, or, before the session's first message, that there is nothing to resume yet. `/undo` there also takes back what a run in the editor changed.
+- For a command that needs no session of yours, such as `/settings`, a [setting's name](commands.md#settings) such as `/command-timeout`, or `/hooks`, to run `zest` there. What these, `/permissions`, `/allowlist-defaults` and `/extensions` change applies here once the editor starts `zest acp` again.
+- For a command the editor has its own way for, such as `/new`, `/model` or `/exit`, that way.
+
+A review shows as follows, and `session/cancel` stops the whole of it:
+
+- The reviewer and each adjudicator are a `tool_call_update` each, named `review`, kind `other`, titled `adversarial reviewer` or `adjudicator: <finding's title>`, `in_progress` while it works and then `completed`, `failed`, or `cancelled` with its result.
+- A finished review ends with an `info` notice giving the summary and an `agent_message` with the report, a stopped one with a `warning` notice saying where it was saved, and one that can't start with an `error` notice.
 
 ## What the editor sees
 

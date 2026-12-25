@@ -17,7 +17,7 @@ If any check below fails, Zest refuses to start and says why. It never falls bac
 
 ## What happens at startup
 
-1. Zest checks the project folder as [What it needs](#what-it-needs) says: not your home folder, Zest's own folders and `--config` file, a temporary or runtime folder, or a repository folder.
+1. Zest checks the project folder against [the list above](#what-it-needs).
 2. It lists every `.git` folder and `.git` file beneath the project, nested repositories and worktrees included, in any letter case and with any invisible format character, since macOS's file system opens `.GIT` when git asks for `.git`, and the folder each `.git` file points to when that folder is inside the project. It refuses to start when a `.git` is a symbolic link, when it can't list a folder that you own or could write into, since a `.git` could hide there, or when it can't read a `.git` file or a repository's settings, since those name more folders to protect. It then reads each repository's settings, and those of the repository the project folder sits in, as [Git folders and settings](#git-folders-and-settings) describes.
 3. It finds the runtime and asks it for its version (`docker info`, `podman info`), and whether it is rootless. Each question waits at most 30 seconds; a runtime that doesn't answer in that time is reported as such and not asked again in its other flavor's format, and Ctrl+C meanwhile is reported as a cancel.
 4. On Linux it lists the filesystems mounted beneath the project.
@@ -140,7 +140,7 @@ Commands run as your user ID, not as the image's user (except on rootless Docker
 
 ## What isolation doesn't cover
 
-- **Project files.** A command can change or delete any file in the project with no prompt, including build scripts such as `Makefile`, `package.json` or `.envrc` that run later on your machine when you run them; [`/undo`](commands.md#undo) takes back only changes to files git doesn't ignore. Review the changes before you run project scripts outside the container.
+- **Project files.** A command can change or delete any file in the project with no prompt, including build scripts such as `Makefile`, `package.json` or `.envrc` that run later on your machine when you run them. Review the changes before you run project scripts outside the container.
 - **Repositories by another name.** Zest looks for entries named `.git`. Git also treats a folder that holds `HEAD`, `objects` and `refs` as a repository when you run git inside it, whatever the folder is called. Such a bare repository is writable, both one a command creates and one the project already had, so don't run git inside one after an isolated session without looking at it first.
 - **Secrets in the project.** A command can read every file in the project, including secrets such as `.env`, without asking, and its output goes to the model.
 - **Sockets in the project.** `--network none` covers network connections only. A Unix socket or FIFO inside the project folder reaches whatever program serves it, as you; on Linux that includes a host service's socket. Zest refuses temporary and runtime folders as the project folder for this reason.
@@ -161,10 +161,4 @@ A `.git` an interrupted command made is caught at the next isolated start in the
 
 ## Start time per call
 
-Measured with the settings above and `debian:bookworm-slim` running `true`, ten calls each:
-
-| Runtime | Platform | Version | Mean per call |
-|---|---|---|---|
-| Docker Desktop | macOS 26.5, Apple silicon | Docker 29.9.3 | 0.16 s |
-| Docker | Linux | not measured yet | [hand check HC-14](../hand-checks.md) |
-| Podman, rootless | Linux | not measured yet | [hand check HC-14](../hand-checks.md) |
+A container adds about 0.16 s to each call, measured with Docker Desktop on Apple silicon.

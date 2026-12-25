@@ -2,98 +2,39 @@
 
 Zest reads one config file: `config.toml` in its config folder (`$ZEST_HOME/config.toml` when `ZEST_HOME` is set), or the file `--config <path>` names instead. It reads no config from the project: not `.zest/`, `zest.toml`, `.zest.toml`, a project `config.toml` or `.env`. No file means the built-in defaults; a `--config` file that doesn't exist is an error.
 
-Settings come from these sources, later ones winning: the built-in defaults; the config file; the process variables `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `ZEST_HOME` and `ZEST_RELEASES_URL` (the source of the release check and `zest update`, see [release.md](release.md)); and command-line flags (`--model`, `--isolate`). `ANTHROPIC_BASE_URL` belongs to the `anthropic` provider: its adapter reads it, and it overrides only `provider.anthropic.base_url`; `OPENAI_BASE_URL` overrides only `provider.openai.base_url` the same way. `--autopilot` is never read from the environment; in the config, `agent.autopilot = true` turns autopilot on.
+Settings come from these sources, later ones winning:
+
+1. the built-in defaults;
+2. the config file;
+3. the process variables `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `ZEST_HOME` and `ZEST_RELEASES_URL` (the source of the release check and `zest update`, see [release.md](release.md));
+4. command-line flags, such as `--model`.
+
+`ANTHROPIC_BASE_URL` overrides only `provider.anthropic.base_url`, and `OPENAI_BASE_URL` only `provider.openai.base_url`. `--autopilot` is never read from the environment; in the config, `agent.autopilot = true` turns autopilot on.
 
 ## Every key
 
-The example sets most keys to their defaults; its allowlist and deny list entries are examples. It leaves out keys with no default, such as `provider.anthropic.key_source`, `base_url` and `effort` and `sessions.retention_days`, and the `[provider.openai]` keys and `isolate.image`. The table below lists every key with its default:
+A config file holds only the keys you want to change; the table below gives every key with its default:
 
 ```toml
 schema_version = 1
 
 [model]
 id = "claude-opus-5-6"
-max_output_tokens = 64000
-
-[provider]
-name = "anthropic"
-
-[provider.anthropic]
-api_key_env = "ANTHROPIC_API_KEY"
-max_retries = 2
-
-[agent]
-max_turns = 0
-max_tool_calls = 0
-max_run_cost_usd = 0
-autopilot = false
-read_only = false
-
-[shell]
-executable = "bash"
-runner = "local"
-timeout_seconds = 120
-max_output_bytes = 65536
-watch_notice_seconds = 120
-watch_repeat_seconds = 600
-
-[context]
-compaction = "auto"
-compact_at_tokens = 300000
-
-[sessions]
-
-[isolate]
-
-[read]
-max_lines = 2000
-max_line_chars = 2000
 
 [permissions]
-allow = [
-  { prefix = ["ls"] },
-  ["git", "status", "--porcelain"],
-]
-deny = [
-  { prefix = ["git", "push"] },
-]
-
-[updates]
-check = true
-
-[ui]
-theme = "default"
-notify = "auto"
-context_usage = "auto"
-suggestions = true
-highlight_code = true
-paste_chip_lines = 3
-paste_chip_chars = 800
-prompt_history = 1000
-resumed_messages = 6
+allow = [{ prefix = ["ls"] }]
+deny = [{ prefix = ["git", "push"] }]
 ```
 
-Two more kinds of entry are lists of tables that no default sets: `[[tools]]`, the [command tools](command-tools.md), and `[[hooks]]`, the [hooks](hooks.md). Each page lists its keys.
-
-```toml
-[[tools]]
-name = "go_test"
-description = "Runs the Go tests of one package."
-command = ["go", "test", "{package}"]
-inputs = { package = "The package pattern, such as ./internal/..." }
-
-[[hooks]]
-event = "turn_end"
-command = ["make", "check"]
-timeout_seconds = 300
-```
+These have pages of their own, which list their keys: `[[tools]]`, the [command tools](command-tools.md); `[[hooks]]`, the [hooks](hooks.md); `[[extensions]]`, the [extensions](extensions.md#the-config-entry); and `[mcp.servers.<name>]`, the [MCP servers](mcp.md#setting-up-a-server).
+When a change applies: [saved in `/settings`](commands.md#when-a-saved-setting-applies), or [after `/reload`](themes.md#reload).
 
 | Key | Default | Accepted values |
 |---|---|---|
 | `schema_version` | none: required | `1` |
-| `model.id` | `"claude-opus-5-6"` | 1 to 256 bytes, no spaces or control characters. `--model` overrides it. A resumed session continues with the model it last used: `model.id` doesn't change it, while `--model` and `/model` switch it. Claude 4.5 and earlier models, such as `claude-haiku-4-5`, have no adaptive thinking, which Zest always asks for: a prompt to one ends with an error before anything is sent, unless `base_url` or `ANTHROPIC_BASE_URL` names another endpoint, which may translate it. Claude Opus 5.6 and Fable 5.2 need 30-day data retention unless your organization is eligible to use them without it; Zest names the setting when the API refuses for that reason. |
+| `model.id` | `"claude-opus-5-6"` | 1 to 256 bytes, no spaces or control characters. `--model` overrides it ([The model](#the-model)). |
 | `model.max_output_tokens` | `64000` | A whole number from 1 to 128000, the most the Anthropic API takes for any current model. A model that writes less rejects a larger value. |
-| `explore.model` | unset | The model the [explore](explore.md) helpers use; unset, they use the session's model. It must be a model of the session's provider, such as `claude-haiku-5-5` for Anthropic, or Zest refuses to start with `explore.model "gpt-5" isn't a model of the anthropic provider` and the provider's models; `zest config set`, `zest config unset`, `/settings`, `zest config check` and `/reload` refuse it too, also when what changes is the provider: then unset `explore.model` first, unless the file already kept Zest from loading it. A change of any other key is written also while the file holds such a model, and a change of `explore.model` in `/settings` applies from the next request, while `/reload` names one made elsewhere as waiting for a restart of Zest, or for the `/new` that brings a new provider. It applies to explore only: [`/review`](review.md)'s reviewer and adjudicators always use the session's model. `/status` shows it. |
+| `explore.model` | unset | The model the [explore](explore.md) helpers use; unset, they use the session's model. It must be a model of the session's provider, such as `claude-haiku-5-5` for Anthropic ([The model of the explore helpers](#the-model-of-the-explore-helpers)). |
 | `provider.name` | `"anthropic"` | The name of a provider built into Zest: `anthropic` or `openai` ([OpenAI](openai.md)). With `openai` and no `model.id`, the model is `gpt-6.2-sol`. |
 | `provider.anthropic.api_key_env` | `"ANTHROPIC_API_KEY"` | The environment variable the `env` key source reads: letters, digits and underscores, not starting with a digit, at most 128 bytes. See [The API key](keys.md). |
 | `provider.anthropic.key_source` | unset: the key file `api-key` if it exists, else the variable | `"file"`, `"env"` or `"keychain"` (the system keychain, see [keys.md](keys.md#the-system-keychain)); when set, Zest uses only that source. |
@@ -103,25 +44,25 @@ timeout_seconds = 300
 | `provider.openai.key_source` | unset: OpenAI's key file `openai-api-key` if it exists, else the variable | `"file"`, `"env"` or `"keychain"`. |
 | `provider.openai.base_url` | unset: `https://api.openai.com/v1` | The address before `/responses`, with the same rules as `provider.anthropic.base_url`: `https`, or `http` only to this machine. `OPENAI_BASE_URL` wins over it, under the same rules. |
 | `provider.openai.effort` | unset: the model's own default | `reasoning.effort` for every request: `low`, `medium`, `high`, `xhigh` or `max`. |
-| `provider.anthropic.max_retries`, `provider.openai.max_retries` | `2` | How many times a request is sent again after a 408, 409, 429 or server error that comes before the answer starts ([Provider errors](contracts.md#provider-errors)): a whole number from 0 to 10. `0` sends each request once. It applies when Zest starts again. |
-| `agent.max_turns` | `0`: off | Model replies per run: a whole number from 0 to 10000. `0` turns the limit off, and `zest config show` says so. The summary Zest asks for when a run stops at one of these three limits is one more reply. |
+| `provider.anthropic.max_retries`, `provider.openai.max_retries` | `2` | How many times a request is sent again after a 408, 409, 429 or server error that comes before the answer starts ([Provider errors](contracts.md#provider-errors)): a whole number from 0 to 10. `0` sends each request once. |
+| `agent.max_turns` | `0`: off | Model replies per run: a whole number from 0 to 10000. `0` turns the limit off, and `zest config show` says so. See [The limits of a run](#the-limits-of-a-run). |
 | `agent.max_tool_calls` | `0`: off | Tool calls per run, denied and refused ones included: a whole number from 0 to 10000. `0` turns the limit off. |
 | `agent.builder` | `false` | `true` turns on [builder mode](builder.md): the main conversation plans and reviews, and one builder makes every change and runs every check. `/settings` shows it as the Builder row. |
-| `agent.autopilot` | `false` | `true` starts every session, a resumed one too, with [autopilot](commands.md#autopilot) on, in the terminal UI, with `--print` and under `zest acp`, as `--autopilot` does; `--autopilot=false` overrides it for one start. Autopilot's short list of what still asks, the deny list and the secret-file checks stay as they are. When the session root is your home folder or holds it, the session starts with autopilot off and a notice says why, instead of the refusal `--autopilot` gets. Shift+Tab and `/autopilot` switch autopilot for the session only; the Autopilot row of `/settings` can also save this key ([Session-only or saved](commands.md#session-only-or-saved)), and so can `zest config set`. A value saved in `/settings` holds at once and for every session opened after it; `/reload` names one changed elsewhere as waiting for a restart of Zest. |
-| `agent.read_only` | `false` | `true` starts every new session in [read-only mode](commands.md#read-only-mode), in the terminal UI, with `--print` and under `zest acp`, as `--read-only` does; `--read-only=false` overrides it for one start. A resumed session starts in it too. `/read-only` switches it for the session only; the Read-only row of `/settings` can also save this key ([Session-only or saved](commands.md#session-only-or-saved)), and so can `zest config set`. A value saved in `/settings` holds at once and for every session opened after it; `/reload` names one changed elsewhere as waiting for a restart of Zest. |
-| `agent.max_run_cost_usd` | `0`: off | The spending limit per run, in US dollars: a number from 0 to 10000, kept to the micro-dollar, so a value above 0 must be at least 0.000001 (a smaller one is refused, since it would round to no limit). `0` turns the limit off, and `zest config show` says so. Every message you send, and `/retry`, starts a new count of replies, tool calls and cost, and the turns a [watched background shell](background-shells.md) starts afterwards count toward the same one, so the three limits bound everything one message sets off, and the whole of a `zest --print` call. Once such a count is at a limit (for `max_tool_calls`, once a call wasn't run because of it), no watched shell starts another turn: the session says so, the shells keep running, and your next message brings the model their news, as does [raising that limit](background-shells.md#how-the-model-uses-them). All three limits are off unless you set them, so a run with none set, such as `zest --print` in a script, goes on until the model finishes or you stop it. An [explore](explore.md) helper follows the same three limits, counting its own replies and tool calls, and its cost counts toward the run's. The [builder](builder.md)'s replies, tool calls and cost count toward the run's own. When a run stops at this limit, or at `max_turns` or `max_tool_calls`, Zest sends the model one more request, with no tool allowed, for a short summary of what is done and what to do next. That request is sent even past this limit, so a run can cost slightly more than it; its cost is counted and shown. |
-| `shell.executable` | `"bash"` | The shell, as a name looked up on `PATH` or a path: 1 to 4096 bytes with no control characters. It must be bash, since Zest runs every command with it: `zest config set`, `zest config check` and `/settings` refuse a program that isn't there or isn't bash, and Zest doesn't start with one. A shell inside the session root, or for `zest config` the folder it runs in, is refused in all four places without being run. `/reload` refuses one that isn't there or lies inside the session root and changes nothing; it doesn't run the program, so one that isn't bash is refused at the next `/new`. |
+| `agent.autopilot` | `false` | `true` starts every session, a resumed one too, with [autopilot](commands.md#autopilot) on, as `--autopilot` does; `--autopilot=false` overrides it for one start ([Starting in a mode](#starting-in-a-mode)). |
+| `agent.read_only` | `false` | `true` starts every session, a resumed one too, in [read-only mode](commands.md#read-only-mode), as `--read-only` does; `--read-only=false` overrides it for one start ([Starting in a mode](#starting-in-a-mode)). |
+| `agent.max_run_cost_usd` | `0`: off | The spending limit per run, in US dollars: a number from 0 to 10000, kept to the micro-dollar, so a value above 0 must be at least 0.000001 (a smaller one is refused, since it would round to no limit). `0` turns the limit off, and `zest config show` says so. See [The limits of a run](#the-limits-of-a-run). |
+| `shell.executable` | `"bash"` | The shell, as a name looked up on `PATH` or a path: 1 to 4096 bytes with no control characters. It must be bash and lie outside the project ([The shell](#the-shell)). |
 | `shell.runner` | `"local"` | `"local"` runs commands on this machine after approval; `"container"` runs each one in a container without asking, as `--isolate` does (see [Container isolation](isolation.md)). `--isolate` overrides only this key. |
 | `shell.timeout_seconds` | `120` | A whole number of seconds from 1 to 86400. |
 | `shell.watch_notice_seconds` | `120` | How long a [watched background shell](background-shells.md) prints nothing before Zest tells the model so: a whole number of seconds from 10 to 86400. The `shell_watch` tool's description states it. It applies from the next `/new`. |
 | `shell.watch_repeat_seconds` | `600` | How long after that notice, and after each further one, Zest tells the model again while the shell still prints nothing: a whole number of seconds from 10 to 86400. The `shell_watch` tool's description states it. It applies from the next `/new`. |
-| `shell.max_output_bytes` | `65536` | The model-facing output cap: a whole number from 1024 to 1048576. For `bash` and [command tools](command-tools.md), stdout and stderr are each cut on their own once one passes half of it, 32 KiB by default, keeping its first and last quarter, 16 KiB each; an [MCP](mcp.md) result is cut once it passes the whole cap, keeping its first and last half. A cut result keeps its head and tail, and Zest saves the whole output, up to 32 MiB, to a file in the session's output folder that the result names ([Saved full output](read.md#saved-full-output)). |
+| `shell.max_output_bytes` | `65536` | The model-facing output cap: a whole number from 1024 to 1048576 ([Where output is cut](#where-output-is-cut)). |
 | `context.compaction` | `"auto"` | `"auto"` asks the API to compact the conversation automatically at `compact_at_tokens`, and after `/compact` Zest compacts it on demand at the same size ([Compaction](#compaction)); `"off"` does neither. `/compact` works either way. |
 | `context.compact_at_tokens` | `300000` | The input size, in tokens, at which the API compacts the conversation: a whole number from 50000 to 100000000. |
 | `sessions.retention_days` | unset: sessions are kept until you delete them | A whole number of days from 1 to 100000. At startup Zest deletes every session whose last run is older than that, except the session it opened, one in use and one it can't read. |
 | `read.max_lines` | `2000` | The most lines one call of the [read tool](read.md) returns, before its 64 KiB cap: a whole number from 1 to 100000. The tool's description and its footer state it. It applies from the next `/new`. |
 | `read.max_line_chars` | `2000` | Where the read tool cuts a long line, which then ends in `…`: a whole number of characters from 1 to 65536. The tool's description and its footer state it. It applies from the next `/new`. |
-| `isolate.image` | `docker.io/library/buildpack-deps:trixie@sha256:53cc1464…de48fb` | A container image reference, such as `debian:bookworm-slim` or `registry.example.com/team/dev@sha256:<digest>`, at most 512 bytes. |
+| `isolate.image` | `docker.io/library/buildpack-deps:trixie`, [pinned by digest](isolation.md#the-image) | A container image reference, such as `debian:bookworm-slim` or `registry.example.com/team/dev@sha256:<digest>`, at most 512 bytes. |
 | `permissions.allow` | `[]` | The allowlist; see below. |
 | `permissions.deny` | `[]` | Commands that never run, whatever else allows them; see [the deny list](#the-deny-list). |
 | `permissions.ask` | `[]` | Commands that still ask under autopilot; see [the ask list](#the-ask-list). |
@@ -130,7 +71,7 @@ timeout_seconds = 300
 | `mcp.servers.<name>` | none | An MCP server Zest starts (`command`, `args`, `cwd`: the folder it starts in, your home folder when unset) or reaches (`url`, `client_id`), with `tools` (the server's tools the model is offered; unset offers them all, and an empty list is refused), `start_timeout_seconds` (default 30) and `call_timeout_seconds` (default 120). `zest config show` shows each server's `tools`. See [MCP servers](mcp.md#setting-up-a-server). |
 | `extensions` | none | WebAssembly extensions, each an `[[extensions]]` table with `name`, `module`, `sha256`, `grants`, `enabled` and the kinds it is used for. `zest extension` writes them, `zest config show` lists their names, and `zest config set`, `add` and `remove` refuse the key. See [Extensions](extensions.md#the-config-entry). |
 | `updates.check` | `true` | `false` turns the release check off (see [The release check](release.md)); `zest update` still works. |
-| `web.enabled` | `true` | `false` turns off the model's [web search and page reading](web.md), both together, from the next start. |
+| `web.enabled` | `true` | `false` turns off the model's [web search and page reading](web.md), both together. |
 | `ui.theme` | `"default"` | The theme's name: 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit; `default`, `calm` and `high-contrast` are built in. [Themes](themes.md) describes them, the theme files, `/theme` and `/reload`. |
 | `tools` | none | [Command tools](command-tools.md): each `[[tools]]` entry has `name`, `description`, `command` and `inputs`. |
 | `hooks` | none | [Hooks](hooks.md): each `[[hooks]]` entry has `event`, `command` and `timeout_seconds`, and may have `tools` and `parallel`. |
@@ -141,27 +82,65 @@ timeout_seconds = 300
 | `ui.highlight_code` | `true` | `false` draws code blocks in the model's answers in the theme's code color only, without keyword, string, number and comment colors. `/reload` applies it at once. |
 | `ui.paste_chip_lines` | `3` | A paste of more lines than this shows in the input as one chip, such as `[pasted text, 12 lines]`: a whole number from 1 to 10000. A paste of more than 1,000 lines is a chip whatever this says, and so is one that doesn't fit in the input, which holds 10,000 lines. `/reload` applies it at once. |
 | `ui.paste_chip_chars` | `800` | A paste of more characters than this shows as one chip too: a whole number from 1 to 1000000. `/reload` applies it at once. |
-| `ui.prompt_history` | `1000` | How many earlier prompts Up and Down recall, newest first, from this folder's saved sessions and this one: a whole number from 0 to 100000. `0` turns the history off: Up recalls nothing, and Zest doesn't read the saved sessions for it. The prompts come from the session journals, which Zest keeps whatever this says, so a lower value deletes nothing and a higher one recalls older prompts again. It applies when Zest starts again. |
+| `ui.prompt_history` | `1000` | How many earlier prompts Up and Down recall, newest first, from this folder's saved sessions and this one: a whole number from 0 to 100000. `0` turns the history off: Up recalls nothing, and Zest doesn't read the saved sessions for it. The prompts come from the session journals, which Zest keeps whatever this says, so a lower value deletes nothing and a higher one recalls older prompts again. |
 | `ui.resumed_messages` | `6` | How many of a resumed session's last messages it shows again, each cut to 3 lines, under a line counting the earlier ones: a whole number from 0 to 1000. `0` shows none of them, only the count. `/reload` applies it from the next session you resume. |
 | `telemetry.endpoint` | unset: off unless `OTEL_EXPORTER_OTLP_ENDPOINT` is set | The base URL of an OpenTelemetry collector that takes OTLP over HTTP, such as `"https://collector.example.com:4318"`; Zest sends to `/v1/traces` and `/v1/metrics` under it. An `http` or `https` URL of at most 2048 bytes with a host and no user name, password, query or fragment. It wins over the `OTEL_EXPORTER_OTLP_*ENDPOINT` variables. See [Telemetry](telemetry.md). |
 | `telemetry.headers` | unset: `OTEL_EXPORTER_OTLP_HEADERS` | A table of HTTP headers sent with every export, such as an API key for the collector: at most 64, each name an HTTP token and each value 1 to 8192 bytes with no control characters. They are secrets: `zest config show` lists only their names, and `zest config set` refuses the table. When set, they replace `OTEL_EXPORTER_OTLP_HEADERS`. |
 | `telemetry.include_content` | `false` | `true` adds prompts, replies, the system prompt, tool arguments and tool output to the spans, as the GenAI conventions' opt-in attributes. |
 | `ui.settings_scope` | `"ask"` | What a changed model, effort level, spending limit, theme, notification setting, verbosity, builder mode, or autopilot or read-only mode chosen in `/settings` is for ([Session-only or saved](commands.md#session-only-or-saved)): `"ask"` asks each time, with saving preselected, or `this session only` for autopilot and read-only mode; `"session"` keeps it for this session only and leaves this file untouched; `"default"` saves it here for new sessions without asking. `/reload` applies a change at once. |
 
-`[provider]` holds `name` and one `[provider.<name>]` table per provider. Zest keeps each of those tables as it is and lets the provider it names check it, so a table for a provider this Zest doesn't have is an error. Each provider also owns its defaults and its environment variables: for `anthropic`, the endpoint `https://api.anthropic.com`, the key variable `ANTHROPIC_API_KEY` and the override `ANTHROPIC_BASE_URL`. The `zest config show` lines under `provider.<name>.` show what the selected provider settled on.
+`[provider]` holds `name` and one `[provider.<name>]` table per provider. A table for a provider this Zest doesn't have is an error. The `zest config show` lines under `provider.<name>.` show what the selected provider settled on.
+
+### The model
+
+- A resumed session continues with the model it last used: `model.id` doesn't change it, while `--model` and `/model` switch it.
+- Claude 4.5 and earlier models, such as `claude-haiku-4-5`, have no adaptive thinking, which Zest always asks for. A prompt to one ends with an error before anything is sent, unless `base_url` or `ANTHROPIC_BASE_URL` names another endpoint, which may translate it.
+- Claude Opus 5.6 and Fable 5.2 need 30-day data retention unless your organization is eligible to use them without it. Zest names the setting when the API refuses for that reason.
+
+### The model of the explore helpers
+
+With an `explore.model` of another provider, Zest refuses to start, with `explore.model "gpt-5" isn't a model of the anthropic provider` and the provider's models. `zest config set`, `zest config unset`, `/settings`, `zest config check` and `/reload` refuse it too, also when what changes is the provider: then unset `explore.model` first, unless the file already kept Zest from loading it. A change of any other key is written also while the file holds such a model.
+
+A change of `explore.model` in `/settings` applies from the next request; `/reload` names one made elsewhere as waiting for a restart of Zest, or for the `/new` that brings a new provider. It applies to explore only: [`/review`](review.md)'s reviewer and adjudicators always use the session's model. `/status` shows it.
+
+### Starting in a mode
+
+`agent.autopilot` and `agent.read_only` count in the terminal UI, with `--print` and under `zest acp`.
+
+- Autopilot's short list of what still asks, the deny list and the secret-file checks stay as they are with `agent.autopilot = true`. When the session root is your home folder or holds it, the session starts with autopilot off and a notice says why, instead of the refusal `--autopilot` gets.
+- Shift+Tab, `/autopilot` and `/read-only` switch the mode for the session only. The Autopilot and Read-only rows of `/settings` can also save the key ([Session-only or saved](commands.md#session-only-or-saved)), and so can `zest config set`.
+- A value saved in `/settings` holds at once and for every session opened after it; `/reload` names one changed elsewhere as waiting for a restart of Zest.
+
+### The limits of a run
+
+`agent.max_turns`, `agent.max_tool_calls` and `agent.max_run_cost_usd` are off unless you set them, so a run with none set, such as `zest --print` in a script, goes on until the model finishes or you stop it.
+
+- **What counts together:** every message you send, and `/retry`, starts a new count of replies, tool calls and cost. The turns a [watched background shell](background-shells.md) starts afterwards count toward the same one, so the three limits bound everything one message sets off, and the whole of a `zest --print` call.
+- **A watched shell at the limit:** once such a count is at a limit (for `max_tool_calls`, once a call wasn't run because of it), no watched shell starts another turn. The session says so, the shells keep running, and your next message brings the model their news, as does [raising that limit](background-shells.md#how-the-model-uses-them).
+- **Helpers:** an [explore](explore.md) helper follows the same three limits, counting its own replies and tool calls, and its cost counts toward the run's. The [builder](builder.md)'s replies, tool calls and cost count toward the run's own.
+- **The summary at the end:** when a run stops at one of these limits, Zest sends the model one more request, with no tool allowed, for a short summary of what is done and what to do next. That request is one more reply and is sent even past the spending limit, so a run can cost slightly more than it; its cost is counted and shown.
+
+### The shell
+
+Zest runs every command with `shell.executable`, so it must be bash. `zest config set`, `zest config check` and `/settings` refuse a program that isn't there or isn't bash, and Zest doesn't start with one. A shell inside the session root, or for `zest config` the folder it runs in, is refused in all four places without being run.
+
+`/reload` refuses one that isn't there or lies inside the session root and changes nothing. It doesn't run the program, so one that isn't bash is refused at the next `/new`.
+
+### Where output is cut
+
+- For `bash` and [command tools](command-tools.md), stdout and stderr are each cut on their own once one passes half of `shell.max_output_bytes`, 32 KiB by default, keeping its first and last quarter, 16 KiB each.
+- An [MCP](mcp.md) result is cut once it passes the whole cap, keeping its first and last half.
+
+Zest saves the whole output, up to 32 MiB, to a file in the session's output folder that the result names ([Saved full output](read.md#saved-full-output)).
 
 ## Strict loading
 
 Zest decodes the whole file before it does anything else and refuses it, with exit code 2 and one line on stderr, `zest: config <path>: <problem>`, before any request, when:
 
 - the TOML is malformed, or a key appears twice;
-- a key or table isn't one listed above, at any level. Keys are case-sensitive: `[Agent]` or `Max_Turns` is refused with a hint naming the right key;
+- a key or table isn't one listed above, at any level, also one that a newer release removed. Keys are case-sensitive: `[Agent]` or `Max_Turns` is refused with a hint naming the right key;
 - a value has the wrong type (`max_turns = "5"`, `max_tool_calls = 2.5`, `check = "no"`) or is out of its range;
 - `schema_version` is missing, also from a file that is empty or holds only comments, or isn't the whole number `1` (`1.0` is refused).
-
-## Keys a release removes
-
-A key a release removes is an unknown key from then on: Zest refuses the config file and names the key, as for a misspelled one, so remove it.
 
 ## `zest config`
 
@@ -176,13 +155,35 @@ zest config add <list-key> <entry>              add one entry to a list key
 zest config remove <list-key> <entry|name|number>  remove one entry from a list key
 ```
 
-All eight take `--config <path>` like every other command. The welcome screen writes `model.id` the same way ([Commands](commands.md#the-welcome-screen)), and [`/settings`](commands.md#settings) in the session sets or removes every key `zest config set` takes; choosing another `provider.name` there also removes `model.id` ([OpenAI](openai.md)).
+All eight take `--config <path>` like every other command, and `zest config` alone prints its help. The welcome screen writes `model.id` the same way ([Commands](commands.md#the-welcome-screen)), and [`/settings`](commands.md#settings) in the session sets or removes every key `zest config set` takes; choosing another `provider.name` there also removes `model.id` ([OpenAI](openai.md)).
 
 - `zest config show` prints one `key = value` line per key (for `tools`, the command tools' names; for `hooks`, each hook's event, command and timeout, and its `tools` and `parallel` when set), with a note in parentheses where a value is unset, turned off or comes from somewhere other than the default, such as `(from ANTHROPIC_BASE_URL, not the default)`. Its last line says which key source is in use; it never prints the key. A config file that doesn't load stops it with exit code 2, like any run.
 - `zest config get <key>` prints the effective value of one key that `zest config set` takes, after defaults, the file and the environment, exactly as `zest config show` prints it after `key =`: `"claude-opus-5-6"`, `0 (off: no limit on model replies per run)`, or `(unset: the session's model)`. A `provider.<name>.*` key prints that provider's value also when another provider is in use. An unknown key, `schema_version`, a list or a table is refused with exit code 2, the same keys `zest config set` refuses; for a list or table it points at `zest config show`. A config file that doesn't load stops it with exit code 2.
-- `zest config path` prints the config file, the config folder, the key file, the themes folder, the state folder, the sessions folder and the logs folder, one per line as `label: path`, with the paths lined up in one column and written out in full. It works even when the config file is missing or invalid.
-- `zest config check` exits 0 and says the file is valid (or that there is none), followed by a `warning:` line when users other than you can read or change the file, since MCP server arguments and hooks can hold tokens, and one `warning:` line per allowlist entry whose first word runs code the project or its settings control: `git`; `find` and `rg`; commands that run their arguments (`xargs`, `env`, `command`, `exec`, `eval`, `nice`, `nohup`, `time`, `timeout`, `sudo`, `sh`, `bash`, `zsh`); build tools, test runners, package managers and interpreters (`make`, `gmake`, `just`, `task`, `go`, `cargo`, `npm`, `npx`, `pnpm`, `yarn`, `bun`, `deno`, `node`, `python`, `python3`, `pip`, `pip3`, `uv`, `poetry`, `pytest`, `tox`, `ruby`, `bundle`, `rake`, `perl`, `php`, `composer`, `gradle`, `gradlew`, `mvn`, `mvnw`, `dotnet`, `swift`); and `docker`. It also warns about any other prefix entry that names only one of the programs `p` [never leaves alone](#programs-p-never-leaves-alone), such as `{ prefix = ["rm"] }`. The list is incomplete; any allowlisted command is a risk you take on. When the allowlist has entries, it also warns about each `PATH` entry that is empty, relative, or inside the folder you run it in or the git repository that holds that folder, since a program there can stand in for an allowlisted command (see the traps below), and says so in a warning, with the reason, when it can't tell which entries are inside them, such as when the folder has been removed. It loads each [extension](extensions.md) that is on as starting a session does, and prints each warning a session start would give, such as a grant the module doesn't declare, which opens nothing. An invalid file, a `ui.theme` that starting Zest couldn't load, an extension a session start would refuse, such as a changed module, or one that couldn't start, such as one whose `describe` exits non-zero, exits 2, naming the extension and the problem on stderr, as `zest: extension go-tools can't start: it didn't answer describe: …`. Checks that depend on the folder a session starts in, such as a `{project}` grant, are left to the session.
-- `zest config check` also asks the provider for its model list (`GET /v1/models`: for `anthropic` every page, with the key in `x-api-key`; for `openai` the one list it sends, with the key in the `Authorization` header) with the API key, and warns when `model.id` isn't in it: `warning: model.id "<id>" isn't in the provider's model list`. When no key is available, or the request fails (an error status, an answer that isn't a model list, no answer within 10 seconds, no network), it warns `warning: model.id "<id>" wasn't checked against the provider's model list: <why>` instead. A valid file still exits 0 either way. Only `zest config check` makes this request for `model.id`; starting Zest never does. The [welcome screen](commands.md#the-welcome-screen) makes one such request, for the first page only, to check a key you paste.
+- `zest config path` prints the config file, the config folder, each provider's key file, the themes folder, the state folder, the sessions folder and the logs folder, one per line as `label: path`, with the paths lined up in one column and written out in full. It works even when the config file is missing or invalid.
+- `zest config check` exits 0 and says the file is valid (or that there is none). [What it checks](#what-zest-config-check-checks) is below.
+### What `zest config check` checks
+
+An invalid file exits 2. So does:
+
+- a `ui.theme` that starting Zest couldn't load;
+- a `shell.executable` that isn't there or isn't bash, or that lies in the folder you run it in;
+- an extension a session start would refuse, such as a changed module, or one that couldn't start, such as one whose `describe` exits non-zero. Stderr names the extension and the problem, as `zest: extension go-tools can't start: it didn't answer describe: …`. Checks that depend on the folder a session starts in, such as a `{project}` grant, are left to the session.
+
+A valid file exits 0, with a `warning:` line for each of these:
+
+- **Others can read the file.** Users other than you can read or change it, since MCP server arguments and hooks can hold tokens.
+- **An allowlist entry that is a risk.** Its first word runs code the project or its settings control:
+  - `git`; `find` and `rg`; and `docker`;
+  - commands that run their arguments (`xargs`, `env`, `command`, `exec`, `eval`, `nice`, `nohup`, `time`, `timeout`, `sudo`, `sh`, `bash`, `zsh`);
+  - build tools, test runners, package managers and interpreters (`make`, `gmake`, `just`, `task`, `go`, `cargo`, `npm`, `npx`, `pnpm`, `yarn`, `bun`, `deno`, `node`, `python`, `python3`, `pip`, `pip3`, `uv`, `poetry`, `pytest`, `tox`, `ruby`, `bundle`, `rake`, `perl`, `php`, `composer`, `gradle`, `gradlew`, `mvn`, `mvnw`, `dotnet`, `swift`);
+  - any other prefix entry that names only one of the programs `p` [never leaves alone](#programs-p-never-leaves-alone), such as `{ prefix = ["rm"] }`.
+
+  The list is incomplete; any allowlisted command is a risk you take on.
+- **A risky `PATH`,** when the allowlist has entries. Each `PATH` entry that is empty, relative, or inside the folder you run it in or the git repository that holds that folder, since a program there can stand in for an allowlisted command ([the traps below](#the-allowlist-is-a-convenience-not-a-security-boundary)). When it can't tell which entries are inside them, such as when the folder has been removed, it says so with the reason.
+- **An extension's warnings.** It loads each [extension](extensions.md) that is on as starting a session does, and prints each warning a session start would give, such as a grant the module doesn't declare, which opens nothing.
+- **An unknown model.** It asks the provider for its model list (`GET /v1/models`: for `anthropic` every page, with the key in `x-api-key`; for `openai` the one list it sends, with the key in the `Authorization` header) and warns `model.id "<id>" isn't in the provider's model list`. When no key is available, or the request fails (an error status, an answer that isn't a model list, no answer within 10 seconds, no network), it warns `model.id "<id>" wasn't checked against the provider's model list: <why>` instead.
+
+Only `zest config check` makes this request for `model.id`; starting Zest never does. The [welcome screen](commands.md#the-welcome-screen) makes one such request, for the first page only, to check a key you paste.
 
 ## Changing the file with `zest config set`
 
@@ -192,11 +193,32 @@ zest config set agent.max_run_cost_usd 5
 zest config set provider.anthropic.effort high
 ```
 
-It takes every key `zest config show` lists that holds one value: `model.*`, `explore.model`, `provider.name`, the `provider.<name>.*` keys, `agent.*`, `shell.*`, `context.*`, `sessions.retention_days`, `isolate.image`, `read.*`, `updates.check`, `web.enabled`, `ui.*`, `telemetry.endpoint` and `telemetry.include_content`. An unknown key is refused with exit code 2 and `unknown key "<key>"; zest config show lists every key`, naming the key it most likely meant when only the letter case is wrong or when exactly one key is two letters or fewer away, such as `did you mean "model.id"?` for `model.idd`; `zest config get`, `unset`, `add` and `remove` say the same. It refuses `schema_version`, which Zest writes itself; the lists `permissions.allow`, `permissions.deny` and `permissions.ask`, saying that `zest permissions add` and `remove`, or `zest config add` and `remove`, change them; `permissions.allow_mcp_tools`, `mcp.servers`, `tools` and `hooks`, saying that `zest config add` and `remove` change them ([below](#adding-to-and-removing-from-a-list-with-zest-config-add-and-zest-config-remove)); and `telemetry.headers`, which you edit by hand so no secret lands in your shell history.
+It prints `Set <key> = <value> in <path>.` It takes every key `zest config show` lists that holds one value: `model.*`, `explore.model`, `provider.name`, the `provider.<name>.*` keys, `agent.*`, `shell.*`, `context.*`, `sessions.retention_days`, `isolate.image`, `read.*`, `updates.check`, `web.enabled`, `ui.*`, `telemetry.endpoint` and `telemetry.include_content`.
+
+It refuses these, with exit code 2:
+
+| Key | What to use |
+|---|---|
+| An unknown key | `unknown key "<key>"; zest config show lists every key` names the key it most likely meant when only the letter case is wrong or when exactly one key is two letters or fewer away, such as `did you mean "model.id"?` for `model.idd`. `zest config get`, `unset`, `add` and `remove` say the same |
+| `schema_version` | Nothing: Zest writes it itself |
+| `permissions.allow`, `permissions.deny`, `permissions.ask` | `zest permissions add` and `remove`, or `zest config add` and `remove` |
+| `permissions.allow_mcp_tools`, `permissions.allow_extension_tools`, `mcp.servers`, `tools`, `hooks` | `zest config add` and `remove` ([below](#adding-to-and-removing-from-a-list-with-zest-config-add-and-zest-config-remove)) |
+| `extensions` | [`zest extension`](extensions.md) |
+| `telemetry.headers` | Edit the file by hand, so no secret lands in your shell history |
 
 The value is read by the key's type: a whole number for the token, turn, call, retry, byte, second, day, line, character, prompt and message counts; a number of dollars, such as `5` or `2.5`, for `agent.max_run_cost_usd`; `true` or `false` for `agent.builder`, `agent.autopilot`, `agent.read_only`, `updates.check`, `web.enabled`, `telemetry.include_content`, `ui.suggestions` and `ui.highlight_code`; and text, as given, for the rest. Put `--` before a value that starts with `-`, such as `zest config set -- shell.executable -x`, or Zest reads it as a flag.
 
-It writes the way [the allowlist](#the-allowlist) entries are written: under the lock, after reading the file again, atomically, keeping the file's mode (0600 for a new file). If another process still holds the lock after 10 seconds, nothing is written and it exits 1. It replaces the value in place and keeps every other byte, comments included, a comment on the same line too. A missing key goes at the end of its table, and a missing table at the end of the file; with no file, it creates one starting with `schema_version = 1`. The new value must pass every check loading makes, the provider's included, and when `explore.model` or `provider.name` changes, `explore.model` must be a model of the provider it then has, or nothing is written: it exits 2 with the problem, as a run would show it, or with `explore.model "claude-haiku-5-5" isn't a model of the openai provider, so unset explore.model first`. When Zest couldn't load the file before the change either, because another key is wrong, a correct value is saved all the same, so you can repair the file one key at a time in any order: it exits 0 and warns on stderr `something else in the config file is still wrong, and Zest doesn't start until you correct it:`, followed by the first problem loading it meets. `zest config unset` does the same, and a new provider is then written also beside an `explore.model` it doesn't have. A new value that is itself wrong is refused as ever, and so is any change to a file that isn't valid TOML or whose `schema_version` isn't 1. For `ui.theme` it also loads the theme as starting Zest does, so a name with no theme file in the [themes folder](themes.md), or a theme file Zest can't use, is refused the same way, with the message `zest` would stop with. A key written as a dotted key (`model.id = ...` at the top), inside an inline table (`agent = { max_turns = 5 }`), or in a table written with dotted keys, is refused with exit code 2 and a message to edit it by hand. It makes no network request.
+**How it writes.** It writes the way [the allowlist](#the-allowlist) entries are written: under the lock, after reading the file again, atomically, keeping the file's mode (0600 for a new file). If another process still holds the lock after 10 seconds, nothing is written and it exits 1. It replaces the value in place and keeps every other byte, comments included, a comment on the same line too. A missing key goes at the end of its table, and a missing table at the end of the file; with no file, it creates one starting with `schema_version = 1`. It makes no network request.
+
+**What it checks.** The new value must pass every check loading makes, the provider's included, or nothing is written and it exits 2 with the problem, as a run would show it. Three keys have a check of their own:
+
+- `explore.model` must be a model of the provider the file then has, also when `provider.name` changes: `explore.model "claude-haiku-5-5" isn't a model of the openai provider, so unset explore.model first`.
+- `ui.theme` must load as starting Zest loads it. A name with no theme file in the [themes folder](themes.md), or a theme file Zest can't use, is refused with the message `zest` would stop with.
+- `shell.executable` must be bash and lie outside the current folder.
+
+**Repairing a file that doesn't load.** When Zest couldn't load the file before the change either, because another key is wrong, a correct value is saved all the same, so you can repair the file one key at a time in any order. It exits 0 and warns on stderr `something else in the config file is still wrong, and Zest doesn't start until you correct it:`, followed by the first problem loading it meets. `zest config unset` does the same, and a new provider is then written also beside an `explore.model` it doesn't have. A new value that is itself wrong is refused as ever, and so is any change to a file that isn't valid TOML or whose `schema_version` isn't 1.
+
+**What you edit by hand.** A key written as a dotted key (`model.id = ...` at the top), inside an inline table (`agent = { max_turns = 5 }`), or in a table written with dotted keys, is refused with exit code 2 and a message to edit it by hand.
 
 ## Removing a key with `zest config unset`
 
@@ -238,7 +260,16 @@ A `bash` call runs without asking only when Zest's shell parser reads it as exac
 
 Allowlisted calls also run without a terminal, so a `--print` run whose calls were all allowlisted exits 0. In `--output jsonl` their `decision` has `source: "allowlist"` and the matching entry as `detail`.
 
-At a command's approval prompt, `a` (always allow) offers the exact entry for that command, `p` shortens it to a prefix entry one word at a time, and `y` writes it. It stops before a prefix that would also cover a [command that always asks](commands.md#commands-that-always-ask), such as `git` (which covers `git push`) or `touch` when `permissions.ask` holds a `touch` entry, and before a prefix that leaves the command to run open, which could then be one that always asks: one that ends in a wrapper with no command after it, such as `{ prefix = ["env", "FOO=1"] }` or `["nice", "-n", "5"]`, or one that reaches a shell, `eval`, `find` or a git command that can be given a command to run (`git submodule foreach`, `git bisect run`, `git rebase`), such as `["bash"]`, `["sh", "-c"]` or `["git", "rebase"]`. It also stops before a prefix that names only one of the programs [below](#programs-p-never-leaves-alone), which could then delete, write or send any file, with or without options and also behind a wrapper such as `env`, such as `["rm"]`, `["rm", "-rf"]`, `["cp"]`, `["sed", "-i"]` or `["curl", "-s"]`. An entry you write yourself, such as `{ prefix = ["rm"] }`, works as before. It goes back to the exact entry instead, so `bash -c pwd` offers only its exact entry. `/allowlist-defaults` offers `{ prefix = ["ls"] }`, `["pwd"]` and `["git", "status", "--porcelain"]`. Zest writes the file atomically under a lock: it takes an advisory `flock` on a lock file beside it, named after it with `.lock` added (`config.toml.lock`; beside the real file when the path is a symbolic link), reads the file again, adds the entries and renames the new file into place, so two Zest processes adding entries at once both keep theirs. If another process still holds the lock after 10 seconds, nothing is added and the warning says the file is locked; at an approval prompt the command still runs once. The lock file is left in place, empty. Zest keeps the file's mode (0600 for a new file) and every byte outside the `allow` array, comments included, adds each entry on its own line at the end of the array, and loads the file again before using it.
+At a command's approval prompt, `a` (always allow) offers the exact entry for that command, `p` shortens it to a prefix entry one word at a time, and `y` writes it. `p` goes back to the exact entry instead of offering a prefix that:
+
+- would also cover a [command that always asks](commands.md#commands-that-always-ask), such as `git` (which covers `git push`) or `touch` when `permissions.ask` holds a `touch` entry;
+- ends in a wrapper with no command after it, such as `{ prefix = ["env", "FOO=1"] }` or `["nice", "-n", "5"]`, since the command to run is then open;
+- reaches a shell, `eval`, `find` or a git command that can be given a command to run (`git submodule foreach`, `git bisect run`, `git rebase`), such as `["bash"]`, `["sh", "-c"]` or `["git", "rebase"]`. So `bash -c pwd` offers only its exact entry;
+- names only one of the programs [below](#programs-p-never-leaves-alone), which could then delete, write or send any file, with or without options and also behind a wrapper such as `env`, such as `["rm"]`, `["rm", "-rf"]`, `["cp"]`, `["sed", "-i"]` or `["curl", "-s"]`.
+
+An entry you write yourself, such as `{ prefix = ["rm"] }`, isn't held to this. `/allowlist-defaults` offers `{ prefix = ["ls"] }`, `["pwd"]` and `["git", "status", "--porcelain"]`.
+
+Zest writes the file atomically under a lock: it takes an advisory `flock` on a lock file beside it, named after it with `.lock` added (`config.toml.lock`; beside the real file when the path is a symbolic link), reads the file again, adds the entries and renames the new file into place, so two Zest processes adding entries at once both keep theirs. If another process still holds the lock after 10 seconds, nothing is added and the warning says the file is locked; at an approval prompt the command still runs once. The lock file is left in place, empty. Zest keeps the file's mode (0600 for a new file) and every byte outside the `allow` array, comments included, adds each entry on its own line at the end of the array, and loads the file again before using it.
 
 ### Programs p never leaves alone
 
@@ -260,14 +291,49 @@ An allowlisted command runs with your permissions and no review. Known traps:
 - `git` commands can run programs set in the repository's `.git/config`, such as `core.fsmonitor`, `core.pager` and `diff.external`; `git status` runs `core.fsmonitor`. Zest checks the repository's config and turns some of these off before an allowlisted `git` command runs ([below](#allowlisted-git-commands)), but not for a command that points git at another repository.
 - `find -exec` and `rg --pre` run commands.
 - A project's own scripts and test runners (`go test`, `make`, `npm test`) run project code.
-- An entry's first word names a program that `bash` finds on `PATH`, so a project folder on `PATH` (an activated `.venv/bin`, `node_modules/.bin`, direnv's `PATH_add`) can turn an allowlisted `ls` into the project's own program. Before it applies the allowlist, Zest looks the first word up on the `PATH` commands run with, and asks instead when the program it finds is inside the session root or the git repository that holds it, from the session root up to the first folder holding `.git` (compared by file identity, through symbolic links), when `PATH` has an empty or relative entry ahead of it, or when `PATH` is empty. An entry starting with `~` or `~name`, which bash expands to your home folder or that user's, counts as the folder it expands to, so `~/bin` isn't relative; one bash can't expand, such as `~+` or an unknown user's, is. The prompt says which, and doesn't offer always allow. A command that isn't on the allowlist asks with `asks: not on your allowlist` as usual, the `PATH` line naming the folder the project could supply it from. A first word holding a `/`, such as `./gradlew`, isn't looked up, so an entry naming a project file runs that file. Not caught: a folder on `PATH` outside the project that commands can write to, such as `~/.local/bin` or `~/go/bin`, and a program that appears there between the check and the run.
+- An entry's first word names a program that `bash` finds on `PATH`, so a project folder on `PATH` (an activated `.venv/bin`, `node_modules/.bin`, direnv's `PATH_add`) can turn an allowlisted `ls` into the project's own program. Zest checks for that ([below](#a-program-the-project-supplies)), but not everywhere.
 - `git log --output=<file>` and `git diff --output=<file>` write any file you can write, and `--ext-diff` runs a configured program, all with literal words.
-- With autopilot on, the model can write the files that allowlisted commands then run, such as a `Makefile` or `package.json`, without asking, and the next allowlisted `make` runs what it wrote. Only [autopilot's short list](commands.md#autopilot) asks, so keep autopilot off, or use `--isolate`, in a project where that matters. Without autopilot every edit asks, and an edit of a protected path asks on its own, never in a [batch](commands.md#at-an-approval-prompt), with `asks: a protected path` as its reason. Protected paths are, in any folder of the project, in any letter case and in the spellings a file system can treat as the same name (with invisible format characters such as U+200C, which HFS+ ignores, or with a ligature letter such as U+FB01 for `fi`): `.git`, the folders a `.git` file points to, and any other folder that is a git folder, holding `HEAD`, `objects` and `refs`, wherever it sits in the project, `.github/workflows/`, `Makefile`, `GNUmakefile`, `package.json`, `pyproject.toml`, `setup.py`, `go.mod`, `.envrc`, `.pre-commit-config.yaml`, `.husky`, `.vscode`, `.idea`, `.claude/settings.json`, `.claude/settings.local.json`, `mise.toml`, `.mise.toml`, `conftest.py`, `.cargo/config.toml`, `.cargo/config`, `build.rs`, `.npmrc`, `.yarnrc.yml`, `justfile`, `noxfile.py`, `tox.ini`, `Rakefile`, `build.gradle`, `build.gradle.kts`, `pom.xml`, `AGENTS.md`, `CLAUDE.md`, `AGENTS.local.md`, `CLAUDE.local.md`, everything under `.agents/`, and any `.pth` file at any depth under a `.venv` folder. Those instruction files and `.agents/` hold instructions and skills Zest reads into later sessions, so an accepted edit there could plant standing instructions. Zest's own config and state folders, which hold this file, and the file `--config` names are protected too, even when they are inside the project. So is every file with a [secret-looking name](read.md#when-it-asks), such as `.env`, `*.pem` or `.git/config`; also `.env.example`, `.env.sample` and `.env.template`, although reading those doesn't ask. Zest doesn't read a secret-looking file, or one in its own folders, before you approve the edit, so the model can't learn its content from whether `old_text` matched, and the prompt shows the old and new text instead of a diff. So is your own `~/.agents` folder, which holds the skills and `AGENTS.md` every session reads, when the session root is inside it or a folder it links to. If Zest can't check whether an edit's path is protected, for example because a `.git` file on the way is unreadable, it refuses the edit and tells the model why.
-
+- With autopilot on, the model can write the files that allowlisted commands then run, such as a `Makefile` or `package.json`, without asking, and the next allowlisted `make` runs what it wrote. Only [autopilot's short list](commands.md#autopilot) asks, so keep autopilot off, or use `--isolate`, in a project where that matters. Without autopilot every edit asks, and an edit of a [protected path](#protected-paths) asks on its own.
 - Zest refuses to turn autopilot on when the session root is your home folder or holds it, compared by path and by file identity, since autopilot would then cover files such as `~/.gitconfig`, `~/.ssh/config` and shell startup files: `--autopilot` stops with exit code 2 before anything is sent, `agent.autopilot = true` starts the session with autopilot off and a notice that says why, and Shift+Tab and `/autopilot on` say to start Zest in a project folder. Everything still works there, with a prompt each.
 - [`/undo`](commands.md#undo) takes back only the file changes autopilot's commands and edits made in the project's files that git doesn't ignore, so commit first.
 
 The hints an approval prompt shows (`uses the network`, `deletes files`, `writes outside the project`, `runs project code`) come from the same parser, are incomplete, and never decide anything.
+
+### A program the project supplies
+
+Before it applies the allowlist, Zest looks a command's first word up on the `PATH` commands run with, and asks instead when:
+
+- the program it finds is inside the session root or the git repository that holds it, from the session root up to the first folder holding `.git` (compared by file identity, through symbolic links);
+- `PATH` has an empty or relative entry ahead of it, or is empty. An entry starting with `~` or `~name`, which bash expands to your home folder or that user's, counts as the folder it expands to, so `~/bin` isn't relative; one bash can't expand, such as `~+` or an unknown user's, is.
+
+The prompt says which, and doesn't offer always allow. A command that isn't on the allowlist asks with `asks: not on your allowlist` as usual, the `PATH` line naming the folder the project could supply it from.
+
+Not caught:
+
+- a first word holding a `/`, such as `./gradlew`, which isn't looked up, so an entry naming a project file runs that file;
+- a folder on `PATH` outside the project that commands can write to, such as `~/.local/bin` or `~/go/bin`;
+- a program that appears there between the check and the run.
+
+## Protected paths
+
+Without autopilot, an edit of a protected path asks on its own, never in a [batch](commands.md#at-an-approval-prompt), with `asks: a protected path` as its reason. With autopilot on, most of them are written without asking; only [autopilot's short list](commands.md#autopilot) asks.
+
+These are protected in any folder of the project:
+
+- **Git:** `.git`, the folders a `.git` file points to, and any other folder that is a git folder, holding `HEAD`, `objects` and `refs`; also `.github/workflows/`, `.husky` and `.pre-commit-config.yaml`.
+- **Builds and packages:** `Makefile`, `GNUmakefile`, `justfile`, `package.json`, `.npmrc`, `.yarnrc.yml`, `pyproject.toml`, `setup.py`, `noxfile.py`, `tox.ini`, `conftest.py`, any `.pth` file at any depth under a `.venv` folder, `go.mod`, `.cargo/config.toml`, `.cargo/config`, `build.rs`, `Rakefile`, `build.gradle`, `build.gradle.kts` and `pom.xml`.
+- **Shells, tools and editors:** `.envrc`, `mise.toml`, `.mise.toml`, `.vscode`, `.idea`, `.claude/settings.json` and `.claude/settings.local.json`.
+- **Instructions and skills:** `AGENTS.md`, `CLAUDE.md`, `AGENTS.local.md`, `CLAUDE.local.md` and everything under `.agents/`. Zest reads them into later sessions, so an accepted edit there could plant standing instructions.
+- **Secrets:** every file with a [secret-looking name](read.md#when-it-asks), such as `.env`, `*.pem` or `.git/config`; also `.env.example`, `.env.sample` and `.env.template`, although reading those doesn't ask.
+
+So are these:
+
+- Zest's own config and state folders, which hold this file, and the file `--config` names, even when they are inside the project;
+- your own `~/.agents` folder, which holds the skills and `AGENTS.md` every session reads, when the session root is inside it or a folder it links to.
+
+Names match in any letter case and in the spellings a file system can treat as the same name: with invisible format characters such as U+200C, which HFS+ ignores, or with a ligature letter such as U+FB01 for `fi`.
+
+Zest doesn't read a secret-looking file, or one in its own folders, before you approve the edit, so the model can't learn its content from whether `old_text` matched, and the prompt shows the old and new text instead of a diff. If Zest can't check whether an edit's path is protected, for example because a `.git` file on the way is unreadable, it refuses the edit and tells the model why.
 
 ## The deny list
 
@@ -368,7 +434,7 @@ A summary can leave out the `AGENTS.md` files and the [skills](skills.md) list t
 
 Both are beta features of the API. When an endpoint, such as a gateway behind `ANTHROPIC_BASE_URL`, answers HTTP 400 because it doesn't accept the compaction request, Zest sends that request once more without it, stops asking for compaction for the rest of the process, and says so when the conversation reaches the context limit.
 
-While `context.compaction` is `"auto"`, Zest also compacts on demand, with or without a `/compact` block, before a request that would leave less room in the model's context window than `model.max_output_tokens`, or whose images since the last compaction add up to 16 MiB, below the smallest request size any platform the API runs on accepts: the automatic edit can't help a request that doesn't fit. What every request sends again, the system prompt, the tool definitions (the MCP toolbox included) and the `AGENTS.md` and skills blocks, is never compacted. When it takes about half of the size at which the conversation compacts or more, counted at about 4 characters a token, Zest says so once, at a session's first prompt, since the conversation would compact on almost every turn; offer fewer or shorter [command tools](command-tools.md) and skills, or raise `context.compact_at_tokens`; MCP tools add only the [toolbox](mcp.md#tools), whatever their number. With `claude-haiku-5-5`, whose prompts over 100,000 tokens cost five times as much, the trigger is at most 100,000 tokens, whatever `context.compact_at_tokens` says.
+While `context.compaction` is `"auto"`, Zest also compacts on demand, with or without a `/compact` block, before a request that would leave less room in the model's context window than `model.max_output_tokens`, or whose images since the last compaction add up to 16 MiB, below the smallest request size any platform the API runs on accepts: the automatic edit can't help a request that doesn't fit. What every request sends again, the system prompt, the tool definitions (the MCP toolbox included) and the `AGENTS.md` and skills blocks, is never compacted. When it takes about half of the size at which the conversation compacts or more, counted at about 4 characters a token, Zest says so once, at a session's first prompt, since the conversation would compact on almost every turn; offer fewer or shorter [command tools](command-tools.md) and skills, or raise `context.compact_at_tokens`; MCP tools add only the [toolbox](mcp.md#tools), whatever their number. With `claude-haiku-5-5`, whose prompts over 100,000 tokens cost five times as much, the trigger is at most 100,000 tokens, whatever `context.compact_at_tokens` says; with OpenAI's models it is at most 271,999 ([OpenAI](openai.md#how-it-differs-from-anthropic)).
 
 A prompt that can't fit in the model's context window even after compaction, because by Zest's estimate (about 4 characters a token, 1,600 tokens an image) it and what every request sends again, the system prompt, the tool definitions and the `AGENTS.md` and skills blocks, add up to more than the window, is never sent: the error names its estimated size and the window. In the interactive session the prompt stays in the input box; `--print` exits with code 2, and an editor's `session/prompt` gets error `-32602`. Nothing is sent, journaled or counted, and no session is saved for a `--print` run. There is no separate limit on a paste: this check covers it. The estimate can be lower than the API's count, so a prompt it lets through can still be too long.
 

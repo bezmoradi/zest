@@ -47,8 +47,8 @@ One line of JSON and a newline. The field names are those of Claude Code's hook 
 | `tool_name` | `before_tool`, `after_tool` | the tool's name, such as `bash`, `edit`, `read`, `search`, `explore`, `shell_output`, `shell_stop`, `shell_watch`, `skill`, `notes`, `build`, `build_diff`, `toolbox` for a look through the MCP tools (`list`, `search` or `open`), a [command tool](command-tools.md)'s name, an [extension tool](extensions.md#tool)'s `x_<extension>__<tool>` name or an [MCP tool](mcp.md)'s `<server>__<tool>` name, also for a call made through the toolbox. `tools = ["toolbox"]` picks the looks alone. Claude Code's tool names are capitalized (`Bash`) |
 | `tool_use_id` | `before_tool`, `after_tool` | the call's ID |
 | `tool_input` | `before_tool`, `after_tool` | the input the model sent, such as `{"command": "npm test"}` for `bash` |
-| `action` | `before_tool`, `after_tool` | Zest only: the action as the [journal](journal.md) records it in `tool_requested`: `kind` `command` with `command` (for a command tool, its exact argument list as one shell-quoted line) and `background: true` for a background command, `kind` `shell` with `operation`, `id` and `wait_seconds` when given, `kind` `edit` with `path` (absolute), `location` (`inside`, `outside` or `protected`), `create` (only when the edit creates the file, as `true`), `old_text` and `new_text`, `kind` `read` with `path`, `location`, and `offset` and `limit` when given, `kind` `search` with `path` (the folder or file), `location`, and `pattern` and `name` when given, `kind` `explore` with `helper` (such as `explore-2`), `operation` (`follow_up` or `close`, left out for a question to a new helper) and `question` (left out for `close`) (the explore helper's own reads and searches, and a [`/review`](review.md) reviewer's calls, go to `before_tool` hooks too, each as its own action; `after_tool` hooks don't run for them), `kind` `skill` with `skill` and `file`, `kind` `notes` with `text`, the whole new notes (the journal leaves `text` out, since the call's input in its `assistant_message` holds it), `kind` `build` with `task`, `tasks` (each with `id`, `task` and `done_when`) and `fresh` when true, `kind` `build_diff` with `path` when given and `kind` `build_report` with nothing more, its input being in `tool_input` ([Builder mode](builder.md); the builder's own calls run every hook, each as its own action), `kind` `mcp` with `server`, `name` (the tool's name on its server) and `arguments` (the exact JSON text the model sent), `kind` `extension` with `server` (the extension's name), `name` (its tool) and `arguments`, or `kind` `toolbox` with `operation` (`list`, `search` or `open`) and, when given, `query`, `server`, `name` (the tool opened) and `page` |
-| `extension` | `before_tool` | Zest only, and only for a command an [extension runs through its `exec` door](extensions.md#what-the-doors-give): the extension's name. Such a command reaches the `before_tool` hooks whose `tools` is empty or names `bash`, as a `bash` call: `tool_name` `bash`, `tool_use_id` the ID of the call the extension's filter or check runs for, `tool_input` `{"command": "<the argv as one shell-quoted line>"}`, with `"cwd": "<the absolute folder>"` added when the command runs in a folder other than the session root, and `action` `kind` `command`. A hook that fails makes the door answer `denied` with the hook's reason, and the command doesn't run. `after_tool` hooks don't run for it, and a change an extension makes through `files.write` goes to no hook |
+| `action` | `before_tool`, `after_tool` | Zest only: what the call does, as the [journal](journal.md#action-kinds) records it, with a few differences ([below](#the-action)) |
+| `extension` | `before_tool` | Zest only, and only for a command an [extension runs through its `exec` door](extensions.md#what-the-doors-give): the extension's name ([below](#an-extensions-command)) |
 
 ```json
 {"hook_event_name":"before_tool","session_id":"20261211-101500-1a2b3c4d","cwd":"/work/proj","tool_name":"bash","tool_use_id":"toolu_01","tool_input":{"command":"rm -rf build"},"action":{"kind":"command","command":"rm -rf build"}}
@@ -63,13 +63,39 @@ A `tool_input` holds Zest's own fields, which differ from Claude Code's, so chan
 | `glob` (`Grep`) | `name` (`search`) |
 | `run_in_background` (`Bash`) | `background` (`bash`) |
 
-A `read`, `search`, `edit` or `build_diff` action also has `real_path`, which the journal doesn't record: where `path` leads once every symbolic link is followed. Compare that one in a guard, since a link inside the project can lead anywhere: `jq -r .action.real_path`. It's left out when Zest can't follow the path, such as through a link that leads to itself or a folder it may not enter, so refuse a call that has a `path` and no `real_path`. The part of it that exists has the letter case it has on disk, since macOS opens `Secrets` for `SECRETS` too; `path` has the case the model typed, and so does the name of a file an edit would create. So compare names in a guard without regard to letter case, such as with `jq -r '.action.real_path | ascii_downcase'`.
+### The action
+
+`action` has a `kind` and the fields that belong to it, such as `kind` `command` with `command` and `background: true`, `kind` `edit` with `path`, `location` (`inside`, `outside` or `protected`), `old_text` and `new_text`, or `kind` `mcp` with `server`, `name` and `arguments`. The journal page has [the whole table](journal.md#action-kinds). A hook's input differs from it in these:
+
+- `notes` has `text`, the whole new notes.
+- `build` has the task in `task`, not `question`.
+- `toolbox` has the search's `query` and the `page`, not `pattern` and `offset`.
+- `read`, `search`, `edit` and `build_diff` also have `real_path`: where `path` leads once every symbolic link is followed.
+
+A command tool's `command` is its exact argument list as one shell-quoted line. The explore helper's own reads and searches, and a [`/review`](review.md) reviewer's calls, go to `before_tool` hooks too, each as its own action; `after_tool` hooks don't run for them. The [builder](builder.md)'s own calls run every hook, each as its own action.
+
+Compare `real_path` in a guard, not `path`, since a link inside the project can lead anywhere: `jq -r .action.real_path`. Two cases need care:
+
+- It's left out when Zest can't follow the path, such as through a link that leads to itself or a folder it may not enter. So refuse a call that has a `path` and no `real_path`.
+- The part of it that exists has the letter case it has on disk, since macOS opens `Secrets` for `SECRETS` too; `path` has the case the model typed, and so does the name of a file an edit would create. So compare names without regard to letter case, such as with `jq -r '.action.real_path | ascii_downcase'`.
 
 To guard files, leave `tools` out: `tools = ["bash"]` covers `bash` and an extension's `exec` door alone, and an edit, a command tool or an MCP tool can change the same file.
 
 An `after_tool` hook gets the same input a `before_tool` hook got for the call, not the call's result: read the files it changed. Claude Code's other fields, such as `transcript_path`, `permission_mode` and `tool_response`, aren't there, and Zest reads nothing a hook prints on stdout as a decision: only the exit status counts. A `before_tool` hook that prints a decision to deny, block or ask as JSON and exits 0 lets the call go on, and a warning says so.
 
 A process a hook leaves running with `&` is stopped when the hook ends, so start a watcher yourself.
+
+### An extension's command
+
+A command an extension runs through its `exec` door reaches the `before_tool` hooks whose `tools` is empty or names `bash`, as a `bash` call:
+
+- `tool_name` is `bash`, and `tool_use_id` the ID of the call the extension's filter or check runs for;
+- `tool_input` is `{"command": "<the argv as one shell-quoted line>"}`, with `"cwd": "<the absolute folder>"` added when the command runs in a folder other than the session root;
+- `action` is of `kind` `command`.
+
+A hook that fails makes the door answer `denied` with the hook's reason, and the command doesn't run. `after_tool` hooks don't run for it, and a change an extension makes through `files.write` goes to no hook.
+
+### Zest inside a hook
 
 A hook runs with `ZEST_HOOK` set to its event, such as `ZEST_HOOK=turn_end`, and a Zest started with that variable leaves out the hooks that could start it again and again, and says which:
 
