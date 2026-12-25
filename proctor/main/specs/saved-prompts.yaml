@@ -2290,7 +2290,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✗ no saved prompt is named trail"] }, excludes: { $.stdout_text: ["cursor-row=  Trailing"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✗ no saved prompt is named trail; /prompts lists them\n"] }, excludes: { $.stdout_text: ["cursor-row=  Trailing"] } }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
