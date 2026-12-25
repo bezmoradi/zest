@@ -240,7 +240,7 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, pro
 		case r.unusable && resends < min(maxResends, maxRetries):
 			resends++
 			wait = resendWait
-		case r.retry && retries < maxRetries && !pe.StreamStarted:
+		case r.retry && retries < maxRetries:
 			retries++
 			wait = wire.RetryWait(retries, r.wait)
 		default:

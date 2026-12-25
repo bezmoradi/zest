@@ -221,7 +221,7 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, pro
 			r.retry = false
 			pe.Message += "; the API asks to wait " + wire.WaitText(r.wait) + " before trying again"
 		}
-		if !r.retry || attempt > a.tuning.Load().MaxRetries || pe.StreamStarted {
+		if !r.retry || attempt > a.tuning.Load().MaxRetries {
 			a.trace(scope, "request_failed", "attempt", attempt, "status", pe.Status, "request_id", pe.RequestID, "first_byte_ms", t.firstByte.Milliseconds(), "duration_ms", took.Milliseconds(), "error", pe.Message)
 			return attemptResult{}, pe
 		}
