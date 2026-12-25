@@ -89,6 +89,8 @@ specifications:
     path: specs/retry.yaml
   - id: themes
     path: specs/themes.yaml
+  - id: saved-prompts
+    path: specs/saved-prompts.yaml
   - id: reload
     path: specs/reload.yaml
   - id: config

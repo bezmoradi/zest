@@ -142,6 +142,8 @@ func (p Paths) Exports() string { return filepath.Join(p.State, "exports") }
 
 func (p Paths) Themes() string { return filepath.Join(p.Config, "themes") }
 
+func (p Paths) Prompts() string { return filepath.Join(p.Config, "prompts") }
+
 type ProviderFacts struct {
 	APIKeyEnv   string
 	KeySource   string

@@ -241,6 +241,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Clean:         opts.clean,
 		ConfigFile:    cfg.Paths.UserConfig(),
 		ExportFolder:  cfg.Paths.Exports(),
+		PromptFolder:  cfg.Paths.Prompts(),
 		Welcomed:      welcomed,
 		Notices:       notices,
 		Prompt:        prompt,
