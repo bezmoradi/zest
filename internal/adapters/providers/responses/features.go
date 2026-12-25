@@ -63,7 +63,7 @@ func (a *Adapter) usable(model string) map[string]bool {
 }
 
 func (a *Adapter) exchange(ctx context.Context, req domain.Request, opts bodyOptions, onText domain.OnText) (domain.Response, error) {
-	facts, pe := a.modelFor(ctx, req)
+	facts, pe := a.modelFor(ctx, req, opts.summarize)
 	if pe != nil {
 		return domain.Response{}, pe
 	}
@@ -74,7 +74,7 @@ func (a *Adapter) exchange(ctx context.Context, req domain.Request, opts bodyOpt
 		if err != nil {
 			return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 		}
-		prompt, err := a.service.estimatePrompt(req, opts.extra, body)
+		prompt, err := a.service.estimatePrompt(req, opts, body)
 		if err != nil {
 			return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "estimating the request: " + err.Error()}
 		}

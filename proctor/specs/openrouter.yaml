@@ -230,7 +230,12 @@ scenarios:
       - id: refused
         do: services.run
         with: {"command": "home", "args": ["zest", "--print", "--image", "img-or03-${run.id}/dot.png", "Describe for ${run.id}"], "env": {"ZEST_HOME": "${state}/or03b-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "small/coder doesn't take images"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "small/coder doesn't take images: choose another model, or send the prompt without the image"
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
@@ -1461,3 +1466,198 @@ scenarios:
         do: files.read
         with: {"root": "state", "path": "keys/or18-${run.id}/config.toml"}
         expect: {"contains": {"$.text": ["name = \"openrouter\"", "id = \"small/coder\""]}}
+
+  - id: or-19-prices-that-arent-numbers
+    name: "with OpenRouter, a listed price of NaN, Inf or 1e300 is no known price, and a reported cost of 1e300 dollars is not believed: the list price counts"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config-nan
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or19-${run.id}-nan/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"broken/nan\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-nan-there
+        do: files.read
+        with: {"root": "state", "path": "or19-${run.id}-nan/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"broken/nan\"\n"
+      - id: config-inf
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or19-${run.id}-inf/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"broken/inf\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-inf-there
+        do: files.read
+        with: {"root": "state", "path": "or19-${run.id}-inf/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"broken/inf\"\n"
+      - id: config-huge
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or19-${run.id}-huge/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"broken/huge\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-huge-there
+        do: files.read
+        with: {"root": "state", "path": "or19-${run.id}-huge/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"broken/huge\"\n"
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or19-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/coder\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or19-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/coder\"\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Unknown for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"broken/nan","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Unknown for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":500}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Unknown for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"broken/inf","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Unknown for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":500}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Unknown for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"broken/huge","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Unknown for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":500}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Counted for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"small/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Counted for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":500,"cost":1e+300}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: nan
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Count nan ${run.id}"], "env": {"ZEST_HOME": "${state}/or19-${run.id}-nan"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_usd": 0, "cost_unknown": true}]}}
+      - id: inf
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Count inf ${run.id}"], "env": {"ZEST_HOME": "${state}/or19-${run.id}-inf"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_usd": 0, "cost_unknown": true}]}}
+      - id: huge
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Count huge ${run.id}"], "env": {"ZEST_HOME": "${state}/or19-${run.id}-huge"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_usd": 0, "cost_unknown": true}]}}
+      - id: reported
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Count the report ${run.id}"], "env": {"ZEST_HOME": "${state}/or19-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_usd": 0.002}]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
+
+  - id: or-20-earlier-images
+    name: "with OpenRouter, a conversation whose earlier prompt holds an image goes on with a model that takes none, the image left out with a note; only a new prompt with an image is refused, with what to do"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or20-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or20-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"
+      - id: images
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["files", "project/img-or20-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: images-there
+        do: files.read
+        with: {"root": "project", "path": "img-or20-${run.id}/dot.png"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Seen for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Seen for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Going on for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"small/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Going on for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: seen
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--image", "img-or20-${run.id}/dot.png", "Describe for ${run.id}"], "env": {"ZEST_HOME": "${state}/or20-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: goes-on
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--continue", "--model", "small/coder", "Go on for ${run.id}"], "env": {"ZEST_HOME": "${state}/or20-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Going on for ${run.id}.\n"}}
+      - id: refused
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--continue", "--model", "small/coder", "--image", "img-or20-${run.id}/dot.png", "Describe again for ${run.id}"], "env": {"ZEST_HOME": "${state}/or20-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "small/coder doesn't take images: choose another model, or send the prompt without the image"
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect:
+          equal:
+            "$.count": 2
+            "$.unmatched": 0
+            "$.entries[0].body.input[1].content[0].type": "input_image"
+            "$.entries[1].body.input[1].content[0]": {"type": "input_text", "text": "An image, left out because this model doesn't take images"}
+          excludes:
+            "$.entries[1].body": "input_image"

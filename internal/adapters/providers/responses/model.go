@@ -11,6 +11,10 @@ import (
 const (
 	tokensPerPrice = 1_000_000
 	microUSDPerUSD = 1_000_000
+
+	dearestTokenUSD  = 1
+	dearestAnswerUSD = 1_000_000
+	dearestMicroUSD  = 1_000_000_000 * microUSDPerUSD
 )
 
 var allEfforts = []string{"low", "medium", "high", "xhigh", "max"}
@@ -59,12 +63,16 @@ func (p pricing) of(model string, u domain.Usage) domain.Usage {
 }
 
 func wholeMicroUSD(amount float64) int64 {
-	return int64(min(max(math.Ceil(amount), 0), math.MaxInt64/2))
+	return int64(min(max(math.Ceil(amount), 0), dearestMicroUSD))
+}
+
+func amongPrices(usd, dearest float64) bool {
+	return usd >= 0 && usd <= dearest
 }
 
 func usdPerToken(text string) (int64, bool) {
 	usd, err := strconv.ParseFloat(text, 64)
-	if err != nil || usd < 0 {
+	if err != nil || !amongPrices(usd, dearestTokenUSD) {
 		return 0, false
 	}
 	return int64(math.Round(usd * microUSDPerUSD * tokensPerPrice)), true

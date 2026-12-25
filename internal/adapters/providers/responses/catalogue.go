@@ -103,7 +103,14 @@ func (a *Adapter) loadModels(ctx context.Context) error {
 	return nil
 }
 
-func (a *Adapter) modelFor(ctx context.Context, req domain.Request) (Model, *domain.ProviderError) {
+func newestBringsImage(messages []domain.Message) bool {
+	if len(messages) == 0 {
+		return false
+	}
+	return slices.ContainsFunc(messages[len(messages)-1].Blocks, func(b domain.Block) bool { return b.Kind == domain.BlockImage })
+}
+
+func (a *Adapter) modelFor(ctx context.Context, req domain.Request, summarize bool) (Model, *domain.ProviderError) {
 	for failures := 1; ; failures++ {
 		err := a.loadModels(ctx)
 		if err == nil {
@@ -132,8 +139,8 @@ func (a *Adapter) modelFor(ctx context.Context, req domain.Request) (Model, *dom
 		return Model{}, &domain.ProviderError{Kind: domain.ErrorModelUnavailable, Message: fmt.Sprintf("%s has no model %s", a.service.Label, req.Model)}
 	case !m.tools && len(req.Tools) > 0:
 		return Model{}, &domain.ProviderError{Kind: domain.ErrorModelUnavailable, Message: fmt.Sprintf("%s: %v", req.Model, errCantUseTools)}
-	case !m.vision && slices.ContainsFunc(req.Messages, func(said domain.Message) bool { return len(said.Images()) > 0 }):
-		return Model{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: req.Model + " doesn't take images"}
+	case !m.vision && !summarize && newestBringsImage(req.Messages):
+		return Model{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: req.Model + " doesn't take images: choose another model, or send the prompt without the image"}
 	}
 	return m, nil
 }

@@ -127,7 +127,7 @@ func vercelModels(list []byte) ([]Model, error) {
 
 func searchPrice(text string) (int64, bool) {
 	usd, err := strconv.ParseFloat(text, 64)
-	if err != nil || usd < 0 {
+	if err != nil || !amongPrices(usd, perThousandSearches*dearestTokenUSD) {
 		return 0, false
 	}
 	return wholeMicroUSD(usd / perThousandSearches * microUSDPerUSD), true

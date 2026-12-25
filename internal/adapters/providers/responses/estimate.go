@@ -18,16 +18,16 @@ const (
 	imageTokensPerPatch = 1.2
 )
 
-func (s *Service) estimatePrompt(req domain.Request, extra []inputMessage, body []byte) (domain.Usage, error) {
+func (s *Service) estimatePrompt(req domain.Request, opts bodyOptions, body []byte) (domain.Usage, error) {
 	start, _ := s.lastSummary(req.Messages)
 	cached, from, size := int64(0), start+1, len(body)
 	if m := req.Measured; m.Model == req.Model && m.Tokens >= cacheMinTokens && time.Since(m.At) < cacheLifetime && m.Messages >= from && m.Messages <= len(req.Messages) {
 		cached, from = m.Tokens, m.Messages
-		items, err := s.convert(req.Model, "", req.Messages[from:], bodyOptions{extra: extra, facts: Model{vision: true}})
+		items, err := s.convert(req.Model, "", req.Messages[from:], bodyOptions{extra: opts.extra, facts: opts.facts})
 		if err != nil {
 			return domain.Usage{}, err
 		}
-		for _, message := range extra {
+		for _, message := range opts.extra {
 			items = append(items, message)
 		}
 		added, err := json.Marshal(items)
@@ -37,7 +37,11 @@ func (s *Service) estimatePrompt(req domain.Request, extra []inputMessage, body 
 		size = len(added)
 	}
 	var tokens int64
-	for _, img := range imagesIn(req.Messages[from:]) {
+	var images []domain.Image
+	if opts.facts.vision {
+		images = imagesIn(req.Messages[from:])
+	}
+	for _, img := range images {
 		size -= base64.StdEncoding.EncodedLen(len(img.Data))
 		tokens += imageTokens(img, s.Images.MaxEdge)
 	}

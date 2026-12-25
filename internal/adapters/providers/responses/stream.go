@@ -367,7 +367,7 @@ func (s *assembled) usage() domain.Usage {
 	}
 	counted := s.result.Usage.counted()
 	if s.service.reported != nil {
-		if usd, ok := s.service.reported(s.result.Usage); ok {
+		if usd, ok := s.service.reported(s.result.Usage); ok && amongPrices(usd, dearestAnswerUSD) {
 			counted.CostMicroUSD = wholeMicroUSD(math.Round(usd * microUSDPerUSD))
 			return counted
 		}

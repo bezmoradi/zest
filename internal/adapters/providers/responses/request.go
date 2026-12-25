@@ -20,7 +20,7 @@ const (
 	summaryLead      = "Summary of the conversation so far, written when it was compacted:\n\n"
 	toolImagesLead   = "Images from the tool results above:"
 	toolImageLabel   = "From tool call %s:"
-	unseenImage      = " an image, left out because this model doesn't take images"
+	unseenImage      = "image, left out because this model doesn't take images"
 	toolErrorLead    = "The tool reported an error:\n"
 	compactionMarker = "compaction"
 )
@@ -278,6 +278,10 @@ func userMessages(m domain.Message, facts Model) ([]any, error) {
 		case domain.BlockText:
 			parts = append(parts, contentPart{Type: "input_text", Text: b.Text})
 		case domain.BlockImage:
+			if !facts.vision {
+				parts = append(parts, contentPart{Type: "input_text", Text: "An " + unseenImage})
+				continue
+			}
 			part, err := imagePart(b.Image, facts.noGIF)
 			if err != nil {
 				return nil, err
@@ -292,7 +296,7 @@ func userMessages(m domain.Message, facts Model) ([]any, error) {
 			for _, img := range b.ToolResult.Images {
 				label := contentPart{Type: "input_text", Text: fmt.Sprintf(toolImageLabel, b.ToolResult.CallID)}
 				if !facts.vision {
-					label.Text += unseenImage
+					label.Text += " an " + unseenImage
 					toolImages = append(toolImages, label)
 					continue
 				}
