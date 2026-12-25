@@ -29,6 +29,7 @@ func mcpServer(s configs.MCPServer) mcp.Server {
 		Dir:          s.Dir,
 		URL:          s.URL,
 		ClientID:     s.ClientID,
+		Issuer:       s.Issuer,
 		Tools:        s.Tools,
 		StartTimeout: s.StartTimeout,
 		CallTimeout:  s.CallTimeout,

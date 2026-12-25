@@ -15,6 +15,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -153,7 +154,7 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 		return err
 	}
 	secret := ""
-	if server.ClientID != "" {
+	if server.ClientID != "" && server.Issuer != "" {
 		if secret, err = clientSecret(ctx, stdin); err != nil {
 			_, usage := errors.AsType[usageError](err)
 			switch {
@@ -180,6 +181,13 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 	if werr := command.problem(); werr != nil {
 		*exitCode = agentdomain.ExitError
 		return errors.Join(err, werr)
+	}
+	if missing, ok := errors.AsType[*mcp.IssuerMissingError](err); ok {
+		if problem := configs.MCPURLProblem(missing.Named); problem != "" {
+			*exitCode = agentdomain.ExitError
+			return fmt.Errorf("signing in to %s failed: the sign-in server it names %s, got %s", name, problem, configs.Quote(conversation.ShownURL(missing.Named)))
+		}
+		return usageError{missing.Error() + ". If you registered the app there, add this line to [" + missing.Setting() + "] in " + sanitizer.Reveal(cfg.Paths.UserConfig()) + " and run zest mcp login " + name + " again:\nissuer = " + configs.Quote(missing.Named)}
 	}
 	if errors.Is(err, mcp.ErrNoSignIn) {
 		_, werr := fmt.Fprintf(stdout, "%s: %v\n", name, err)

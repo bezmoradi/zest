@@ -19,6 +19,7 @@ url = "https://mcp.example.com/mcp"
 [mcp.servers.github]
 url = "https://api.githubcopilot.com/mcp/"
 client_id = "Iv1.0123456789abcdef"
+issuer = "https://github.com/login/oauth"
 start_timeout_seconds = 60
 ```
 
@@ -30,6 +31,7 @@ start_timeout_seconds = 60
 | `cwd` | unset: your home folder | The folder a program server starts in: an absolute path of at most 4096 bytes. Give it only for a server that should work on one folder, and never point it at a project you don't trust: launchers such as `npx` and `uvx` take their settings and packages from the folder they start in. |
 | `url` | none | A remote server's streamable HTTP address, 1 to 2048 printable ASCII characters: `https`, or `http` only on this machine: `localhost` in any letter case or a loopback address, such as `127.0.0.1`, `[::1]` or `[::ffff:127.0.0.1]`, never a name that only resolves there; with no user name, password or fragment. |
 | `client_id` | unset: dynamic client registration | For a remote server whose sign-in has no dynamic client registration, such as GitHub's or Slack's: the client ID of the OAuth app you registered with it, 1 to 512 printable ASCII characters. `zest mcp login` then asks for the client secret. |
+| `issuer` | none | The sign-in server you registered that app with, as an address with the rules of `url`. `zest mcp login` needs it beside `client_id`, and sends the client secret to no other sign-in server ([Remote servers and sign-in](#remote-servers-and-sign-in)). |
 | `tools` | unset: every tool of the server | The tools the model is offered, by the server's own names (before Zest adds `<server>__`), such as `["search_issues", "get_issue"]`: at most 500 names of 1 to 128 printable ASCII characters, none twice. An empty list is refused: leave the key out to offer every tool. A listed name the server doesn't offer gives a notice when the server starts. Each call of a listed tool still asks, unless autopilot is on. |
 | `start_timeout_seconds` | `30` | How long the server may take to start and list its tools, 1 to 600. A server still not ready is off until you start Zest again. |
 | `call_timeout_seconds` | `120` | How long one tool call may take, 1 to 86400. |
@@ -194,7 +196,9 @@ With no metadata at any of them, Zest names the server by its `url` without the 
 
 `zest mcp login` checks that it can use the token file before anything else, so a damaged one stops it before the browser opens.
 
-With `client_id`, `zest mcp login` asks for the client secret on the terminal without echo (Ctrl+Z does nothing there, and Ctrl+C saves nothing and exits 130), or reads it from stdin when stdin isn't a terminal; press Enter for a client without one. In the terminal's background it exits 2 instead of asking. The secret goes into the token file, never into the config file.
+An app you registered by hand belongs to one sign-in server, and a server that names another one could collect its secret. So with `client_id`, Zest compares the sign-in server the MCP server names with `issuer` (a `/` at the end makes no difference) before it opens the browser or sends anything there. When they differ, the sign-in stops with exit code 1 and names both. Without `issuer`, `zest mcp login` asks for no secret, exits 2 and prints the line to add; add it only if that is where you registered the app.
+
+With `client_id` and `issuer`, `zest mcp login` asks for the client secret on the terminal without echo (Ctrl+Z does nothing there, and Ctrl+C saves nothing and exits 130), or reads it from stdin when stdin isn't a terminal; press Enter for a client without one. In the terminal's background it exits 2 instead of asking. The secret goes into the token file, never into the config file.
 
 ### The token file
 

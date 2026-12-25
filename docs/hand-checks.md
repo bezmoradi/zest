@@ -1106,8 +1106,8 @@ Run it also after each change to a tool description, a prompt's advice or a resu
 
 ### HC-70: A real remote server with sign-in
 
-- Steps: add a remote server that supports dynamic client registration (`url` only) and one that doesn't, such as GitHub's MCP server with `client_id` of an OAuth app you registered; run `zest mcp login <server>` for each, sign in in the browser, run `zest mcp list`, then use one tool from a session. A day later, after the access token expires, use it again. Then `zest mcp logout <server>`.
-- Expected: the browser opens the provider's sign-in page; the terminal says `signed in to <server>`; `mcp-tokens.json` in the config folder has mode 0600 and the client secret is in it, never in `config.toml`; the later use renews the token without asking and the file holds the new one; after logout the server is off with `run zest mcp login <server>`.
+- Steps: add a remote server that supports dynamic client registration (`url` only) and one that doesn't, such as GitHub's MCP server with `client_id` of an OAuth app you registered; run `zest mcp login <server>` for that one first without `issuer`, then add the line it prints; run `zest mcp login <server>` for each, sign in in the browser, run `zest mcp list`, then use one tool from a session. A day later, after the access token expires, use it again. Then `zest mcp logout <server>`.
+- Expected: the browser opens the provider's sign-in page; without `issuer`, Zest asks for no secret, exits 2 and names the address you registered the app at (for GitHub, `https://github.com/login/oauth`); the terminal says `signed in to <server>`; `mcp-tokens.json` in the config folder has mode 0600 and the client secret is in it, never in `config.toml`; the later use renews the token without asking and the file holds the new one; after logout the server is off with `run zest mcp login <server>`.
 
 ### HC-110: Fingerprints of a real server's tools
 

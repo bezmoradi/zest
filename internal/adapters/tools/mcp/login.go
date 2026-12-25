@@ -67,7 +67,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 	client := &http.Client{Transport: proxyWatch{base: noted, note: noteOf}}
 	var mu sync.Mutex
 	var saved *newSignIn
-	asking := &signInHandler{client: client}
+	asking := &signInHandler{client: client, server: cfg.Server}
 	once := &oneSignIn{}
 	handlerCfg := &auth.AuthorizationCodeHandlerConfig{
 		RedirectURL:         browser.RedirectURL(),
@@ -107,7 +107,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 		},
 	}
 	if cfg.Server.ClientID != "" {
-		pre := &oauthex.ClientCredentials{ClientID: cfg.Server.ClientID}
+		pre := &oauthex.ClientCredentials{ClientID: cfg.Server.ClientID, Issuer: cfg.Server.Issuer}
 		if cfg.ClientSecret != "" {
 			pre.ClientSecretAuth = &oauthex.ClientSecretAuth{ClientSecret: cfg.ClientSecret}
 		}
@@ -159,7 +159,7 @@ type oneSignIn struct {
 func (o *oneSignIn) Authorize(ctx context.Context, req *http.Request, resp *http.Response) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if o.asked && o.failed != nil {
+	if o.failed != nil && (o.asked || wrongIssuer(o.failed)) {
 		return errors.Join(o.failed, resp.Body.Close())
 	}
 	o.failed = o.OAuthHandler.Authorize(ctx, req, resp)
@@ -178,6 +178,9 @@ func signInFailure(ctx context.Context, server string, private *private, failed 
 	}
 	if ended := browserlogin.Ended(ctx, server); ended != nil {
 		return ended
+	}
+	if missing, ok := errors.AsType[*IssuerMissingError](failed); ok {
+		return missing
 	}
 	if failed != nil {
 		return fmt.Errorf("signing in to %s failed: %s", server, strings.TrimRight(plain(failed, private), ": \n"))
