@@ -24,11 +24,29 @@ const (
 	codeMaxText    = 4096
 )
 
+type Account struct {
+	Address string
+}
+
+func (a Account) As() string {
+	if a.Address == "" {
+		return ""
+	}
+	return " as " + a.Address
+}
+
+func (a Account) shown() string {
+	if a.Address == "" {
+		return "signed in, without an email address"
+	}
+	return a.Address
+}
+
 type SignIn struct {
 	Service  string
 	About    string
 	KeyAbout string
-	Account  string
+	Account  *Account
 	InUse    bool
 	Run      func(ctx context.Context, screen SignInScreen) (SignedIn, error)
 	Another  func(ctx context.Context, screen SignInScreen) (SignedIn, error)
@@ -57,7 +75,7 @@ type SignInScreen struct {
 
 type SignedIn struct {
 	Key     string
-	Account string
+	Account *Account
 	Note    string
 	Models  []ModelChoice
 	Model   string
@@ -201,8 +219,8 @@ func (r *signInRun) addressRows(th theme, width int) []string {
 
 func wayChoices(way *SignIn, key string, clean contracts.Sanitizer) []settingChoice {
 	account, about := way.About, way.KeyAbout
-	if way.Account != "" {
-		account = clean.Reveal(way.Account)
+	if way.Account != nil {
+		account = clean.Reveal(way.Account.shown())
 	}
 	if key != "" {
 		about = key

@@ -54,7 +54,7 @@ func (m *model) connectionOf(name string, way *SignIn, key string) *connection {
 		from = "Set, from " + m.reveal(key)
 	}
 	c.choices = wayChoices(way, from, m.cfg.Sanitizer)
-	if way.Account != "" {
+	if way.Account != nil {
 		service := m.reveal(way.Service)
 		c.choices = append(c.choices,
 			settingChoice{value: wayAnother, cols: []string{anotherWay + service + accountWord}},
@@ -166,11 +166,11 @@ func (m *model) onSignInEvent(msg signInEventMsg) tea.Cmd {
 	return nil
 }
 
-func (m *model) sayAccount(result *SignedIn) {
-	if result == nil {
+func (m *model) sayAccount(service string, result *SignedIn) {
+	if result == nil || result.Account == nil {
 		return
 	}
-	m.commitDone([]span{{"signed in to ChatGPT as " + m.reveal(result.Account), m.th.plain}})
+	m.commitDone([]span{{"signed in to " + m.reveal(service+result.Account.As()), m.th.plain}})
 	for line := range strings.SplitSeq(m.sanitize(result.Note), "\n") {
 		if line != "" {
 			m.commitInfo([]span{{line, m.th.muted}})

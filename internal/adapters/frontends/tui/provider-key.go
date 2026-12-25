@@ -152,9 +152,11 @@ func (m *model) saveProvider(name string) {
 			m.chooseConnection(name)
 			return
 		}
-		signedIn := p.signedIn
+		signedIn, connect := p.signedIn, p.connect
 		m.panelLeft(p)
-		m.sayAccount(signedIn)
+		if connect != nil {
+			m.sayAccount(connect.way.Service, signedIn)
+		}
 		m.providerSaved(name, saved)
 	})
 }

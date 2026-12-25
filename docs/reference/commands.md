@@ -502,7 +502,7 @@ A setting saved in `/settings` applies to the open session and to every session 
 
 ### How OpenAI and OpenRouter connect
 
-Choosing OpenAI or OpenRouter in the Provider list first asks how to connect, as the [welcome screen](#the-welcome-screen) does, also when that provider is in use already. With a saved ChatGPT sign-in the list shows its email address, and offers `Use another ChatGPT account` and `Sign out of ChatGPT` too. A changed way to connect takes effect from the next `/new`. `/provider openai` skips the question when OpenAI is usable as it is.
+Choosing OpenAI or OpenRouter in the Provider list first asks how to connect, as the [welcome screen](#the-welcome-screen) does, also when that provider is in use already. With a saved ChatGPT sign-in the list shows its email address, or that it has none, and offers `Use another ChatGPT account` and `Sign out of ChatGPT` too. A changed way to connect takes effect from the next `/new`. `/provider openai` skips the question when OpenAI is usable as it is.
 
 ### A provider without an API key
 

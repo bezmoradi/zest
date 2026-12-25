@@ -90,7 +90,7 @@ type welcome struct {
 	field         *keyField
 	way           int
 	signing       *signInRun
-	account       string
+	account       *Account
 	models        []ModelChoice
 	model         string
 	saving        bool
@@ -364,7 +364,7 @@ func (w *welcome) chooseProvider() tea.Cmd {
 func (w *welcome) providerChosen(line string) tea.Cmd {
 	w.providerLine = line
 	w.chosen, w.problem = w.pick, ""
-	w.keyLine, w.keyNote, w.account = "", "", ""
+	w.keyLine, w.keyNote, w.account = "", "", nil
 	w.field = newKeyField(w.provider().Label, w.provider().Key, w.cfg.Sanitizer)
 	w.keyModels()
 	if way := w.provider().SignIn; way != nil {
@@ -383,7 +383,7 @@ func (w *welcome) keyModels() {
 }
 
 func (w *welcome) toKey() tea.Cmd {
-	w.account, w.keyNote = "", ""
+	w.account, w.keyNote = nil, ""
 	w.keyModels()
 	if !w.keySaved() {
 		w.keyLine = w.keptKey()
@@ -625,8 +625,8 @@ func (w *welcome) lines() []string {
 }
 
 func (w *welcome) keyRows() []string {
-	if w.account != "" {
-		rows := []string{w.row(span{"✓ ", w.th.success}, "Connect", w.reveal(w.provider().SignIn.Service)+separator+w.reveal(w.account))}
+	if w.account != nil {
+		rows := []string{w.row(span{"✓ ", w.th.success}, "Connect", w.reveal(w.provider().SignIn.Service)+separator+w.reveal(w.account.shown()))}
 		if w.keyNote != "" {
 			rows = append(rows, w.indented(w.keyNote, w.th.muted)...)
 		}

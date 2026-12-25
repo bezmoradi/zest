@@ -113,7 +113,7 @@ func chatGPTWay(cfg configs.Config, src configs.Sources) *tui.SignIn {
 	way.InUse = onPlan(cfg)
 	if account, err := signin.NewChatGPT(cfg.Paths.Config, cfg.BaseURL); err == nil {
 		if status, err := account.Status(); err == nil && status.SignedIn {
-			way.Account = status.Email
+			way.Account = &tui.Account{Address: status.Email}
 		}
 	}
 	return way
@@ -146,11 +146,12 @@ func connectPlan(ctx context.Context, cfg configs.Config, src configs.Sources, s
 	if err != nil {
 		return tui.SignedIn{}, err
 	}
+	signed := &tui.Account{Address: status.Email}
 	if refused, ok := errors.AsType[*conversation.ProviderError](listing); ok {
 		listing = errors.New(refused.Message)
 	}
 	if listing != nil {
-		return tui.SignedIn{}, fmt.Errorf("signed in to ChatGPT as %s, but Zest doesn't use the plan yet, since its models can't be listed: %w", status.Email, listing)
+		return tui.SignedIn{}, fmt.Errorf("signed in to ChatGPT%s, but Zest doesn't use the plan yet, since its models can't be listed: %w", signed.As(), listing)
 	}
 	model := planModel(cfg)
 	if err := saveSource(ctx, src, model); err != nil {
@@ -164,7 +165,7 @@ func connectPlan(ctx context.Context, cfg configs.Config, src configs.Sources, s
 		notes = append(notes, first)
 	}
 	cfg.Model = model
-	return tui.SignedIn{Account: status.Email, Note: strings.Join(notes, "\n"), Models: uiModels(cfg), Model: model}, nil
+	return tui.SignedIn{Account: signed, Note: strings.Join(notes, "\n"), Models: uiModels(cfg), Model: model}, nil
 }
 
 func signInToPlan(ctx context.Context, cfg configs.Config, account *signin.ChatGPT, screen tui.SignInScreen, another bool) (warning string, err error) {
@@ -263,14 +264,17 @@ func signOutOfPlan(ctx context.Context, cfg configs.Config) (string, error) {
 	if err := rememberTokens(account); err != nil {
 		return "", err
 	}
-	email, warning, err := account.SignOut(ctx)
+	was, warning, err := account.SignOut(ctx)
 	switch {
 	case err != nil:
 		return "", err
-	case email == "":
+	case !was.SignedIn:
 		return "no ChatGPT account is signed in", nil
 	}
-	said := "signed out of ChatGPT (" + email + ")"
+	said := "signed out of ChatGPT"
+	if was.Email != "" {
+		said += " (" + was.Email + ")"
+	}
 	if warning != "" {
 		said += "; " + warning
 	}
@@ -286,7 +290,11 @@ func planStatus(stdout io.Writer, cfg configs.Config) error {
 	if err != nil {
 		return err
 	}
+	as := (tui.Account{Address: status.Email}).As()
+	if as == "" {
+		as = " to an account without an email address"
+	}
 	sanitizer := newSanitizer()
-	_, err = fmt.Fprintf(stdout, "Zest uses your ChatGPT plan, signed in as %s, from %s.\nUsage: %s\n", sanitizer.Reveal(status.Email), sanitizer.Reveal(account.Describe()), responses.PlanUsageURL)
+	_, err = fmt.Fprintf(stdout, "Zest uses your ChatGPT plan, signed in%s, from %s.\nUsage: %s\n", sanitizer.Reveal(as), sanitizer.Reveal(account.Describe()), responses.PlanUsageURL)
 	return err
 }
