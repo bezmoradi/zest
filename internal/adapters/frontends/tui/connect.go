@@ -176,6 +176,9 @@ func (m *model) sayAccount(service string, result *SignedIn) {
 			m.commitInfo([]span{{line, m.th.muted}})
 		}
 	}
+	if result.ModelSaved {
+		m.commitInfo([]span{{"model.id is now " + m.reveal(result.Model) + ", a model of the plan; /model changes it", m.th.muted}})
+	}
 }
 
 func (m *model) connectLines() []string {

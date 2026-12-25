@@ -74,11 +74,12 @@ type SignInScreen struct {
 }
 
 type SignedIn struct {
-	Key     string
-	Account *Account
-	Note    string
-	Models  []ModelChoice
-	Model   string
+	Key        string
+	Account    *Account
+	Note       string
+	Models     []ModelChoice
+	Model      string
+	ModelSaved bool
 }
 
 type signInRun struct {

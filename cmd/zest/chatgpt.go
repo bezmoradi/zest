@@ -154,7 +154,8 @@ func connectPlan(ctx context.Context, cfg configs.Config, src configs.Sources, s
 		return tui.SignedIn{}, fmt.Errorf("signed in to ChatGPT%s, but Zest doesn't use the plan yet, since its models can't be listed: %w", signed.As(), listing)
 	}
 	model := planModel(cfg)
-	if err := saveSource(ctx, src, model); err != nil {
+	changed, err := saveSource(ctx, src, model)
+	if err != nil {
 		return tui.SignedIn{}, err
 	}
 	first, err := firstPlanNotice(cfg)
@@ -165,7 +166,7 @@ func connectPlan(ctx context.Context, cfg configs.Config, src configs.Sources, s
 		notes = append(notes, first)
 	}
 	cfg.Model = model
-	return tui.SignedIn{Account: signed, Note: strings.Join(notes, "\n"), Models: uiModels(cfg), Model: model}, nil
+	return tui.SignedIn{Account: signed, Note: strings.Join(notes, "\n"), Models: uiModels(cfg), Model: model, ModelSaved: changed}, nil
 }
 
 func signInToPlan(ctx context.Context, cfg configs.Config, account *signin.ChatGPT, screen tui.SignInScreen, another bool) (warning string, err error) {
@@ -202,21 +203,21 @@ func planModel(cfg configs.Config) string {
 	return models[0].id
 }
 
-func saveSource(ctx context.Context, src configs.Sources, model string) error {
+func saveSource(ctx context.Context, src configs.Sources, model string) (modelSaved bool, err error) {
 	now, err := configs.Load(src)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if now.ProviderKeySources[responses.OpenAI.Name] != signin.ChatGPTSource {
 		if _, err := configs.SetValue(ctx, src, planSourceKey, signin.ChatGPTSource); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if now.Provider != responses.OpenAI.Name || now.Model == model {
-		return nil
+		return false, nil
 	}
 	_, err = configs.SetValue(ctx, src, modelKey, model)
-	return err
+	return err == nil, err
 }
 
 func savedConfig(src configs.Sources, provider string) func() (configs.Config, error) {

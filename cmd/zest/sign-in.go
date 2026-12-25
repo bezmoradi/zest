@@ -192,7 +192,7 @@ func loginKey(ctx context.Context, stdout, stderr io.Writer, exitCode *int, load
 	}
 	if result.Account != nil {
 		*exitCode = agentdomain.ExitSuccess
-		return printPlanLogin(stdout, way.Service, cfg, result)
+		return printPlanLogin(stdout, way.Service, result)
 	}
 	key, err := keydomain.NewKey(result.Key)
 	if err != nil {
@@ -206,13 +206,13 @@ func loginKey(ctx context.Context, stdout, stderr io.Writer, exitCode *int, load
 	return err
 }
 
-func printPlanLogin(stdout io.Writer, service string, cfg configs.Config, result tui.SignedIn) error {
+func printPlanLogin(stdout io.Writer, service string, result tui.SignedIn) error {
 	sanitizer := newSanitizer()
 	text := fmt.Sprintf("Signed in to %s%s.\n", service, sanitizer.Reveal(result.Account.As()))
 	if !strings.Contains(result.Note, planNotice) {
 		text += "Zest uses your ChatGPT plan.\n"
 	}
-	if result.Model != cfg.Model {
+	if result.ModelSaved {
 		text += fmt.Sprintf("model.id is now %s, a model of the plan.\n", sanitizer.Reveal(result.Model))
 	}
 	if result.Note != "" {
