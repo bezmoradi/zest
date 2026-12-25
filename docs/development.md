@@ -189,7 +189,7 @@ Claude's current models sign each thinking block over everything before it: `sys
 
 Rejected: a `tool_removal` block for every mode. It would shorten the list the model sees, but makes a beta header part of every switch, while Zest has to refuse the calls anyway.
 
-OpenAI and Google check no prefix, but cache by it, so the same rule keeps their caches too. `proctor/specs/append-only.yaml` has a scenario for each cause that once changed a request or could.
+No other provider checks the prefix, but they cache by it, so the same rule keeps their caches too. `proctor/specs/append-only.yaml` has a scenario for each cause that once changed a request or could.
 
 ## Why the terminal UI never draws on the screen's top row
 
@@ -353,7 +353,7 @@ When the trees differ, for example because `main` moved while the pull request w
 
 ## The reviewer's prompt
 
-The prompt of `/review` (`internal/adapters/instructions/reviewers/adversarial.go`) is a copy of knackpack's adversarial reviewer, kept in sync by hand. It differs in three places: its model line is dropped, the part about tools is rewritten for Zest, and `CLAUDE.local.md` is left out of the instruction files it reads, since it is personal and can hold secrets.
+The prompt of `/review` (`internal/adapters/instructions/reviewers/adversarial.go`) is a copy of an adversarial reviewer the owner keeps for another coding agent, kept in sync by hand. It differs in three places: its model line is dropped, the part about tools is rewritten for Zest, and `CLAUDE.local.md` is left out of the instruction files it reads, since it is personal and can hold secrets.
 
 ## The version a build reports
 
