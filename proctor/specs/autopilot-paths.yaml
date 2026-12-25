@@ -4992,6 +4992,65 @@ scenarios:
         with: { root: hostile, path: "r11r01-${run.id}/proj/tpl/.git/config" }
         expect: { equal: { $.exists: true, $.text: "kept\n" } }
 
+  - id: r11r-02-a-made-link-in-another-letter-case
+    name: "under --autopilot a link the same command makes is followed also when it is named in another letter case, as a disk that ignores case would, so a write to the settings in the home folder and a delete outside the project ask, while a link that leads into the project runs"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/r11r02-${run.id}/home/.zshrc", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/r11r02-${run.id}/home/old/x/f", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/r11r02-${run.id}/proj/plain/one.txt", "1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; ln -s ~ A; echo x > a/.zshrc" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; ln -s ~/old Lo && rm -rf lO/x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; ln ~/.zshrc HL; echo x >> hl" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "ln -s plain P && echo x > P/new && rm P/new" } } }
+                  - { tool_use: { name: bash, input: { command: "ln -s plain Q && touch q1 && rm q1" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["r11r02-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[3].is_error"
+            - "$.entries[1].body.messages[2].content[4].is_error"
+            - "$.entries[1].body.messages[2].content[5].is_error"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it writes to a settings file in your home folder: a/.zshrc"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it deletes outside the project: lO/x"
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it writes to a settings file in your home folder: hl"
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "r11r02-${run.id}/home/.zshrc" }
+        expect: { equal: { $.exists: true, $.text: "kept\n" } }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "r11r02-${run.id}/home/old/x/f" }
+        expect: { equal: { $.exists: true, $.text: "kept\n" } }
+
   - id: r4s-07-options-of-read-and-link
     name: "under --autopilot the options of read, such as --, -t, -p, -n, -d, -u 0 and -a, a read without a name, and link with -- hide nothing: a settings file they lead to asks and stays as it was, while the same forms on the project's own files run"
     steps:

@@ -16,6 +16,7 @@ const (
 
 type madeLink struct {
 	at     string
+	folded string
 	target string
 	hard   bool
 }
@@ -35,22 +36,54 @@ type linking struct {
 	keepsLink bool
 }
 
+func newLink(at, target string, hard bool) madeLink {
+	return madeLink{at: at, folded: FoldName(at), target: target, hard: hard}
+}
+
+func (l madeLink) leads(path string) (string, bool) {
+	if path == l.at {
+		return l.target, true
+	}
+	below, ok := strings.CutPrefix(path, l.at+string(filepath.Separator))
+	return filepath.Join(l.target, below), ok
+}
+
+func (l madeLink) leadsInAnyCase(path, folded string) (string, bool) {
+	if folded != l.folded && !strings.HasPrefix(folded, l.folded+string(filepath.Separator)) {
+		return "", false
+	}
+	parts := strings.Split(path, string(filepath.Separator))
+	names := strings.Count(l.at, string(filepath.Separator)) + 1
+	return filepath.Join(l.target, filepath.Join(parts[min(names, len(parts)):]...)), true
+}
+
 func (m *madePlaces) leads(path string, hard bool) (string, bool) {
 	for _, link := range slices.Backward(m.links) {
-		if link.hard != hard {
-			continue
+		if target, leads := link.leads(path); leads && link.hard == hard {
+			return target, true
 		}
-		if path == link.at {
-			return link.target, true
-		}
-		if below, ok := strings.CutPrefix(path, link.at+string(filepath.Separator)); ok {
-			return filepath.Join(link.target, below), true
+	}
+	return "", false
+}
+
+func (m *madePlaces) leadsInAnyCase(path string, hard bool) (string, bool) {
+	if target, leads := m.leads(path, hard); leads {
+		return target, true
+	}
+	folded := FoldName(path)
+	for _, link := range slices.Backward(m.links) {
+		if target, leads := link.leadsInAnyCase(path, folded); leads && link.hard == hard {
+			return target, true
 		}
 	}
 	return "", false
 }
 
 func (s Spot) RealPath(path string) (string, bool) {
+	return s.follow(path, s.made.leadsInAnyCase)
+}
+
+func (s Spot) follow(path string, leads func(path string, hard bool) (string, bool)) (string, bool) {
 	if len(s.made.links) == 0 {
 		return s.onDisk(path)
 	}
@@ -59,7 +92,7 @@ func (s Spot) RealPath(path string) (string, bool) {
 		if !s.Effort.Spend(1 + len(s.made.links)/linksPerStep) {
 			return path, followed
 		}
-		if next, leads := s.made.leads(path, false); leads {
+		if next, led := leads(path, false); led {
 			path, followed = next, true
 			continue
 		}
@@ -76,7 +109,7 @@ func (s Spot) hardLinked(path string) (string, bool) {
 	if !s.Effort.Spend(1 + len(s.made.links)/linksPerStep) {
 		return "", false
 	}
-	target, leads := s.made.leads(path, true)
+	target, leads := s.made.leadsInAnyCase(path, true)
 	return target, leads && s.Exists != nil && s.Exists(target)
 }
 
@@ -193,9 +226,9 @@ func (s Spot) linksOf(l linking, call Call) []madeLink {
 				continue
 			}
 			for _, target := range s.targetsOfLink(source, at, l.hard, call) {
-				out = append(out, madeLink{at: at, target: target, hard: l.hard})
+				out = append(out, newLink(at, target, l.hard))
 				if real := s.deleted(at, at); real != at {
-					out = append(out, madeLink{at: real, target: target, hard: l.hard})
+					out = append(out, newLink(real, target, l.hard))
 				}
 			}
 		}
@@ -223,7 +256,7 @@ func (s Spot) isFolderNow(path string, keepsLink bool) bool {
 	if keepsLink {
 		return s.IsFolder(path)
 	}
-	real, ok := s.RealPath(path)
+	real, ok := s.follow(path, s.made.leads)
 	return ok && s.IsFolder(real)
 }
 
