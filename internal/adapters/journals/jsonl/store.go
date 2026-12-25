@@ -76,10 +76,6 @@ func NewStore(dir, reviews, originals string, snapshots ports.SnapshotStore) (*S
 	return &Store{dir: dir, real: real, reviews: reviews, originals: originals, snapshots: snapshots}, nil
 }
 
-func (s *Store) Dir() string {
-	return s.dir
-}
-
 func (s *Store) NetworkWarning() string {
 	name, ok := networkFilesystem(s.dir)
 	if !ok {

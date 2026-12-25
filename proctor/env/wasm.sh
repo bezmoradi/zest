@@ -15,7 +15,7 @@ guest filter
 guest mem16 -tags bigdata -ldflags "-X main.variant=mem16"
 guest c-shared -buildmode=c-shared
 guest exec-undeclared -tags zestexec
-for variant in spin-slow unknown-kind all-kinds min99 built-missing built-below-min no-kind mem4096 timeout601 bad-tool-name tools33 tools32 envelope-noise loop exit1 alloc400 alloc600 probe big keep-failures keep tag-a tag-b guard spin oom bad error exit3 say-exit3 too-long json-tools echo-input every-source hostile key-probe rm-hint check-warn check-block check-echo chatty tagged-tool; do
+for variant in spin-slow unknown-kind min99 built-missing built-below-min no-kind mem4096 timeout601 bad-tool-name tools33 tools32 envelope-noise loop exit1 alloc400 alloc600 probe big keep-failures keep tag-a tag-b guard spin oom bad error exit3 say-exit3 too-long json-tools echo-input every-source hostile key-probe rm-hint check-warn check-block check-echo chatty tagged-tool; do
 	guest "$variant" -ldflags "-X main.variant=$variant"
 done
 guest doors-probe -ldflags "-X main.variant=doors-probe -X main.doors=env:GITHUB_TOKEN,clock,random"
@@ -34,7 +34,6 @@ guest grants-same -ldflags "-X main.doors=files.read:{project},files.write:{proj
 guest grants-nested -ldflags "-X main.doors=files.write:/tmp/zest-wx,files.read:/tmp/zest-wx/y"
 guest grants-home -ldflags "-X main.doors=files.write:~,files.read:{project}"
 guest grants-project -ldflags "-X main.doors=files.read:{project}"
-guest grants-state -ldflags "-X main.doors=state,files.read:{project}"
 guest door-exec -tags zestexec -ldflags "-X main.variant=door-runner -X main.doors=exec"
 guest door-exec-env -tags zestexec -ldflags "-X main.variant=door-runner -X main.doors=exec,env:GITHUB_TOKEN"
 guest door-files-read -ldflags "-X main.variant=door-runner -X main.doors=files.read:{project}"

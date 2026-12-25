@@ -24,7 +24,6 @@ const (
 type connection struct {
 	provider string
 	way      *SignIn
-	key      string
 	choices  []settingChoice
 	pick     int
 	run      *signInRun
@@ -48,7 +47,7 @@ func (m *model) chooseConnection(name string) {
 }
 
 func (m *model) connectionOf(name string, way *SignIn, key string) *connection {
-	c := &connection{provider: name, way: way, key: key}
+	c := &connection{provider: name, way: way}
 	from := ""
 	if key != "" {
 		from = "Set, from " + m.reveal(key)
