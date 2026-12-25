@@ -157,7 +157,7 @@ func (w *walker) fills(words []string) {
 		}
 	}
 	for _, script := range reached.Scripts {
-		w.takesWords(domain.PositionalValues, words)
+		w.takesArguments(words)
 		w.nested(script.Text, func(file *syntax.File) {
 			syntax.Walk(file, func(n syntax.Node) bool {
 				if call, ok := n.(*syntax.CallExpr); ok && len(call.Args) > 0 {

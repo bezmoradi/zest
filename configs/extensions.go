@@ -106,7 +106,7 @@ func (d *userDecoder) extension(where string, table map[string]any) (Extension, 
 	if entry.SHA256, err = d.requiredText(where, table, "sha256"); err != nil {
 		return Extension{}, err
 	}
-	if !lowerHex(entry.SHA256, sha256HexDigits) {
+	if !sha256Hex(entry.SHA256) {
 		return Extension{}, d.err("%s: sha256 must be %d lowercase hex digits; zest extension add writes it", where, sha256HexDigits)
 	}
 	if entry.Grants, err = d.grants(where, table); err != nil {
@@ -123,8 +123,8 @@ func (d *userDecoder) extension(where string, table map[string]any) (Extension, 
 	return entry, nil
 }
 
-func lowerHex(s string, digits int) bool {
-	if len(s) != digits {
+func sha256Hex(s string) bool {
+	if len(s) != sha256HexDigits {
 		return false
 	}
 	for _, r := range s {

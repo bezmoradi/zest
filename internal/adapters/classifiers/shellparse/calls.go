@@ -259,10 +259,10 @@ func (w *walker) takes(name, from string) {
 	}
 }
 
-func (w *walker) takesWords(name string, words []string) {
+func (w *walker) takesArguments(words []string) {
 	for _, word := range words {
 		for _, from := range domain.NamedVariables(word) {
-			w.takes(name, valueName(from))
+			w.takes(domain.PositionalValues, valueName(from))
 		}
 	}
 }
@@ -1216,7 +1216,7 @@ func (w *walker) runsHere(words []string, origins []domain.Origin, stdin domain.
 		delete(w.expanding, name)
 	}
 	if bodies := w.functions.Of(name); len(bodies) > 0 {
-		w.takesWords(domain.PositionalValues, words[1:])
+		w.takesArguments(words[1:])
 		w.learn(domain.PositionalValues, highest(origins[1:]))
 		outer, scoped := w.given, w.scoped
 		w.scoped = []string{domain.PositionalValues}
@@ -1247,7 +1247,7 @@ func (w *walker) runsHere(words []string, origins []domain.Origin, stdin domain.
 		w.keepTraps(domain.KeepsTraps(words))
 		w.lastStaysIn = w.lastStaysIn || domain.StaysInShell(words)
 	case "set":
-		w.takesWords(domain.PositionalValues, words[1:])
+		w.takesArguments(words[1:])
 		w.keepTraps(domain.KeepsTraps(words))
 		w.learn(domain.PositionalValues, highest(origins[1:]))
 		w.setsArguments(words)
