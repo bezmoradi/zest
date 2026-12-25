@@ -309,6 +309,7 @@ func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, er
 		ParentCallID:          domain.BuilderAgent,
 		HiddenKeys:            rn.cfg.HiddenKeys,
 		WaysOn:                rn.cfg.WaysOn,
+		ResumeCommand:         rn.cfg.ResumeCommand,
 		Extensions:            rn.cfg.Extensions,
 	}
 	if resumed != nil {

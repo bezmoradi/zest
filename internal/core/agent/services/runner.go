@@ -120,6 +120,7 @@ type Config struct {
 	EarlierPrompts        []string
 	HiddenKeys            func() []string
 	WaysOn                domain.WaysOn
+	ResumeCommand         string
 	Builder               bool
 	LeftBuilder           bool
 	BuilderState          *session.Resumed

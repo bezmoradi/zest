@@ -315,9 +315,10 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Checks:             processExtensions(),
 		Sanitizer:          sanitizer,
 	}, agentservices.SessionConfig{
-		ZestVersion: zestVersion,
-		HiddenKeys:  secrets,
-		WaysOn:      agentdomain.TerminalWays,
+		ZestVersion:   zestVersion,
+		HiddenKeys:    secrets,
+		WaysOn:        agentdomain.TerminalWays,
+		ResumeCommand: opts.resumeCommandOf(cfg),
 	})
 	hideTelemetryNotices := tel.showIn(ui.Sink())
 	defer hideTelemetryNotices()

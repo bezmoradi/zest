@@ -3514,11 +3514,11 @@ drivers:
               unit=$(($(wc -c <"$ZEST_HOME/unit"))); rm -f "$ZEST_HOME/unit"; [ "$unit" -gt 0 ];
               blocks=$(((size + 80) / unit + 1));
               pad=$(head -c $((blocks * unit - 80 - size)) /dev/zero | tr '\000' a);
-              ulimit -f "$blocks"; exec zest --print --continue "$2$pad"
+              ulimit -f "$blocks"; exec zest --print $${3:+"$3"} --continue "$2$pad"
             - print-brim
           kind: act
           targets: [model]
-          extra_args: 2
+          extra_args: 3
           dir: "${instance.dir}/run/hostile"
           timeout: 60s
           env: [ZEST_RELEASES_URL]

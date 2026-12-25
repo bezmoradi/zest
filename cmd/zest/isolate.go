@@ -52,6 +52,11 @@ func (iso isolateOptions) resumeFlags(cfg configs.Config) string {
 	return flags + "--isolate=false "
 }
 
+func (iso isolateOptions) resumeCommandOf(cfg configs.Config) func(id string) string {
+	flags := iso.resumeFlags(cfg)
+	return func(id string) string { return resumeCommand(flags, id) }
+}
+
 func resumeCommand(flags, id string) string {
 	return "zest " + flags + "--resume " + id
 }

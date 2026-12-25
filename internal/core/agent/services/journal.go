@@ -40,7 +40,7 @@ func newRunID() string {
 func (r *Runner) unsaved(err error) error {
 	if errors.Is(err, session.ErrJournalStopped) {
 		r.journalStopped.Store(true)
-		err = fmt.Errorf("%w; quit and run zest --resume %s to go on", err, r.cfg.SessionID)
+		err = fmt.Errorf("%w; quit and run %s to go on", err, r.cfg.ResumeCommand)
 	}
 	return &unsavedError{err: err}
 }

@@ -244,6 +244,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		ResendInterruptedOnce: true,
 		HiddenKeys:            secrets,
 		WaysOn:                agentdomain.PrintWays,
+		ResumeCommand:         opts.resumeCommandOf(cfg),
 	})
 	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)
 	settings.ChecksMustFinish = true

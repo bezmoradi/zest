@@ -474,7 +474,7 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		Filters:            processExtensions(),
 		Checks:             processExtensions(),
 		Sanitizer:          h.sanitizer,
-	}, agentservices.SessionConfig{ZestVersion: zestVersion, HiddenKeys: hiddenKeys(ctx, cfg), WaysOn: agentdomain.EditorWays})
+	}, agentservices.SessionConfig{ZestVersion: zestVersion, HiddenKeys: hiddenKeys(ctx, cfg), WaysOn: agentdomain.EditorWays, ResumeCommand: h.resumeCommand})
 	return acpWorkspace{core: core, provider: provider, client: client, notices: notices, saved: saved, shell: sh, auto: auto}, nil
 }
 
@@ -518,7 +518,7 @@ func (h *acpHost) Resume(ctx context.Context, id string, setup acp.Setup) (acp.S
 }
 
 func (h *acpHost) resumeCommand(id string) string {
-	return resumeCommand(h.iso.resumeFlags(h.cfg), id)
+	return h.iso.resumeCommandOf(h.cfg)(id)
 }
 
 func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup acp.Setup) (acp.Session, error) {

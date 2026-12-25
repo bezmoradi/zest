@@ -1630,7 +1630,7 @@ scenarios:
         expect: {"equal": {"$.exists": false}}
 
   - id: apo-24-recovery-cannot-be-saved
-    name: "when the disk is full just as the API refuses earlier thinking, the run ends with one line that says the session journal couldn't be recorded and how to go on, not with an output error, and nothing is sent again"
+    name: "when the disk is full just as the API refuses earlier thinking, the run ends with one line that says the session journal couldn't be recorded and how to go on, with the config file this run was given, not with an output error, and nothing is sent again"
     steps:
       - id: state
         do: zest.run
@@ -1651,10 +1651,18 @@ scenarios:
         do: zest.run
         with: {"command": "ext-print", "args": ["apo24-${run.id}", "--continue", "Second"], "env": {"ZEST_HOME": "${state}/apo24-${run.id}"}}
         expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Two ${run.id}.\n"}}
+      - id: other-config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/apo24-${run.id}/other.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: other-config-there
+        do: files.read
+        with: {"root": "state", "path": "apo24-${run.id}/other.toml"}
+        expect: {"equal": {"$.exists": true}}
       - id: third
         do: zest.run
-        with: {"command": "print-brim", "args": ["apo24-${run.id}", "Second"], "env": {"ZEST_HOME": "${state}/apo24-${run.id}"}}
-        expect: {"equal": {"$.exit_code": 1}, "matches": {"$.stderr_text": "(?s)^(?:[^\\n]*\\n)*?[^\\n]*error: recording the session journal: [^\\n;]*thinking_dropped[^\\n;]*file too large; quit and run zest --resume [^\\n;]* to go on\\n.*"}, "excludes": {"$.stderr_text": ["writing output", "an earlier write to the journal failed"]}}
+        with: {"command": "print-brim", "args": ["apo24-${run.id}", "Second", "--config=${state}/apo24-${run.id}/other.toml"], "env": {"ZEST_HOME": "${state}/apo24-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "matches": {"$.stderr_text": "(?s)^(?:[^\\n]*\\n)*?[^\\n]*error: recording the session journal: [^\\n;]*thinking_dropped[^\\n;]*file too large; quit and run zest --config [^\\n;]*/other\\.toml --resume [^\\n;]* to go on\\n.*"}, "excludes": {"$.stderr_text": ["writing output", "an earlier write to the journal failed"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}

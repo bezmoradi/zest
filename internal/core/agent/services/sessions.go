@@ -44,6 +44,7 @@ type SessionConfig struct {
 	ResendInterruptedOnce bool
 	HiddenKeys            func() []string
 	WaysOn                domain.WaysOn
+	ResumeCommand         func(id string) string
 }
 
 type SessionSettings struct {
@@ -252,6 +253,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,
 		WaysOn:                s.cfg.WaysOn,
+		ResumeCommand:         s.cfg.ResumeCommand(sess.Header.SessionID),
 		Extensions:            sess.workspace.Extensions,
 		Builder:               settings.Builder,
 		LeftBuilder:           sess.LeftBuilder,

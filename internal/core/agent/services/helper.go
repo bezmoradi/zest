@@ -67,6 +67,7 @@ func (rn *run) helper(h helperRun) *Runner {
 		NeverAsks:             h.neverAsks,
 		HiddenKeys:            rn.cfg.HiddenKeys,
 		WaysOn:                rn.cfg.WaysOn.ForHelper(h.model != ""),
+		ResumeCommand:         rn.cfg.ResumeCommand,
 		Extensions:            rn.cfg.Extensions,
 		NoFilters:             !h.filters,
 		Brief:                 true,
