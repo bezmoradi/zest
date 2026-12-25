@@ -5156,7 +5156,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["save as the default for new sessions"] }
+          contains: { $.stdout_text: ["save as the default for this session and new ones"] }
       - id: model-default
         do: zest.run
         with: { command: tmux, args: ["keys", "bg65-${run.id}", "Enter"] }

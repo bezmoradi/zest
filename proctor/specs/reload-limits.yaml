@@ -552,7 +552,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› save as the default for new sessions\n"] }
+          contains: { $.stdout_text: ["› save as the default for this session and new ones\n"] }
       - id: session-only
         do: zest.run
         wait: 300ms
@@ -747,7 +747,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\u203a save as the default for new sessions\n"] }
+          contains: { $.stdout_text: ["\u203a save as the default for this session and new ones\n"] }
       - id: save
         do: zest.run
         wait: 300ms

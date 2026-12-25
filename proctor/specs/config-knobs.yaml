@@ -523,7 +523,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "A tenth full for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 · [^\n·]+ · 10% context · \$[0-9.]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · 10% context · \$[0-9.]+\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -586,7 +586,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Nearly full for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 · [^\n·]+ · \$[0-9.]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$[0-9.]+\n.*' }
           excludes: { $.stdout_text: "% context" }
       - id: context-idle
         do: zest.run

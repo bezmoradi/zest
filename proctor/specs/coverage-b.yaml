@@ -1610,7 +1610,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Claude Sonnet 5.6 · ↑↓ and Enter · Esc to go back\n› save as the default for new sessions\n  this session only\n"] }
+          contains: { $.stdout_text: ["Claude Sonnet 5.6 · ↑↓ and Enter · Esc to go back\n› save as the default for this session and new ones\n  this session only\n"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: "messages" } }

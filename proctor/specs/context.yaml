@@ -58,7 +58,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Context answer for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.6 · [^\n·]+ · \$[0-9.]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$[0-9.]+\n.*' }
           excludes: { $.stdout_text: "% context" }
       - id: run-ended
         do: zest.run
@@ -110,7 +110,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* claude-fixture-unknown-window · [^\n·]+ · \$[0-9.]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* claude-fixture-unknown-window \(default\) · [^\n·]+ · \$[0-9.]+\n.*' }
           excludes: { $.stdout_text: "% context ·" }
       - id: unknown
         do: zest.run
@@ -222,7 +222,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Explored ctx04 for ${run.id}." }
-          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.6 · [^\n·]+ · \$0\.61\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$0\.61\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -262,7 +262,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Before resuming for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.6 · [^\n·]+ · \$[0-9.]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─+\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$[0-9.]+\n.*' }
           excludes: { $.stdout_text: "% context" }
       - id: context
         do: zest.run

@@ -1353,7 +1353,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› save as the default for new sessions\n"] }
+          contains: { $.stdout_text: ["› save as the default for this session and new ones\n"] }
       - id: effort-save
         do: zest.run
         wait: 300ms
@@ -1449,7 +1449,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› save as the default for new sessions\n"] }
+          contains: { $.stdout_text: ["› save as the default for this session and new ones\n"] }
       - id: model-save
         do: zest.run
         wait: 300ms
@@ -2235,7 +2235,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["set90-${run.id}"]}
         eventually: {"within": "15s", "every": "200ms"}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› save as the default for new sessions"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› save as the default for this session and new ones"]}}
       - id: save
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "set90-${run.id}", "Enter"]}
@@ -2338,7 +2338,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["set91-${run.id}"]}
         eventually: {"within": "15s", "every": "200ms"}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› save as the default for new sessions"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› save as the default for this session and new ones"]}}
       - id: save
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "set91-${run.id}", "Enter"]}

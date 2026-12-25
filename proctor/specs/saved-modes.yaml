@@ -270,7 +270,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "autopilot is on, as agent.autopilot in the config file says, but read-only mode wins, so autopilot has nothing to let through while it is on." }
           excludes: { $.stdout_text: "commands and edits run without asking" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n read-only · autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.6 · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n read-only · autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
       - id: settings
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /settings] }
@@ -347,7 +347,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Autopilot on · ↑↓ and Enter · Esc to go back\n", "  save as the default for new sessions\n› this session only\n"] }
+          contains: { $.stdout_text: ["Autopilot on · ↑↓ and Enter · Esc to go back\n", "  save as the default for this session and new ones\n› this session only\n"] }
       - id: autopilot-save
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Up, Enter] }
@@ -549,7 +549,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Read-only off · ↑↓ and Enter · Esc to close\n", "  save as the default for new sessions\n› this session only\n"] }
+          contains: { $.stdout_text: ["Read-only off · ↑↓ and Enter · Esc to close\n", "  save as the default for this session and new ones\n› this session only\n"] }
       - id: off-session
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }

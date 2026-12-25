@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -325,6 +326,7 @@ const (
 	autopilotOffText = "autopilot off"
 	autopilotOffKey  = " (Shift+Tab to turn off)"
 	autopilotOnKey   = " (Shift+Tab to turn on)"
+	defaultEffort    = " (default)"
 	hintGap          = 2
 )
 
@@ -345,7 +347,8 @@ func (m *model) statusLine(runKeys bool) string {
 	fill, fillOn := m.contextFlag()
 	shells := m.shellsItem()
 	named := name
-	if effort := m.chosenEffort(); effort != "" {
+	effort := m.chosenEffort()
+	if effort != "" {
 		named += " (" + effort + ")"
 	}
 	right := cellWidth(named) + cellWidth(separator) + 1
@@ -357,6 +360,13 @@ func (m *model) statusLine(runKeys bool) string {
 	}
 	if shells != "" {
 		right += cellWidth(separator) + cellWidth(shells)
+	}
+	if effort == "" && len(m.cfg.EffortLevels(cmp.Or(m.next, info.Model))) > 0 {
+		everything := leftWidth(m.statusLeftItems(statusLeft{autopilot: true, key: true})) + right + cellWidth(defaultEffort) + cellWidth(root)
+		if m.width >= everything {
+			named += defaultEffort
+			right += cellWidth(defaultEffort)
+		}
 	}
 	left := m.statusLeft(runKeys, right, cellWidth(root))
 	if m.picking && m.approval == nil {

@@ -18,7 +18,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 · ~/ins01 · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · ~/ins01 · \$0\.00\n.*' }
       - id: typed
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "x"] }
@@ -30,7 +30,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› x\n" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 · ~/ins01 · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · ~/ins01 · \$0\.00\n.*' }
           excludes: { $.stdout_text: "/ for commands" }
       - id: erase
         do: zest.run
@@ -42,7 +42,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 · ~/ins01 · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · ~/ins01 · \$0\.00\n.*' }
       - id: middle
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "60", "40"] }
@@ -163,7 +163,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 · [^\n·]+ · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$0\.00\n.*' }
           excludes: { $.stdout_text: [" tok", "edits ask", " · ask · ", "claude-opus-5-6 · "] }
       - id: switch
         do: zest.run
@@ -179,7 +179,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Haiku 5\.5 · [^\n·]+ · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Haiku 5\.5 \(default\) · [^\n·]+ · \$0\.00\n.*' }
       - id: unknown
         do: zest.run
         with: { command: tmux, args: [start-home, "u-${run.id}", "200", "40", "ins02u-${run.id}", --model, claude-fixture-unknown-window] }
@@ -190,7 +190,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* claude-fixture-unknown-window · [^\n·]+ · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* claude-fixture-unknown-window \(default\) · [^\n·]+ · \$0\.00\n.*' }
 
   - id: ins-03-autopilot-on
     name: under --autopilot the status line shows "autopilot on (Shift+Tab to turn off)", also while typing; on a narrower window the part in brackets goes, while "autopilot on" stays; /autopilot off turns it back to the muted off line
@@ -210,7 +210,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.6 · ~/ins03 · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.6 \(default\) · ~/ins03 · \$0\.00\n.*' }
       - id: typed
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "x"] }
@@ -222,7 +222,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› x\n" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.6 · ~/ins03 · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.6 \(default\) · ~/ins03 · \$0\.00\n.*' }
       - id: erase
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", BSpace] }
@@ -260,7 +260,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.6 · ~/ins03 · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.6 \(default\) · ~/ins03 · \$0\.00\n.*' }
       - id: off
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/autopilot off"] }
@@ -276,7 +276,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n✓ autopilot is off\n" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 · ~/ins03 · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · ~/ins03 · \$0\.00\n.*' }
 
   - id: ins-04-warning-colors
     name: autopilot on and a context fill of 80% or more are drawn in the theme's warning color
@@ -393,7 +393,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Almost half for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 · [^\n·]+ · \$[0-9.]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$[0-9.]+\n.*' }
           excludes: { $.stdout_text: "% context" }
       - id: second
         do: zest.run
@@ -410,7 +410,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Past half for ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 · [^\n·]+ · 60% context · \$[0-9.]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · 60% context · \$[0-9.]+\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -854,7 +854,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 · [^\n·]+ · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$0\.00\n.*' }
           excludes: { $.stdout_text: [" of $20", "run $"] }
       - id: first
         do: zest.run
@@ -871,7 +871,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "touch ins11a-${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 · [^\n·]+ · run \$0\.40 of \$20\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · run \$0\.40 of \$20\n.*' }
       - id: first-deny
         do: zest.run
         wait: 1s
@@ -884,7 +884,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "First run done ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 · [^\n·]+ · \$0\.60\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$0\.60\n.*' }
           excludes: { $.stdout_text: [" of $20", "run $"] }
       - id: second
         do: zest.run
@@ -901,7 +901,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "touch ins11b-${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 · [^\n·]+ · run \$1\.00 of \$20\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · run \$1\.00 of \$20\n.*' }
       - id: second-deny
         do: zest.run
         wait: 1s
@@ -914,7 +914,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Second run done ${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 · [^\n·]+ · \$1\.70\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$1\.70\n.*' }
           excludes: { $.stdout_text: [" of $20", "run $"] }
       - id: requests
         do: anthropic.received
@@ -972,7 +972,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 · [^\n·]+ · \$0\.00\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$0\.00\n.*' }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "No limit run ${run.id}"] }
@@ -988,7 +988,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "touch ins12-${run.id}" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 · [^\n·]+ · \$0\.40\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$0\.40\n.*' }
           excludes: { $.stdout_text: [" of $", "run $"] }
       - id: requests
         do: anthropic.received

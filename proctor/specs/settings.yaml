@@ -77,7 +77,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["model Sonnet 5.5 from the next request, and saved for new sessions", "  › Model                     Claude Sonnet 5.5\n", " Sonnet 5.5 · "] }
+          contains: { $.stdout_text: ["model Sonnet 5.5 from the next request, and saved for new sessions", "  › Model                     Claude Sonnet 5.5\n", " Sonnet 5.5 (default) · "] }
       - id: to-effort
         do: zest.run
         wait: 300ms
@@ -246,7 +246,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Autopilot on · ↑↓ and Enter · Esc to go back\n  save as the default for new sessions\n› this session only\n" }
+          contains: { $.stdout_text: "Autopilot on · ↑↓ and Enter · Esc to go back\n  save as the default for this session and new ones\n› this session only\n" }
       - id: edits-session
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", Enter] }
@@ -1134,7 +1134,7 @@ scenarios:
           contains:
             $.stdout_text:
               - "Model Claude Sonnet 5.5 · ↑↓ and Enter · Esc to go back\n"
-              - "› save as the default for new sessions\n"
+              - "› save as the default for this session and new ones\n"
               - "  this session only\n"
       - id: model-session
         do: zest.run
@@ -1147,7 +1147,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✓ model Sonnet 5.5 from the next request, this session only\n", "  › Model                     Claude Sonnet 5.5\n"] }
-          excludes: { $.stdout_text: "default for new sessions" }
+          excludes: { $.stdout_text: "save as the default" }
       - id: model-not-saved
         do: files.read
         with: { root: state, path: "keys/st06-${run.id}/config.toml" }
@@ -1175,7 +1175,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Effort low · ↑↓ and Enter · Esc to go back\n", "› save as the default for new sessions\n"] }
+          contains: { $.stdout_text: ["Effort low · ↑↓ and Enter · Esc to go back\n", "› save as the default for this session and new ones\n"] }
       - id: effort-default
         do: zest.run
         with: { command: tmux, args: [keys, "st6-${run.id}", Enter] }
@@ -1286,7 +1286,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Theme calm · ↑↓ and Enter · Esc to close\n", "› save as the default for new sessions\n"] }
+          contains: { $.stdout_text: ["Theme calm · ↑↓ and Enter · Esc to close\n", "› save as the default for this session and new ones\n"] }
       - id: theme-session
         do: zest.run
         with: { command: tmux, args: [keys, "st6-${run.id}", Down, Enter] }
@@ -2503,7 +2503,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Verbosity normal · ↑↓ and Enter", "› save as the default for new sessions\n  this session only\n"] }
+          contains: { $.stdout_text: ["Verbosity normal · ↑↓ and Enter", "› save as the default for this session and new ones\n  this session only\n"] }
       - id: save
         do: zest.run
         with: { command: tmux, args: [keys, "st15-${run.id}", Enter] }
@@ -3015,7 +3015,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\nSpending limit $100 per run · ↑↓ and Enter · Esc to go back\n› save as the default for new sessions\n" }
+          contains: { $.stdout_text: "\nSpending limit $100 per run · ↑↓ and Enter · Esc to go back\n› save as the default for this session and new ones\n" }
       - id: hundred-save
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
@@ -3192,7 +3192,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\nNo spending limit · ↑↓ and Enter · Esc to go back\n› save as the default for new sessions\n" }
+          contains: { $.stdout_text: "\nNo spending limit · ↑↓ and Enter · Esc to go back\n› save as the default for this session and new ones\n" }
       - id: save
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }

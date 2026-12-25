@@ -351,7 +351,7 @@ Before the session's first prompt there is nothing to export.
 
 **Under the input, left:** `read-only` while [read-only mode](#read-only-mode) is on, then `autopilot off (Shift+Tab to turn on)`, or `autopilot on (Shift+Tab to turn off)` in the warning color.
 
-**Under the input, right:** the model's name, with an effort level you chose, such as `Opus 5.6 (max)`; the folder, shortened (`/status` shows the full path); how full the context window is from 50%, in the warning color from 80% (`ui.context_usage` in the [config file](config.md) shows it always or never); the number of running [background shells](background-shells.md), such as `2 shells`; and the session's cost, such as `$1.20`, or `ChatGPT plan` with [that plan](openai.md#your-chatgpt-plan), and nothing with Ollama, which reports no cost. During a run with a spending limit the cost is that run's against the limit, such as `run $0.40 of $20`.
+**Under the input, right:** the model's name, with the effort level in use, such as `Opus 5.6 (max)`, or `Opus 5.6 (default)` while it is the model's own; `(default)` is the first thing a narrow window drops, and a model without effort levels shows none; the folder, shortened (`/status` shows the full path); how full the context window is from 50%, in the warning color from 80% (`ui.context_usage` in the [config file](config.md) shows it always or never); the number of running [background shells](background-shells.md), such as `2 shells`; and the session's cost, such as `$1.20`, or `ChatGPT plan` with [that plan](openai.md#your-chatgpt-plan), and nothing with Ollama, which reports no cost. During a run with a spending limit the cost is that run's against the limit, such as `run $0.40 of $20`.
 
 On a narrow window parts go one by one, whole; `autopilot on` always stays.
 
@@ -446,7 +446,7 @@ Some settings can also change for this session only ([Session-only or saved](#se
 | Typed | What it does |
 |---|---|
 | `/autopilot on\|off` | Turn [autopilot](#autopilot) on or off for this session. |
-| `/effort <level>` | Change the effort level from your next message, to a level that the model has ([`--effort`](#zest) lists them). The status line shows a level you chose after the model, such as `Opus 5.6 (max)`. The model's own default is chosen on the setting's own screen. |
+| `/effort <level>` | Change the effort level from your next message, to a level that the model has ([`--effort`](#zest) lists them). The status line shows the level after the model, such as `Opus 5.6 (max)`, or `(default)` for the model's own. The model's own default is chosen on the setting's own screen. |
 | `/model <id>` | Switch the model from the next request, in the same session. With Anthropic, Google Gemini and OpenAI, only a model the picker lists is taken. With Grok, Ollama, OpenRouter, Vercel AI Gateway and [your ChatGPT plan](openai.md#your-chatgpt-plan), Zest looks any other name up in the provider's model list. |
 | `/read-only on\|off` | Turn [read-only mode](#read-only-mode) on at once, or off after asking [Leave read-only mode?](#at-an-approval-prompt) |
 | `/theme <name>` | Switch to that theme at once ([Themes](themes.md)). |
@@ -462,13 +462,13 @@ When you choose a model, effort level, spending limit, theme, notification setti
 
 ```text
 Model Claude Sonnet 5.6 · ↑↓ and Enter · Esc to go back
-› save as the default for new sessions
+› save as the default for this session and new ones
   this session only
 ```
 
 Up and Down pick a row and Enter takes it:
 
-- `save as the default for new sessions`, the preselected row, applies the choice and saves it in the config file in use.
+- `save as the default for this session and new ones`, the preselected row, applies the choice and saves it in the config file in use.
 - `this session only` applies it and leaves the config file untouched. It lasts until Zest exits: `/new`, `/resume` and `/reload` keep it, and the next start of Zest uses the saved values.
 - Esc changes nothing.
 

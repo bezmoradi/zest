@@ -6344,7 +6344,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: "20s", every: "200ms" }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "save as the default for new sessions" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "save as the default for this session and new ones" } }
       - id: save
         do: zest.run
         wait: "300ms"

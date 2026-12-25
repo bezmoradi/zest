@@ -638,7 +638,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["l06-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ Welcome from here for ${run.id}."]}, "excludes": {"$.stdout_text": "$0"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ Welcome from here for ${run.id}.", " qwen:big (default) · "]}, "excludes": {"$.stdout_text": "$0"}}
       - id: config-saved
         do: files.read
         with: {"root": "state", "path": "keys/ol06-${run.id}/config.toml"}

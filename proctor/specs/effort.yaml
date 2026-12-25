@@ -276,7 +276,7 @@ scenarios:
           equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\neffort = \"max\"\n" }
 
   - id: eff-065-chosen-effort-beside-the-model
-    name: the status line shows an effort you chose in parentheses after the model, also after a restart and until the model's own default is back, and a window too narrow for both drops it before the model
+    name: the status line shows the effort in parentheses after the model, one you chose also after a restart and until the model's own default is back, and a window too narrow for both drops it before the model
     steps:
       - id: server
         do: zest.start
@@ -294,7 +294,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
-          matches: { $.stdout_text: '(?s).* Opus 5\.6 · \S*project .*' }
+          matches: { $.stdout_text: '(?s).* Opus 5\.6 \(default\) · \S*project .*' }
       - id: set
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/effort max"] }
@@ -394,4 +394,46 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✓ effort: the model's default from the next request"] }
-          matches: { $.stdout_text: '(?s).* Opus 5\.6 · \S*project .*' }
+          matches: { $.stdout_text: '(?s).* Opus 5\.6 \(default\) · \S*project .*' }
+
+  - id: r14-01-default-effort-is-the-first-to-go
+    name: "the status line says (default) after the model while its own effort level is in use, and a window one column too narrow for the whole line drops that alone"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-under-home, "s-${run.id}", "76", "30", "r1401"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fits
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{76}\n autopilot off \(Shift\+Tab to turn on\)  Opus 5\.6 \(default\) · ~/r1401 · \$0\.00\n.*' }
+      - id: narrower
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "75", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gone-alone
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{75}\n autopilot off \(Shift\+Tab to turn on\) {11}Opus 5\.6 · ~/r1401 · \$0\.00\n.*' }
+      - id: wider
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "90", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{90}\n autopilot off \(Shift\+Tab to turn on\) {16}Opus 5\.6 \(default\) · ~/r1401 · \$0\.00\n.*' }

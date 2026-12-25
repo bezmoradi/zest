@@ -669,7 +669,7 @@ func (m *model) askScope(kind settingKind, value string) {
 	p := m.panel
 	p.scope = &scopeQuestion{kind: kind, value: value, title: m.scopeTitle(kind, value), choices: p.choices, pick: p.pick, top: p.top, text: p.text, note: p.note, alone: alone}
 	p.choices = []settingChoice{
-		{value: scopeDefault, cols: []string{"save as the default for new sessions"}},
+		{value: scopeDefault, cols: []string{"save as the default for this session and new ones"}},
 		{value: scopeSession, cols: []string{"this session only"}},
 	}
 	p.pick, p.top, p.text, p.note, p.problem = 0, 0, false, "", ""

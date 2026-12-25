@@ -741,7 +741,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› save as the default for new sessions\n  this session only\n" }
+          contains: { $.stdout_text: "\n› save as the default for this session and new ones\n  this session only\n" }
       - id: session-only
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Down, Enter] }

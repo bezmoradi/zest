@@ -224,7 +224,7 @@ scenarios:
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\nscreen:\nzest v[0-9]+\.[0-9]+\.[0-9]+[^\n]*\n! .*\n[^\n]* Opus 5\.6 · .*' }
+          matches: { $.stdout_text: '(?s).*\nscreen:\nzest v[0-9]+\.[0-9]+\.[0-9]+[^\n]*\n! .*\n[^\n]* Opus 5\.6 \(default\) · .*' }
           excludes: { $.stdout_text: ["· root ", "model claude-opus-5-6"] }
 
   - id: scr-005-slash-list
@@ -4640,7 +4640,7 @@ tables:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: ["${row.start}", "f-${run.id}-${row.key}", "120", "12", "sl-${run.id}-${row.key}/${row.dir}"] }
+        with: { command: tmux, args: ["${row.start}", "f-${run.id}-${row.key}", "140", "12", "sl-${run.id}-${row.key}/${row.dir}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: shown
         do: zest.run
@@ -4648,7 +4648,7 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "Opus 5.6 · ${row.label} · $0.00\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "Opus 5.6 (default) · ${row.label} · $0.00\n"] }
     columns: [case, key, start, dir, label]
     rows:
       - [scr-016-deep, deep, start-in, knowledge-base/masnavi/docs/book/part/chapter, …/book/part/chapter]

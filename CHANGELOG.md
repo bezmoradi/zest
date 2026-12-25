@@ -105,7 +105,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The empty input says `Describe a task or hit / for commands`, and the line under it no longer repeats `/ for commands`, which leaves it more room.
 - The model lists in `/model`, `/settings`, the welcome screen and an editor no longer show prices, which go out of date when a provider changes them. The cost Zest shows and the spending limit work as before.
 - The descriptions in `/settings` and of the skills in the `/` list end without a dot, as in `/help`.
-- The line under the input shows an effort you chose in parentheses after the model, such as `Opus 5.6 (max)`, instead of after a dot.
+- When you change a setting in the session, the choice that saves it reads `save as the default for this session and new ones`, since it changes the current session too; before, it named only new sessions.
+- The line under the input shows the effort in parentheses after the model, such as `Opus 5.6 (max)`, instead of after a dot, and `Opus 5.6 (default)` while it is the model's own; before, it showed nothing then.
 - Under OpenAI, `/model`, `/settings` and the welcome screen also offer GPT-6.1 Terra and GPT-6 Luna, which is meant for small tasks ([openai.md](docs/reference/openai.md#models-and-prices)).
 - The `@` list also finds folders, and paths that hold the letters you typed with others between them, so `@gopp` finds `gopamin/proctor/`; Tab on a folder goes on inside it.
 - Turning autopilot on in a session says it in one line, `autopilot is on: most commands and edits run without asking`, as the start of a session does.
