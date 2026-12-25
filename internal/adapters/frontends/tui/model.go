@@ -109,6 +109,7 @@ type pendingApproval struct {
 	leftovers []session.Leftover
 	leave     func() tea.Cmd
 	defaults  []permission.Entry
+	use       string
 	question  agentdomain.DoorQuestion
 	answerTo  chan<- questionReply
 	typed     string
@@ -257,7 +258,7 @@ type model struct {
 	menuUsed     []slashCommand
 	uses         agentdomain.CommandUses
 	usesWarned   bool
-	refused      bool
+	using        string
 	at           fileCompletion
 	haveSymbols  bool
 	resume       string
@@ -284,7 +285,7 @@ type model struct {
 	arrived       time.Time
 	lastImage     int
 	histPos       int
-	promptsEdited map[string]string
+	loaded        *loadedPrompt
 	drafts        []draft
 	draftsSaved   bool
 	leftBehind    *leftDrafts
@@ -424,6 +425,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	before := m.input.Value()
 	cmd := tea.Batch(m.update(msg), m.releaseBehind(), m.releaseHeld(), m.goOnIfLifted(), m.wakeAfterTheList(), m.startSave())
 	m.bringBackAside()
+	if m.input.Value() == "" {
+		m.loaded = nil
+	}
 	m.noteEdit(before)
 	m.refreshPlaceholder()
 	m.syncMenu()
@@ -624,7 +628,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case compactDoneMsg:
 		return tea.Batch(m.onCompactDone(msg.end), m.goOn(msg.end.Reason == agentdomain.EndFinished, msg.end.Reason != agentdomain.EndCancelled))
 	case reviewDoneMsg:
-		return m.onReviewDone(msg.end)
+		return m.onReviewDone(msg)
 	case updateProgressMsg:
 		return m.onUpdateProgress(msg)
 	case modelFoundMsg:

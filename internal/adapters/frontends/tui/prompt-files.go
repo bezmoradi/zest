@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"unicode"
 	"unicode/utf8"
 )
@@ -19,8 +20,8 @@ const (
 	promptFolderMode     = 0o700
 	promptTempPattern    = ".prompt-*.tmp"
 	promptNameMax        = 64
-	promptNameShape      = "1 to 64 letters, digits, spaces, - and _"
-	promptFileNameRule   = "its file name isn't a prompt's name, which is " + promptNameShape + ", followed by " + promptFileSuffix
+	promptNameShape      = "1 to 64 letters, digits, spaces, - and _, with no space at either end"
+	promptFileNameRule   = "its file name isn't a prompt's name, which is " + promptNameShape
 	promptNotUTF8        = "it isn't UTF-8 text"
 	promptEmpty          = "it is empty"
 	suggestedNameWords   = 5
@@ -106,7 +107,7 @@ func plainRead(err error) error {
 }
 
 func validPromptName(name string) bool {
-	return name != "" && utf8.RuneCountInString(name) <= promptNameMax && !strings.ContainsFunc(name, func(r rune) bool { return !promptNameRune(r) })
+	return name != "" && strings.TrimSpace(name) == name && utf8.RuneCountInString(name) <= promptNameMax && !strings.ContainsFunc(name, func(r rune) bool { return !promptNameRune(r) })
 }
 
 func promptNameRune(r rune) bool {
@@ -161,6 +162,11 @@ func (f promptFolder) replace(file, text string) error {
 }
 
 func (f promptFolder) write(file, text string, place func(from, to string) error) (err error) {
+	unlock, err := f.lockForWriting()
+	if err != nil {
+		return f.cantWrite(file, err)
+	}
+	defer func() { err = errors.Join(err, unlock()) }()
 	tmp, err := os.CreateTemp(f.path, promptTempPattern)
 	if err != nil {
 		return f.cantWrite(file, err)
@@ -176,6 +182,59 @@ func (f promptFolder) write(file, text string, place func(from, to string) error
 	}
 	if err := place(tmp.Name(), file); err != nil {
 		return f.cantWrite(file, err)
+	}
+	return nil
+}
+
+func (f promptFolder) lockForWriting() (unlock func() error, err error) {
+	folder, err := os.Open(f.path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, folder.Close())
+		}
+	}()
+	err = flock(folder, syscall.LOCK_EX|syscall.LOCK_NB)
+	if err == nil {
+		err = f.removeLeftovers()
+	} else if errors.Is(err, syscall.EWOULDBLOCK) {
+		err = nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := flock(folder, syscall.LOCK_SH); err != nil {
+		return nil, err
+	}
+	return folder.Close, nil
+}
+
+func flock(file *os.File, how int) error {
+	for {
+		if err := syscall.Flock(int(file.Fd()), how); !errors.Is(err, syscall.EINTR) {
+			return err
+		}
+	}
+}
+
+func (f promptFolder) removeLeftovers() error {
+	entries, err := os.ReadDir(f.path)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		leftover, err := filepath.Match(promptTempPattern, e.Name())
+		if err != nil {
+			return err
+		}
+		if !leftover || e.IsDir() {
+			continue
+		}
+		if err := os.Remove(filepath.Join(f.path, e.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }

@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -335,6 +336,12 @@ func (m *model) interrupt() tea.Cmd {
 
 var commandsDuringRun = []string{permissionsCommandName, promptsCommandName}
 
+var duringRunLines = func() []string {
+	atOnce := append(slices.Clone(commandsDuringRun), queueCommandName)
+	except := ", except " + conversation.JoinAnd(atOnce)
+	return []string{"available when the model finishes" + except, "after this run" + except, "now: " + strings.Join(atOnce, ", "), "after this run"}
+}()
+
 func commandLine(line string) bool {
 	if line == exitWord || line == quitWord {
 		return true
@@ -380,13 +387,12 @@ func (m *model) send(queue bool, named pictures) tea.Cmd {
 	if trimmed == "" {
 		return nil
 	}
-	slash := !message && commandLine(trimmed) && !m.skillCommand(trimmed)
+	slash, loaded := !message && commandLine(trimmed) && !m.skillCommand(trimmed), m.loaded
 	if m.run != nil {
 		if slash && slices.Contains(commandsDuringRun, strings.Fields(trimmed)[0]) {
 			m.emptyInput()
 			m.noteHiddenKey(typed, full)
-			m.remember(trimmed)
-			return m.slash(trimmed, full)
+			return m.sendCommand(trimmed, full, loaded)
 		}
 		if slash {
 			return m.setHint(hintRunActive, true)
@@ -433,10 +439,15 @@ func (m *model) send(queue bool, named pictures) tea.Cmd {
 	m.clearHint()
 	m.noteHiddenKey(typed, full)
 	if slash {
-		m.remember(trimmed)
-		return m.slash(trimmed, full)
+		return m.sendCommand(trimmed, full, loaded)
 	}
 	return m.startRun(text, full, att)
+}
+
+func (m *model) sendCommand(line, expanded string, loaded *loadedPrompt) tea.Cmd {
+	m.remember(strings.TrimSpace(expanded))
+	m.loaded = loaded
+	return m.slash(line, expanded)
 }
 
 func (m *model) onApproval(msg approvalMsg) tea.Cmd {

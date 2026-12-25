@@ -236,6 +236,7 @@ func (m *model) writeKey(p *settingsPanel, value string) {
 			return err
 		}, func() {
 			m.panelLeft(p)
+			m.countUse(p.use)
 			m.keyUnset(key, wrote)
 		})
 		return
@@ -246,6 +247,7 @@ func (m *model) writeKey(p *settingsPanel, value string) {
 		return err
 	}, func() {
 		m.panelLeft(p)
+		m.countUse(p.use)
 		m.commitDone([]span{{key + " = " + m.reveal(literal), m.th.plain}, {", saved in the config file", m.th.muted}})
 		m.useKey(key, literal)
 	})

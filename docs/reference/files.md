@@ -67,7 +67,7 @@ With no `config.toml` at all, the defaults apply. When it is a link, or in a fol
 ## Who can read them
 
 - Zest creates these folders with mode 0700, and makes them 0700 at startup when they have wider modes.
-- It creates the key files, the ChatGPT sign-in, the MCP token file, session files, saved outputs, drafts, notes, the command counts and the log with mode 0600.
+- It creates the key files, the ChatGPT sign-in, the MCP token file, session files, saved outputs, drafts, notes, saved prompts, the command counts and the log with mode 0600.
 - Resuming a session sets its `<id>.output/` folder and the files in it back to 0700 and 0600.
 - It refuses a key file, ChatGPT sign-in, token file or `command-uses.json` that other users can read, and `zest config check` warns when they can read the config file.
 - When it can't open the log file or set it to 0600, for example because it is a symbolic link, it says so on stderr and runs with logging off.
@@ -89,6 +89,7 @@ These sit next to the files above, or for a moment beside a file in your project
 | `config.toml.lock`, `chatgpt-login.json.lock`, `mcp-tokens.json.lock`, `command-uses.json.lock`, `logs/zest.log.lock` | Locks, mode 0600, that stay in place |
 | `sessions/<id>.lock` | The lock of a session, held from the moment it opens. Deleted with the session, and by the next start of Zest when the session never got a journal |
 | `.config.toml.tmp-*`, `.chatgpt-login.json.tmp-*`, `.mcp-tokens.json.tmp-*`, `.command-uses.json.tmp-*` | A new version of the file while Zest writes it. When Zest is killed, the next write of that file removes the copy left behind, and so does `zest mcp logout` for the tokens. [A key's copy](keys.md) goes with the next `zest key set` or `zest key rm` |
+| `prompts/.prompt-<digits>.tmp` | A saved prompt while Zest writes it, mode 0600. When Zest is killed, the next prompt you save or change removes the copy left behind, unless another Zest is saving one at that moment |
 | `sessions/.<id>.notes-<digits>` and the like | What an interrupted write of the notes or drafts leaves, mode 0600. Deleted with its session |
 | `.<name>.zest-<tag>.tmp`, beside an edited file | An edit's own copy, removed when the session it was interrupted in is resumed |
 | `.zest-undo-…`, in the project | [What a stopped `/undo` left](commands.md#undo). **One that ends in `-old` is your version of the file: never delete it** |

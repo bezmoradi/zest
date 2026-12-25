@@ -25,7 +25,7 @@ func (m *model) retryCommand(args []string) tea.Cmd {
 }
 
 func (m *model) commitNothingToDo(err error) {
-	m.refused = true
+	m.using = ""
 	m.commitWrapped(span{"  ", m.th.plain}, m.sanitize(err.Error()), m.th.muted)
 }
 

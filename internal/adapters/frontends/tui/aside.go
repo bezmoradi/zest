@@ -20,6 +20,7 @@ type inputState struct {
 	recalled      string
 	recalledPaths []string
 	recalledNamed []pastedText
+	loaded        *loadedPrompt
 	menuClosed    string
 	filesClosed   string
 }
@@ -28,7 +29,7 @@ func (m *model) inputNow() inputState {
 	return inputState{
 		value: m.input.Value(), line: m.input.Line(), column: m.input.Column(), pastes: m.pastes,
 		histPos: m.histPos, recalled: m.recalled, recalledPaths: m.recalledPaths, recalledNamed: m.recalledNamed,
-		menuClosed: m.menuClosed, filesClosed: m.at.closed,
+		loaded: m.loaded, menuClosed: m.menuClosed, filesClosed: m.at.closed,
 	}
 }
 
@@ -42,6 +43,7 @@ func (m *model) showInput(s inputState) {
 	m.pastes = s.pastes
 	m.histPos = min(s.histPos, len(m.history))
 	m.recalled, m.recalledPaths, m.recalledNamed = s.recalled, s.recalledPaths, s.recalledNamed
+	m.loaded = s.loaded
 	m.menuClosed, m.at.closed = s.menuClosed, s.filesClosed
 }
 

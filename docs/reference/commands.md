@@ -268,9 +268,9 @@ However you quit, Zest prints `Continue: zest --resume <id>` as its last line wh
 Typing `/` at the start of a one-line input, or into one that holds only spaces or empty lines, lists every slash command, then your [skills](skills.md#starting-a-skill-yourself), each with what it does. Typing more keeps those that start with what you typed, and adds the [settings](#settings) with a word that starts with it, such as `/settings > Command timeout` for `/timeout`.
 
 - Up and Down select, Tab completes, Enter runs the selected command, and Esc closes the list and keeps what you typed.
-- **Your own most used commands come first,** under `Most used`, while you have typed only `/`: up to three that you ran at least three times in the last 30 days, in any folder, the most used first. The first one is selected, so `/` and Enter run it. They stay in their usual place too. Commands, settings typed by name and skills count, also the words `exit` and `quit`; a line Zest refuses, such as a mistyped one, doesn't, nor does `/queue`, which does nothing without a message, or anything started with `--print` or in an editor. Zest keeps [only their names and the times](files.md#the-state-folder), never what you typed after a name.
+- **Your own most used commands come first,** under `Most used`, while you have typed only `/`: up to three that you ran at least three times in the last 30 days, in any folder, the most used first. The first one is selected, so `/` and Enter run it. They stay in their usual place too. Commands, settings typed by name and skills count, also the words `exit` and `quit`; a line Zest refuses, such as a mistyped one or a value it can't use, doesn't, nor does `/queue`, which does nothing without a message, or anything started with `--print` or in an editor. Zest keeps [only their names and the times](files.md#the-state-folder), never what you typed after a name.
 - After a command that takes a value and one space, its arguments show dimmed, such as `[minimal|normal|verbose]`. A command whose value comes from a set lists the choices, such as `/model`, `/effort` and `/theme`.
-- During a run the list opens with `available when the model finishes` above it. Zest refuses its own commands then, except `/permissions`, `/prompts` and `/queue`; a skill waits in the queue.
+- During a run the list opens with `available when the model finishes, except /permissions, /prompts and /queue` above it, shorter in a narrow window. Those three work at once, and Zest refuses its other commands until then; a skill waits in the queue.
 
 #### A shortcut for the list
 
@@ -280,6 +280,7 @@ Typing `/` at the start of a one-line input, or into one that holds only spaces 
 - A shortcut is a key held with Ctrl or Alt, or with Command (`super`) in a terminal that sends it, or a function key. Zest refuses plain letters, the keys it uses itself, such as Ctrl+C and Ctrl+K, and keys that many terminals send as another one, such as Ctrl+I, which arrives as Tab. Ctrl+P and Ctrl+N are free, since Up and Down do the same.
 - On a Mac, Option with a letter types a character, such as `π`, until you set the terminal to send Option as Alt.
 - The shortcut opens the list over whatever you were typing. That draft, with its pasted text and images, is set aside, and `draft kept` stands under the input meanwhile. Esc brings the draft back with its cursor, and so does running a command.
+- With a shortcut set, `Add a prompt` and `Edit a prompt` in [`/prompts`](#your-saved-prompts) set a draft aside the same way, until you save the prompt or clear the input.
 - Enter on `/queue`, which needs a message, puts it in the input for you to finish; the draft comes back once you send or clear it. Esc before that brings the draft back too, and Down on an empty input brings back the unfinished command.
 - It works during a run, but not at an approval prompt, in a list or panel, over the Ctrl+O view, or inside pasted text.
 
@@ -304,7 +305,7 @@ While a session opens, what you send waits in the input and is sent once the ses
 Up brings back the prompts you typed in this folder's saved sessions and this one, up to the newest 1000, or the number `ui.prompt_history` sets; `0` turns the history off.
 
 - **What you were typing is never lost to Up.** Down on the empty input brings back each text you left this way, the newest first: a draft you were typing, an older prompt you had edited, or one a queued prompt interrupted. After Ctrl+C cleared a draft, Up right after it brings the draft back, until you send something else or clear another one.
-- A pasted text comes back whole. An image comes back when this session holds it; otherwise a hint says that it isn't attached.
+- A pasted text comes back whole, also one you gave a command, such as `/prompts add` or `/review`. An image comes back when this session holds it; otherwise a hint says that it isn't attached.
 - Left out are a prompt over 1 MiB, the prompts of a session whose journal can't be read whole, and the tasks the main conversation gave the [builder](builder.md). A draft over 1 MiB is gone once cleared, and a hint says so.
 
 ### Your saved prompts
@@ -312,13 +313,13 @@ Up brings back the prompts you typed in this folder's saved sessions and this on
 `/prompts` lists the prompts you saved, each with the start of its text. Type to filter by name and text, move with Up and Down, and press Enter: the whole text goes into the input, after anything already there. Nothing is sent until you press Enter again, and the model isn't told about your saved prompts. A long text shows as a chip, as [a paste](#pasting-text-and-images) does.
 
 - **Save one:** `/prompts add <text>`, where the text may have many lines. Zest asks for a name and offers one made from the first words. To save a prompt you already sent, press Up and type `/prompts add` and a space in front of it. A name that is taken, in capital or small letters, asks before it replaces the text.
-- **Change one:** choose `Edit a prompt` in the list, or type `/prompts edit <name>`. The input then holds that command with the name on its first line and the text on the lines below, never as a chip. Enter saves the text under the same name; clear the input to leave the prompt as it was. When the file changed after its text went into the input, or you typed the text yourself, Zest asks before it replaces the text. To rename a prompt, rename its file.
+- **Change one:** choose `Edit a prompt` in the list, or type `/prompts edit <name>`. The input then holds that command with the name on its first line and the text on the lines below, never as a chip. Enter saves the text under the same name; clear the input to leave the prompt as it was. When the file changed after its text went into the input, or the text in the input didn't start from the file's, such as one you typed yourself, Zest asks before it replaces the text. To rename a prompt, rename its file.
 - **Remove one:** choose `Remove a prompt` in the list. Zest asks before it deletes the file.
 - **During a run** all of this works too, and the text you send then [steers the run](#steering-and-queueing) or waits in the queue.
 
 Each prompt is a Markdown file, `prompts/<name>.md`, in [Zest's config folder](files.md#the-config-folder), for all your projects. A file you write or change there yourself counts at once. Zest never reads prompts from a project's folder.
 
-- A name is 1 to 64 letters, digits, spaces, `-` and `_`.
+- A name is 1 to 64 letters, digits, spaces, `-` and `_`, with no space at either end.
 - A file holds up to 64 KiB of UTF-8 text; empty lines at its end are left out. A prompt with an image attached can't be saved: write the image's path as `@path` instead.
 - A file Zest can't use, such as a symbolic link, a folder or one that isn't UTF-8, is listed with the reason.
 - Control characters go into the input as visible escapes, and Zest's API key as `[Zest's API key, hidden]`. Zest doesn't edit a prompt that holds either; change its file instead.

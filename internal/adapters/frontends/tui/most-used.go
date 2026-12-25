@@ -18,7 +18,22 @@ func (m *model) loadUses() {
 	m.uses, m.menuFor = uses, ""
 }
 
+func (m *model) counted(name string, do func()) {
+	m.using = name
+	do()
+	m.countUse(m.takeUse())
+}
+
+func (m *model) takeUse() string {
+	name := m.using
+	m.using = ""
+	return name
+}
+
 func (m *model) countUse(name string) {
+	if name == "" {
+		return
+	}
 	at := time.Now()
 	var uses agentdomain.CommandUses
 	m.save(func(ctx context.Context) (err error) {

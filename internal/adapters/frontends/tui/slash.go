@@ -22,11 +22,8 @@ const (
 
 func (m *model) slash(line, expanded string) tea.Cmd {
 	fields := strings.Fields(line)
-	m.refused = false
-	cmd := m.runCommand(line, expanded, fields[0], fields[1:])
-	if !m.refused {
-		m.countUse("/" + strings.TrimPrefix(fields[0], "/"))
-	}
+	var cmd tea.Cmd
+	m.counted("/"+strings.TrimPrefix(fields[0], "/"), func() { cmd = m.runCommand(line, expanded, fields[0], fields[1:]) })
 	return cmd
 }
 

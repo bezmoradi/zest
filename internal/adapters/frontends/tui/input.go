@@ -40,11 +40,12 @@ type pastedText struct {
 }
 
 type draft struct {
-	text  string
-	chips []pastedText
-	paths []string
-	named []pastedText
-	run   int
+	text   string
+	chips  []pastedText
+	paths  []string
+	named  []pastedText
+	run    int
+	loaded *loadedPrompt
 }
 
 type historyMsg struct {
@@ -146,7 +147,7 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 	var lines []string
 	if m.run != nil {
 		room--
-		lines = append(lines, th.muted.Render("  "+firstFitting([]string{"available when the model finishes", "after this run"}, m.width-2)))
+		lines = append(lines, th.muted.Render("  "+firstFitting(duringRunLines, m.width-2)))
 	}
 	keyWidth := 0
 	for _, c := range slices.Concat(listedCommands, m.skillItems()) {
@@ -260,7 +261,7 @@ func (m *model) rememberPrompt(prompt pastPrompt) {
 
 func (m *model) emptyInput() {
 	m.input.Reset()
-	m.pastes = nil
+	m.pastes, m.loaded = nil, nil
 	m.forgetRecalled()
 }
 
@@ -271,6 +272,7 @@ func (m *model) forgetRecalled() {
 
 func (m *model) setRecalled(text string, paths []string, named []pastedText) {
 	m.setInput(text)
+	m.loaded = nil
 	m.recalled, m.recalledPaths, m.recalledNamed = m.input.Value(), paths, named
 }
 
@@ -283,7 +285,7 @@ func (m *model) draftsOf(s inputState) []draft {
 	if text == "" || s.showsPastPrompt() {
 		return nil
 	}
-	d := draft{text: text, chips: s.pastes, paths: s.promptPaths(text)}
+	d := draft{text: text, chips: s.pastes, paths: s.promptPaths(text), loaded: s.loaded}
 	d.named = m.stillNamed(s.recalledNamed, d.paths)
 	if m.run != nil {
 		d.run = m.runs
@@ -323,6 +325,7 @@ func (m *model) backToDraft() {
 func (m *model) showDraft(d draft) {
 	m.pastes = d.chips
 	m.setRecalled(d.text, d.paths, d.named)
+	m.loaded = d.loaded
 }
 
 func (m *model) draftsOfRun() []draft {

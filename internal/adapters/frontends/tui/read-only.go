@@ -34,8 +34,9 @@ func (m *model) readOnlyCommand(args []string) tea.Cmd {
 			m.commitDone([]span{{"read-only: off", m.th.plain}})
 			return nil
 		}
+		use := m.takeUse()
 		return m.askLeave(func() tea.Cmd {
-			m.switchReadOnly(false)
+			m.counted(use, func() { m.switchReadOnly(false) })
 			return nil
 		})
 	}

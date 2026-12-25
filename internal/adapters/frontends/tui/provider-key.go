@@ -155,6 +155,7 @@ func (m *model) saveProvider(name string) {
 		}
 		signedIn, connect := p.signedIn, p.connect
 		m.panelLeft(p)
+		m.countUse(p.use)
 		if connect != nil {
 			m.sayAccount(connect.way.Service, signedIn)
 		}
@@ -224,6 +225,7 @@ func (m *model) onKeyChecked(msg keyCheckedMsg) {
 	}, func() {
 		p.entry = nil
 		m.panelLeft(p)
+		m.countUse(p.use)
 		m.providerKeySaved(e, saved, msg.err)
 	}, func(err error) {
 		if !stored {

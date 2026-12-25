@@ -72,6 +72,12 @@ type savedPrompts struct {
 	folderNote bool
 	text       string
 	chosen     savedPrompt
+	loaded     *loadedPrompt
+}
+
+type loadedPrompt struct {
+	file string
+	text string
 }
 
 func (m *model) promptFolder() promptFolder {
@@ -254,7 +260,7 @@ func (m *model) promptsBack() {
 		m.askPromptName(m.panel.field.text())
 	case promptReplaceEdit:
 		m.panel = nil
-		m.commandToInput(editLine(s.chosen.name, s.text))
+		m.commandToInput(editLine(s.chosen.name, s.text), s.loaded)
 	case promptRemove:
 		m.relistPrompts(promptPickRemove)
 	}
@@ -270,15 +276,20 @@ func editLine(name, text string) string {
 	return promptsCommandName + " " + promptsEdit + " " + name + "\n" + text
 }
 
-func (m *model) commandToInput(line string) {
-	m.putDraftAway()
+func (m *model) commandToInput(line string, loaded *loadedPrompt) {
+	if m.aside == nil && m.cfg.Display.CommandsKey != "" && m.input.Value() != "" {
+		before := m.inputNow()
+		m.aside = &before
+	} else {
+		m.putDraftAway()
+	}
 	m.emptyInput()
 	m.setInput(line)
-	m.menuClosed = m.input.Value()
+	m.loaded, m.menuClosed = loaded, m.input.Value()
 }
 
 func (m *model) addToInput(text string) {
-	m.commandToInput(promptsCommandName + " " + promptsAdd + " ")
+	m.commandToInput(promptsCommandName+" "+promptsAdd+" ", nil)
 	m.pasteText(text)
 }
 
@@ -329,12 +340,8 @@ func (m *model) promptToEdit(saved savedPrompt) string {
 	if _, rest := cutLines(line, inputMaxLines); rest != "" {
 		return shown + " can't be edited here: " + promptTooManyLines
 	}
-	if m.promptsEdited == nil {
-		m.promptsEdited = map[string]string{}
-	}
-	m.promptsEdited[saved.file] = saved.text
 	m.panel = nil
-	m.commandToInput(line)
+	m.commandToInput(line, &loadedPrompt{file: saved.file, text: saved.text})
 	return ""
 }
 
@@ -439,7 +446,6 @@ func (m *model) promptAnswered(yes bool) {
 		return
 	}
 	m.panel = nil
-	delete(m.promptsEdited, s.chosen.file)
 	m.promptDone("replaced", s.chosen.name)
 }
 
@@ -448,13 +454,14 @@ func (m *model) editPrompt(name, text string) {
 		m.commitUsage(promptsEditUsage)
 		return
 	}
+	loaded := m.loaded
 	problem := m.editNamed(name, text)
 	if problem == "" {
 		return
 	}
 	m.commitUsage(problem)
 	if strings.TrimSpace(text) != "" {
-		m.commandToInput(editLine(name, text))
+		m.commandToInput(editLine(name, text), loaded)
 	}
 }
 
@@ -477,20 +484,19 @@ func (m *model) editNamed(name, text string) string {
 	if saved.folder {
 		return m.revealLine(saved.name) + " " + m.unusablePrompt(saved)
 	}
-	from, known := m.promptsEdited[saved.file]
-	if saved.problem != "" || !known || from != saved.text {
+	known := m.loaded != nil && m.loaded.file == saved.file
+	if saved.problem != "" || !known || m.loaded.text != saved.text {
 		note := promptChanged
 		if !known {
 			note = promptNotFromHere
 		}
-		m.panel = &settingsPanel{direct: true, editing: true, saved: &savedPrompts{step: promptReplaceEdit, text: text, chosen: saved}}
+		m.panel = &settingsPanel{direct: true, editing: true, saved: &savedPrompts{step: promptReplaceEdit, text: text, chosen: saved, loaded: m.loaded}}
 		m.askAboutPrompt("Replace "+m.revealLine(saved.name)+"?", "go back to your text", "replace it", note)
 		return ""
 	}
 	if err := folder.replace(saved.file, text); err != nil {
 		return m.sanitize(err.Error())
 	}
-	delete(m.promptsEdited, saved.file)
 	m.promptDone("saved", saved.name)
 	return ""
 }

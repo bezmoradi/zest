@@ -1275,7 +1275,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=3,[0-9]+\ncursor-row=› /\n.*\n  [•·]{3} [^\n]*Ctrl\+C to stop\n  queued: message 1 end\n  queued: message 2 end\n  and 3 more waiting\n─{80}\n› /\n  available when the model finishes\n  ▸ /allowlist-defaults [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s)cursor=3,[0-9]+\ncursor-row=› /\n.*\n  [•·]{3} [^\n]*Ctrl\+C to stop\n  queued: message 1 end\n  queued: message 2 end\n  and 3 more waiting\n─{80}\n› /\n  available when the model finishes, except /permissions, /prompts and /queue\n  ▸ /allowlist-defaults [^\n]+\n.*' }
       - id: stop
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", BSpace, C-c] }

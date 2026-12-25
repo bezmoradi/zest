@@ -77,11 +77,13 @@ func (m *model) stopSaves() {
 }
 
 func (m *model) saveChoice(when string, shown []span, save func(ctx context.Context) error) *saveJob {
+	use := m.takeUse()
 	return m.save(save, func(err error) {
 		if err != nil {
 			m.commitWarning(shownText(shown) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
 			return
 		}
+		m.countUse(use)
 		m.commitChoice(when, append(slices.Clone(shown), span{savedLine(when), m.th.muted})...)
 		m.noteSaved("")
 	})

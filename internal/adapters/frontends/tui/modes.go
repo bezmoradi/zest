@@ -155,11 +155,13 @@ func (m *model) applyMode(kind settingKind, value string, write modeWrite) error
 		}
 		m.modeChosen(kind, on, when, tail)
 	case modeSave:
+		use := m.takeUse()
 		m.save(m.modeSaver(kind, on), func(err error) {
 			if err != nil {
 				m.commitWarning(modeNames[kind] + ": " + value + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
 				return
 			}
+			m.countUse(use)
 			if m.startWith[kind] == on {
 				m.startMode(kind, on)
 			}

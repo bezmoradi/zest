@@ -86,7 +86,7 @@ func (m *model) keyCommand(s setting, value string) tea.Cmd {
 }
 
 func (m *model) saveTyped(s setting, value string) tea.Cmd {
-	p := &settingsPanel{direct: true, editing: true, typed: true}
+	p := &settingsPanel{direct: true, editing: true, typed: true, use: m.takeUse()}
 	p.show(settingKey, s, s.keyFor(m.cfg.Provider))
 	p.text = true
 	p.field = lineField{limit: keyFieldMax}
@@ -107,7 +107,7 @@ func (m *model) providerCommand(s setting, name string) {
 		m.panel = nil
 		return
 	}
-	p.pick, p.typed = pickOf(p.choices, name), true
+	p.pick, p.typed, p.use = pickOf(p.choices, name), true, m.takeUse()
 	m.saveProvider(name)
 }
 
