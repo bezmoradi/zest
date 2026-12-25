@@ -1,4 +1,4 @@
-package openai
+package responses
 
 import (
 	"bytes"
@@ -107,7 +107,7 @@ type webSearchTool struct {
 	Type string `json:"type"`
 }
 
-func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
+func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	if req.Model == "" {
 		return nil, errors.New("no model given")
 	}
@@ -122,7 +122,7 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	default:
 		effort = domain.NamedEffort(domain.EffortNow(req.Messages, req.Effort.Start), "")
 	}
-	input, err := convert(req.System, req.Messages, opts)
+	input, err := s.convert(req.System, req.Messages, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -170,18 +170,18 @@ func withoutWeb(tools []domain.ToolSpec) allowedTools {
 	return allowed
 }
 
-func lastSummary(messages []domain.Message) (int, string) {
+func (s *Service) lastSummary(messages []domain.Message) (int, string) {
 	for i, m := range slices.Backward(messages) {
-		if summary, ok := summaryOf(m); ok {
+		if summary, ok := s.summaryOf(m); ok {
 			return i, summary
 		}
 	}
 	return -1, ""
 }
 
-func summaryOf(m domain.Message) (string, bool) {
+func (s *Service) summaryOf(m domain.Message) (string, bool) {
 	for _, b := range m.Blocks {
-		if b.Kind != domain.BlockOpaque || b.Provider.Provider != Name || !bytes.Contains(b.Provider.Raw, []byte(compactionMarker)) {
+		if b.Kind != domain.BlockOpaque || b.Provider.Provider != s.Name || !bytes.Contains(b.Provider.Raw, []byte(compactionMarker)) {
 			continue
 		}
 		var c compactionData
@@ -199,8 +199,8 @@ func systemContent(system string, opts bodyOptions) any {
 	return []contentPart{{Type: "input_text", Text: system, PromptCacheBreakpoint: &cacheBreakpoint{Mode: "explicit"}}}
 }
 
-func convert(system string, messages []domain.Message, opts bodyOptions) ([]any, error) {
-	start, summary := lastSummary(messages)
+func (s *Service) convert(system string, messages []domain.Message, opts bodyOptions) ([]any, error) {
+	start, summary := s.lastSummary(messages)
 	messages = messages[start+1:]
 	out := make([]any, 0, len(messages)+2+len(opts.extra))
 	if system != "" {
@@ -221,7 +221,7 @@ func convert(system string, messages []domain.Message, opts bodyOptions) ([]any,
 			}
 			out = append(out, converted...)
 		case domain.RoleAssistant:
-			out = appendAssistant(out, m)
+			out = s.appendAssistant(out, m)
 		default:
 			return nil, fmt.Errorf("a message has an unknown role %d", m.Role)
 		}
@@ -281,13 +281,13 @@ func saysNothing(b domain.Block) bool {
 	return json.Unmarshal(b.Provider.Raw, &item) == nil && (item.Type == reasoningItem || item.Type == messageItem)
 }
 
-func appendAssistant(out []any, m domain.Message) []any {
+func (s *Service) appendAssistant(out []any, m domain.Message) []any {
 	blocks := m.Blocks
 	for len(blocks) > 0 && saysNothing(blocks[len(blocks)-1]) {
 		blocks = blocks[:len(blocks)-1]
 	}
 	for _, b := range blocks {
-		if b.Provider.Provider == Name && len(b.Provider.Raw) > 0 {
+		if b.Provider.Provider == s.Name && len(b.Provider.Raw) > 0 {
 			out = append(out, jsontext.Value(b.Provider.Raw))
 			continue
 		}

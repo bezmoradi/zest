@@ -1,4 +1,4 @@
-package openai
+package responses
 
 import (
 	"math"
@@ -7,7 +7,41 @@ import (
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const contextWindow = 272_000
+const (
+	openAIWindow       = 272_000
+	openAISearchPrice  = 10_000
+	openAIImageBytes   = 10 << 20
+	openAIPromptBytes  = 40 << 20
+	openAIImageEdge    = 2048
+	openAIPromptImages = 20
+)
+
+var OpenAI = &Service{
+	Name:           "openai",
+	DefaultBaseURL: "https://api.openai.com/v1",
+	DefaultModel:   "gpt-6.2-sol",
+	APIKeyEnv:      "OPENAI_API_KEY",
+	BaseURLEnv:     "OPENAI_BASE_URL",
+	Efforts:        []string{"low", "medium", "high", "xhigh", "max"},
+	Images:         domain.ImageLimits{MaxBytes: openAIImageBytes, MaxEdge: openAIImageEdge, MaxCount: openAIPromptImages, MaxTotalBytes: openAIPromptBytes},
+	Models: []ModelChoice{
+		{ID: "gpt-6.3-astra", Name: "GPT-6.3 Astra", Strength: "The most capable"},
+		{ID: "gpt-6.2-sol", Name: "GPT-6.2 Sol", Strength: "Very capable"},
+		{ID: "gpt-6.1-terra", Name: "GPT-6.1 Terra", Strength: "Fast"},
+		{ID: "gpt-6-luna", Name: "GPT-6 Luna", Strength: "The cheapest, for small tasks"},
+	},
+	contextWindow:  openAIWindow,
+	searchMicroUSD: openAISearchPrice,
+	features:       openAIFeatures,
+	priced:         openAIPriced,
+}
+
+func openAIFeatures(model string) []string {
+	if _, known := priceOf(model); !known {
+		return nil
+	}
+	return []string{featureBreakpoint, featureAllowedTools, featureEffort}
+}
 
 type price struct {
 	input, cached, written, output int64
@@ -20,37 +54,7 @@ var priceTable = map[string]price{
 	"gpt-6-luna":    {input: 100_000, cached: 10_000, written: 125_000, output: 500_000},
 }
 
-type ModelChoice struct {
-	ID       string
-	Name     string
-	Strength string
-}
-
-func ModelChoices() []ModelChoice {
-	return []ModelChoice{
-		{ID: "gpt-6.3-astra", Name: "GPT-6.3 Astra", Strength: "The most capable"},
-		{ID: "gpt-6.2-sol", Name: "GPT-6.2 Sol", Strength: "Very capable"},
-		{ID: "gpt-6.1-terra", Name: "GPT-6.1 Terra", Strength: "Fast"},
-		{ID: "gpt-6-luna", Name: "GPT-6 Luna", Strength: "The cheapest, for small tasks"},
-	}
-}
-
-func (a *Adapter) ContextWindow(string) int64 {
-	return contextWindow
-}
-
-func (*Adapter) AwaitsServerTool([]domain.Message) bool {
-	return false
-}
-
-func (a *Adapter) CompactionTrigger(string) int64 {
-	if a.tuning.Load().AutoCompactOff {
-		return 0
-	}
-	return int64(a.tuning.Load().CompactAt)
-}
-
-func priced(model string, u domain.Usage) domain.Usage {
+func openAIPriced(model string, u domain.Usage) domain.Usage {
 	p, known := priceOf(model)
 	if !known {
 		p = highestPrice()

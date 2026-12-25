@@ -1,4 +1,4 @@
-package openai
+package responses
 
 import (
 	"encoding/base64"
@@ -18,12 +18,12 @@ const (
 	imageTokensPerPatch = 1.2
 )
 
-func estimatePrompt(req domain.Request, extra []inputMessage, body []byte) (domain.Usage, error) {
-	start, _ := lastSummary(req.Messages)
+func (s *Service) estimatePrompt(req domain.Request, extra []inputMessage, body []byte) (domain.Usage, error) {
+	start, _ := s.lastSummary(req.Messages)
 	cached, from, size := int64(0), start+1, len(body)
 	if m := req.Measured; m.Model == req.Model && m.Tokens >= cacheMinTokens && time.Since(m.At) < cacheLifetime && m.Messages >= from && m.Messages <= len(req.Messages) {
 		cached, from = m.Tokens, m.Messages
-		items, err := convert("", req.Messages[from:], bodyOptions{extra: extra})
+		items, err := s.convert("", req.Messages[from:], bodyOptions{extra: extra})
 		if err != nil {
 			return domain.Usage{}, err
 		}
@@ -39,7 +39,7 @@ func estimatePrompt(req domain.Request, extra []inputMessage, body []byte) (doma
 	var tokens int64
 	for _, img := range imagesIn(req.Messages[from:]) {
 		size -= base64.StdEncoding.EncodedLen(len(img.Data))
-		tokens += imageTokens(img)
+		tokens += imageTokens(img, s.Images.MaxEdge)
 	}
 	return domain.Usage{InputTokens: int64(max(size, 0)+bytesPerToken-1)/bytesPerToken + tokens, CacheReadTokens: cached, Estimated: true}, nil
 }
@@ -59,10 +59,10 @@ func imagesIn(messages []domain.Message) []domain.Image {
 	return images
 }
 
-func imageTokens(img domain.Image) int64 {
+func imageTokens(img domain.Image, assumedEdge int) int64 {
 	width, height, err := img.Size()
 	if err != nil {
-		width, height = maxImageEdge, maxImageEdge
+		width, height = assumedEdge, assumedEdge
 	}
 	return int64(math.Ceil(float64(patches(width)*patches(height)) * imageTokensPerPatch))
 }

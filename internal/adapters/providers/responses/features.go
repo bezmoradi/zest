@@ -1,4 +1,4 @@
-package openai
+package responses
 
 import (
 	"bytes"
@@ -20,6 +20,21 @@ const (
 
 var features = []string{featureBreakpoint, featureAllowedTools, featureEffort}
 
+func (a *Adapter) ContextWindow(string) int64 {
+	return a.service.contextWindow
+}
+
+func (*Adapter) AwaitsServerTool([]domain.Message) bool {
+	return false
+}
+
+func (a *Adapter) CompactionTrigger(string) int64 {
+	if a.tuning.Load().AutoCompactOff {
+		return 0
+	}
+	return int64(a.tuning.Load().CompactAt)
+}
+
 type bodyOptions struct {
 	effort    string
 	extra     []inputMessage
@@ -31,10 +46,7 @@ type bodyOptions struct {
 
 func (a *Adapter) usable(model string) map[string]bool {
 	usable := map[string]bool{}
-	if _, known := priceOf(model); !known {
-		return usable
-	}
-	for _, feature := range features {
+	for _, feature := range a.service.features(model) {
 		_, refused := a.refused.Load(feature)
 		usable[feature] = !refused
 	}
@@ -45,11 +57,11 @@ func (a *Adapter) exchange(ctx context.Context, req domain.Request, opts bodyOpt
 	opts.effort, opts.features = a.Effort(), a.usable(req.Model)
 	var without []string
 	for {
-		body, err := buildBody(req, opts)
+		body, err := a.service.buildBody(req, opts)
 		if err != nil {
 			return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 		}
-		prompt, err := estimatePrompt(req, opts.extra, body)
+		prompt, err := a.service.estimatePrompt(req, opts.extra, body)
 		if err != nil {
 			return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "estimating the request: " + err.Error()}
 		}

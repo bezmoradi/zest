@@ -1,4 +1,4 @@
-package openai
+package responses
 
 import (
 	"bufio"
@@ -28,7 +28,6 @@ const (
 	insufficientQuota     = "insufficient_quota"
 	modelNotFound         = "model_not_found"
 	modelParam            = "model"
-	webSearchMicroUSD     = 10_000
 	webSearchItem         = "web_search_call"
 	messageItem           = "message"
 	reasoningItem         = "reasoning"
@@ -92,6 +91,7 @@ type apiError struct {
 }
 
 type assembled struct {
+	service    *Service
 	model      string
 	prompt     domain.Usage
 	clean      func(id string) string
@@ -139,7 +139,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	if res.StatusCode != http.StatusOK {
 		return a.statusError(res, model, requestID, hidden)
 	}
-	asm := &assembled{model: model, prompt: prompt, clean: hidden.ServerID}
+	asm := &assembled{service: a.service, model: model, prompt: prompt, clean: hidden.ServerID}
 	fail := func(pe *domain.ProviderError) attemptResult {
 		pe.RequestID = requestID
 		pe.StreamStarted = true
@@ -257,7 +257,7 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 		if event.Item.Type != webSearchItem {
 			break
 		}
-		if call, ok := webCall(event.Item); ok {
+		if call, ok := s.service.webCall(event.Item); ok {
 			s.forwardWeb(call, onText)
 		}
 	case "response.function_call_arguments.delta", "response.refusal.delta":
@@ -356,13 +356,13 @@ func (s *assembled) response(requestID string) (domain.Response, error) {
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return domain.Response{}, fmt.Errorf("decoding a response item: %w", err)
 		}
-		provider := domain.ProviderData{Provider: Name, Raw: raw}
+		provider := domain.ProviderData{Provider: s.service.Name, Raw: raw}
 		switch item.Type {
 		case reasoningItem:
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
 		case webSearchItem:
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
-			if call, ok := webCall(item); ok {
+			if call, ok := s.service.webCall(item); ok {
 				web = append(web, call)
 			}
 		case messageItem:
@@ -420,7 +420,7 @@ func (s *assembled) response(requestID string) (domain.Response, error) {
 	return domain.Response{Message: msg, Stop: stop, Usage: usage, ID: s.clean(s.result.ID), RequestID: requestID, Model: s.model, Web: web}, nil
 }
 
-func webCall(item outputItem) (domain.WebCall, bool) {
+func (s *Service) webCall(item outputItem) (domain.WebCall, bool) {
 	if item.Action.Type != "search" {
 		return domain.WebCall{}, false
 	}
@@ -429,23 +429,22 @@ func webCall(item outputItem) (domain.WebCall, bool) {
 		call.Error = item.Status
 		return call, true
 	}
-	call.CostMicroUSD = webSearchMicroUSD
+	call.CostMicroUSD = s.searchMicroUSD
 	return call, true
 }
 
 func (s *assembled) usage() domain.Usage {
 	if s.result == nil || s.result.Usage == nil {
-		return priced(s.model, s.estimatedUsage())
+		return s.service.priced(s.model, s.estimatedUsage())
 	}
-	return s.result.Usage.priced(s.model)
+	return s.service.priced(s.model, s.result.Usage.counted())
 }
 
-func (u *apiUsage) priced(model string) domain.Usage {
+func (u *apiUsage) counted() domain.Usage {
 	input := max(u.InputTokens, 0)
 	cached := min(max(u.InputTokensDetails.CachedTokens, 0), input)
 	written := min(max(u.InputTokensDetails.CacheWriteTokens, 0), input-cached)
-	usage := domain.Usage{InputTokens: input - cached - written, CacheReadTokens: cached, CacheWrite5mTokens: written, OutputTokens: u.OutputTokens, ReasoningTokens: min(max(u.OutputTokensDetails.ReasoningTokens, 0), max(u.OutputTokens, 0))}
-	return priced(model, usage)
+	return domain.Usage{InputTokens: input - cached - written, CacheReadTokens: cached, CacheWrite5mTokens: written, OutputTokens: u.OutputTokens, ReasoningTokens: min(max(u.OutputTokensDetails.ReasoningTokens, 0), max(u.OutputTokens, 0))}
 }
 
 func (s *assembled) estimatedUsage() domain.Usage {

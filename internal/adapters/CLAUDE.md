@@ -4,7 +4,7 @@ Adapters connect the core to the outside world: the model provider, the shell, f
 
 ## Categories
 
-Each folder directly under `internal/adapters/` is a category, such as `providers/`, `shells/` or `loggers/`, and each implementation is a subfolder: `providers/anthropic/`, `shells/local/`. A category is one component in `.go-arch-lint.yml` that covers everything below it, so a new implementation in an existing category needs no lint change.
+Each folder directly under `internal/adapters/` is a category, such as `providers/`, `shells/` or `loggers/`, and each implementation is a subfolder: `providers/anthropic/`, `shells/local/`. A category is one component in `.go-arch-lint.yml` that covers everything below it, so a new implementation in an existing category needs no lint change. The one exception to a folder each is `providers/responses/`: every service that speaks OpenAI's Responses format is one file there with a `Service` value, and the shared files ask that value and never name a service. A field of `Service` exists only while two services differ in it.
 
 ## Rules
 

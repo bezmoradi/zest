@@ -14,7 +14,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/loggers/otel"
 	"github.com/bezmoradi/zest/internal/adapters/providers/anthropic"
 	"github.com/bezmoradi/zest/internal/adapters/providers/gemini"
-	"github.com/bezmoradi/zest/internal/adapters/providers/openai"
+	"github.com/bezmoradi/zest/internal/adapters/providers/responses"
 	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -32,10 +32,12 @@ const (
 
 type keyHider func(text string) string
 
+type providerBuilder func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, personPauses bool) (wiredProvider, error)
+
 type providerWiring struct {
 	label   string
 	decode  configs.ProviderDecoder
-	build   func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, personPauses bool) (wiredProvider, error)
+	build   providerBuilder
 	keyEnv  string
 	keyFile string
 	baseURL string
@@ -52,9 +54,9 @@ type modelChoice struct {
 }
 
 var providerWirings = map[string]providerWiring{
-	anthropic.Name: {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, ""), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: sameEfforts(anthropic.Efforts), models: anthropicModels, images: anthropic.ImageLimits},
-	openai.Name:    {label: "OpenAI", decode: providerFacts(openai.DecodeSettings, openai.DefaultModel), build: newOpenAI, keyEnv: openai.APIKeyEnv, keyFile: "openai-api-key", baseURL: openai.DefaultBaseURL, efforts: sameEfforts(openai.Efforts), models: openaiModels, images: openai.ImageLimits},
-	gemini.Name:    {label: "Google Gemini", decode: providerFacts(gemini.DecodeSettings, gemini.DefaultModel), build: newGemini, keyEnv: gemini.APIKeyEnv, keyFile: "gemini-api-key", baseURL: gemini.DefaultBaseURL, efforts: gemini.EffortsOf, longest: gemini.MaxOutputTokens, models: geminiModels, images: gemini.ImageLimits},
+	anthropic.Name:        {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, ""), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: sameEfforts(anthropic.Efforts), models: anthropicModels, images: anthropic.ImageLimits},
+	responses.OpenAI.Name: {label: "OpenAI", decode: providerFacts(responses.OpenAI.DecodeSettings, responses.OpenAI.DefaultModel), build: responsesBuilder(responses.OpenAI), keyEnv: responses.OpenAI.APIKeyEnv, keyFile: "openai-api-key", baseURL: responses.OpenAI.DefaultBaseURL, efforts: sameEfforts(responses.OpenAI.Efforts), models: modelsOf(responses.OpenAI), images: func() conversation.ImageLimits { return responses.OpenAI.Images }},
+	gemini.Name:           {label: "Google Gemini", decode: providerFacts(gemini.DecodeSettings, gemini.DefaultModel), build: newGemini, keyEnv: gemini.APIKeyEnv, keyFile: "gemini-api-key", baseURL: gemini.DefaultBaseURL, efforts: gemini.EffortsOf, longest: gemini.MaxOutputTokens, models: geminiModels, images: gemini.ImageLimits},
 }
 
 func sameEfforts(levels []string) func(string) []string {
@@ -69,12 +71,14 @@ func geminiModels() []modelChoice {
 	return choices
 }
 
-func openaiModels() []modelChoice {
-	var choices []modelChoice
-	for _, c := range openai.ModelChoices() {
-		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength})
+func modelsOf(service *responses.Service) func() []modelChoice {
+	return func() []modelChoice {
+		var choices []modelChoice
+		for _, c := range service.Models {
+			choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength})
+		}
+		return choices
 	}
-	return choices
 }
 
 type settingsDecoder func(table map[string]any, getenv func(string) string) (wire.Settings, error)
@@ -92,21 +96,24 @@ func providerFacts(decode settingsDecoder, defaultModel string) func(map[string]
 	}
 }
 
-func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, _ bool) (wiredProvider, error) {
-	adapter, err := openai.New(openai.Config{
-		BaseURL:   cfg.BaseURL,
-		Keys:      keys,
-		Logger:    logger,
-		Tracer:    tracer,
-		Effort:    cfg.Effort,
-		Tuning:    tuningOf(cfg),
-		Sanitizer: newSanitizer(),
-		HideKeys:  hideKeys,
-	})
-	if err != nil {
-		return nil, err
+func responsesBuilder(service *responses.Service) providerBuilder {
+	return func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, _ bool) (wiredProvider, error) {
+		adapter, err := responses.New(responses.Config{
+			Service:   service,
+			BaseURL:   cfg.BaseURL,
+			Keys:      keys,
+			Logger:    logger,
+			Tracer:    tracer,
+			Effort:    cfg.Effort,
+			Tuning:    tuningOf(cfg),
+			Sanitizer: newSanitizer(),
+			HideKeys:  hideKeys,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return adapter, nil
 	}
-	return adapter, nil
 }
 
 func newGemini(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, _ bool) (wiredProvider, error) {
@@ -190,7 +197,7 @@ func effortFlag(cfg configs.Config, level string) (configs.Config, error) {
 
 var (
 	_ agentports.EffortSwitch = (*anthropic.Adapter)(nil)
-	_ agentports.EffortSwitch = (*openai.Adapter)(nil)
+	_ agentports.EffortSwitch = (*responses.Adapter)(nil)
 	_ agentports.EffortSwitch = (*gemini.Adapter)(nil)
 )
 

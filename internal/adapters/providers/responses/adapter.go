@@ -1,4 +1,4 @@
-package openai
+package responses
 
 import (
 	"context"
@@ -27,6 +27,7 @@ const (
 )
 
 type Config struct {
+	Service   *Service
 	BaseURL   string
 	Keys      keyports.KeyStore
 	Effort    string
@@ -38,6 +39,7 @@ type Config struct {
 }
 
 type Adapter struct {
+	service   *Service
 	server    domain.Server
 	endpoint  string
 	models    string
@@ -56,29 +58,33 @@ type Adapter struct {
 var _ ports.Provider = (*Adapter)(nil)
 
 func New(cfg Config) (*Adapter, error) {
+	if cfg.Service == nil {
+		return nil, errors.New("responses provider: no service")
+	}
 	if cfg.Keys == nil {
-		return nil, errors.New("openai provider: no key store")
+		return nil, errors.New(cfg.Service.Name + " provider: no key store")
 	}
 	if cfg.Sanitizer == nil {
-		return nil, errors.New("openai provider: no sanitizer")
+		return nil, errors.New(cfg.Service.Name + " provider: no sanitizer")
 	}
 	if cfg.HideKeys == nil {
-		return nil, errors.New("openai provider: no way to hide keys")
+		return nil, errors.New(cfg.Service.Name + " provider: no way to hide keys")
 	}
 	endpoint, server, err := responsesEndpoint(cfg.BaseURL)
 	if err != nil {
-		return nil, fmt.Errorf("openai provider: the base URL is not usable: %w", err)
+		return nil, fmt.Errorf("%s provider: the base URL is not usable: %w", cfg.Service.Name, err)
 	}
-	defaultEndpoint, _, err := responsesEndpoint(DefaultBaseURL)
+	defaultEndpoint, _, err := responsesEndpoint(cfg.Service.DefaultBaseURL)
 	if err != nil {
-		return nil, fmt.Errorf("openai provider: the default base URL is not usable: %w", err)
+		return nil, fmt.Errorf("%s provider: the default base URL is not usable: %w", cfg.Service.Name, err)
 	}
 	if cfg.Effort != "" {
-		if p := wire.EffortProblem(Efforts, cfg.Effort); p != "" {
-			return nil, fmt.Errorf("openai provider: effort %s, got %q", p, cfg.Effort)
+		if p := wire.EffortProblem(cfg.Service.Efforts, cfg.Effort); p != "" {
+			return nil, fmt.Errorf("%s provider: effort %s, got %q", cfg.Service.Name, p, cfg.Effort)
 		}
 	}
 	a := &Adapter{
+		service:   cfg.Service,
 		server:    server,
 		endpoint:  endpoint,
 		models:    strings.TrimSuffix(endpoint, "/responses") + "/models",
@@ -102,9 +108,9 @@ func New(cfg Config) (*Adapter, error) {
 
 func (a *Adapter) Retune(t wire.Tuning) error {
 	if err := t.Validate(1); err != nil {
-		return fmt.Errorf("openai provider: %w", err)
+		return fmt.Errorf("%s provider: %w", a.service.Name, err)
 	}
-	t.CompactAt = min(t.CompactAt, contextWindow-1)
+	t.CompactAt = min(t.CompactAt, int(a.service.contextWindow)-1)
 	a.tuning.Store(&t)
 	return nil
 }
@@ -122,7 +128,7 @@ func (a *Adapter) Server() domain.Server {
 }
 
 func (a *Adapter) Name() string {
-	return Name
+	return a.service.Name
 }
 
 func (a *Adapter) Effort() string {
@@ -131,7 +137,7 @@ func (a *Adapter) Effort() string {
 
 func (a *Adapter) SetEffort(level string) error {
 	if level != "" {
-		if p := wire.EffortProblem(Efforts, level); p != "" {
+		if p := wire.EffortProblem(a.service.Efforts, level); p != "" {
 			return errors.New("it " + p)
 		}
 	}
@@ -146,7 +152,7 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 	}
 	if !a.tuning.Load().AutoCompactOff {
 		resp.CompactAt = int64(a.tuning.Load().CompactAt)
-		if fits := contextWindow - int64(req.MaxOutputTokens); fits > 0 {
+		if fits := a.service.contextWindow - int64(req.MaxOutputTokens); fits > 0 {
 			resp.CompactAt = min(resp.CompactAt, fits)
 		}
 	}
@@ -168,7 +174,7 @@ func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string)
 	if err != nil {
 		return domain.Response{}, fmt.Errorf("encoding the compaction summary: %w", err)
 	}
-	resp.Message = domain.Message{Role: domain.RoleAssistant, Blocks: []domain.Block{{Kind: domain.BlockOpaque, Provider: domain.ProviderData{Provider: Name, Raw: raw}}}}
+	resp.Message = domain.Message{Role: domain.RoleAssistant, Blocks: []domain.Block{{Kind: domain.BlockOpaque, Provider: domain.ProviderData{Provider: a.service.Name, Raw: raw}}}}
 	resp.Stop = domain.StopReason{Kind: domain.StopCompacted, Raw: compactionMarker}
 	resp.Usage.Compactions = 1
 	resp.Summary = summary
