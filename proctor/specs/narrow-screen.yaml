@@ -929,7 +929,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0 }
 
   - id: nw-13-file-list-keys-drop-whole-parts
-    name: "at 40 columns the line under the @ list drops Esc closes whole and keeps the count and Tab completes"
+    name: "at 34 columns the line under the @ list drops Esc closes whole and keeps the count and Tab completes"
     steps:
       - id: files
         do: zest.run
@@ -959,7 +959,7 @@ scenarios:
           equal: { $.started: true }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-in, "s-${run.id}", "40", "8", "nw13-${run.id}"] }
+        with: { command: tmux, args: [start-in, "s-${run.id}", "34", "8", "nw13-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: ready
@@ -980,7 +980,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› @\n▸ alpha\.txt\n(  [a-z.]+\n)?  [1-3] more · Tab completes\n─{40}\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› @\n▸ alpha\.txt\n(  [a-z.]+\n)?  [1-3] more · Tab completes\n─{34}\n.*' }
       - id: widen
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "60", "8"] }

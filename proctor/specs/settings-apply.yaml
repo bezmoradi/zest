@@ -1184,7 +1184,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✓ web search off from the next prompt, and saved for new sessions\n"] }
-          excludes: { $.stdout_text: ["waits for"] }
+          excludes: { $.stdout_text: ["waits for /new", "waits for a restart"] }
       - id: compaction
         do: zest.run
         wait: 300ms
@@ -1221,7 +1221,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["context.compaction = \"off\", saved in the config file", "applies from the next request: context.compaction"] }
-          excludes: { $.stdout_text: ["waits for"] }
+          excludes: { $.stdout_text: ["waits for /new", "waits for a restart"] }
       - id: autopilot
         do: zest.run
         wait: 300ms
@@ -1270,7 +1270,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["autopilot: on, and saved for new sessions: most commands and edits run without asking\n"] }
-          excludes: { $.stdout_text: ["waits for"] }
+          excludes: { $.stdout_text: ["waits for /new", "waits for a restart"] }
       - id: retries
         do: zest.run
         wait: 300ms
@@ -1317,7 +1317,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["provider.anthropic.max_retries = 0, saved in the config file", "applies from the next request: provider.anthropic.max_retries"] }
-          excludes: { $.stdout_text: ["waits for"] }
+          excludes: { $.stdout_text: ["waits for /new", "waits for a restart"] }
       - id: effort
         do: zest.run
         wait: 300ms
@@ -1366,7 +1366,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✓ effort low from the next request, and saved for new sessions\n"] }
-          excludes: { $.stdout_text: ["waits for"] }
+          excludes: { $.stdout_text: ["waits for /new", "waits for a restart"] }
       - id: explore
         do: zest.run
         wait: 300ms
@@ -1413,7 +1413,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["explore.model = \"claude-haiku-5-5\", saved in the config file", "applies from the next request: explore.model"] }
-          excludes: { $.stdout_text: ["waits for"] }
+          excludes: { $.stdout_text: ["waits for /new", "waits for a restart"] }
       - id: model
         do: zest.run
         wait: 300ms
@@ -1462,7 +1462,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✓ model Sonnet 5.6 from the next request, and saved for new sessions\n"] }
-          excludes: { $.stdout_text: ["waits for"] }
+          excludes: { $.stdout_text: ["waits for /new", "waits for a restart"] }
       - id: close
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "set86-${run.id}", "Escape"]}

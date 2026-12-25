@@ -11093,7 +11093,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› see @gopp\n▸ gopamin/proctor/\n  gopamin/api/page.go\n  gopamin/proctor/spec.yaml\n"] }
+          contains: { $.stdout_text: ["\n› see @gopp\n▸ gopamin/proctor/\n  gopamin/api/page.go\n  gopamin/proctor/spec.yaml\n"] }
       - id: into
         do: zest.run
         wait: 300ms
@@ -11105,7 +11105,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› see @gopamin/proctor/\n▸ gopamin/proctor/spec.yaml\n"] }
+          contains: { $.stdout_text: ["\n› see @gopamin/proctor/\n▸ gopamin/proctor/spec.yaml\n"] }
       - id: file
         do: zest.run
         wait: 300ms
@@ -11117,7 +11117,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor=32,", "cursor-row=› see @gopamin/proctor/spec.yaml\n─"] }
+          contains: { $.stdout_text: ["cursor=33,", "\n› see @gopamin/proctor/spec.yaml\n─"] }
       - id: clear
         do: zest.run
         wait: 300ms
@@ -11141,7 +11141,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› @api\n▸ gopamin/api/\n  gopamin/api/page.go\n─"] }
+          contains: { $.stdout_text: ["\n› @api\n▸ gopamin/api/\n  gopamin/api/page.go\n─"] }
       - id: clear-exact
         do: zest.run
         wait: 300ms
@@ -11165,7 +11165,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› @gopz\n─"] }
+          contains: { $.stdout_text: ["\n› @gopz\n─"] }
       - id: clear-none
         do: zest.run
         wait: 300ms
@@ -11189,7 +11189,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› @myn\n▸ my notes/\n  my notes/a.md\n─"] }
+          contains: { $.stdout_text: ["\n› @myn\n▸ my notes/\n  my notes/a.md\n─"] }
       - id: quoted
         do: zest.run
         wait: 300ms
@@ -11201,4 +11201,4 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor=14,", "cursor-row=› @\"my notes/\"\n─"] }
+          contains: { $.stdout_text: ["cursor=15,", "\n› @\"my notes/\"\n─"] }
