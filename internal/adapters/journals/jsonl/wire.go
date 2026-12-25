@@ -52,6 +52,7 @@ type wireEntry struct {
 	Note        string         `json:"note,omitzero"`
 	FromZest    bool           `json:"from_zest,omitzero"`
 	ShellEnded  bool           `json:"shell_ended,omitzero"`
+	Effort      string         `json:"effort,omitzero"`
 	Images      []wireImage    `json:"images,omitzero"`
 	Blocks      []wireBlock    `json:"blocks,omitzero"`
 	Stop        *wireStop      `json:"stop,omitzero"`

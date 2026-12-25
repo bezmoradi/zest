@@ -70,6 +70,7 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordExtensionIO:     true,
 	domain.RecordBuilderStarted:  true,
 	domain.RecordThinkingDropped: true,
+	domain.RecordEffort:          true,
 }
 
 var reviewOutcomes = map[string]bool{"finished": true, "stopped": true, "failed": true, "limit": true}
@@ -423,6 +424,8 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 			return nil, err
 		}
 		w.System, w.Tools = e.System, tools
+	case domain.RecordEffort:
+		w.Effort = e.Effort
 	case domain.RecordThinkingDropped:
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		result, err := encodeResult(e.Result)
@@ -982,6 +985,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, err
 		}
 		e.System, e.Tools = w.System, tools
+	case domain.RecordEffort:
+		if w.Effort == "" {
+			return domain.Entry{}, errors.New("an effort record without its effort")
+		}
+		e.Effort = w.Effort
 	case domain.RecordThinkingDropped:
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		r, err := decodeResult(w.Result)

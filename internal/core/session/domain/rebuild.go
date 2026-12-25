@@ -33,6 +33,7 @@ type Resumed struct {
 	EmptyBuilds                  map[int]bool
 	Context                      int64
 	ContextFrom                  int
+	Effort                       conversation.Effort
 	PendingReview                string
 	PendingUndo                  string
 	Undoable                     []Undoable
@@ -101,6 +102,7 @@ func (r *Resumed) compacted(e Entry) error {
 	}
 	r.ToldBefore = r.ToldBefore.After(r.History[r.ContextFrom:summarized])
 	r.ContextFrom = len(r.History)
+	r.Effort.Start = r.Effort.Top
 	r.NoUserMessageSinceCompaction = true
 	r.DropThinking = false
 	return nil
@@ -148,7 +150,12 @@ func (t *turn) pending() []PendingCall {
 }
 
 func Rebuild(entries []Entry) (Resumed, error) {
-	r := Resumed{Unknown: unsureActions(entries)}
+	r := Resumed{Unknown: unsureActions(entries), Effort: conversation.Effort{Start: conversation.EffortDefault}}
+	model, answeredBy, answered := "", "", false
+	settleEffort := func() {
+		r.Effort = r.Effort.After(r.History[r.ContextFrom:], answered && answeredBy == model)
+		answeredBy, answered = model, true
+	}
 	var open *turn
 	actions := map[string]Action{}
 	tries, summaries := map[string]int{}, map[string]int{}
@@ -248,6 +255,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				return Resumed{}, err
 			}
 			begunRun = e.RunID
+			settleEffort()
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
 			r.measure(e.Assistant)
 			if !e.Assistant.Kept {
@@ -271,6 +279,13 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 		case RecordBuilderStarted:
 			r.System, r.Tools = e.System, e.Tools
+		case RecordModelChanged:
+			model = e.Model
+		case RecordEffort:
+			if len(r.History) == 0 || !r.History[len(r.History)-1].SaysSomethingNew() {
+				return Resumed{}, fmt.Errorf("%w: record %d (%s) doesn't follow a user message", ErrDamaged, e.Seq, e.Type)
+			}
+			r.History[len(r.History)-1].Effort = e.Effort
 		case RecordThinkingDropped:
 			r.DropThinking = true
 		case RecordUsage:
@@ -329,6 +344,9 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	r.Pending = append(r.Pending, nested.running()...)
 	r.Undoable, r.Unfinished = undo.result()
 	r.Undone, r.PassedOver = undo.undone, undo.passed
+	if answeredBy != model {
+		r.Effort.Top = ""
+	}
 	if err := r.rebuildBuilder(builder, restartedAt); err != nil {
 		return Resumed{}, err
 	}

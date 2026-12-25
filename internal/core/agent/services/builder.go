@@ -296,6 +296,7 @@ func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, er
 		cfg.LastEnd = resumed.LastEnd
 		cfg.ContextUsed = resumed.Context
 		cfg.ContextFrom = resumed.ContextFrom
+		cfg.Effort = resumed.Effort
 		cfg.DropThinking = resumed.DropThinking
 		cfg.ToldBefore = resumed.ToldBefore
 		cfg.System, cfg.Tools = resumed.System, resumed.Tools

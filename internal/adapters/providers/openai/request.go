@@ -87,6 +87,11 @@ type allowedTools struct {
 	Tools []functionName `json:"tools"`
 }
 
+type configurationUpdate struct {
+	Type      string    `json:"type"`
+	Reasoning reasoning `json:"reasoning"`
+}
+
 type compactionData struct {
 	Type    string `json:"type"`
 	Summary string `json:"summary"`
@@ -109,6 +114,14 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	if req.MaxOutputTokens <= 0 {
 		return nil, errors.New("the output token limit must be positive")
 	}
+	effort := opts.effort
+	switch {
+	case req.Effort == (domain.Effort{}):
+	case opts.features[featureEffort]:
+		effort, opts.effortChanges = domain.NamedEffort(req.Effort.Top, ""), domain.EffortChanges(req.Messages, defaultEffort)
+	default:
+		effort = domain.NamedEffort(domain.EffortNow(req.Messages, req.Effort.Start), "")
+	}
 	input, err := convert(req.System, req.Messages, opts)
 	if err != nil {
 		return nil, err
@@ -123,8 +136,8 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		Include:         []string{"reasoning.encrypted_content"},
 		Stream:          true,
 	}
-	if opts.effort != "" {
-		body.Reasoning = &reasoning{Effort: opts.effort}
+	if effort != "" {
+		body.Reasoning = &reasoning{Effort: effort}
 	}
 	if len(req.Tools) > 0 {
 		body.Tools = make([]any, 0, len(req.Tools)+1)
@@ -196,12 +209,15 @@ func convert(system string, messages []domain.Message, opts bodyOptions) ([]any,
 	if start >= 0 {
 		out = append(out, inputMessage{Role: "user", Content: summaryLead + summary})
 	}
-	for _, m := range messages {
+	for i, m := range messages {
 		switch m.Role {
 		case domain.RoleUser:
 			converted, err := userMessages(m)
 			if err != nil {
 				return nil, err
+			}
+			if level, ok := opts.effortChanges[start+1+i]; ok {
+				converted = slices.Insert(converted, len(converted)-1, any(configurationUpdate{Type: featureEffort, Reasoning: reasoning{Effort: level}}))
 			}
 			out = append(out, converted...)
 		case domain.RoleAssistant:

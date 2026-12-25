@@ -1696,7 +1696,7 @@ scenarios:
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
 
   - id: apo-26-tool-change-refused
-    name: "an endpoint that refuses the tool-change beta header gets the request once: compaction stays on, the error names a new session and turning web access back on, and with it back on the session goes on without that header"
+    name: "an endpoint that refuses the tool-change beta header gets a request that does not need the header again without it; one that needs it goes out once: compaction stays on, the error names a new session and turning web access back on, and with it back on the session goes on without that header"
     steps:
       - id: state
         do: zest.run
@@ -1706,7 +1706,7 @@ scenarios:
       - id: answer
         do: anthropic.respond
         as: answers
-        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "Unexpected value(s) `inline-tools-2026-09-15` for the `anthropic-beta` header."}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
+        with: {"route": "messages", "answers": [{"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "Unexpected value(s) `inline-tools-2026-09-15` for the `anthropic-beta` header."}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "One ${run.id}."}]}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "Unexpected value(s) `inline-tools-2026-09-15` for the `anthropic-beta` header."}}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "Unexpected value(s) `inline-tools-2026-09-15` for the `anthropic-beta` header."}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 2.", "signature": "sig-2-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
         expect: {"equal": {"$.active": true}}
         save: {"mark": "$.last_seq"}
       - id: first
@@ -1740,7 +1740,7 @@ scenarios:
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"contains": {"$.entries[1].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[2].headers.anthropic-beta[0]": "compact-2026-01-12"}, "excludes": {"$.entries[2].headers.anthropic-beta[0]": "inline-tools"}, "equal": {"$.count": 3, "$.unmatched": 0}}
+        expect: {"contains": {"$.entries[0].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[1].headers.anthropic-beta[0]": "compact-2026-01-12", "$.entries[2].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[3].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[4].headers.anthropic-beta[0]": "compact-2026-01-12"}, "excludes": {"$.entries[1].headers.anthropic-beta[0]": "inline-tools", "$.entries[4].headers.anthropic-beta[0]": "inline-tools"}, "equal": {"$.count": 5, "$.unmatched": 0}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "apo26-${run.id}/sessions", "depth": 1}
@@ -3923,7 +3923,7 @@ scenarios:
         expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.model": "claude-opus-4-7"}, "length": {"$.entries[0].body.messages": 2}, "excludes": {"$.entries[0].body.tools": ["web_search", "web_fetch"]}, "contains": {"$.entries[0].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}}
 
   - id: apo-54-refused-header-keeps-compaction-on
-    name: "when an endpoint refuses the beta headers after web access was switched off, and also without the one for compaction, automatic compaction stays on for the next request"
+    name: "when an endpoint refuses the beta headers after web access was switched off, also without the ones the request does not need, and also without the one for compaction, automatic compaction stays on for the next request"
     steps:
       - id: state
         do: zest.run
@@ -3954,7 +3954,7 @@ scenarios:
       - id: answer
         do: anthropic.respond
         as: answers
-        with: {"route": "messages", "answers": [{"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "invalid beta flag"}}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "invalid beta flag"}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
+        with: {"route": "messages", "answers": [{"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "invalid beta flag"}}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "invalid beta flag"}}}, {"status": 400, "json": {"type": "error", "error": {"type": "invalid_request_error", "message": "invalid beta flag"}}}, {"anthropic": {"content": [{"thinking": {"text": "Thought 1.", "signature": "sig-1-${run.id}"}}, {"text": "Three ${run.id}."}]}}]}
         expect: {"equal": {"$.active": true}}
         save: {"mark": "$.last_seq"}
       - id: server
@@ -4002,7 +4002,7 @@ scenarios:
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 3, "$.unmatched": 0, "$.entries[2].body.context_management.edits[0].type": "compact_20260112"}, "contains": {"$.entries[0].headers.anthropic-beta[0]": ["compact-2026-01-12", "inline-tools-2026-09-15"], "$.entries[1].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[2].headers.anthropic-beta[0]": "compact-2026-01-12"}, "excludes": {"$.entries[1].headers.anthropic-beta[0]": "compact-2026-01-12"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0, "$.entries[3].body.context_management.edits[0].type": "compact_20260112"}, "contains": {"$.entries[0].headers.anthropic-beta[0]": ["compact-2026-01-12", "inline-tools-2026-09-15"], "$.entries[1].headers.anthropic-beta[0]": ["compact-2026-01-12", "inline-tools-2026-09-15"], "$.entries[2].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[3].headers.anthropic-beta[0]": "compact-2026-01-12"}, "excludes": {"$.entries[2].headers.anthropic-beta[0]": "compact-2026-01-12"}}
 
   - id: apo-55-fork-keeps-the-start-day
     name: "a fork from before the first prompt tells the model the new date when its system prompt names an earlier day, though its first record is from today"

@@ -49,8 +49,9 @@ type outputConfig struct {
 }
 
 type apiMessage struct {
-	Role    string           `json:"role"`
-	Content []jsontext.Value `json:"content"`
+	Role         string           `json:"role"`
+	Content      []jsontext.Value `json:"content"`
+	OutputConfig *outputConfig    `json:"output_config,omitzero"`
 }
 
 type compactTrigger struct {
@@ -89,13 +90,16 @@ type apiRequest struct {
 }
 
 type bodyOptions struct {
-	system    cacheControl
-	messages  cacheControl
-	effort    string
-	compactAt int
-	autoEdit  bool
-	summarize bool
-	focus     string
+	system            cacheControl
+	messages          cacheControl
+	effort            string
+	effortInPlace     bool
+	compactAt         int
+	autoEdit          bool
+	withoutCompaction bool
+	summarize         bool
+	focus             string
+	without           map[string]bool
 }
 
 type textBlock struct {
@@ -157,8 +161,10 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	if req.System != "" {
 		body.System = []systemBlock{{Type: "text", Text: req.System, CacheControl: opts.system}}
 	}
-	if opts.effort != "" {
-		body.OutputConfig = &outputConfig{Effort: opts.effort}
+	messages := viewed(req, opts)
+	effort := planEffort(req, messages, opts)
+	if effort.top != "" {
+		body.OutputConfig = &outputConfig{Effort: effort.top}
 	}
 	switch {
 	case opts.summarize:
@@ -184,7 +190,6 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	if plan.declared && len(body.Tools) > 0 {
 		body.Tools = append(body.Tools, webTools()...)
 	}
-	messages := withoutAbandonedCalls(view(req.Messages), !opts.summarize)
 	body.Messages = make([]apiMessage, 0, len(messages))
 	for i, m := range messages {
 		m = sendable(m)
@@ -203,6 +208,9 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 			}
 			body.Messages = append(body.Messages, system)
 		}
+		if level, ok := effort.after[i]; ok {
+			body.Messages = append(body.Messages, effortChange(level))
+		}
 	}
 	if err := markPreviousEnd(body.Messages, opts.messages); err != nil {
 		return nil, err
@@ -212,6 +220,10 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		return nil, fmt.Errorf("encoding the request: %w", err)
 	}
 	return out, nil
+}
+
+func viewed(req domain.Request, opts bodyOptions) []domain.Message {
+	return withoutAbandonedCalls(view(req.Messages), !opts.summarize)
 }
 
 func mismatchBehavior(req domain.Request) string {

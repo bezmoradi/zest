@@ -49,6 +49,7 @@ const (
 	RecordExtensionIO         RecordType = "extension_io"
 	RecordBuilderStarted      RecordType = "builder_started"
 	RecordThinkingDropped     RecordType = "thinking_dropped"
+	RecordEffort              RecordType = "effort"
 )
 
 const (
@@ -91,6 +92,7 @@ type Entry struct {
 	Mode         conversation.Mode
 	Web          conversation.WebSwitch
 	ShellEnded   bool
+	Effort       string
 	Images       []conversation.Image
 	Assistant    Assistant
 	CallID       string

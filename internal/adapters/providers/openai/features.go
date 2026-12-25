@@ -13,15 +13,20 @@ import (
 const (
 	featureBreakpoint   = "prompt_cache_breakpoint"
 	featureAllowedTools = "allowed_tools"
+	featureEffort       = "configuration_update"
+
+	defaultEffort = "medium"
 )
 
-var features = []string{featureBreakpoint, featureAllowedTools}
+var features = []string{featureBreakpoint, featureAllowedTools, featureEffort}
 
 type bodyOptions struct {
 	effort    string
 	extra     []inputMessage
 	summarize bool
 	features  map[string]bool
+
+	effortChanges map[int]string
 }
 
 func (a *Adapter) usable(model string) map[string]bool {
@@ -53,6 +58,7 @@ func (a *Adapter) exchange(ctx context.Context, req domain.Request, opts bodyOpt
 			for _, feature := range without {
 				a.refused.Store(feature, true)
 			}
+			r.resp.EffortResent = !opts.features[featureEffort] && req.Effort != (domain.Effort{}) && domain.EffortJustChanged(req.Messages)
 			return r.resp, nil
 		}
 		feature, pe := refusedFeature(err, body)

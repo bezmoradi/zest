@@ -39,6 +39,7 @@ type Request struct {
 	NoToolUse       bool
 	Web             bool
 	Brief           bool
+	Effort          Effort
 	DropThinking    bool
 	Measured        Measured
 	Trace           TraceScope
@@ -95,6 +96,7 @@ type Response struct {
 	Model            string
 	CompactAt        int64
 	CompactionFailed bool
+	EffortResent     bool
 	Summary          string
 	Web              []WebCall
 }

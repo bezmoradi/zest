@@ -11,6 +11,8 @@ func (rn *run) startAt(m conversation.Message, leftOut int) {
 	rn.mu.Lock()
 	defer rn.mu.Unlock()
 	rn.toldBefore = rn.toldBefore.After(rn.messages[:len(rn.messages)-leftOut])
+	rn.effort, rn.effortModel = rn.effortLevels(), rn.cfg.Model
+	rn.effort.Start = rn.effort.Top
 	rn.cfg.WebDeclared = conversation.WebAtStart(rn.messages, rn.cfg.WebDeclared)
 	rn.messages = []conversation.Message{m}
 	rn.measuredLen = 1

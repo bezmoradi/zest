@@ -93,6 +93,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 - With OpenAI, an answer you stop costs what it did, not several times more: OpenAI reports no usage for it, so Zest counts the part of the conversation the last finished request sent as read from the prompt cache, the rest by its length, and an image by its size in pixels instead of the length of its file.
 - With OpenAI, the system prompt ends with a cache breakpoint, so a new session in the same project, and the first request after a compaction, can read the prompt and the tools from the prompt cache.
 - With OpenAI, turning web access off or on again no longer makes the next request read the whole conversation at full price: the tool list stays the same, and Zest names the tools the model may call.
+- `/effort`, the same setting in `/settings`, `--effort` on a resumed session and an editor's effort option no longer make the next request read the whole conversation at full price: with the models Zest lists, the new level goes into the conversation with your next message. With another model or an endpoint that refuses this, Zest says that the request cost more. A level chosen while Zest works now applies from your next message, not in the middle of the run.
+- With Anthropic, `/compact`, a compaction Zest asks for by itself and turning web access off no longer change the request's beta headers, which could make the API miss its prompt cache: Zest sends them from the first request, and goes on without one that an endpoint refuses.
 
 ## 0.5.1 (2026-12-24)
 

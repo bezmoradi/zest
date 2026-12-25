@@ -55,11 +55,12 @@ func (rn *run) nudgeNotesIfDue() bool {
 		return false
 	}
 	rn.messages = append(rn.messages, conversation.UserMessage(session.NotesNudge, nil))
-	rn.notesNudged = true
+	rn.notesNudged, rn.nudgePending = true, true
 	return true
 }
 
 func (rn *run) settleNudge(sent bool) error {
+	rn.nudgePending = false
 	if !sent {
 		rn.messages = rn.messages[:len(rn.messages)-1]
 		rn.notesNudged = false

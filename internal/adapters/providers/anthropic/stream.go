@@ -31,13 +31,15 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 	vs := readView(req.Messages)
 	withoutIt := a.compactionOff.Load()
 	auto := !withoutIt && (!a.tuning.Load().AutoCompactOff || vs.holds)
-	resp, code, err := a.sendCode(ctx, req, a.streamOptions(req, auto, vs.onDemand), a.streamBetas(auto, vs.onDemand), onText)
+	resp, code, err := a.exchange(ctx, req, a.streamOptions(req, auto, vs.onDemand), onText)
 	var pe *domain.ProviderError
 	if err != nil && auto && !vs.onDemand && errors.As(err, &pe) && compactionRejected(pe, code) {
 		withoutIt = true
 		a.trace(req.Trace, "decision", "decision", "send again without compaction", "reason", "the API endpoint refused a request that allows compaction", "status", pe.Status)
 		a.logger.Warn(ctx, "the API endpoint refused a request that allows compaction; sending it again without", "status", pe.Status, "request_id", pe.RequestID)
-		resp, _, err = a.sendCode(ctx, req, a.streamOptions(req, false, vs.onDemand), a.streamBetas(false, vs.onDemand), onText)
+		again := a.streamOptions(req, false, vs.onDemand)
+		again.withoutCompaction = true
+		resp, _, err = a.exchange(ctx, req, again, onText)
 		if err == nil {
 			a.compactionOff.Store(true)
 		}
@@ -61,23 +63,7 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 
 func (a *Adapter) streamOptions(req domain.Request, auto, onDemand bool) bodyOptions {
 	cache := a.cacheFor(req)
-	return bodyOptions{system: cache, messages: cache, effort: a.Effort(), compactAt: a.trigger(req.Model), autoEdit: auto && !onDemand}
-}
-
-func (a *Adapter) streamBetas(auto, onDemand bool) string {
-	var features []string
-	if auto && !onDemand {
-		features = append(features, betaCompactAuto)
-	}
-	if onDemand {
-		features = append(features, betaCompactNow)
-	}
-	return betaHeader(features...)
-}
-
-func (a *Adapter) send(ctx context.Context, req domain.Request, opts bodyOptions, betas string, onText domain.OnText) (domain.Response, error) {
-	resp, _, err := a.sendCode(ctx, req, opts, betas, onText)
-	return resp, err
+	return bodyOptions{system: cache, messages: cache, compactAt: a.trigger(req.Model), autoEdit: auto && !onDemand}
 }
 
 func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOptions, betas string, onText domain.OnText) (domain.Response, string, error) {
@@ -89,9 +75,6 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 	}
 	toolSwitch := toolSwitchOf(req)
-	if toolSwitch != domain.ToolsUnswitched {
-		betas += "," + betaToolChanges
-	}
 	key, err := a.keys.Load(ctx)
 	if err != nil {
 		if ctx.Err() != nil {

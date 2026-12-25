@@ -106,6 +106,7 @@ type Config struct {
 	LastActivity          time.Time
 	Forked                bool
 	ContextFrom           int
+	Effort                conversation.Effort
 	ParentCallID          string
 	NeverAsks             string
 	PendingReview         string
@@ -199,6 +200,8 @@ type Runner struct {
 	measuring        sync.Mutex
 	parent           *Runner
 	changedTools     *changedTools
+	effort           conversation.Effort
+	effortModel      string
 	measured         conversation.Measured
 	lent             *domain.Budget
 	worked           atomic.Bool
@@ -265,6 +268,10 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		builderUndo:      cfg.BuilderUndo,
 		lastPolicy:       cfg.LastPolicy,
 		changedTools:     newChangedTools(cfg.ChangedTools),
+		effort:           conversation.Effort{Start: cmp.Or(cfg.Effort.Start, conversation.EffortDefault), Top: cfg.Effort.Top},
+	}
+	if cfg.Effort.Top != "" {
+		r.effortModel = cfg.Model
 	}
 	r.worked.Store(cfg.Worked)
 	r.reviewRan.Store(cfg.ReviewRan)
@@ -278,6 +285,7 @@ type run struct {
 	budget           *domain.Budget
 	repeats          *domain.RepeatWatch
 	maxOutputTokens  int
+	nudgePending     bool
 	noChannel        int
 	unasked          []domain.Unasked
 	checkHooks       []domain.Hook
@@ -637,6 +645,9 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		if rn.ctx.Err() != nil {
 			return conversation.Response{}, domain.CancelledEnd(), false
 		}
+		if err := rn.tellEffort(); err != nil {
+			return conversation.Response{}, journalEnd(err), false
+		}
 		req := conversation.Request{
 			Model:           rn.cfg.Model,
 			System:          rn.cfg.System,
@@ -646,6 +657,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			NoToolUse:       kind == summaryRequest,
 			Web:             rn.cfg.WebDeclared,
 			Brief:           rn.cfg.Brief,
+			Effort:          rn.effortLevels(),
 			DropThinking:    rn.dropThinking,
 			Measured:        rn.measured,
 			Trace:           rn.scope(),
@@ -659,10 +671,16 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		resp, err := rn.callModel(purpose, req, func() (conversation.Response, error) { return rn.deps.Provider.Stream(rn.ctx, req, rn.emitText) })
 		if err == nil {
 			rn.measured = conversation.Measured{Model: req.Model, Messages: len(req.Messages), Tokens: resp.Usage.Tokens() - resp.Usage.OutputTokens, At: time.Now()}
+			rn.effort, rn.effortModel = req.Effort, req.Model
 			rn.compactAt = resp.CompactAt
 			rn.budget.CountReply()
 			if err := rn.countUsage(resp.Usage); err != nil {
 				return conversation.Response{}, outputError(err), false
+			}
+			if resp.EffortResent {
+				if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: effortResentNotice}); err != nil {
+					return conversation.Response{}, outputError(err), false
+				}
 			}
 			return resp, domain.RunEnd{}, true
 		}

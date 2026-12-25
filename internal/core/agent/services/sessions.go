@@ -241,6 +241,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		LastEnd:               sess.State.LastEnd,
 		ContextUsed:           sess.State.Context,
 		ContextFrom:           sess.State.ContextFrom,
+		Effort:                sess.State.Effort,
 		PendingReview:         pendingReview(sess.State.PendingReview),
 		PendingUndo:           sess.State.PendingUndo,
 		Undoable:              sess.State.Undoable,
