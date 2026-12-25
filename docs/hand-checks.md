@@ -840,11 +840,39 @@ Proctor's simulator stands in for the model list in `wl-07` to `wl-09`; only the
 - Steps: with a fresh `ZEST_HOME`, write `[provider]` `name = "openai"` to its config file, export `OPENAI_API_KEY`, run `zest --print "list the files here, then read README.md"` in a small project, then `zest --print --effort high "say hi"`, then `/compact` in an interactive session with some history
 - Expected: each run finishes without an API error; no run says the model isn't in Zest's price table, also when the `model` in OpenAI's replies is a dated ID such as `gpt-6.2-sol-2026-11-01` (`zest --print --output jsonl` shows it in the `usage` records' `price_assumed: false`); the cost Zest shows matches OpenAI's usage page for those requests within a cent; `/compact` says the conversation was compacted and the next answer still knows the earlier task
 
+### HC-390: Gemini's whole loop against the real API
+
+The `gm-` scenarios answer with text written from Google's documentation and recordings; only the real API shows that it takes what Zest sends.
+
+- Steps, with your own paid key: with a fresh `ZEST_HOME`, set `provider.name = "gemini"`, export `GEMINI_API_KEY`, and in a small git project with a PNG screenshot run `zest --trace`. Ask it to read a file and then the screenshot and say what both show; then send a second prompt that refers to the first; then `/compact`, and ask what you did so far. Quit, `zest --continue`, and ask once more. Do the same with `/model gemini-4-neon`.
+- Expected: no request fails; the second turn and the one after `--continue` aren't refused for a missing or wrong signature; the model describes the screenshot, so the image inside the tool result arrived; no answer is reported as empty.
+
+### HC-391: Parallel calls in Gemini's stream
+
+No recording shows several calls in one answer of the Interactions API.
+
+- Steps, as in HC-390: ask "Read a.txt, b.txt and c.txt at the same time, in one answer, then compare them". Save the raw stream too, with the same prompt and a `read` function, through `curl -N` on `POST /v1/interactions`.
+- Expected: Zest shows three reads and one answer that names all three contents; in the raw stream every call has its own `step.start` with its own `index` and `id`. When Google numbers them otherwise, keep the stream and correct the adapter and `gm-03` from it.
+
+### HC-392: Gemini takes the stand-in signature
+
+Zest puts the signature Google documents for foreign calls on each call when Google refuses a conversation's signatures.
+
+- Steps: with your own paid key and `curl`, send `POST /v1/interactions` with `store: false` and an `input` of a user step, a `function_call` step with the signature `c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I=` and no thought before it, and its `function_result`.
+- Expected: status 200 and an answer that uses the result.
+
+### HC-393: Gemini's cache and its bill
+
+Google caches by itself and only its answers show how much; the simulator doesn't cache.
+
+- Steps, with a key used for nothing else that day: run a task of at least 10 steps with `gemini-helium` and `--trace`, then one with `gemini-4-carbon`. Read `input_tokens` of each `response` record, which leaves cached input out, and the cost `/status` shows. The next day, compare the costs with the project's cost in Google's billing report.
+- Expected: from the third or fourth request on, most of the input comes from the cache; the sums differ by less than 3 percent. Repeat after January 12, 2027, when input that isn't read from the cache costs more, and note both.
+
 ### HC-331: A day's cost against the provider's own bill
 
 Only the provider knows what it billed. HC-312 compares one short session; a day holds the requests that are easy to miss.
 
-- Steps, with the maintainer's own key, one used for nothing else that day: with a fresh `ZEST_HOME`, work for a few hours with explore helpers, `/review`, a web search, builder mode, a `/compact`, an answer stopped with Ctrl+C halfway, and one retried after the network was switched off in the middle of an answer. Before you quit each session, note the cost `/status` shows. The next day, compare the sum with that key's cost for the day in the Claude Console, which counts days in UTC. Do the same with an OpenAI key and its usage page.
+- Steps, with the maintainer's own key, one used for nothing else that day: with a fresh `ZEST_HOME`, work for a few hours with explore helpers, `/review`, a web search, builder mode, a `/compact`, an answer stopped with Ctrl+C halfway, and one retried after the network was switched off in the middle of an answer. Before you quit each session, note the cost `/status` shows. The next day, compare the sum with that key's cost for the day in the Claude Console, which counts days in UTC. Do the same with an OpenAI key and its usage page, and with a Gemini key as in HC-393.
 - Expected: the two sums differ by less than 3 percent, and what differs is explained by the stopped and the broken answer, which the provider bills up to where they stopped and Zest estimates. Note both sums and the difference.
 
 ### HC-21: Automatic compaction against the real API (CTX-03)
@@ -919,7 +947,7 @@ No scenario sends the interrupt while the summary streams.
 
 ### HC-273: No web tools line for the provider's own endpoint
 
-Every Proctor run points `ANTHROPIC_BASE_URL` or `OPENAI_BASE_URL` at the simulator, so a spec can't send a request to the provider's own endpoint.
+Every Proctor run points `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` and `GOOGLE_GEMINI_BASE_URL` at the simulator, so a spec can't send a request to the provider's own endpoint.
 
 - Steps: with a real key, no `base_url` and no `ANTHROPIC_BASE_URL`, run `zest --print` with `--model claude-no-such-model` so the API answers 400 while web is on; repeat with `provider.name = "openai"` and a made-up `model.id`. Then set `ANTHROPIC_BASE_URL=https://api.anthropic.com` and repeat the first.
 - Expected: each run exits 1 with the API's own message and request ID, and no line about the web tools, including when the variable names the default endpoint.

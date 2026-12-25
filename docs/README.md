@@ -24,6 +24,7 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [The read tool](reference/read.md): how the model reads files and folders, the line and size limits, images, and which reads ask, which don't and which are refused.
 - [The search tool](reference/search.md): how the model finds files by name and text in files, what it skips, its result limits, and which searches ask.
 - [Background shells](reference/background-shells.md): commands the model leaves running, such as a dev server, and how their output is read, capped and stopped.
+- [Google Gemini](reference/gemini.md): using Google's Gemini models, why to use a paid key, their prices and effort levels, and what differs.
 - [OpenAI](reference/openai.md): using OpenAI's models instead of Anthropic's, their prices, and how compaction and effort work with them.
 - [Builder mode](reference/builder.md): the setting that has the main conversation plan and review while one builder makes every change and runs every check, and what the builder keeps of the session's rules.
 - [`/review`](reference/review.md): one adversarial reviewer that tries to break your uncommitted work or your branch, how its serious findings are checked, and the numbered report.

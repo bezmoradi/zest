@@ -149,19 +149,19 @@ Opens the [welcome screen](#the-welcome-screen) on the terminal, for an editor's
 
 `zest` shows it when no API key is set up yet, and `zest acp setup` always does. It asks three things and writes each answer you change, as `zest key set` and `zest config set` would. In its lists Up and Down move, the digits jump to a row, and Enter chooses; Esc goes back a step.
 
-1. **Provider** (`provider.name`): Anthropic or OpenAI, with the one in use selected, Anthropic when none is set. Choosing another one saves it, and removes `model.id` unless it is one of that provider's models. Choosing the one already set writes nothing and shows `(kept)`.
+1. **Provider** (`provider.name`): Anthropic, Google Gemini or OpenAI, with the one in use selected, Anthropic when none is set. Choosing another one saves it, and removes `model.id` unless it is one of that provider's models. Choosing the one already set writes nothing and shows `(kept)`.
 2. **API key.** Type or paste the key and press Enter. The screen shows only `********` and how many characters the key has.
-    - Zest first checks the key with one model-list request (`GET /v1/models`), then stores it: in the provider's key file (`api-key` or `openai-api-key`) with mode 0600, or in the system keychain with `key_source = "keychain"`.
-    - A key the provider refuses (status 401) shows `✗ Anthropic refused this key`, empties the field and stores nothing. A key with a space or a control character is refused too.
+    - Zest first checks the key with one model-list request (`GET /v1/models`, or `GET /v1beta/models` for Google), then stores it: in the provider's key file (`api-key`, `gemini-api-key` or `openai-api-key`) with mode 0600, or in the system keychain with `key_source = "keychain"`.
+    - A key the provider refuses (status 401, or Google's 400 for a wrong key) shows `✗ Anthropic refused this key`, empties the field and stores nothing. A key with a space or a control character is refused too.
     - When the check can't finish, such as with no network, no answer within 10 seconds, another error status, or a gateway with no model list, the key is stored anyway, with `! API key  stored in the key file, not checked` and the reason.
     - When a key is already set, Enter on an empty field keeps it, without a check. When `key_source` is `env`, this step is skipped and the key is left to you.
-3. **Default model** (`model.id`): the provider's models with a word on each. Claude Opus 5.6 is preselected for Anthropic and GPT-6.2 Sol for OpenAI. Choosing the model already set writes nothing, unless the provider changed on this screen.
+3. **Default model** (`model.id`): the provider's models with a word on each. Claude Opus 5.6 is preselected for Anthropic, Gemini Helium for Google and GPT-6.2 Sol for OpenAI. Choosing the model already set writes nothing, unless the provider changed on this screen.
 
 It ends with what it set, the spending limit, effort and theme in use, and that `/settings` changes them. Ctrl+C stops it with exit code 130: what it already wrote stays, and nothing more is written.
 
 ## `zest key`
 
-Zest reads the API key from the provider's own key file in the config folder, `api-key`, or `openai-api-key` when `provider.name` is `openai`, if that file exists, else from the provider's variable: `$ANTHROPIC_API_KEY`, or `$OPENAI_API_KEY`. `key_source` in the config file makes it use only the source it names ([The API key](keys.md)).
+Zest reads the API key from the provider's own key file in the config folder, `api-key` for Anthropic, `gemini-api-key` for Google Gemini or `openai-api-key` for OpenAI, if that file exists, else from the provider's variable: `$ANTHROPIC_API_KEY`, `$GEMINI_API_KEY` or `$OPENAI_API_KEY`. `key_source` in the config file makes it use only the source it names ([The API key](keys.md)).
 
 | Command | What it does |
 |---|---|
@@ -432,7 +432,7 @@ A value is checked and saved exactly as `zest config set` does it: one the confi
 | Updates and telemetry | Telemetry headers | `telemetry.headers` |
 | Updates and telemetry | Update check | `updates.check` |
 
-`<name>` is the provider in use, `anthropic` or `openai`. Telemetry headers are secret, so Zest shows only their names, and you change them in the file by hand. The allowlist, hooks, extensions, MCP servers and command tools aren't settings but lists: [`/permissions`](#in-the-session), [`/hooks`](#in-the-session), [`/extensions`](#in-the-session) and `zest config add` change those.
+`<name>` is the provider in use, `anthropic`, `gemini` or `openai`. Telemetry headers are secret, so Zest shows only their names, and you change them in the file by hand. The allowlist, hooks, extensions, MCP servers and command tools aren't settings but lists: [`/permissions`](#in-the-session), [`/hooks`](#in-the-session), [`/extensions`](#in-the-session) and `zest config add` change those.
 
 Some settings can also change for this session only ([Session-only or saved](#session-only-or-saved)), or do more than write their key:
 
@@ -900,6 +900,8 @@ A process a `bash` call leaves running with `&`, also under `nohup`, is stopped 
 | `ANTHROPIC_BASE_URL` | Send Anthropic model requests to this endpoint instead of `https://api.anthropic.com`, under the rules of `provider.anthropic.base_url`. Zest shows the endpoint at startup when it isn't the default. |
 | `OPENAI_API_KEY` | The OpenAI API key, when `provider.name` is `openai` and there is no key file `openai-api-key`. `provider.openai.api_key_env` names another variable. Zest removes it from every command's environment, whichever provider is in use. |
 | `OPENAI_BASE_URL` | Send OpenAI model requests to this endpoint instead of `https://api.openai.com/v1`, under the rules of `provider.openai.base_url`. |
+| `GEMINI_API_KEY` | The Gemini API key, when `provider.name` is `gemini` and there is no key file `gemini-api-key`. `provider.gemini.api_key_env` names another variable. Zest removes it from every command's environment, whichever provider is in use. |
+| `GOOGLE_GEMINI_BASE_URL` | Send Gemini model requests to this endpoint instead of `https://generativelanguage.googleapis.com`, under the rules of `provider.gemini.base_url`. |
 | `ZEST_HOME` | An absolute path; Zest keeps its config and state there instead of the standard folders. Zest refuses to start a session whose root is that folder or holds it ([Where Zest keeps its files](files.md)). |
 | `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | Move the config folder to `$XDG_CONFIG_HOME/zest` and the state folder to `$XDG_STATE_HOME/zest`, on Linux and macOS, when `ZEST_HOME` isn't set. Zest refuses to start a session whose root is the folder either one puts there or holds it ([Where Zest keeps its files](files.md)). |
 | `CI`, `GITHUB_ACTIONS` | When either is set, the release check is off and `zest update` refuses to run. |
@@ -918,7 +920,7 @@ A process a `bash` call leaves running with `&`, also under `nohup`, is stopped 
 
 ### The environment of the commands Zest runs
 
-Every command Zest runs for the model, whether a `bash` call, a [command tool](command-tools.md) call or a [hook](hooks.md), gets your environment without any provider's API key variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and the one `api_key_env` names), any `ZEST_*` variable except `ZEST_HOOK`, which names the hook event a command runs under ([hooks.md](hooks.md#what-a-hook-gets-on-stdin)), `BASH_ENV`, `ENV` and `CDPATH`, which would let `cd dir` go somewhere other than the folder the command names. Zest adds these, replacing any value you had:
+Every command Zest runs for the model, whether a `bash` call, a [command tool](command-tools.md) call or a [hook](hooks.md), gets your environment without any provider's API key variable (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` and the one `api_key_env` names), any `ZEST_*` variable except `ZEST_HOOK`, which names the hook event a command runs under ([hooks.md](hooks.md#what-a-hook-gets-on-stdin)), `BASH_ENV`, `ENV` and `CDPATH`, which would let `cd dir` go somewhere other than the folder the command names. Zest adds these, replacing any value you had:
 
 | Variable | Value | Why |
 |---|---|---|

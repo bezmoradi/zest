@@ -60,19 +60,19 @@ Use the newest tag that `git tag` lists. `make build` writes `./zest`; copy it t
 
 ## Store the API key
 
-Zest needs an API key for its provider: Anthropic's by default, or OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)). The first time you run `zest` with no key, its [welcome screen](../reference/commands.md#the-welcome-screen) asks for the provider, its key and the default model. `/settings` in a session changes these later. To store only the key:
+Zest needs an API key for its provider: Anthropic's by default, OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)), or Google's with `provider.name = "gemini"` ([Google Gemini](../reference/gemini.md)). The first time you run `zest` with no key, its [welcome screen](../reference/commands.md#the-welcome-screen) asks for the provider, its key and the default model. `/settings` in a session changes these later. To store only the key:
 
 ```sh
 zest key set
 ```
 
-`zest key set` reads the key from the terminal without echo, never from an argument or standard input, so it stays out of your shell history. It writes the provider's key file in Zest's config folder with mode 0600: `api-key` for Anthropic, `openai-api-key` for OpenAI. Or set the provider's variable instead:
+`zest key set` reads the key from the terminal without echo, never from an argument or standard input, so it stays out of your shell history. It writes the provider's key file in Zest's config folder with mode 0600: `api-key` for Anthropic, `openai-api-key` for OpenAI, `gemini-api-key` for Google Gemini. Or set the provider's variable instead:
 
 ```sh
 export ANTHROPIC_API_KEY=<your-key>
 ```
 
-For OpenAI the variable is `OPENAI_API_KEY`.
+For OpenAI the variable is `OPENAI_API_KEY`, for Google Gemini `GEMINI_API_KEY`.
 
 When both exist, Zest uses the key file. Check which one it uses; it never prints the key:
 

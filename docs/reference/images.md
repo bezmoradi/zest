@@ -60,7 +60,7 @@ Reading and scaling a large image can take a second or more. The session goes on
 
 The API also refuses a request that holds more than 100 images or more than 32 MB in all, counting every earlier message still in the conversation. A long session with many images can reach that; its requests then fail with the API's error. Start a new session with `/new`. An image the API refuses stays in the conversation too, and goes out with every later prompt: the error names `/fork`, which goes back to before it, and `/new`; under `--print` and in an editor, which have neither, it says to open the session in a terminal or to start over. The same holds for an image the model opened with `read`.
 
-Under OpenAI (`provider.name = "openai"`) the limits are OpenAI's instead: 2048 pixels on the longest side, 10 MiB per image, 20 images and 40 MiB per prompt; the file size Zest reads stays 64 MiB.
+Under OpenAI (`provider.name = "openai"`) the limits are OpenAI's instead: 2048 pixels on the longest side, 10 MiB per image, 20 images and 40 MiB per prompt; the file size Zest reads stays 64 MiB. Google Gemini (`"gemini"`) has the same limits as OpenAI, and takes no GIF, so a GIF always goes as a PNG of its first frame.
 
 Image tokens are billed as input tokens, so they count toward the run's cost and `agent.max_run_cost_usd` like any other input.
 
