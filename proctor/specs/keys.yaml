@@ -1605,13 +1605,7 @@ scenarios:
       - id: adversarial
         do: anthropic.respond
         as: adversarials
-        with: { route: "reviewer_adversarial", answers: [{ anthropic: { text: "Report k44.\n\n## Findings table\n\nNo findings.\n" } }] }
-        expect:
-          equal: { $.active: true }
-      - id: security
-        do: anthropic.respond
-        as: securitys
-        with: { route: "reviewer_security_hidden_key", answers: [{ anthropic: { text: "Report k44.\n\n## Findings table\n\nNo findings.\n" } }] }
+        with: { route: "reviewer_adversarial_hidden_key", answers: [{ anthropic: { text: "Report k44.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }] }
         expect:
           equal: { $.active: true }
       - id: server
@@ -1736,24 +1730,18 @@ scenarios:
           equal: { $.count: 3 }
           contains: { "$.entries[1].body.messages[2].content[0].text": ["Second [Zest's API key, hidden] k44"], "$.entries[2].body.compaction.instructions": ["keep [Zest's API key, hidden] k44"] }
           excludes: { "$.entries[1].body": ["proctor-dummy-key-not-a-secret"], "$.entries[2].body": ["proctor-dummy-key-not-a-secret"] }
-      - id: security-key-shown
+      - id: key-shown
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: "reviewer_security_shown_key" } }
+        with: { after: "${mark}", where: { $.route: "reviewer_adversarial_shown_key" } }
         expect:
           equal: { $.count: 0 }
       - id: asked-adversarial
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: "reviewer_adversarial" } }
+        with: { after: "${mark}", where: { $.route: "reviewer_adversarial_hidden_key" } }
         expect:
           equal: { $.count: 1 }
           contains: { "$.entries[0].body.messages[0].content[0].text": ["mind [Zest's API key, hidden] k44", "token [Zest's API key, hidden] k44 ${run.id}"] }
           excludes: { "$.entries[0].body": ["proctor-dummy-key-not-a-secret"] }
-      - id: asked-security
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: "reviewer_security_hidden_key" } }
-        expect:
-          equal: { $.count: 1 }
-
   - id: k45-key-over-acp-and-in-the-trace
     name: "over ACP a prompt that holds the key gets one notice and reaches the model and the session with the key hidden, and a --trace file never holds it"
     steps:

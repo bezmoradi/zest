@@ -2756,7 +2756,7 @@ scenarios:
         expect: {"matches": {"$.entries[0].path": "[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\.(jsonl|lock)"}}
 
   - id: apo-40-blocks-are-no-prompt
-    name: "after a compaction in the middle of a read-only run, the blocks Zest sent again are no prompt of the user's: /review gives its reviewers only the prompt typed, and neither /fork nor /export shows them as one"
+    name: "after a compaction in the middle of a read-only run, the blocks Zest sent again are no prompt of the user's: /review gives its reviewer only the prompt typed, and neither /fork nor /export shows them as one"
     steps:
       - id: state
         do: zest.run

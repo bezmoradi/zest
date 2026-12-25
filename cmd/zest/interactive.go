@@ -20,8 +20,8 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/loggers/trace"
-	"github.com/bezmoradi/zest/internal/adapters/tools/mergedfindings"
 	"github.com/bezmoradi/zest/internal/adapters/tools/read"
+	"github.com/bezmoradi/zest/internal/adapters/tools/reportfindings"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
@@ -54,10 +54,6 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	symbolWidth, err := symbolWidthSetting(os.Getenv)
 	if err != nil {
 		return agentdomain.ExitUsage, err
-	}
-	prompts, err := reviewPrompts()
-	if err != nil {
-		return agentdomain.ExitError, err
 	}
 	cfg, err := loadConfig(opts.config)
 	if err != nil {
@@ -312,8 +308,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Changes:            newReviewChanges(cfg),
 		Commits:            newCommits(cfg),
 		Reviews:            store,
-		ReviewPrompts:      prompts,
-		MergeTool:          mergedfindings.Tool{},
+		ReviewPrompts:      reviewPrompts,
+		FindingsTool:       reportfindings.Tool{},
 		Notes:              store,
 		Snapshots:          newSnapshots(cfg, logLeftFiles(ctx, logger)),
 		TypedText:          typedText,

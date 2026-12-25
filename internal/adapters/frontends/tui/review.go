@@ -16,13 +16,13 @@ const (
 	glyphRunning  = "•"
 	reviewLabel   = "reviewing"
 	noReviewHere  = "/review isn't available here"
-	reviewStopAll = "Ctrl+C to stop all"
+	reviewStop    = "Ctrl+C to stop"
+	reviewStopAll = reviewStop + " all"
 	reviewKeys    = "Tab to stop one" + separator + reviewStopAll
 	reviewTitle   = "/review of "
 	reviewDoneFmt = "✓ %d done"
-	hintMergeStop = "the merge can't be stopped by itself: Ctrl+C stops the whole review"
 	reviewGap     = "  "
-	reviewNameMin = 14
+	reviewNameMin = 20
 )
 
 var reviewPickKeys = []string{
@@ -163,13 +163,16 @@ func (m *model) reviewLines(frame string) []string {
 	shortWhat := fit(what, m.width-lead-cellWidth(reviewTitle+" "+elapsed))
 	short := []span{{reviewTitle + shortWhat + " ", th.plain}, {elapsed, th.muted}}
 	parts := []span{{reviewTitle + what + " ", th.plain}, {base, th.muted}, {elapsed, th.muted}}
-	keys := reviewKeys
+	keys, fewer := reviewStop, reviewStop
+	if m.canPick() {
+		keys, fewer = reviewKeys, reviewStopAll
+	}
 	switch {
-	case cellWidth(named+separator+reviewKeys) <= m.width-lead:
-	case cellWidth(named+separator+reviewStopAll) <= m.width-lead:
-		keys = reviewStopAll
+	case cellWidth(named+separator+keys) <= m.width-lead:
+	case cellWidth(named+separator+fewer) <= m.width-lead:
+		keys = fewer
 	default:
-		parts, keys = short, reviewStopAll
+		parts, keys = short, fewer
 	}
 	rows := keyRows(append(parts, span{separator, th.rule}, span{keys, th.muted}), th.rule, m.width-lead)
 	indent := strings.Repeat(" ", lead)
@@ -239,7 +242,7 @@ func (m *model) reviewRowLine(r agentdomain.ReviewRow, now time.Time, cols revie
 }
 
 func (m *model) canPick() bool {
-	return m.run != nil && m.run.label == reviewLabel && !m.run.stopping && m.review != nil && len(m.review.Rows) > 0
+	return m.run != nil && m.run.label == reviewLabel && !m.run.stopping && m.review != nil && slices.ContainsFunc(m.review.Rows, func(r agentdomain.ReviewRow) bool { return r.Kind == agentdomain.AdjudicatorRow })
 }
 
 func (m *model) startPicking() {
@@ -278,14 +281,7 @@ func (m *model) pickKey(stroke string) tea.Cmd {
 		if at < 0 {
 			return nil
 		}
-		r := rows[at]
-		switch {
-		case r.Finished():
-		case r.Kind == agentdomain.MergeRow:
-			return m.setHint(hintMergeStop, false)
-		default:
-			m.session.Reviewer.StopReviewRow(r.ID)
-		}
+		m.session.Reviewer.StopReviewRow(rows[at].ID)
 	}
 	return nil
 }

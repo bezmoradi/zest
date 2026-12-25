@@ -18,7 +18,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
-	"github.com/bezmoradi/zest/internal/adapters/tools/mergedfindings"
+	"github.com/bezmoradi/zest/internal/adapters/tools/reportfindings"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
@@ -444,11 +444,6 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
-	prompts, err := reviewPrompts()
-	if err != nil {
-		closeMCP(ctx, client, h.logger)
-		return acpWorkspace{}, err
-	}
 	core := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:           h.lifecycle,
 		Workspaces:         fixedWorkspace(ws),
@@ -461,8 +456,8 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		Reviews:            h.store,
 		Notes:              h.store,
 		Snapshots:          newSnapshots(cfg, logLeftFiles(ctx, h.logger)),
-		ReviewPrompts:      prompts,
-		MergeTool:          mergedfindings.Tool{},
+		ReviewPrompts:      reviewPrompts,
+		FindingsTool:       reportfindings.Tool{},
 		TypedText:          typedText,
 		Tracer:             h.tracer,
 		Filters:            processExtensions(),

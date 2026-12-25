@@ -1569,7 +1569,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: un-113-undo-after-a-reviewers-command
-    name: "after an approved command of a reviewer changed a file, /undo says that no task changed files and that it does not cover what the commands of /review changed, and says so again once the session is reopened"
+    name: "after an approved command of the reviewer changed a file, /undo says that no task changed files and that it does not cover what the commands of /review changed, and says so again once the session is reopened"
     steps:
       - id: init
         do: zest.run
@@ -1602,7 +1602,7 @@ scenarios:
           route: reviewer_adversarial
           answers:
             - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "echo by-reviewer >> notes.txt" } } }] } }
-            - { anthropic: { text: "Report of the adversarial reviewer un113.\n\n## Findings table\n\nNo findings.\n" } }
+            - { anthropic: { text: "Report of the adversarial reviewer un113.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: server

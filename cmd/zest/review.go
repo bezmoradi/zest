@@ -40,14 +40,7 @@ func withReview(ctx context.Context, ws agentports.Workspace, cfg configs.Config
 	return ws, nil
 }
 
-func reviewPrompts() ([]agentdomain.ReviewerPrompt, error) {
-	prompts := reviewers.Prompts()
-	out := make([]agentdomain.ReviewerPrompt, len(prompts))
-	for i, p := range prompts {
-		out[i] = agentdomain.ReviewerPrompt{Name: p.Name, Prompt: p.Text}
-	}
-	return out, agentdomain.CheckReviewerPrompts(out)
-}
+var reviewPrompts = agentdomain.ReviewPrompts{Reviewer: reviewers.Adversarial, Adjudicator: reviewers.Adjudicator}
 
 var typedText = instructions.TypedText
 

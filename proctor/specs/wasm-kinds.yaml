@@ -2581,14 +2581,6 @@ scenarios:
             - { anthropic: { tool_use: { name: bash, input: { command: "touch e47-${run.id}" } } } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: security
-        do: anthropic.respond
-        as: security
-        with:
-          route: reviewer_security
-          answers:
-            - { anthropic: { text: "Report of the security reviewer e47.\n\n## Findings table\n\nNo findings.\n" } }
-        expect: { equal: { $.active: true } }
       - id: config
         do: zest.run
         with: { command: wx-cfg, args: ["ext-47-${run.id}", blk, "wasm:check-block", pin, "command_check = { tools = [\"bash\"] }"] }
@@ -2637,10 +2629,6 @@ scenarios:
       - id: adversarial-blocked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial_blocked } }
-        expect: { equal: { $.count: 1 } }
-      - id: security-asked
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
       - id: journal
         do: files.read
@@ -2698,14 +2686,6 @@ scenarios:
             - { anthropic: { tool_use: { name: bash, input: { command: "touch e47-j${run.id}" } } } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: security
-        do: anthropic.respond
-        as: security
-        with:
-          route: reviewer_security
-          answers:
-            - { anthropic: { text: "Report of the security reviewer e47j.\n\n## Findings table\n\nNo findings.\n" } }
-        expect: { equal: { $.active: true } }
       - id: config
         do: zest.run
         with: { command: wx-cfg, args: ["ext-47j-${run.id}", blk, "wasm:check-block", pin, "command_check = { tools = [\"bash\"] }"] }
@@ -2754,10 +2734,6 @@ scenarios:
       - id: adversarial-blocked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial_blocked } }
-        expect: { equal: { $.count: 1 } }
-      - id: security-asked
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
       - id: journal
         do: files.read
@@ -2843,14 +2819,6 @@ scenarios:
             - { anthropic: { tool_use: { name: bash, input: { command: "printf 'ok-ext36-reviewer-raw\\n--- FAIL: R\\n'" } } } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: security
-        do: anthropic.respond
-        as: security
-        with:
-          route: reviewer_security
-          answers:
-            - { anthropic: { text: "Report of the security reviewer e36r.\n\n## Findings table\n\nNo findings.\n" } }
-        expect: { equal: { $.active: true } }
       - id: config
         do: zest.run
         with: { command: wx-cfg, args: ["ext-36r-${run.id}", kf, "wasm:keep-failures", pin, "output_filter = { tools = [\"bash\"] }\n\n[[extensions]]\n@wasm:json-tools@\ntool = {}"] }
@@ -2898,10 +2866,6 @@ scenarios:
       - id: adversarial-raw
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial_raw } }
-        expect: { equal: { $.count: 1 } }
-      - id: security-asked
-        do: anthropic.received
-        with: { after: "${mark}", where: { $.route: reviewer_security } }
         expect: { equal: { $.count: 1 } }
     cleanup:
       - id: folder-removed-1

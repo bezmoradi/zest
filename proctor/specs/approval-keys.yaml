@@ -2403,7 +2403,7 @@ scenarios:
           contains: { "$.entries[4].body.messages[-1].content[-1].text": "run the tests" }
 
   - id: ak-30-key-at-a-withdrawn-prompt
-    name: "a key pressed a little too early at a reviewer's prompt isn't lost when the spending limit ends the review and takes the prompt away: it is in the input, and the command never ran"
+    name: "a key pressed a little too early at the prompt of one of /review's agents isn't lost when the spending limit ends the review and takes the prompt away: it is in the input, and the command never ran"
     steps:
       - id: config
         do: zest.run
@@ -2443,19 +2443,18 @@ scenarios:
         with:
           route: reviewer_adversarial
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: "touch ak30-adv-${run.id}" } } } }
+            - { anthropic: { text: "Report of the adversarial reviewer ak30.", tool_use: { name: report_findings, input: { findings: [{ title: "One ak30 ${run.id}", severity: High, location: "notes.txt:1", evidence: "Seen in the notes.", fix: "", tested: untested, group: "fix now", claim: "One ak30 ${run.id}" }, { title: "Two ak30 ${run.id}", severity: High, location: "notes.txt:1", evidence: "Seen in the notes.", fix: "", tested: untested, group: "fix now", claim: "Two ak30 ${run.id}" }], risks: [] } } } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: security
+      - id: adjudicators
         do: anthropic.respond
-        as: security
+        as: adjudicators
         with:
-          route: reviewer_security
+          route: review_adjudicator
           answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ak30-adj-${run.id}" } } } }
             - { anthropic: { tool_use: { name: bash, input: { command: "cat gate" } } } }
-            - anthropic:
-                text: "Report of the security reviewer for ${run.id}.\n\n## Findings table\n\nNo findings.\n"
-                usage: { input_tokens: 6000000, output_tokens: 10 }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n", usage: { input_tokens: 6000000, output_tokens: 10 } } }
         expect: { equal: { $.active: true } }
       - id: server
         do: zest.start
@@ -2488,7 +2487,7 @@ scenarios:
         eventually: { within: 30s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["The adversarial reviewer asks: Run this command?", "touch ak30-adv-${run.id}"] }
+          contains: { $.stdout_text: ["The adjudicator asks: Run this command?", "touch ak30-adj-${run.id}"] }
       - id: early-key
         do: zest.run
         with: { command: tmux, args: ["hex-string", "s-${run.id}", "1b5b3230307e611b5b3230317e7f68"] }
@@ -2499,7 +2498,7 @@ scenarios:
         eventually: { within: 5s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["The adversarial reviewer asks: Run this command?", "y or Enter run"] }
+          contains: { $.stdout_text: ["The adjudicator asks: Run this command?", "y or Enter run"] }
           excludes: { $.stdout_text: ["your text:"] }
       - id: open-gate
         do: zest.run
@@ -2512,19 +2511,19 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› h\n" }
-          excludes: { $.stdout_text: ["The adversarial reviewer asks:"] }
+          excludes: { $.stdout_text: ["The adjudicator asks:"] }
       - id: never-ran
         do: files.read
-        with: { root: project, path: "ak30-${run.id}/ak30-adv-${run.id}" }
+        with: { root: project, path: "ak30-${run.id}/ak30-adj-${run.id}" }
         expect: { equal: { $.exists: false } }
       - id: adversarial-asked
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: reviewer_adversarial }, text_contains: "ak30 ${run.id}" }
         expect: { equal: { $.count: 1 } }
-      - id: security-asked
+      - id: adjudicators-asked
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: reviewer_security }, text_contains: "ak30 ${run.id}" }
-        expect: { equal: { $.count: 2 } }
+        with: { after: "${mark}", where: { $.route: review_adjudicator }, text_contains: "ak30 ${run.id}" }
+        expect: { equal: { $.count: 3 } }
     cleanup:
       - id: folder-removed-1
         do: zest.run
@@ -3373,18 +3372,19 @@ scenarios:
         with:
           route: reviewer_adversarial
           answers:
-            - { anthropic: { tool_use: { name: bash, input: { command: ": first\n: second\n: third\n: fourth\n: last of ak36" } } } }
-            - { anthropic: { text: "Report of the adversarial reviewer. The command said:\n{{body.messages.2.content.0.content}}\nEnd of the adversarial command.\n\n## Findings table\n\nNo findings.\n" } }
+            - { anthropic: { text: "Report of the adversarial reviewer ak36.", tool_use: { name: report_findings, input: { findings: [{ title: "One ak36", severity: High, location: "notes.txt:1", evidence: "Seen in the notes.", fix: "", tested: untested, group: "fix now", claim: "One ak36" }, { title: "Two ak36", severity: High, location: "notes.txt:1", evidence: "Seen in the notes.", fix: "", tested: untested, group: "fix now", claim: "Two ak36" }], risks: [] } } } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
-      - id: security
+      - id: adjudicators
         do: anthropic.respond
-        as: security
+        as: adjudicators
         with:
-          route: reviewer_security
+          route: review_adjudicator
           answers:
-            - { delay: 4s, anthropic: { tool_use: { name: bash, input: { command: "touch ak36-sec-${run.id}" } } } }
-            - { anthropic: { text: "Report of the security reviewer. The command said:\n{{body.messages.2.content.0.content}}\nEnd of the security command.\n\n## Findings table\n\nNo findings.\n" } }
+            - { anthropic: { tool_use: { name: bash, input: { command: ": first\n: second\n: third\n: fourth\n: last of ak36" } } } }
+            - { delay: 4s, anthropic: { tool_use: { name: bash, input: { command: "touch ak36-two-${run.id}" } } } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n" } }
         expect: { equal: { $.active: true } }
       - id: server
         do: zest.start
@@ -3417,7 +3417,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["The adversarial reviewer asks: Run this command?", ": first", ": last of ak36", "y or Enter run"] }
+          contains: { $.stdout_text: ["The adjudicator asks: Run this command?", ": first", ": last of ak36", "y or Enter run"] }
           excludes: { $.stdout_text: ["waiting"] }
       - id: row-came
         do: zest.run
@@ -3438,7 +3438,7 @@ scenarios:
         consistently: { for: 1s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["The adversarial reviewer asks: Run this command?", "↓ read the whole command first"] }
+          contains: { $.stdout_text: ["The adjudicator asks: Run this command?", "↓ read the whole command first"] }
       - id: end
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "End"] }
@@ -3462,7 +3462,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["The security reviewer asks: Run this command?", "touch ak36-sec-${run.id}"] }
+          contains: { $.stdout_text: ["The adjudicator asks: Run this command?", "touch ak36-two-${run.id}"] }
           excludes: { $.stdout_text: ["waiting"] }
       - id: deny
         do: zest.run
@@ -3474,13 +3474,13 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
         eventually: { within: 20s, every: 200ms }
         expect:
-          equal: { $.count: 2 }
-      - id: requests-security
+          equal: { $.count: 1 }
+      - id: requests-adjudicators
         do: anthropic.received
-        with: { after: "${mark}", where: { $.route: reviewer_security } }
+        with: { after: "${mark}", where: { $.route: review_adjudicator } }
         eventually: { within: 20s, every: 200ms }
         expect:
-          equal: { $.count: 2 }
+          equal: { $.count: 4 }
       - id: review-ends
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }

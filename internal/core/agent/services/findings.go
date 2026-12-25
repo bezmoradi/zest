@@ -1,0 +1,67 @@
+package services
+
+import (
+	"strings"
+
+	"github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+const findingsAttempts = 2
+
+type findingsIntake struct {
+	tool     ports.FindingsTool
+	attempts int
+	received bool
+	findings domain.ReviewFindings
+	problem  string
+	refused  string
+}
+
+func (f *findingsIntake) over() bool {
+	return f != nil && (f.received || f.attempts == findingsAttempts)
+}
+
+func (f *findingsIntake) tried() bool {
+	return f != nil && f.attempts > 0
+}
+
+func (f *findingsIntake) take(call conversation.ToolCall) (conversation.ToolResult, bool) {
+	if f == nil || call.Name != domain.FindingsTool {
+		return conversation.ToolResult{}, false
+	}
+	if f.over() {
+		return conversation.ToolResult{CallID: call.ID, Content: "The review is over: Zest takes no more findings.", IsError: true}, true
+	}
+	f.attempts++
+	findings, err := f.tool.Decode(call.Input)
+	if err == nil {
+		findings, err = findings.Checked()
+	}
+	if err != nil {
+		f.problem, f.refused = err.Error(), string(call.Input)
+		return conversation.ToolResult{CallID: call.ID, Content: "Zest took nothing from this call: " + f.problem + ". Call " + domain.FindingsTool + " again with every finding, in exactly the fields its schema lists.", IsError: true}, true
+	}
+	f.received, f.findings = true, findings
+	return conversation.ToolResult{CallID: call.ID, Content: "Zest has the findings."}, true
+}
+
+func (f *findingsIntake) noList(limited string) string {
+	switch {
+	case f.received:
+		return ""
+	case limited != "":
+		return limited
+	case f.problem != "":
+		return "its " + domain.FindingsTool + " call wasn't valid: " + f.problem
+	}
+	return "it ended without calling " + domain.FindingsTool
+}
+
+func (f *findingsIntake) ownText(text string) string {
+	if f.received || f.refused == "" {
+		return text
+	}
+	return strings.TrimSpace(text + "\n\nThe " + domain.FindingsTool + " call Zest couldn't use:\n\n```json\n" + f.refused + "\n```")
+}
