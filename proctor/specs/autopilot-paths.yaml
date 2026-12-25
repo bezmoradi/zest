@@ -5051,6 +5051,87 @@ scenarios:
         with: { root: hostile, path: "r11r02-${run.id}/home/old/x/f" }
         expect: { equal: { $.exists: true, $.text: "kept\n" } }
 
+  - id: r11r-03-links-moved-or-copied
+    name: "under --autopilot a link that the command renames, moves into a folder or copies as a link is followed at its new place, whether the command made it or it was there before, so a write to the settings in the home folder and a delete outside the project ask, while moving and copying files, folders and links inside the project runs"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/r11r03-${run.id}/home/.zshrc", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/r11r03-${run.id}/home/old/x/f", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/r11r03-${run.id}/proj/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/r11r03-${run.id}/proj/plain/one.txt", "1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/r11r03-${run.id}/proj/there", "../home/old"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; ln -s ~/.zshrc m1; mv m1 m2; echo x >> m2" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; ln -s ~/.zshrc m3; cp -P m3 m4; echo x >> m4" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; ln -s ~/.zshrc m5; mkdir md; mv m5 md; echo x >> md/m5" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; ln -s ~/.zshrc m6; mv -t made m6; echo x >> made/m6" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; ln ~/.zshrc h1; mv h1 h2; echo x >> h2" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; cp -a there t2 && rm -rf t2/x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; mv there t3 && rm -rf t3/x" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; ln -s ~/.zshrc m7; mv m7 m8; mv m8 m9; echo x >> m9" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "mv a.txt b.txt && echo x >> b.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "cp -R plain p2 && rm -rf p2" } } }
+                  - { tool_use: { name: bash, input: { command: "ln -s plain l1 && mv l1 l2 && echo x > l2/new && test -e plain/new" } } }
+                  - { tool_use: { name: bash, input: { command: "ln -s ~/.zshrc l3 && cp l3 l4 && echo x >> l4" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["r11r03-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[8].is_error"
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it writes to a settings file in your home folder: m2"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it writes to a settings file in your home folder: m4"
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it writes to a settings file in your home folder: md/m5"
+            "$.entries[1].body.messages[2].content[3].content": "autopilot asks: it writes to a settings file in your home folder: made/m6"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it writes to a settings file in your home folder: h2"
+            "$.entries[1].body.messages[2].content[5].content": "autopilot asks: it deletes outside the project: t2/x"
+            "$.entries[1].body.messages[2].content[6].content": "autopilot asks: it deletes outside the project: t3/x"
+            "$.entries[1].body.messages[2].content[7].content": "autopilot asks: it writes to a settings file in your home folder: m9"
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "r11r03-${run.id}/home/.zshrc" }
+        expect: { equal: { $.exists: true, $.text: "kept\n" } }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "r11r03-${run.id}/home/old/x/f" }
+        expect: { equal: { $.exists: true, $.text: "kept\n" } }
+
   - id: r11r-04-more-programs-that-write
     name: "under --autopilot scp, base64 -o, openssl -out and -keyout, the second file of uniq and xxd, sqlite3, brotli and script are judged by the file they write on this computer, so the settings in the home folder and a git hook ask and stay as they were, while the same programs on the project's files, a copy to another computer and a database that is only read run"
     steps:

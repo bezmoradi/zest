@@ -136,14 +136,54 @@ func (s Spot) Notes(step Step) {
 		case deletesOnly(name, args):
 			s.notesGone(operands(args), command)
 		case name == "mv":
-			_, sources := moveOptions.joinedArguments(args).destination()
+			given := moveOptions.joinedArguments(args)
+			_, sources := given.destination()
+			carried := s.carried(given, command)
 			s.notesGone(sources, command)
+			s.made.links = append(s.made.links, carried...)
 		default:
 			if l, links := s.linking(name, args, command); links {
 				s.made.links = append(s.made.links, s.linksOf(l, command)...)
+			} else if name == copyProgram && copiesLinks(args) {
+				copied := s.carried(copyOptions.joinedArguments(args), command)
+				s.made.links = append(s.made.links, slices.DeleteFunc(copied, func(link madeLink) bool { return link.hard })...)
 			}
 		}
 	}
+}
+
+func copiesLinks(args []string) bool {
+	keeps := slices.ContainsFunc(args, copiesFolders) || hasFlag(args, 'P', "--no-dereference") || hasFlag(args, 'd', "")
+	return keeps && !hasFlag(args, 'L', "--dereference") && !hasFlag(args, 'H', "")
+}
+
+func (s Spot) carried(given arguments, call Call) []madeLink {
+	folder, sources := given.destination()
+	sources = slices.DeleteFunc(slices.Clone(sources), entersFolder)
+	var out []madeLink
+	for _, source := range s.placed(sources, call) {
+		target, linked := s.linkAt(source)
+		if !linked {
+			continue
+		}
+		for _, place := range s.placed([]string{folder}, call) {
+			if given.has(optTarget) || entersFolder(folder) || s.isFolderNow(place, false) {
+				place = filepath.Join(place, filepath.Base(source))
+			}
+			out = append(out, newLink(place, target.target, target.hard))
+		}
+	}
+	return out
+}
+
+func (s Spot) linkAt(path string) (madeLink, bool) {
+	for _, link := range slices.Backward(s.made.links) {
+		if link.at == path {
+			return link, true
+		}
+	}
+	real, ok := s.RealPath(path)
+	return newLink(path, real, false), ok && real != s.deleted(path, path)
 }
 
 func (s Spot) placed(words []string, call Call) []string {
