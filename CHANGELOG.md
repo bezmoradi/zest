@@ -118,6 +118,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/effort`, the same setting in `/settings`, `--effort` on a resumed session and an editor's effort option no longer make the next request read the whole conversation at full price: with the models Zest lists, the new level goes into the conversation with your next message. With another model or an endpoint that refuses this, Zest says that the request cost more. A level chosen while Zest works now applies from your next message, not in the middle of the run.
 - With Anthropic, `/compact`, a compaction Zest asks for by itself and turning web access off no longer change the request's beta headers, which could make the API miss its prompt cache: Zest sends them from the first request, and goes on without one that an endpoint refuses.
 - In a `--trace` file, a message that carries a cache mark in one request stands in it as an object with its `hash` and the mark, so each message is still written once.
+- In a `--trace` file, the system prompt with Google Gemini, Grok and Ollama is written once and each request names it by its hash, as with Anthropic; before, every request held it in full ([trace.md](docs/reference/trace.md)).
 
 ## 0.5.1 (2026-12-24)
 

@@ -670,3 +670,198 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1 } }
+
+  - id: tr-22-system-prompt-once-elsewhere
+    name: "with Google Gemini, Grok and Ollama too, the trace writes the system prompt once per file and each request names it by hash, as system_instruction or instructions"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: gemini-config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/tr22-gemini-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: gemini-config-there
+        do: files.read
+        with: {"root": "state", "path": "tr22-gemini-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: gemini-answer
+        do: anthropic.respond
+        as: gemini_answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction": {"object": "interaction", "model": "gemini-helium"}, "event_type": "interaction.created"}
+
+                event: step.start
+                data: {"index": 0, "step": {"id": "call_1", "type": "function_call", "name": "bash", "arguments": {}, "signature": "SIG"}, "event_type": "step.start"}
+
+                event: step.delta
+                data: {"index": 0, "delta": {"arguments": "{\"command\":\"echo tr22\"}", "type": "arguments_delta"}, "event_type": "step.delta"}
+
+                event: step.stop
+                data: {"index": 0, "event_type": "step.stop"}
+
+                event: interaction.completed
+                data: {"interaction": {"status": "requires_action", "usage": {"total_tokens": 1010, "total_input_tokens": 1000, "total_cached_tokens": 0, "total_output_tokens": 10, "total_tool_use_tokens": 0, "total_thought_tokens": 0}, "object": "interaction", "model": "gemini-helium"}, "event_type": "interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction": {"object": "interaction", "model": "gemini-helium"}, "event_type": "interaction.created"}
+
+                event: step.start
+                data: {"index": 0, "step": {"type": "model_output"}, "event_type": "step.start"}
+
+                event: step.delta
+                data: {"index": 0, "delta": {"text": "Traced for ${run.id}.", "type": "text"}, "event_type": "step.delta"}
+
+                event: step.stop
+                data: {"index": 0, "event_type": "step.stop"}
+
+                event: interaction.completed
+                data: {"interaction": {"status": "completed", "usage": {"total_tokens": 1010, "total_input_tokens": 1000, "total_cached_tokens": 0, "total_output_tokens": 10, "total_tool_use_tokens": 0, "total_thought_tokens": 0}, "object": "interaction", "model": "gemini-helium"}, "event_type": "interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"gemini_mark": "$.last_seq"}
+      - id: gemini
+        do: gemini.run
+        with: {"command": "jsonl", "args": [".", "--autopilot", "--trace", "Trace for ${run.id}"], "env": {"ZEST_HOME": "${state}/tr22-gemini-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}}
+        save: {"gemini_sid": "$.stdout_json.records[0].session_id"}
+      - id: gemini-requests
+        do: anthropic.received
+        with: {"after": "${gemini_mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 2}}
+      - id: gemini-two-requests
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/tr22-gemini-${run.id}/logs/trace-${gemini_sid}.jsonl", "\"kind\":\"request\""]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "2\n"}}
+      - id: gemini-system-once
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/tr22-gemini-${run.id}/logs/trace-${gemini_sid}.jsonl", "You are running inside Zest, a coding agent"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "1\n"}}
+      - id: gemini-named-by-hash
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/tr22-gemini-${run.id}/logs/trace-${gemini_sid}.jsonl", "\"system_instruction\":\"sha256:"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "2\n"}}
+      - id: grok-config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/tr22-grok-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n\n[model]\nid = \"grok-4.7\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: grok-config-there
+        do: files.read
+        with: {"root": "state", "path": "tr22-grok-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n\n[model]\nid = \"grok-4.7\"\n"
+      - id: grok-answer
+        do: anthropic.respond
+        as: grok_answers
+        with:
+          route: grok_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-4.7","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"bash","arguments":"{\"command\": \"echo tr22\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Traced for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-4.7","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Traced for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"grok_mark": "$.last_seq"}
+      - id: grok
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "--autopilot", "--trace", "Trace for ${run.id}"], "env": {"ZEST_HOME": "${state}/tr22-grok-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}}
+        save: {"grok_sid": "$.stdout_json.records[0].session_id"}
+      - id: grok-requests
+        do: anthropic.received
+        with: {"after": "${grok_mark}", "where": {"$.route": "grok_responses"}}
+        expect: {"equal": {"$.count": 2}}
+      - id: grok-two-requests
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/tr22-grok-${run.id}/logs/trace-${grok_sid}.jsonl", "\"kind\":\"request\""]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "2\n"}}
+      - id: grok-system-once
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/tr22-grok-${run.id}/logs/trace-${grok_sid}.jsonl", "You are running inside Zest, a coding agent"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "1\n"}}
+      - id: grok-named-by-hash
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/tr22-grok-${run.id}/logs/trace-${grok_sid}.jsonl", "\"instructions\":\"sha256:"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "2\n"}}
+      - id: ollama-config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/tr22-ollama-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ollama-config-there
+        do: files.read
+        with: {"root": "state", "path": "tr22-ollama-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"
+      - id: ollama-answer
+        do: anthropic.respond
+        as: ollama_answers
+        with:
+          route: ollama_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"bash","arguments":"{\"command\": \"echo tr22\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Traced for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Traced for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"ollama_mark": "$.last_seq"}
+      - id: ollama
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "--autopilot", "--trace", "Trace for ${run.id}"], "env": {"ZEST_HOME": "${state}/tr22-ollama-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}}
+        save: {"ollama_sid": "$.stdout_json.records[0].session_id"}
+      - id: ollama-requests
+        do: anthropic.received
+        with: {"after": "${ollama_mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"equal": {"$.count": 2}}
+      - id: ollama-two-requests
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/tr22-ollama-${run.id}/logs/trace-${ollama_sid}.jsonl", "\"kind\":\"request\""]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "2\n"}}
+      - id: ollama-system-once
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/tr22-ollama-${run.id}/logs/trace-${ollama_sid}.jsonl", "You are running inside Zest, a coding agent"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "1\n"}}
+      - id: ollama-named-by-hash
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/tr22-ollama-${run.id}/logs/trace-${ollama_sid}.jsonl", "\"instructions\":\"sha256:"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "2\n"}}

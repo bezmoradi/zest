@@ -19,7 +19,7 @@ const (
 )
 
 var (
-	hashedParts = map[string]bool{"system": true, "tools": true}
+	hashedParts = map[string]bool{"system": true, "system_instruction": true, "instructions": true, "tools": true}
 	hashedLists = map[string]bool{"messages": true, "input": true}
 )
 
