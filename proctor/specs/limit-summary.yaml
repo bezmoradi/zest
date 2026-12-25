@@ -139,7 +139,7 @@ scenarios:
             "$.entries[1].body.tools[9].name": notes
             "$.entries[1].body.tools[12].name": web_search
             "$.entries[1].body.tools[13].name": web_fetch
-            "$.entries[1].body.messages[0]": { role: user, content: [{ type: text, text: "Stop after one reply lsum01 for ${run.id}" }] }
+            "$.entries[1].body.messages[0]": { role: user, content: [{ type: text, text: "Stop after one reply lsum01 for ${run.id}", cache_control: { type: ephemeral } }] }
             "$.entries[1].body.messages[1].role": assistant
             "$.entries[1].body.messages[2].role": user
             "$.entries[1].body.messages[2].content[0].type": tool_result
