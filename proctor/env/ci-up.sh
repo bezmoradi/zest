@@ -86,16 +86,13 @@ printf 'ANTHROPIC_BASE_URL=https://anthropic-sim:8443/decoy\n' >"$run/hostile/.e
 SIMS_DIR=$(proctor sims download --platform "linux/$(docker version --format '{{.Server.Arch}}')") || fail "proctor sims download found no Linux simulator"
 ZEST_SIM_ROUTES="$suite/environments/sims"
 ANTHROPIC_SIM_PUBLISH=127.0.0.1::8443
-GITHUB_SIM_PUBLISH=127.0.0.1::8443
 if [ "$root" != "$home" ]; then
 	mkdir -p "$root/sims" "$root/routes"
 	cp "$SIMS_DIR/proctor-sim" "$root/sims/proctor-sim"
 	cp -R "$suite/environments/sims/." "$root/routes/"
 	SIMS_DIR="$home/sims"
 	ZEST_SIM_ROUTES="$home/routes"
-	port=$((ZEST_VM_PORT_BASE + 2 * (index - 1)))
-	ANTHROPIC_SIM_PUBLISH="0.0.0.0:$port:8443"
-	GITHUB_SIM_PUBLISH="0.0.0.0:$((port + 1)):8443"
+	ANTHROPIC_SIM_PUBLISH="0.0.0.0:$((ZEST_VM_PORT_BASE + index - 1)):8443"
 	docker run --rm --pull never --network none --user 0:0 --entrypoint sh -v /:/vm "$image" -c 'if [ -e "/vm$1" ] && [ ! -L "/vm$1" ]; then echo "$1 is already a real folder where Docker runs" >&2; exit 1; fi; mkdir -p "/vm$(dirname "$1")" && ln -sfn "$2" "/vm$1"' link "$home" "$root" || fail "can't link $home to $root where Docker runs; ZEST_VM_SHARE is only for a Docker that doesn't see this machine's files"
 fi
 SIM_USER="$(id -u):$(id -g)"
@@ -103,7 +100,7 @@ ZEST_USER=$SIM_USER
 ZEST_IMAGE=$image
 ZEST_RUN_DIR=$home/run
 PROCTOR_INSTANCE_DIR=$home
-export SIMS_DIR SIM_USER ZEST_USER ZEST_IMAGE ZEST_RUN_DIR PROCTOR_INSTANCE_DIR ZEST_SIM_ROUTES ANTHROPIC_SIM_PUBLISH GITHUB_SIM_PUBLISH
+export SIMS_DIR SIM_USER ZEST_USER ZEST_IMAGE ZEST_RUN_DIR PROCTOR_INSTANCE_DIR ZEST_SIM_ROUTES ANTHROPIC_SIM_PUBLISH
 
 start_sim() {
 	label=$1 service=$2 scheme=$3 port=$4 probe=$5 ca=${6:-}
@@ -123,9 +120,9 @@ start_sim() {
 }
 start_sim "the Anthropic simulator" anthropic-sim https 8443 /__proctor/routes "$root/ca/ca.pem"
 endpoint=$address
-start_sim "the GitHub simulator" github-sim https 8443 /__proctor/routes "$root/github-ca/ca.pem"
-releases=$address
 if [ -z "${ZEST_DOCKER_SOCKET:-}" ]; then
+	start_sim "the GitHub simulator" github-sim https 8443 /__proctor/routes "$root/github-ca/ca.pem"
+	releases=$address
 	start_sim "the OpenTelemetry receiver" otel-sim http 4318 /__proctor/stats
 	otel=$address
 fi
@@ -158,7 +155,7 @@ else
 		for api_driver in gemini services logins; do
 			driver "$api_driver" "$api"
 		done
-		printf '  otel: { endpoint: %s }\n' "$(q "$otel")"
+		printf '  github: { endpoint: %s, ca_bundle: %s }\n  otel: { endpoint: %s }\n' "$(q "$releases")" "$(q "$root/github-ca/ca.pem")" "$(q "$otel")"
 	)
 fi
 cat >"$home/binding.yaml.part" <<YAML
@@ -166,7 +163,6 @@ environment: $(q "$name")
 drivers:
 $drivers
   anthropic: { endpoint: $(q "$endpoint"), ca_bundle: $(q "$root/ca/ca.pem") }
-  github: { endpoint: $(q "$releases"), ca_bundle: $(q "$root/github-ca/ca.pem") }
   files:
     roots: { project: $(q "$run/project"), state: $(q "$run/zest-home"), hostile: $(q "$run/hostile") }
 image: { built_digest: $(q "$built"), running_digest: $(q "$running") }

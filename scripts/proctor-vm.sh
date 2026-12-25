@@ -94,7 +94,7 @@ boot() {
 	cloud-localds seed.img user-data meta-data
 	rm -f host-key user-data
 	qemu-img create -q -f qcow2 -F qcow2 -b "$vm/base.img" "$vm/disk.qcow2" "$disk"
-	fwd="hostfwd=tcp:127.0.0.1:$ssh_port-:22,hostfwd=tcp:127.0.0.1:$VM_PORT_BASE-:$VM_PORT_BASE,hostfwd=tcp:127.0.0.1:$((VM_PORT_BASE + 1))-:$((VM_PORT_BASE + 1))"
+	fwd="hostfwd=tcp:127.0.0.1:$ssh_port-:22,hostfwd=tcp:127.0.0.1:$VM_PORT_BASE-:$VM_PORT_BASE"
 	qemu-system-x86_64 -name zest-proctor-vm -machine q35,accel=kvm -cpu host -smp "$cpus" -m "$memory_mib" \
 		-drive "file=$vm/disk.qcow2,if=virtio,cache=unsafe,discard=unmap" \
 		-drive "file=$vm/seed.img,if=virtio,format=raw,readonly=on" \
