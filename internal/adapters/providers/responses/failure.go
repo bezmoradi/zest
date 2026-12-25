@@ -142,8 +142,9 @@ func (s *Service) kindOf(e apiError) (domain.ErrorKind, bool) {
 	return kind, named
 }
 
-func cannotPay(status int, e apiError) bool {
-	return status == http.StatusPaymentRequired || e.Type == insufficientQuota || kindsByCode[e.Code] == domain.ErrorBilling
+func (s *Service) cannotPay(status int, e apiError) bool {
+	kind, _ := s.kindOf(e)
+	return status == http.StatusPaymentRequired || e.Type == insufficientQuota || kind == domain.ErrorBilling
 }
 
 func missingModel(status int, e apiError, model string) bool {
@@ -204,9 +205,9 @@ func (a *Adapter) statusError(res *http.Response, model, requestID string, hidde
 	case named && kind != domain.ErrorBilling:
 		pe.Kind = kind
 		retry = pe.Unavailable()
-	case (status == http.StatusBadRequest || cannotPay(status, refusal)) && wire.SaysCreditTooLow(refusal.Message):
+	case (status == http.StatusBadRequest || a.service.cannotPay(status, refusal)) && wire.SaysCreditTooLow(refusal.Message):
 		pe.Kind, pe.Message = domain.ErrorBilling, wire.CreditTooLow
-	case cannotPay(status, refusal):
+	case a.service.cannotPay(status, refusal):
 		pe.Kind, pe.Message = domain.ErrorBilling, wire.BillingProblem(message)
 	case missingModel(status, refusal, model):
 		pe.Kind = domain.ErrorModelUnavailable

@@ -173,7 +173,7 @@ scenarios:
           absent: ["$.entries[1].body.caching"]
 
   - id: vc-03-errors
-    name: "with Vercel, a refused key, a spent budget, a missing payment method, a conversation that is too long and too many requests are each reported as what they are"
+    name: "with Vercel, a refused key, a spent budget whatever its status, a missing payment method, a conversation that is too long and too many requests are each reported as what they are"
     steps:
       - id: state
         do: zest.run
@@ -199,6 +199,7 @@ scenarios:
           answers:
             - {"status": 401, "json": {"error": {"type": "authentication_error", "message": "Invalid API key proctor-dummy-key-not-a-secret"}}}
             - {"status": 402, "json": {"error": {"type": "quota_for_entity_exceeded", "message": "The budget is spent for ${run.id}"}}}
+            - {"status": 429, "json": {"error": {"type": "quota_for_entity_exceeded", "message": "The team budget is spent for ${run.id}"}}}
             - {"status": 403, "json": {"error": {"type": "customer_verification_required", "message": "Add a payment method for ${run.id}"}}}
             - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "prompt is too long: 1200000 tokens > 1000000 maximum"}}}
             - {"status": 429, "json": {"error": {"type": "rate_limit_exceeded", "message": "Slow down, ${run.id}"}}, "headers": {"Retry-After": "1"}}
@@ -220,6 +221,10 @@ scenarios:
         do: services.run
         with: {"command": "home", "args": ["zest", "--print", "Two ${run.id}"], "env": {"ZEST_HOME": "${state}/vc03-${run.id}"}}
         expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "The budget is spent for ${run.id}"}}
+      - id: no-credit-other-status
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Two again ${run.id}"], "env": {"ZEST_HOME": "${state}/vc03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["billing", "The team budget is spent for ${run.id}"]}, "excludes": {"$.stderr_text": "rate limit"}}
       - id: no-payment
         do: services.run
         with: {"command": "home", "args": ["zest", "--print", "Three ${run.id}"], "env": {"ZEST_HOME": "${state}/vc03-${run.id}"}}
@@ -235,7 +240,7 @@ scenarios:
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "vercel_responses"}}
-        expect: {"equal": {"$.count": 6, "$.unmatched": 0}}
+        expect: {"equal": {"$.count": 7, "$.unmatched": 0}}
 
   - id: vc-04-web-search
     name: "with Vercel and web access on, a model whose entry in the list has web search gets it and each search costs what the list says, and a model without it gets none"
