@@ -454,6 +454,7 @@ type NothingToUndoError struct {
 	Undone     bool
 	PassedOver bool
 	Ran        bool
+	AsBefore   bool
 	ReviewRan  bool
 	NotCovered []string
 }
@@ -477,15 +478,26 @@ func (e *NothingToUndoError) tasks() string {
 	case !e.Ran:
 		return "no task in this session changed files, so there is nothing to undo"
 	}
+	if e.AsBefore {
+		return e.asBefore()
+	}
 	text := "there is nothing /undo can take back: "
 	if e.Undone {
 		text = "nothing is left that /undo can take back: "
 	}
 	text += "it covers only files in the project folder that git doesn't ignore, not ignored files, files in a nested git repository such as a submodule, or files outside the project."
-	if len(e.NotCovered) > 0 {
-		text += " The tasks' edits of " + strings.Join(e.NotCovered, ", ") + " stay."
+	return text + e.stay()
+}
+
+func (e *NothingToUndoError) asBefore() string {
+	return "there is nothing to undo now: the files that tasks of this session changed are as they were before. If their changes come back, such as with git stash pop or git switch, run /undo again." + e.stay()
+}
+
+func (e *NothingToUndoError) stay() string {
+	if len(e.NotCovered) == 0 {
+		return ""
 	}
-	return text
+	return " The tasks' edits of " + strings.Join(e.NotCovered, ", ") + " stay."
 }
 
 type TooBigError struct {

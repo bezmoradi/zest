@@ -69,6 +69,7 @@ func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
 }
 
 func (r *Runner) planOffered(ctx context.Context) (session.UndoPlan, *session.Undoable, error) {
+	r.forgetUnchanged()
 	for {
 		target, running, err := r.undoTarget()
 		if nothing, ok := errors.AsType[*session.NothingToUndoError](err); ok {
@@ -101,6 +102,12 @@ func repositoryUnread(took time.Duration, err error) []any {
 	return []any{"of", "the repository's HEAD and index", "ok", false, "duration_ms", took.Milliseconds(), "error", err.Error()}
 }
 
+func (r *Runner) forgetUnchanged() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.unchanged = map[string]bool{}
+}
+
 func (r *Runner) markUnchanged(id string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -111,17 +118,17 @@ func (r *Runner) markUnchanged(id string) {
 		r.undoable = slices.Delete(r.undoable, i, i+1)
 		r.undone = true
 	default:
-		r.undoable[i].After = r.undoable[i].Before
+		r.unchanged[id] = true
 	}
 }
 
 func (r *Runner) notCovered(ctx context.Context, since time.Time) ([]string, error) {
 	r.mu.Lock()
-	tasks := slices.Clone(r.undoable)
+	tasks := slices.DeleteFunc(slices.Clone(r.undoable), r.changed)
 	r.mu.Unlock()
 	var found session.UndoneSince
 	for _, u := range tasks {
-		if u.Changed() || len(u.Edited) == 0 || u.At.Before(since) {
+		if len(u.Edited) == 0 || u.At.Before(since) {
 			continue
 		}
 		names, err := r.deps.Snapshots.NotCovered(ctx, u)
@@ -170,7 +177,7 @@ func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 	}
 	i, running := r.undoOffered()
 	if i < 0 && running < 0 {
-		return session.Undoable{}, nil, &session.NothingToUndoError{Undone: r.undone, PassedOver: r.passed, Ran: len(r.undoable) > 0, ReviewRan: r.reviewRan.Load()}
+		return session.Undoable{}, nil, &session.NothingToUndoError{Undone: r.undone, PassedOver: r.passed, Ran: len(r.undoable) > 0, AsBefore: len(r.unchanged) > 0, ReviewRan: r.reviewRan.Load()}
 	}
 	if i < 0 {
 		return session.Undoable{}, nil, &session.CantUndoError{Target: r.undoable[running], Reason: stillRunning(r.waiting[r.undoable[running].ID])}
@@ -316,7 +323,11 @@ func (r *Runner) lastUndoable() int {
 }
 
 func (r *Runner) offerable(u session.Undoable) bool {
-	return !r.passedOver[u.ID] && (u.Changed() || len(r.waiting[u.ID]) > 0)
+	return !r.passedOver[u.ID] && (r.changed(u) || len(r.waiting[u.ID]) > 0)
+}
+
+func (r *Runner) changed(u session.Undoable) bool {
+	return u.Changed() && !r.unchanged[u.ID]
 }
 
 func (r *Runner) noteSnapshotFailure(err error) bool {

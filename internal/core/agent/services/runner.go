@@ -195,6 +195,7 @@ type Runner struct {
 	passed           bool
 	reviewRan        atomic.Bool
 	passedOver       map[string]bool
+	unchanged        map[string]bool
 	edited           []string
 	opened           <-chan *session.TooBigError
 	warmCtx          context.Context
