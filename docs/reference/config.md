@@ -200,7 +200,7 @@ It refuses these, with exit code 2:
 
 | Key | What to use |
 |---|---|
-| An unknown key | `unknown key "<key>"; zest config show lists every key` names the key it most likely meant when only the letter case is wrong or when exactly one key is two letters or fewer away, such as `did you mean "model.id"?` for `model.idd`. `zest config get`, `unset`, `add` and `remove` say the same |
+| An unknown key | `unknown key "<key>"; zest config show lists every key` names the key it most likely meant when only the letter case is wrong, when exactly one key is two letters or fewer away, such as `did you mean "model.id"?` for `model.idd`, or when exactly one key ends in the same name under another table, such as `did you mean "ui.theme"?` for `theme`. For a name that each provider has, that is the key of the provider in use: `did you mean "provider.anthropic.effort"?` for `model.effort`. `zest config get`, `unset`, `add` and `remove` say the same |
 | `schema_version` | Nothing: Zest writes it itself |
 | `permissions.allow`, `permissions.deny`, `permissions.ask` | `zest permissions add` and `remove`, or `zest config add` and `remove` |
 | `permissions.allow_mcp_tools`, `permissions.allow_extension_tools`, `mcp.servers`, `tools`, `hooks` | `zest config add` and `remove` ([below](#adding-to-and-removing-from-a-list-with-zest-config-add-and-zest-config-remove)) |

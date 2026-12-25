@@ -1873,6 +1873,38 @@ tables:
       - [cs-04-mcp-servers, mcp-servers, mcp.servers, "mcp.servers is a table of servers: zest config add and zest config remove change it"]
       - [cs-04-near, near, model.idd, "zest: unknown key \"model.idd\"; did you mean \"model.id\"? zest config show lists every key\n"]
 
+  - id: r9m-04-key-under-another-table
+    name: zest config get, set, unset, add and remove name the one key whose last part is the mistyped key's last part, the one of the provider in use where every provider has it, with exit 2 and nothing written, and name none when several keys, or none, have that last part or the config file can't be read
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/r9m04-${run.id}-${row.key}/config.toml", "${row.config}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run
+        do: zest.run
+        with: { command: config-home, args: "${row.args}", env: { ZEST_HOME: "${state}/r9m04-${run.id}-${row.key}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: unknown key ${row.says}zest config show lists every key\n" }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "r9m04-${run.id}-${row.key}/config.toml" }
+        expect: { equal: { $.text: "${row.config}" } }
+    columns: [case, key, config, args, says]
+    rows:
+      - [r9m-04-get, get, "schema_version = 1\n", [get, model.effort], "\"model.effort\"; did you mean \"provider.anthropic.effort\"? "]
+      - [r9m-04-openai, openai, "schema_version = 1\n\n[provider]\nname = \"openai\"\n", [get, model.effort], "\"model.effort\"; did you mean \"provider.openai.effort\"? "]
+      - [r9m-04-set, set, "schema_version = 1\n", [set, display.theme, dark], "\"display.theme\"; did you mean \"ui.theme\"? "]
+      - [r9m-04-unset, unset, "schema_version = 1\n", [unset, theme], "\"theme\"; did you mean \"ui.theme\"? "]
+      - [r9m-04-add, add, "schema_version = 1\n", [add, rules.allow, ls], "\"rules.allow\"; did you mean \"permissions.allow\"? "]
+      - [r9m-04-remove, remove, "schema_version = 1\n", [remove, rules.deny, ls], "\"rules.deny\"; did you mean \"permissions.deny\"? "]
+      - [r9m-04-none, none, "schema_version = 1\n", [get, model.temperature], "\"model.temperature\"; "]
+      - [r9m-04-broken-file, broken, "schema_version = 1\nnonsense = 1\n", [get, model.effort], "\"model.effort\"; "]
+
   - id: cs-05-set-refuses-what-it-cant-edit-safely
     name: zest config set refuses, with exit 2 and a message to edit the file by hand, a key written as a dotted key or inside an inline table, and a table defined by dotted keys, and leaves the file as it was
     steps:

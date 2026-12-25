@@ -293,7 +293,36 @@ func unknownKeyError(src Sources, key, command string) error {
 	if near, ok := conversation.Closest(key, keys); ok {
 		return &KeyError{Problem: fmt.Sprintf("unknown key %q; did you mean %q? zest config show lists every key", key, near)}
 	}
+	if same, ok := sameLastPart(src, key, keys); ok {
+		return &KeyError{Problem: fmt.Sprintf("unknown key %q; did you mean %q? zest config show lists every key", key, same)}
+	}
 	return &KeyError{Problem: fmt.Sprintf("unknown key %q; zest config show lists every key", key)}
+}
+
+func sameLastPart(src Sources, key string, keys []string) (string, bool) {
+	var same []string
+	for _, k := range keys {
+		if k != providerNameKey && lastPart(k) == lastPart(key) {
+			same = append(same, k)
+		}
+	}
+	if len(same) > 1 {
+		cfg, err := Load(src)
+		if err != nil {
+			return "", false
+		}
+		same = slices.DeleteFunc(same, func(k string) bool {
+			return strings.HasPrefix(k, providerPrefix) && !strings.HasPrefix(k, providerPrefix+cfg.Provider+".")
+		})
+	}
+	if len(same) != 1 {
+		return "", false
+	}
+	return same[0], true
+}
+
+func lastPart(key string) string {
+	return key[strings.LastIndex(key, ".")+1:]
 }
 
 func parseValue(key, value string) (string, any, error) {
