@@ -111,7 +111,7 @@ Proctor can't make one output file fail to save while the review's own file and 
 `otel-26-invited-ctrl-c-in-the-ui-still-sends` checks the spans after a Ctrl+C that ends a slow MCP server; no scenario checks `/quit`, a plain Ctrl+C or the notice inside the session.
 
 - Steps: start `proctor-sim otel --addr 127.0.0.1:4318`; run `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 OTEL_SERVICE_NAME=hc267 zest` with the simulator answering one `bash` call, approve it, then `/quit`; read the spans with `curl -s -X POST -H 'Content-Type: application/json' -d '{"service":"hc267"}' http://127.0.0.1:4318/__proctor/spans`. Repeat, ending with Ctrl+C at the empty input. Then stop the receiver and run once more with `OTEL_BSP_SCHEDULE_DELAY=200`.
-- Expected: after `/quit` and after Ctrl+C the receiver holds `zest session`, `invoke_agent zest` under it, two `chat` spans and `execute_tool bash` for service `hc267`, and Zest exits within 3 seconds. With the receiver stopped, the session shows one `telemetry: sending telemetry to … failed` notice, goes on working, and exits within 3 seconds.
+- Expected: after `/quit` and after Ctrl+C the receiver holds `zest session`, `invoke_agent zest`, the root of its own trace with a link to the session's span, two `chat` spans and `execute_tool bash` for service `hc267`, and Zest exits within 3 seconds. With the receiver stopped, the session shows one `telemetry: sending telemetry to … failed` notice, goes on working, and exits within 3 seconds.
 
 ### HC-281: One semantic-convention schema in every export
 
