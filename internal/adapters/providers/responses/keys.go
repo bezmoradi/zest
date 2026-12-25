@@ -153,8 +153,8 @@ func (a *Adapter) fetch(ctx context.Context, path, what string) (_ []byte, err e
 	}
 	res, err := a.client.Do(req)
 	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil && !wire.NamesProxy(err) {
-			return nil, ctxErr
+		if ctx.Err() != nil && !wire.NamesProxy(err) {
+			return nil, context.Cause(ctx)
 		}
 		return nil, fmt.Errorf("the %s request failed: %s", what, a.hideKeys(wire.ConnectionFailure(err)))
 	}
@@ -177,8 +177,8 @@ func (a *Adapter) fetch(ctx context.Context, path, what string) (_ []byte, err e
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxModelListBytes+1))
 	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
+		if ctx.Err() != nil {
+			return nil, context.Cause(ctx)
 		}
 		return nil, fmt.Errorf("reading the %s: %w", what, err)
 	}

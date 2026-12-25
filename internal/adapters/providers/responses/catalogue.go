@@ -101,13 +101,17 @@ func (a *Adapter) loadModels(ctx context.Context) error {
 	if _, ok := a.catalogue.of(a.base); ok {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, catalogueTimeout)
+	ctx, cancel := a.answerWithin(ctx, catalogueTimeout)
 	defer cancel()
 	list, err := a.modelList(ctx)
 	if err != nil {
 		return err
 	}
 	return a.keepModels(list)
+}
+
+func (a *Adapter) answerWithin(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
+	return context.WithTimeoutCause(ctx, limit, fmt.Errorf("%s at %s didn't answer within %s", a.service.Label, a.server.Address, limit))
 }
 
 func (a *Adapter) keepModels(list []byte) error {

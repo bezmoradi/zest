@@ -128,7 +128,7 @@ func (a *Adapter) askOllama(ctx context.Context, path string, question, answer a
 	case errors.Is(err, syscall.ECONNREFUSED):
 		return fmt.Errorf("%w at %s: open the Ollama app or run `ollama serve`", errOllamaOff, req.URL.Host)
 	case err != nil && ctx.Err() != nil:
-		return ctx.Err()
+		return context.Cause(ctx)
 	case err != nil:
 		return errors.New(ollamaLabel + " can't be reached: " + a.hideKeys(wire.ConnectionFailure(err)))
 	}
@@ -140,7 +140,7 @@ func (a *Adapter) askOllama(ctx context.Context, path string, question, answer a
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxModelListBytes+1))
 	switch {
 	case err != nil:
-		return cmp.Or(ctx.Err(), fmt.Errorf("reading Ollama's answer: %w", err))
+		return cmp.Or(context.Cause(ctx), fmt.Errorf("reading Ollama's answer: %w", err))
 	case res.StatusCode != http.StatusOK:
 		refusal, read := readFailure(data)
 		if !read {
@@ -164,7 +164,7 @@ type ollamaListed struct {
 }
 
 func ollamaInstalled(ctx context.Context, a *Adapter) ([]ModelChoice, error) {
-	ctx, cancel := context.WithTimeout(ctx, ollamaCallTimeout)
+	ctx, cancel := a.answerWithin(ctx, ollamaCallTimeout)
 	defer cancel()
 	var list struct {
 		Models []ollamaListed `json:"models"`
@@ -207,7 +207,7 @@ func (s ollamaShown) longestContext() int64 {
 }
 
 func ollamaShows(ctx context.Context, a *Adapter, model string) (Model, bool, error) {
-	ctx, cancel := context.WithTimeout(ctx, ollamaCallTimeout)
+	ctx, cancel := a.answerWithin(ctx, ollamaCallTimeout)
 	defer cancel()
 	var shown ollamaShown
 	err := a.askOllama(ctx, "/api/show", map[string]string{"model": model}, &shown)
@@ -277,12 +277,9 @@ func (a *Adapter) loadedContext(ctx context.Context, model string) (int64, error
 	if err != nil || length > 0 {
 		return length, err
 	}
-	loading, cancel := context.WithTimeout(ctx, ollamaLoadLimit)
+	loading, cancel := context.WithTimeoutCause(ctx, ollamaLoadLimit, fmt.Errorf("%s didn't finish loading %s within %s", ollamaLabel, model, ollamaLoadLimit))
 	defer cancel()
 	if err := a.askOllama(loading, "/api/generate", map[string]any{"model": model, "stream": false}, &struct{}{}); err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return 0, fmt.Errorf("%s didn't finish loading %s within %s", ollamaLabel, model, ollamaLoadLimit)
-		}
 		return 0, err
 	}
 	length, err = a.ollamaContext(ctx, model)
@@ -293,7 +290,7 @@ func (a *Adapter) loadedContext(ctx context.Context, model string) (int64, error
 }
 
 func (a *Adapter) ollamaContext(ctx context.Context, model string) (int64, error) {
-	ctx, cancel := context.WithTimeout(ctx, ollamaCallTimeout)
+	ctx, cancel := a.answerWithin(ctx, ollamaCallTimeout)
 	defer cancel()
 	var running struct {
 		Models []struct {

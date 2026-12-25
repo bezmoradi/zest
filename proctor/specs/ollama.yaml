@@ -1227,3 +1227,47 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
         expect: {"equal": {"$.count": 1, "$.entries[0].body.max_output_tokens": 10000}}
+
+  - id: ol-12-server-that-does-not-answer
+    name: "with Ollama, a server that doesn't answer in time ends the run with a sentence that names the server and the limit"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol12-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "ol12-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"
+      - id: show
+        do: anthropic.respond
+        as: shows
+        with:
+          route: ollama_show
+          answers:
+            - {"delay": "12s", "json": {"capabilities": ["completion", "tools"], "model_info": {}}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol12-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          matches:
+            "$.stderr_text": "(?s).*connection error: Ollama at [^\\s/]+ didn't answer within 10s\\n.*"
+          excludes:
+            "$.stderr_text": "deadline"
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_show"}}
+        expect: {"equal": {"$.count": 1}}
