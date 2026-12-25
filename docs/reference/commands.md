@@ -319,7 +319,7 @@ Up brings back the prompts you typed in this folder's saved sessions and this on
 
 Each prompt is a Markdown file, `prompts/<name>.md`, in [Zest's config folder](files.md#the-config-folder), for all your projects. A file you write or change there yourself counts at once. Zest never reads prompts from a project's folder.
 
-- A name is 1 to 64 letters, digits, spaces, `-` and `_`.
+- A name is 1 to 64 letters, digits, spaces, `-` and `_`, with no space at either end.
 - A file holds up to 64 KiB of UTF-8 text; empty lines at its end are left out. A prompt with an image attached can't be saved: write the image's path as `@path` instead.
 - A file Zest can't use, such as a symbolic link, a folder or one that isn't UTF-8, is listed with the reason.
 - Control characters go into the input as visible escapes, and Zest's API key as `[Zest's API key, hidden]`. Zest doesn't edit a prompt that holds either; change its file instead.

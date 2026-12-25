@@ -19,8 +19,8 @@ const (
 	promptFolderMode     = 0o700
 	promptTempPattern    = ".prompt-*.tmp"
 	promptNameMax        = 64
-	promptNameShape      = "1 to 64 letters, digits, spaces, - and _"
-	promptFileNameRule   = "its file name isn't a prompt's name, which is " + promptNameShape + ", followed by " + promptFileSuffix
+	promptNameShape      = "1 to 64 letters, digits, spaces, - and _, with no space at either end"
+	promptFileNameRule   = "its file name isn't a prompt's name, which is " + promptNameShape
 	promptNotUTF8        = "it isn't UTF-8 text"
 	promptEmpty          = "it is empty"
 	suggestedNameWords   = 5
@@ -106,7 +106,7 @@ func plainRead(err error) error {
 }
 
 func validPromptName(name string) bool {
-	return name != "" && utf8.RuneCountInString(name) <= promptNameMax && !strings.ContainsFunc(name, func(r rune) bool { return !promptNameRune(r) })
+	return name != "" && strings.TrimSpace(name) == name && utf8.RuneCountInString(name) <= promptNameMax && !strings.ContainsFunc(name, func(r rune) bool { return !promptNameRune(r) })
 }
 
 func promptNameRune(r rune) bool {

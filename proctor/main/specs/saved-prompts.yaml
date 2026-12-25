@@ -2214,3 +2214,85 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         consistently: { for: 1s, every: 250ms }
         expect: { equal: { $.count: 0, $.unmatched: 0 } }
+
+  - id: spr-18-space-around-a-name
+    name: "a file whose name starts or ends with a space is listed with the rule for names and can't be opened for editing"
+    steps:
+      - id: trail
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/spr18-${run.id}/prompts/trail .md", "Trailing"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lead
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/spr18-${run.id}/prompts/ lead.md", "Leading"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: mid
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/spr18-${run.id}/prompts/mid dle.md", "Middle"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: trail-written
+        do: files.read
+        with: { root: state, path: "keys/spr18-${run.id}/prompts/trail .md" }
+        expect: { equal: { $.text: "Trailing" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "150", "30", "spr18-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"] } }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/prompts"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["trail ", "lead ", "can't be used: its file name isn't a prompt's name, which is 1 to 64 letters, digits, spaces, - and _, with no space at either end\n", "\n  mid dle           Middle\n"] }, matches: { $.stdout_text: '(?s).*can''t be used[^\n]*\n.*can''t be used[^\n]*\n.*' }, excludes: { $.stdout_text: ["Trailing", "Leading"] } }
+      - id: close
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"] } }
+      - id: edit
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/prompts edit trail"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edit-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✗ no saved prompt is named trail"] }, excludes: { $.stdout_text: ["cursor-row=  Trailing"] } }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        consistently: { for: 1s, every: 250ms }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }
