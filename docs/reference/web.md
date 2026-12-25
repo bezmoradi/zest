@@ -1,6 +1,6 @@
 # Web search and page reading
 
-The model can search the web with Anthropic and OpenAI, and read a web page with Anthropic. Both are the provider's own tools: the provider runs them on its side while it writes the reply, so Zest neither makes the request nor sees the page itself, and there is no approval prompt before each one. They are on unless you turn them off.
+The model can search the web with every provider but Google Gemini and Ollama, and read a web page with Anthropic. Both are the provider's own tools: the provider runs them on its side while it writes the reply, so Zest neither makes the request nor sees the page itself, and there is no approval prompt before each one. They are on unless you turn them off.
 
 ## What the model gets
 
