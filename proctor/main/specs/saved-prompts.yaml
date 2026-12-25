@@ -46,7 +46,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Prompts · type to filter · ↑↓ to move · Enter to put it in the input", "\n› Add a prompt\n", "\n  no saved prompts yet: /prompts add <text> saves one, and so does a .md file in "] }, excludes: { $.stdout_text: ["decoy", "Edit a prompt", "Remove a prompt"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Prompts · type to filter · ↑↓ to move · Enter to put it in the input", "\n› Add a prompt\n", "\n  no saved prompts yet: /prompts add <text> saves one, and so does a .md file in\n  /"] }, excludes: { $.stdout_text: ["decoy", "Edit a prompt", "Remove a prompt"] } }
       - id: add-row
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
