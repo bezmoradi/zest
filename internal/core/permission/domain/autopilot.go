@@ -34,6 +34,7 @@ const (
 	HoldWriteSettings   = autopilotAsks + "it writes to a settings file in your home folder"
 	HoldWriteUnnamed    = HoldMayWriteHome + ", whose name Zest can't read"
 	HoldMayWriteHome    = autopilotAsks + "it may write to a settings file in your home folder"
+	HoldWriteTooLong    = autopilotAsks + "it writes to a path that only a variable names, in a command too long for Zest to follow"
 	HoldMayWriteGit     = autopilotAsks + "it may write a git hook or a repository's git config"
 	HoldMayWriteOwn     = autopilotAsks + "it may write to Zest's own config or state folder"
 	HoldEditSettings    = autopilotAsks + "an edit of a settings file in your home folder"

@@ -32,6 +32,9 @@ func (w *walker) keeps(name string, values ...string) {
 	known := slices.ContainsFunc(values, func(value string) bool { return !domain.Unread(value) })
 	if !w.script.WrittenOut {
 		w.valued = w.valued || known
+		if known {
+			w.named[name] = true
+		}
 		return
 	}
 	if size := givenSize(values); known && size <= maxGiven && w.effort.Spend(1+size/bytesPerStep) {
