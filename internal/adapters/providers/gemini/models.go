@@ -85,6 +85,10 @@ func (*Adapter) WebTools() []string {
 	return nil
 }
 
+func (*Adapter) OutputLimit(_ string, asked int) int {
+	return asked
+}
+
 func (a *Adapter) CompactionTrigger(string) int64 {
 	if a.tuning.Load().AutoCompactOff {
 		return 0

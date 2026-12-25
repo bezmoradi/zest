@@ -31,6 +31,18 @@ func (*Adapter) AwaitsServerTool([]domain.Message) bool {
 	return false
 }
 
+func (a *Adapter) OutputLimit(model string, asked int) int {
+	facts, _ := a.known(model)
+	return a.service.outputLimit(facts, asked)
+}
+
+func (s *Service) outputLimit(facts Model, asked int) int {
+	if s.noOutputLimit {
+		return 0
+	}
+	return facts.longestAnswer(asked)
+}
+
 func (a *Adapter) CompactionTrigger(model string) int64 {
 	tuning := a.tuning.Load()
 	if tuning.AutoCompactOff {

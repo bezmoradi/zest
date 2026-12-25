@@ -872,7 +872,7 @@ func withDetail(msg, detail string) string {
 }
 
 func hasPriceNotice(u conversation.Usage) bool {
-	return u.PriceAssumed || u.CostUnknown
+	return u.UnpricedModel != ""
 }
 
 func unpricedNotice(u conversation.Usage) string {

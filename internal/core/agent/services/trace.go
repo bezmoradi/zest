@@ -49,31 +49,54 @@ func (rn *run) callModel(purpose string, req conversation.Request, call func() (
 		return resp, err
 	}
 	server := rn.deps.Provider.Server()
-	fields := []any{"purpose", purpose, "provider", rn.deps.Provider.Name(), "server_address", server.Address, "server_port", server.Port, "model", req.Model, "max_output_tokens", req.MaxOutputTokens, "duration_ms", since(started), "input", contracts.Content(func() any { return domain.HideKeysInRequest(req, rn.cfg.HiddenKeys()) })}
+	fields := []any{"purpose", purpose, "provider", rn.deps.Provider.Name(), "server_address", server.Address, "server_port", server.Port, "model", req.Model}
+	if limit := rn.deps.Provider.OutputLimit(req.Model, req.MaxOutputTokens); limit > 0 {
+		fields = append(fields, "max_output_tokens", limit)
+	}
+	fields = append(fields, "duration_ms", since(started), "input", contracts.Content(func() any { return domain.HideKeysInRequest(req, rn.cfg.HiddenKeys()) }))
 	if err != nil {
 		kind := "error"
 		if perr, ok := errors.AsType[*conversation.ProviderError](err); ok {
 			kind = perr.Kind.String()
+			if perr.Usage != (conversation.Usage{}) {
+				fields = append(fields, usageFields(perr.Usage)...)
+			}
 		}
 		rn.traceIn(req.Trace, modelCallKind, append(fields, "error_kind", kind, "error", err.Error()))
 		return resp, err
 	}
-	u := resp.Usage
-	rn.traceIn(req.Trace, modelCallKind, append(fields,
+	fields = append(fields,
 		"response_model", resp.Model,
 		"response_id", resp.ID,
 		"request_id", resp.RequestID,
 		"first_chunk_ms", resp.FirstChunk.Milliseconds(),
 		"stop", resp.Stop.Raw,
+		"output", contracts.Content(func() any { return domain.HideKeysInReply(resp, rn.cfg.HiddenKeys()).Message }),
+	)
+	rn.traceIn(req.Trace, modelCallKind, append(fields, usageFields(resp.Usage)...))
+	return resp, err
+}
+
+func usageFields(u conversation.Usage) []any {
+	fields := []any{
 		"input_tokens", u.InputTokens,
 		"output_tokens", u.OutputTokens,
 		"reasoning_tokens", u.ReasoningTokens,
 		"cache_read_tokens", u.CacheReadTokens,
-		"cache_write_tokens", u.CacheWrite5mTokens+u.CacheWrite1hTokens,
-		"cost_micro_usd", u.CostMicroUSD,
-		"output", contracts.Content(func() any { return domain.HideKeysInReply(resp, rn.cfg.HiddenKeys()).Message }),
-	))
-	return resp, err
+		"cache_write_tokens", u.CacheWrite5mTokens + u.CacheWrite1hTokens,
+	}
+	if u.CostUnknown {
+		fields = append(fields, "cost_unknown", true)
+	} else {
+		fields = append(fields, "cost_micro_usd", u.CostMicroUSD)
+	}
+	if u.PriceAssumed {
+		fields = append(fields, "price_assumed", true)
+	}
+	if u.Estimated {
+		fields = append(fields, "estimated", true)
+	}
+	return fields
 }
 
 func (rn *run) tracedArguments(call conversation.ToolCall) contracts.Content {

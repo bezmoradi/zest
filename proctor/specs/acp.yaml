@@ -5512,3 +5512,64 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 0 } }
+
+  - id: acp-120-cost-unknown
+    name: "over ACP, the usage of a session with a reply whose cost Zest doesn't know has no cost and says costUnknown, live and after a resume, and that of a model on this computer costs 0"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/a120-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"openrouter/auto\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "a120-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"openrouter/auto\"\n"}}
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/a120-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "openrouter_responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.output_text.delta\ndata: {\"type\": \"response.output_text.delta\", \"delta\": \"Unknown for ${run.id}.\"}\n\nevent: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"openrouter/auto\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"Unknown for ${run.id}.\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 1000, \"output_tokens\": 500}}}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/a120-${run.id}/first.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Ask a120-${run.id}\"}]}}},\n{\"wait\": {\"id\": 3}},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"usage_update\"}, \"as\": \"usage\", \"within_ms\": 20000},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle\", \"within_ms\": 30000}\n]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-there
+        do: files.read
+        with: {"root": "state", "path": "a120-${run.id}/first.json"}
+        expect: {"contains": {"$.text": "Ask a120-${run.id}"}}
+      - id: live
+        do: services.run
+        with: {"command": "home", "args": ["zest-acp-client", "${state}/a120-${run.id}/first.json", "acp"], "env": {"ZEST_HOME": "${state}/a120-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0, "$.stdout_json.got.usage.params.update.used": 1500, "$.stdout_json.got.usage.params.update._meta.costUnknown": true}, "absent": ["$.stdout_json.error", "$.stdout_json.got.usage.params.update.cost"]}
+        save: {"sid": "$.stdout_json.vars.sid"}
+      - id: resume-script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/a120-${run.id}/second.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/resume\", \"params\": {\"sessionId\": \"${sid}\", \"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"usage_update\"}, \"as\": \"usage\", \"within_ms\": 20000}\n]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: resume-script-there
+        do: files.read
+        with: {"root": "state", "path": "a120-${run.id}/second.json"}
+        expect: {"contains": {"$.text": "${sid}"}}
+      - id: resumed
+        do: services.run
+        with: {"command": "home", "args": ["zest-acp-client", "${state}/a120-${run.id}/second.json", "acp"], "env": {"ZEST_HOME": "${state}/a120-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0, "$.stdout_json.got.usage.params.update._meta.costUnknown": true}, "absent": ["$.stdout_json.error", "$.stdout_json.got.usage.params.update.cost"]}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 1}}

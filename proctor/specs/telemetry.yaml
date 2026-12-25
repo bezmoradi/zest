@@ -1627,6 +1627,187 @@ scenarios:
         expect:
           equal: { $.count: 1 }
 
+  - id: otel-61-cost-unknown
+    name: "a chat span and a trace record of a reply whose cost neither the service nor its price list tells name no amount and say cost_unknown, as JSON Lines does"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/otel61-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"openrouter/auto\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "otel61-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"openrouter/auto\"\n"}}
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/otel61-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "openrouter_responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.output_text.delta\ndata: {\"type\": \"response.output_text.delta\", \"delta\": \"Unknown for ${run.id}.\"}\n\nevent: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"openrouter/auto\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"Unknown for ${run.id}.\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 1000, \"output_tokens\": 500}}}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: telemetry.run
+        with: {"command": "otel-traced", "args": ["Ask otel61-${run.id}"], "env": {"ZEST_HOME": "${state}/otel61-${run.id}", "OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\"cost_unknown\":true", "Unknown for ${run.id}."]}}
+        save: {"sid": {"from": "$.stdout_text", "capture": "\"session_id\":\"([^\"]+)\""}}
+      - id: chat
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "chat openrouter/auto"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['gen_ai.usage.input_tokens']": 1000, "$.spans[0].attributes['zest.request.cost_unknown']": true}, "absent": ["$.spans[0].attributes['zest.request.cost_usd']", "$.spans[0].attributes['zest.request.price_assumed']"]}
+      - id: trace-names-no-amount
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/otel61-${run.id}/logs/trace-${sid}.jsonl", "\"cost_micro_usd\""]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "0\n"}}
+      - id: trace-says-unknown
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/otel61-${run.id}/logs/trace-${sid}.jsonl", "\"cost_unknown\":true"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "1\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: otel-62-limit-sent
+    name: "a chat span and a trace record name the output limit Zest sent, the model's own when it is lower than the configured one, and a known cost has its amount and no cost_unknown"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/otel62-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/coder\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "otel62-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/coder\"\n"}}
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/otel62-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "openrouter_responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.output_text.delta\ndata: {\"type\": \"response.output_text.delta\", \"delta\": \"Limited for ${run.id}.\"}\n\nevent: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"small/coder\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"Limited for ${run.id}.\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 1000, \"output_tokens\": 500}}}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: telemetry.run
+        with: {"command": "otel-traced", "args": ["Ask otel62-${run.id}"], "env": {"ZEST_HOME": "${state}/otel62-${run.id}", "OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Limited for ${run.id}."}}
+        save: {"sid": {"from": "$.stdout_text", "capture": "\"session_id\":\"([^\"]+)\""}}
+      - id: chat
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "chat small/coder"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['gen_ai.request.max_tokens']": 8000, "$.spans[0].attributes['zest.request.cost_usd']": 0.002}, "absent": ["$.spans[0].attributes['zest.request.cost_unknown']", "$.spans[0].attributes['zest.request.price_assumed']", "$.spans[0].attributes['zest.request.usage_estimated']"]}
+      - id: trace-limit
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/otel62-${run.id}/logs/trace-${sid}.jsonl", "\"max_output_tokens\":8000,\"duration_ms\""]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "1\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].body.max_output_tokens": 8000}}
+
+  - id: otel-63-price-assumed
+    name: "a chat span and a trace record of a model that isn't in Zest's price table carry the cost and say that its price is assumed"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/otel63-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-unlisted-9\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "otel63-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[model]\nid = \"claude-unlisted-9\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Assumed for ${run.id}.", "usage": {"input_tokens": 1000, "output_tokens": 100}}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: telemetry.run
+        with: {"command": "otel-traced", "args": ["Ask otel63-${run.id}"], "env": {"ZEST_HOME": "${state}/otel63-${run.id}", "OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Assumed for ${run.id}.", "\"price_assumed\":true"]}}
+        save: {"sid": {"from": "$.stdout_text", "capture": "\"session_id\":\"([^\"]+)\""}}
+      - id: chat
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "chat claude-unlisted-9"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['zest.request.price_assumed']": true}, "present": ["$.spans[0].attributes['zest.request.cost_usd']"], "absent": ["$.spans[0].attributes['zest.request.cost_unknown']"]}
+      - id: trace-assumed
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/otel63-${run.id}/logs/trace-${sid}.jsonl", "\"price_assumed\":true"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "1\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: otel-64-broken-answer
+    name: "an answer that breaks after it started has its tokens and its cost on its chat span, in the run's totals and in its trace record, marked as estimated"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/otel64-${run.id}/config.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "otel64-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "One two three four five six seven eight nine ten ${run.id}.", "usage": {"input_tokens": 100000, "output_tokens": 100}, "stream": {"stop_after": 8, "drop": true}}}, {"anthropic": {"text": "Whole for ${run.id}.", "usage": {"input_tokens": 100000, "output_tokens": 100}}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: telemetry.run
+        with: {"command": "otel-traced", "args": ["Ask otel64-${run.id}"], "env": {"ZEST_HOME": "${state}/otel64-${run.id}", "OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Whole for ${run.id}."}}
+        save: {"sid": {"from": "$.stdout_text", "capture": "\"session_id\":\"([^\"]+)\""}}
+      - id: broken
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "chat claude-opus-5-6", "status": "error"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['gen_ai.usage.input_tokens']": 100000, "$.spans[0].attributes['error.type']": "connection error", "$.spans[0].attributes['zest.request.usage_estimated']": true}, "present": ["$.spans[0].attributes['zest.request.cost_usd']", "$.spans[0].attributes['gen_ai.usage.output_tokens']"]}
+      - id: run-totals
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "invoke_agent zest"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['gen_ai.usage.input_tokens']": 200000}}
+      - id: trace
+        do: files.read
+        with: {"root": "state", "path": "otel64-${run.id}/logs/trace-${sid}.jsonl"}
+        expect: {"equal": {"$.type": "file"}, "matches": {"$.text": "(?s).*\"kind\":\"model_call\"[^\n]*\"input_tokens\":100000,[^\n]*\"cost_micro_usd\":[1-9][0-9]*,\"estimated\":true,\"error_kind\":\"connection error\"[^\n]*\n.*"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2}}
+
   - id: otel-65-key-in-a-call-id
     name: "a call ID that holds the API key reaches the spans and the trace file with the key hidden, and the provider as it came"
     steps:
@@ -1767,6 +1948,216 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 0}}
+
+  - id: otel-68-chatgpt-plan
+    name: "with the ChatGPT plan, the chat span, the trace and JSON Lines say that the cost is unknown and name no price notice, the span has no output limit since Zest sends none, and no token of the sign-in reaches a span"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["otel68-${run.id}", "--config", "\\n[telemetry]\\ninclude_content = true\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\nkey_source = \"chatgpt\""]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: { within: 20s, every: 250ms }
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+      - id: login
+        do: logins.run
+        with: {"command": "home", "args": ["otel68-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Signed in to ChatGPT as person@example.com."}}
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: plan-chosen
+        do: files.read
+        with: {"root": "state", "path": "keys/otel68-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "key_source = \"chatgpt\""}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"gpt-6.2-sol\", \"output\": [{\"type\": \"function_call\", \"id\": \"fc_1\", \"call_id\": \"call_proctor-plan-access-2\", \"name\": \"bash\", \"arguments\": \"{\\\"command\\\": \\\"cat ../zest-home/keys/otel68-${run.id}/chatgpt-login.json\\\"}\", \"status\": \"completed\", \"namespace\": \"zest\"}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 20}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.output_text.delta\ndata: {\"type\": \"response.output_text.delta\", \"delta\": \"Planned for ${run.id}.\"}\n\nevent: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"gpt-6.2-sol\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"Planned for ${run.id}.\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 5}}}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: telemetry.run
+        with: {"command": "otel-plan", "args": ["otel68-${run.id}", "Ask otel68-${run.id}"], "env": {"OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Planned for ${run.id}.", "\"cost_usd\":0,", "\"cost_unknown\":true"]}, "excludes": {"$.stderr_text": "doesn't know what the model"}}
+        save: {"sid": {"from": "$.stdout_text", "capture": "\"session_id\":\"([^\"]+)\""}}
+      - id: chat
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "chat gpt-6.2-sol"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 2, "$.spans[0].attributes['gen_ai.provider.name']": "openai", "$.spans[0].attributes['zest.request.cost_unknown']": true, "$.spans[1].attributes['zest.request.cost_unknown']": true}, "absent": ["$.spans[0].attributes['zest.request.cost_usd']", "$.spans[0].attributes['gen_ai.request.max_tokens']"]}
+        save: {"trace": "$.spans[0].trace_id"}
+      - id: tool
+        do: otel.spans
+        with: {"trace_id": "${trace}", "name": "execute_tool bash"}
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['gen_ai.tool.call.id']": "call_[Zest's API key, hidden]"}, "contains": {"$.spans[0].attributes['gen_ai.tool.call.result']": "[Zest's API key, hidden]"}}
+      - id: no-token-1
+        do: otel.spans
+        with: {"trace_id": "${trace}", "attribute_contains": {"gen_ai.input.messages": "proctor-plan-"}}
+        expect: {"equal": {"$.count": 0}}
+      - id: no-token-2
+        do: otel.spans
+        with: {"trace_id": "${trace}", "attribute_contains": {"gen_ai.output.messages": "proctor-plan-"}}
+        expect: {"equal": {"$.count": 0}}
+      - id: no-token-3
+        do: otel.spans
+        with: {"trace_id": "${trace}", "attribute_contains": {"gen_ai.tool.call.result": "proctor-plan-"}}
+        expect: {"equal": {"$.count": 0}}
+      - id: no-token-4
+        do: otel.spans
+        with: {"trace_id": "${trace}", "attribute_contains": {"gen_ai.tool.call.id": "proctor-plan-"}}
+        expect: {"equal": {"$.count": 0}}
+      - id: trace-names-no-amount
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/keys/otel68-${run.id}/logs/trace-${sid}.jsonl", "\"cost_micro_usd\""]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "0\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 2}}
+
+  - id: otel-69-vercel
+    name: "with Vercel AI Gateway, a chat span names the provider vercel, the output limit sent and the cost at the list's price"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/otel69-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n\n[model]\nid = \"small/coder\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "otel69-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n\n[model]\nid = \"small/coder\"\n"}}
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/otel69-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "vercel_responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.output_text.delta\ndata: {\"type\": \"response.output_text.delta\", \"delta\": \"Spans for ${run.id}.\"}\n\nevent: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"small/coder\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"Spans for ${run.id}.\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 1000, \"output_tokens\": 500}}}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: telemetry.run
+        with: {"command": "otel-traced", "args": ["Ask otel69-${run.id}"], "env": {"ZEST_HOME": "${state}/otel69-${run.id}", "OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Spans for ${run.id}."}}
+        save: {"sid": {"from": "$.stdout_text", "capture": "\"session_id\":\"([^\"]+)\""}}
+      - id: agent
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "invoke_agent zest"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['gen_ai.provider.name']": "vercel"}}
+      - id: chat
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "chat small/coder"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['gen_ai.provider.name']": "vercel", "$.spans[0].attributes['gen_ai.usage.input_tokens']": 1000, "$.spans[0].attributes['zest.request.cost_usd']": 0.002, "$.spans[0].attributes['gen_ai.request.max_tokens']": 8000}, "absent": ["$.spans[0].attributes['zest.request.cost_unknown']", "$.spans[0].attributes['openai.api.type']"]}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "vercel_responses"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: otel-70-ollama-cloud
+    name: "with Ollama, a chat span of a cloud model names the provider ollama and says that the cost is unknown"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/otel70-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"glm:cloud\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "otel70-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"glm:cloud\"\n"}}
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/otel70-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "ollama_responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.output_text.delta\ndata: {\"type\": \"response.output_text.delta\", \"delta\": \"Spans for ${run.id}.\"}\n\nevent: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"glm:cloud\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"Spans for ${run.id}.\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 1000, \"output_tokens\": 500}}}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: telemetry.run
+        with: {"command": "otel-traced", "args": ["Ask otel70-${run.id}"], "env": {"ZEST_HOME": "${state}/otel70-${run.id}", "OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Spans for ${run.id}."}}
+        save: {"sid": {"from": "$.stdout_text", "capture": "\"session_id\":\"([^\"]+)\""}}
+      - id: agent
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "invoke_agent zest"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['gen_ai.provider.name']": "ollama"}}
+      - id: chat
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "chat glm:cloud"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['gen_ai.provider.name']": "ollama", "$.spans[0].attributes['gen_ai.usage.input_tokens']": 1000, "$.spans[0].attributes['zest.request.cost_unknown']": true}, "absent": ["$.spans[0].attributes['zest.request.cost_usd']", "$.spans[0].attributes['openai.api.type']"]}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: otel-70b-ollama-local
+    name: "with Ollama, a chat span of a model on this computer names the provider ollama and a cost of 0, since it costs nothing"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/otel70b-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "otel70b-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"}}
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/otel70b-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "ollama_responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.output_text.delta\ndata: {\"type\": \"response.output_text.delta\", \"delta\": \"Spans for ${run.id}.\"}\n\nevent: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"qwen:big\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"Spans for ${run.id}.\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 1000, \"output_tokens\": 500}}}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: telemetry.run
+        with: {"command": "otel-traced", "args": ["Ask otel70b-${run.id}"], "env": {"ZEST_HOME": "${state}/otel70b-${run.id}", "OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Spans for ${run.id}."}}
+        save: {"sid": {"from": "$.stdout_text", "capture": "\"session_id\":\"([^\"]+)\""}}
+      - id: agent
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "invoke_agent zest"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['gen_ai.provider.name']": "ollama"}}
+      - id: chat
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "chat qwen:big"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['gen_ai.provider.name']": "ollama", "$.spans[0].attributes['gen_ai.usage.input_tokens']": 1000, "$.spans[0].attributes['zest.request.cost_usd']": 0}, "absent": ["$.spans[0].attributes['zest.request.cost_unknown']", "$.spans[0].attributes['openai.api.type']"]}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"equal": {"$.count": 1}}
 
   - id: otel-73-images
     name: "with telemetry.include_content = true, an image in a tool's result is a part of its own in the span, with its media type and without its data"

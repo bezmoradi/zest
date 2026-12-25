@@ -381,10 +381,9 @@ func (s *sess) finalizeTools(cancelled bool) {
 func (s *sess) usage(u conversation.Usage, aside bool) {
 	s.mu.Lock()
 	s.responses++
-	s.costMicro += u.CostMicroUSD
-	total := s.costMicro
+	s.spent = s.spent.Add(u)
+	update := costUpdate(s.spent)
 	s.mu.Unlock()
-	update := usageUpdate{SessionUpdate: "usage_update", Cost: cost{Amount: float64(total) / microUSD, Currency: "USD"}}
 	if used, known := u.ContextAfter(true); known && !aside {
 		update.Used = &used
 	}

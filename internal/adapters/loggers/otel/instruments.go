@@ -38,7 +38,7 @@ func newInstruments(m metric.Meter) (instruments, error) {
 	if in.firstChunk, err = genaiconv.NewClientOperationTimeToFirstChunk(m, metric.WithExplicitBucketBoundaries(durationBuckets...)); err != nil {
 		return in, fmt.Errorf("creating %s: %w", in.firstChunk.Name(), err)
 	}
-	if in.cost, err = m.Float64Counter(costMetric, metric.WithUnit("{USD}"), metric.WithDescription("What the model requests cost, in US dollars, by Zest's price list.")); err != nil {
+	if in.cost, err = m.Float64Counter(costMetric, metric.WithUnit("{USD}"), metric.WithDescription("What the model requests cost, in US dollars, as the provider reports it or by its price list. Requests whose cost is unknown aren't counted.")); err != nil {
 		return in, fmt.Errorf("creating %s: %w", costMetric, err)
 	}
 	if in.toolCalls, err = m.Int64Counter(toolCallsMetric, metric.WithUnit("{call}"), metric.WithDescription("Tool calls the model asked for, by tool, approval source and outcome.")); err != nil {

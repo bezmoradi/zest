@@ -35,6 +35,7 @@ type Model struct {
 type pricing struct {
 	known   bool
 	assumed bool
+	byPlan  bool
 	price
 	searchMicroUSD int64
 }
@@ -55,6 +56,10 @@ func (p pricing) of(model string, u domain.Usage) domain.Usage {
 	u.OutputTokens = max(u.OutputTokens, 0)
 	u.CacheReadTokens = max(u.CacheReadTokens, 0)
 	u.CacheWrite5mTokens = max(u.CacheWrite5mTokens, 0)
+	if p.byPlan {
+		u.CostUnknown = true
+		return u
+	}
 	if !p.known {
 		u.CostUnknown, u.UnpricedModel = true, model
 		return u
