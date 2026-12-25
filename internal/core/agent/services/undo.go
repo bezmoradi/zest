@@ -70,6 +70,7 @@ func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
 
 func (r *Runner) planOffered(ctx context.Context) (session.UndoPlan, *session.Undoable, error) {
 	r.forgetUnchanged()
+	var passedOver []string
 	for {
 		target, running, err := r.undoTarget()
 		if nothing, ok := errors.AsType[*session.NothingToUndoError](err); ok {
@@ -92,9 +93,11 @@ func (r *Runner) planOffered(ctx context.Context) (session.UndoPlan, *session.Un
 		}
 		if !plan.Empty() {
 			plan.OtherSessions, plan.OtherSessionsErr = r.deps.OtherSessions(target.At, target.Ended)
+			plan.PassedOver = passedOver
 			return plan, running, nil
 		}
 		r.markUnchanged(target.ID)
+		passedOver = append(passedOver, target.Named())
 	}
 }
 
@@ -169,7 +172,7 @@ func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 		return session.Undoable{}, nil, ErrUndoOff
 	}
 	if r.journalStopped.Load() {
-		return session.Undoable{}, nil, fmt.Errorf("the last task may have changed files, but its records couldn't be saved; quit and run zest --resume %s, then /undo", r.cfg.SessionID)
+		return session.Undoable{}, nil, fmt.Errorf("the last task may have changed files, but its records couldn't be saved; quit and run %s, then /undo", r.cfg.ResumeCommand)
 	}
 	if err := r.backgroundErr; err != nil {
 		r.backgroundErr = nil

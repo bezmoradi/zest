@@ -698,7 +698,7 @@ A fork is a new session that holds the conversation up to just before that promp
 
 ### Undo
 
-`/undo` shows what taking back the last task that changed files would do, and changes nothing. `/undo yes` does it. Each further `/undo` goes one task further back, past tasks that changed nothing undo covers, and past one whose files are as they were before it, for as long as they are: after `git stash`, `/undo` leaves the task out, and after `git stash pop` it shows the task again.
+`/undo` shows what taking back the last task that changed files would do, and changes nothing. `/undo yes` does it. Each further `/undo` goes one task further back, past tasks that changed nothing undo covers, and past one whose files are as they were before it, for as long as they are: after `git stash`, `/undo` leaves the task out, and after `git stash pop` it shows the task again. When an older task can be undone meanwhile, its plan names the task left out under `Passed over`.
 
 A task is everything Zest does for one prompt you send: every command, edit, [hook](hooks.md) and [extension](extensions.md) it runs until it answers, and the background commands it starts.
 

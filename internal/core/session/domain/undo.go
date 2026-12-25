@@ -113,6 +113,7 @@ type UndoPlan struct {
 	OtherSessions    []string
 	OtherSessionsErr error
 
+	PassedOver    []string
 	Running       string
 	BesideRunning bool
 }

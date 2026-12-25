@@ -220,6 +220,9 @@ func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
 		m.undoRow("Task", m.reveal(a.Line()), m.th.plain),
 		m.undoRow("Ran", a.At.UTC().Format("2006-01-02 15:04:05 UTC"), m.th.plain),
 	}
+	for _, task := range plan.PassedOver {
+		head = append(head, m.undoRow("Passed over", m.reveal(task)+": its files are as they were before it", m.th.warning))
+	}
 	byEdits, whileItRan := plan.ByEdits(), plan.WhileItRan()
 	files := m.undoRows(byEdits)
 	if len(plan.NotCovered) > 0 {
