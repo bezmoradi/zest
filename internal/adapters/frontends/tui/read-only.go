@@ -2,8 +2,11 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
 const (
@@ -13,6 +16,7 @@ const (
 	readOnlyUsage    = "usage: /read-only [on|off]"
 	readOnlyCommands = "never run: read-only mode is on"
 	readOnlyEdits    = "never applied: read-only mode is on"
+	hooksOffWhile    = "no hook runs while it is on, so your before_tool guards are off too"
 	readOnlyFixed    = "read-only mode can't be switched in this session"
 )
 
@@ -45,10 +49,14 @@ func (m *model) askLeave(leave func() tea.Cmd) tea.Cmd {
 }
 
 func (m *model) hooksOffNote() string {
-	if len(m.session.Hooks) == 0 {
+	if !m.hasGuards() {
 		return ""
 	}
-	return "; no hook runs while it is on, so your before_tool guards are off too"
+	return "; " + hooksOffWhile
+}
+
+func (m *model) hasGuards() bool {
+	return slices.ContainsFunc(m.session.Hooks, func(h agentdomain.Hook) bool { return h.Event == agentdomain.HookBeforeTool })
 }
 
 func (m *model) switchReadOnly(on bool) {

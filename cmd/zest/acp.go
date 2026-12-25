@@ -518,7 +518,7 @@ func (h *acpHost) Resume(ctx context.Context, id string, setup acp.Setup) (acp.S
 }
 
 func (h *acpHost) resumeCommand(id string) string {
-	return resumeCommand(h.iso.resumeFlag(h.cfg), id)
+	return resumeCommand(h.iso.resumeFlags(h.cfg), id)
 }
 
 func (h *acpHost) resume(ctx context.Context, opened sessionports.Opened, setup acp.Setup) (acp.Session, error) {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,6 +64,8 @@ func hookNotices(cfg configs.Config, root string, inContainer bool) []string {
 	return append([]string{notice}, warnings...)
 }
 
+var providerToolName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
 func hookWarnings(cfg configs.Config, root string, inContainer bool, off []string) []string {
 	names := ownToolNames()
 	for _, tool := range cfg.User.Tools {
@@ -75,6 +78,10 @@ func hookWarnings(cfg configs.Config, root string, inContainer bool, off []strin
 		}
 		where := fmt.Sprintf("hooks entry %d (%s)", i+1, h.Event)
 		for _, tool := range h.Tools {
+			if !providerToolName.MatchString(tool) {
+				warnings = append(warnings, fmt.Sprintf("%s never runs for the tool %q: a tool's name holds only letters, digits, _ and -, and patterns don't work, so list each tool by its own name", where, tool))
+				continue
+			}
 			same := func(name string) bool { return strings.EqualFold(name, tool) }
 			if at := slices.IndexFunc(names, same); at >= 0 && !slices.Contains(names, tool) {
 				warnings = append(warnings, fmt.Sprintf("%s never runs for the tool %q: Zest's tool is named %q, and capital letters count", where, tool, names[at]))

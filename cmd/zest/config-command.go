@@ -42,11 +42,14 @@ func configSources(path string) configs.Sources {
 }
 
 func configCommand(cfg configs.Config, verb string) string {
-	command := "zest config " + verb
-	if cfg.Paths.File != "" {
-		command += " " + execution.CommandLine([]string{"--config", cfg.Paths.File})
+	return strings.TrimRight("zest config "+verb+" "+configFlag(cfg), " ")
+}
+
+func configFlag(cfg configs.Config) string {
+	if cfg.Paths.File == "" {
+		return ""
 	}
-	return command
+	return execution.CommandLine([]string{"--config", cfg.Paths.File}) + " "
 }
 
 func loadConfig(path string) (configs.Config, error) {

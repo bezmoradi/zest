@@ -2501,3 +2501,115 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "First r4u06 ${run.id}" }
+
+  - id: uis-63-continue-line-names-the-config-file
+    name: "a session started with --config ends with a line that holds the same --config, so the line, run as printed, resumes the session with that file's deny rule"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/uis63-${run.id}.toml", "schema_version = 1\n\n[permissions]\ndeny = [[\"touch\", \"no\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "uis63-${run.id}.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: a
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uis63-${run.id}/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: a-there
+        do: files.read
+        with: { root: project, path: "uis63-${run.id}/a.txt" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.type: file, $.text: "a\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "touch no"} } } }
+            - { anthropic: { text: "Second for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "uis63-${run.id}", "400", "40", "uis63-${run.id}", "--config=${state}/uis63-${run.id}.toml"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["uis63-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n› (?:Describe a task|continue).*' } }
+      - id: first
+        do: zest.run
+        with: { command: tmux, args: ["type", "uis63-${run.id}", "One for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "uis63-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["uis63-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["First for ${run.id}.", "busy=no\n"] } }
+      - id: leave-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["uis63-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n› (?:Describe a task|continue).*' } }
+      - id: leave
+        do: zest.run
+        with: { command: tmux, args: ["type", "uis63-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "uis63-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: line
+        do: zest.run
+        with: { command: tmux-screen, args: ["uis63-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["exited=1\n", "Continue: zest --config ${state}/uis63-${run.id}.toml --resume "] } }
+        save: { sid: { from: $.stdout_text, capture: 'Continue: zest --config [^ ]+ --resume ([0-9a-f-]+)' } }
+      - id: resume
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "uis63-${run.id}-b", "400", "40", "uis63-${run.id}", "--config=${state}/uis63-${run.id}.toml", "--resume=${sid}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["uis63-${run.id}-b"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n› (?:Describe a task|continue).*' } }
+      - id: second
+        do: zest.run
+        with: { command: tmux, args: ["type", "uis63-${run.id}-b", "Two for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "uis63-${run.id}-b", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied
+        do: zest.run
+        with: { command: tmux-screen, args: ["uis63-${run.id}-b"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["denied (deny-rule): touch no", "Second for ${run.id}.", "busy=no\n"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3, $.unmatched: 0 } }

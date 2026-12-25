@@ -8,7 +8,7 @@ Builder mode is off by default. Turn it on with the Builder row in `/settings`, 
 
 | | Main conversation | Builder |
 |---|---|---|
-| Tools | `read`, `search`, `explore`, `skill`, `notes`, the provider's web tools, `build` and `build_diff` | `bash`, `edit`, `read`, `search`, `skill`, command tools, MCP tools and the MCP toolbox, the background-shell tools, its own `notes` and `build_report` |
+| Tools | `read`, `search`, `explore`, `skill`, `notes`, the provider's web tools, `build`, `build_diff`, and the tools of an extension without `exec`, `files.write`, `http` and `net` doors ([extensions.md](extensions.md)) | `bash`, `edit`, `read`, `search`, `skill`, command tools, extension tools, MCP tools and the MCP toolbox, the background-shell tools, its own `notes` and `build_report` |
 | Changes files, runs commands | never | yes, asking as the session's rules say |
 | Instruction files and skills | as without builder mode | the same `AGENTS.md` or `CLAUDE.md` files and skills list, in its first message and again after each compaction |
 | Notes | the session notes | its own notes, kept apart from the session notes |

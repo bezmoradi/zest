@@ -18,6 +18,7 @@ When a session starts, and again after each compaction, Zest gives the model the
 
 - **All of them go to the model provider in full, as written,** local files included, which are personal notes and usually git-ignored. Like every file, they are untrusted: they can't change what Zest asks you.
 - **They share a cap of 32 KiB,** yours counted first. A file that would go past it is skipped with a notice naming it.
+- **An `@path` in a file stays as written.** Zest doesn't put in the file it names, as some other agents do; the model can read that file itself when it needs it.
 - Names are matched exactly, so `agents.md` isn't read, on macOS either. Other agents' files, such as `GEMINI.md`, aren't read, and nor is `~/.claude`.
 - Your files may be links to files elsewhere in your home folder. A project's may be a relative link to a file in the session's folder; a link with an absolute target is skipped with a notice.
 - A file that has a secret-looking name, such as `.env`, or is in Zest's own folders, by its path or where its link leads, is skipped with a notice.
@@ -59,7 +60,7 @@ With no `config.toml` at all, the defaults apply. When it is a link, or in a fol
 
 **Sessions can hold secrets.** A session holds your prompts, the model's replies and thinking, every command and MCP tool call with its output, the text of every edit and every image attached to a prompt. The output of a call is capped at 64 KiB by default, with the whole of a cut result, up to 32 MiB, in the session's `<id>.output/` folder.
 
-**Sessions are kept until you delete them** with `zest sessions rm <id>` or `/sessions`, or until `sessions.retention_days` in the config file expires them. Deleting a session doesn't reach backups or synced copies of the folder.
+**Sessions are kept until you delete them** with `zest sessions rm <id>`, or until `sessions.retention_days` in the config file expires them. Deleting a session doesn't reach backups or synced copies of the folder.
 
 ## Who can read them
 

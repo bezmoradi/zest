@@ -991,10 +991,12 @@ func (m *model) applyWeb(on bool) error {
 	if err != nil {
 		return err
 	}
-	m.saveChoice(when, []span{{"web search " + onOff(on), m.th.plain}}, save)
+	row := []span{{"web search " + onOff(on), m.th.plain}}
 	if !reaches && when != alreadyInUse {
-		m.commitNotice(agentdomain.WebStaysOffNotice)
+		m.saveChoice("", row, save).then(func() { m.commitNotice(agentdomain.WebStaysOffNotice) })
+		return nil
 	}
+	m.saveChoice(when, row, save)
 	return nil
 }
 

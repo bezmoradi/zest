@@ -341,7 +341,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		}
 	}
 	last, forkedFrom := ui.LastSession()
-	if err := continueLine(out, store, opts.resumeFlag(cfg), last, forkedFrom); err != nil {
+	if err := continueLine(out, store, opts.resumeFlags(cfg), last, forkedFrom); err != nil {
 		if err := printNotice(stderr, "warning: "+sanitizer.Sanitize(err.Error())); err != nil {
 			return agentdomain.ExitError, errors.Join(stopErr, err)
 		}
@@ -358,7 +358,7 @@ func (s *uiSessions) closer(runner *agentservices.Runner, id string) func() erro
 	}
 }
 
-func continueLine(out io.Writer, store *jsonl.Store, flag string, ids ...string) error {
+func continueLine(out io.Writer, store *jsonl.Store, flags string, ids ...string) error {
 	for _, id := range ids {
 		if id == "" {
 			continue
@@ -370,7 +370,7 @@ func continueLine(out io.Writer, store *jsonl.Store, flag string, ids ...string)
 		if !saved {
 			continue
 		}
-		if _, err := fmt.Fprintf(out, "Continue: %s\n", resumeCommand(flag, id)); err != nil {
+		if _, err := fmt.Fprintf(out, "Continue: %s\n", resumeCommand(flags, id)); err != nil {
 			return fmt.Errorf("printing how to continue the session: %w", err)
 		}
 		return nil

@@ -221,7 +221,7 @@ A line is a command only when it starts with `/` and a name with no other `/`, s
 | `/extensions` | List the [extensions](extensions.md#managing-extensions), and [change them](#changing-hooks-and-extensions). |
 | `/permissions` | Show [the rules that decide when Zest asks](#rules-in-permissions), and add or remove one. |
 | `/shells`, `/shells stop <id>` | List the [background shells](background-shells.md) of this session, or stop one. |
-| `/zest [<question>]` | Ask about Zest itself: the model gets the [built-in guide](skills.md#the-built-in-skill) with your question. |
+| `/zest [<question>]` | Ask about Zest itself: the model gets the [built-in guide](skills.md#the-built-in-skill) with your question. Not with `--clean`, which starts without skills. |
 | `/<skill> [<arguments>]` | Start a [skill](skills.md#starting-a-skill-yourself) yourself. During a run it waits in the queue like a prompt. |
 | `/notes` | Show the [notes](config.md#session-notes) the model keeps for this session. |
 | `/queue <message>` | During a run, send the message as a new task when the run ends, as Alt+Enter does. With no run it is sent at once. What follows is always a message, also `quit` or the name of a command, except that a [skill's command](skills.md) starts its skill. |
@@ -240,7 +240,7 @@ A line is a command only when it starts with `/` and a name with no other `/`, s
 | `/reload` | Read `config.toml` and the theme again. A file that starting Zest would refuse changes nothing, and the error says why. What applies only to a new session, such as a changed extension, waits for `/new`. |
 | `/exit`, `/quit` | Quit, as a message that is only `exit` or `quit` does. During a run they do nothing and say so. |
 
-However you quit, Zest prints `Continue: zest --resume <id>` as its last line when the session was saved. A session with no prompt or `/review` yet isn't saved and gets no line, unless you made it with `/fork`: then the line names the session it was forked from.
+However you quit, Zest prints `Continue: zest --resume <id>` as its last line when the session was saved, with the `--config` you started it with, so the same rules hold. A session with no prompt or `/review` yet isn't saved and gets no line, unless you made it with `/fork`: then the line names the session it was forked from.
 
 | Key | What it does |
 |---|---|
@@ -387,7 +387,7 @@ Settings · type to filter · ↑↓ to move · Enter to change · Esc to close
 
 You can also type a setting's name after `/`, in lowercase with hyphens for its spaces. The `/` list then suggests it, such as `/settings > Model`, and Enter opens its own screen without the list. With a value it needs no screen at all: `/command-timeout 300`, `/update-check off`, `/model claude-sonnet-5-6`. A number takes the unit its screen asks for, such as seconds, a switch takes `on` or `off`, and `unset` removes the key, as below. The [skills](skills.md) page says what happens when a skill has the same name.
 
-A value is checked and saved exactly as `zest config set` does it: one the config file wouldn't accept is refused with the reason, and nothing is written. `unset` in a list of choices, or an empty field, removes the key from the file, as `zest config unset` does, so its default applies. Provider has no `unset`: choosing Anthropic, its default, does the same. After a change the line it prints says when it applies ([When a saved setting applies](#when-a-saved-setting-applies)), and Zest also reads the rest of the file again, as `/reload` does. Like every slash command, all of this is refused during a run.
+A value is checked and saved exactly as `zest config set` does it: one the config file wouldn't accept is refused with the reason, and nothing is written. `unset` in a list of choices, or an empty field, removes the key from the file, as `zest config unset` does, so its default applies. Provider has no `unset`: choosing Anthropic, its default, does the same. After a change the line it prints says when it applies ([When a saved setting applies](#when-a-saved-setting-applies)), and Zest also reads the rest of the file again, as `/reload` does. A setting that asks whether it is [for this session only or saved](#session-only-or-saved) applies alone: what you changed in the file by hand meanwhile, a deny rule included, waits for `/reload`. Like every slash command, all of this is refused during a run.
 
 | Heading | Setting | Key |
 |---|---|---|
@@ -486,7 +486,7 @@ A setting saved in `/settings` applies to the open session and to every session 
 |---|---|
 | Autopilot | At once, to the next call Zest decides on |
 | Read-only, theme, notifications, verbosity, the other `ui.*` keys | At once; `ui.resumed_messages` with the next session you resume |
-| Builder, web search | From the next prompt |
+| Builder, web search | From the next prompt; web search turned on again with the next `/new` when the session started without it ([web.md](web.md#turning-them-off)) |
 | Effort | From your next message |
 | Model, spending limit, `explore.model`, `model.max_output_tokens`, `agent.max_turns`, `agent.max_tool_calls`, `context.*`, `max_retries` of the provider in use | From the next request |
 | Provider, or the way to connect to it (ChatGPT plan or API key), with its `api_key_env`, `key_source` and `base_url` when you switch to it | With the next `/new`, never inside a conversation |
@@ -570,7 +570,7 @@ Ctrl+C stops the run at any prompt a run opened. A command that [always asks](#c
 - A line too long for the window continues on the next row after `↪`.
 - Tabs show as `→`, and spaces at the end of a line as `·`, so two commands that differ only in spacing never look alike. Without color, a `·` or `→` the text itself holds shows as `\u00b7` or `\u2192`.
 - What an edit adds or removes is shown whole. In a line of more than 1,000 characters, only 200 unchanged characters on each side of the change show, with a count of the rest.
-- An edit through a symbolic link adds a `leads to` line naming the file it really changes.
+- An edit in a folder reached through a symbolic link adds a `leads to` line naming the file it really changes. A file that is itself a link isn't edited: the model is told to edit the file it leads to.
 - When `PATH` could swap an allowlisted command for a program in the project, a `PATH` line says so, and `a` isn't offered ([the allowlist's traps](config.md#the-allowlist-is-a-convenience-not-a-security-boundary)).
 
 During [`/review`](review.md) a prompt names who asks in its title, such as `The adversarial reviewer asks: Run this command?`. When several adjudicators ask at once, their prompts come one at a time, and `n` denies only the shown call.
@@ -698,7 +698,7 @@ A fork is a new session that holds the conversation up to just before that promp
 
 ### Undo
 
-`/undo` shows what taking back the last task that changed files would do, and changes nothing. `/undo yes` does it. Each further `/undo` goes one task further back, past tasks that changed nothing undo covers.
+`/undo` shows what taking back the last task that changed files would do, and changes nothing. `/undo yes` does it. Each further `/undo` goes one task further back, past tasks that changed nothing undo covers, and past one whose files are as they were before it, for as long as they are: after `git stash`, `/undo` leaves the task out, and after `git stash pop` it shows the task again.
 
 A task is everything Zest does for one prompt you send: every command, edit, [hook](hooks.md) and [extension](extensions.md) it runs until it answers, and the background commands it starts.
 
@@ -748,7 +748,7 @@ cp -p '<folder the result named>/src/notes.md' src/notes.md
 - What is kept is what is there at that moment, also an edit you saved while the undo worked.
 - A file that can't be kept, such as with a full disk, stays as it is, and the result names it with the reason. When `kept/` itself is closed or a link, `/undo yes` changes nothing and says what to do.
 - A link is kept as a link. A named pipe, a socket or a device holds no content, so none is kept. A second file of the same name in one undo gets `~2` at the end of its name.
-- **The kept files are deleted with their session,** by `/sessions`, `zest sessions rm` or `sessions.retention_days`, and by nothing else. They take disk space until then.
+- **The kept files are deleted with their session,** by `zest sessions rm` or `sessions.retention_days`, and by nothing else. They take disk space until then.
 - They can hold secrets, such as a copy of `.env` a task made. Only your account can reach them, and Zest never sends them to the model or tells it the folder.
 
 When the project and the state folder are on two disks, Zest copies each file and compares the copy before the original goes. The copy has the content, permission bits and modification time, not the extended attributes. Up to 256 files at a time are missing from the project until their copies are safe, and 3,000 small files take a few seconds, or a minute on a slow disk.
@@ -870,7 +870,7 @@ Read-only mode is for investigating or planning without changing anything. It is
 - No [hook](hooks.md) runs, `before_tool`, `after_tool` and `turn_end` alike, since a hook runs a command.
 - [`/review`](review.md)'s reviewer and adjudicators, and the explore helper, get the same limits: no `bash` and no hooks.
 
-`zest --read-only`, `zest --print --read-only` and `zest acp --read-only` start in it, and so does every start with `agent.read_only = true` in the [config file](config.md), which `zest config set agent.read_only true` writes; the session itself never saves it. `/read-only on|off`, its picker and `/settings` switch it between tasks, never during a run. Turning it on is immediate and says how many background commands still run: they keep running, the model can still read and watch their output but can't stop them or start new ones, and `/shells stop <id>` stops one. Turning it off always asks first. [`/undo`](#undo) still works: it is your own action, not the model's, and only puts back what earlier tasks changed. `/new` and [`/fork`](#fork) keep the current mode, and a resumed session starts in the mode it was left in, or in read-only mode when Zest was started with `--read-only` or `agent.read_only = true`.
+`zest --read-only`, `zest --print --read-only` and `zest acp --read-only` start in it, and so does every start with `agent.read_only = true` in the [config file](config.md), which `zest config set agent.read_only true` and the Read-only row of `/settings` write; `/read-only` never saves it. `/read-only on|off`, its picker and `/settings` switch it between tasks, never during a run. Turning it on is immediate and says how many background commands still run: they keep running, the model can still read and watch their output but can't stop them or start new ones, and `/shells stop <id>` stops one. Turning it off always asks first. [`/undo`](#undo) still works: it is your own action, not the model's, and only puts back what earlier tasks changed. `/new` and [`/fork`](#fork) keep the current mode, and a resumed session starts in the mode it was left in, or in read-only mode when Zest was started with `--read-only` or `agent.read_only = true`.
 
 Read-only mode wins over autopilot: autopilot may stay on but has nothing to let through, and the start notice says so (`--autopilot is on, but read-only mode wins, so autopilot has nothing to let through while it is on.`) instead of claiming commands and edits run without asking. A session that starts read-only says why, on stderr with `--print` and as a `notice` update right after `session/new` or `session/resume` in `zest acp`: `read-only mode is on, as --read-only says`, `as agent.read_only in the config file says` or `as the session was left`. While read-only mode is on the line under the input shows `read-only` in the accent color and autopilot's label muted. `/status` says commands and edits never run, `/settings` shows it, the [journal](journal.md) records it, and `--output jsonl` and an editor's `read_only` option report it.
 

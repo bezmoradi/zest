@@ -57,7 +57,7 @@ What the keychain does and doesn't protect:
 
 - The key isn't in a file another program can copy from your home folder or a backup, and a locked keychain keeps it from anyone without your login password.
 - It doesn't hide the key from programs running as you while the keychain is unlocked. On macOS the entry is made by `security`, so any program running as you can read it with `security find-generic-password -s zest -a anthropic -w`, without a prompt, including a command Zest runs. On Linux any program in your session can ask the Secret Service for it, and the key crosses D-Bus unencrypted inside your session.
-- Zest reads the entry again for each request, so a key changed with `zest key set` reaches a running session at its next request.
+- Zest reads the entry again for each request, as it does the key file, so a key changed with `zest key set` reaches a running session at its next request. A variable is read when Zest starts.
 
 ## `zest key`
 

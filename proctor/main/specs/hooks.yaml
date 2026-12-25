@@ -2922,7 +2922,7 @@ scenarios:
           contains: { $.stdout_text: "warning: hooks entry 3 (before_tool) can't run: its program /nonexistent-hk41/hook wasn't found, so it blocks every call it covers\n" }
 
   - id: hk-42-tool-name-in-another-case
-    name: a hook whose tools name a Zest tool with other capital letters never runs for it, and zest config check and the start of a session say so and name the tool as Zest writes it, while a right name gets no warning
+    name: a hook whose tools name a Zest tool with other capital letters, or hold a pattern such as Bash|Write, never runs for it, and zest config check and the start of a session say so and name the tool as Zest writes it or say that patterns don't work, while a right name gets no warning
     steps:
       - id: state
         do: zest.run
@@ -2931,7 +2931,7 @@ scenarios:
         save: { state: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/hk42-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"Edit\", \"bash\"]\ncommand = [\"sh\", \"-c\", \"exit 0\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/hk42-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"Edit\", \"bash\", \"Bash|Write\"]\ncommand = [\"sh\", \"-c\", \"exit 0\"]\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-there
         do: files.read
@@ -2956,7 +2956,7 @@ scenarios:
         with: { command: ext-print, args: ["hk42-${run.id}", "Hi ${run.id}"], env: { ZEST_HOME: "${state}/hk42-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: "zest: hooks entry 1 (before_tool) never runs for the tool \"Edit\": Zest's tool is named \"edit\", and capital letters count\n" }
+          contains: { $.stderr_text: ["zest: hooks entry 1 (before_tool) never runs for the tool \"Edit\": Zest's tool is named \"edit\", and capital letters count\n", "zest: hooks entry 1 (before_tool) never runs for the tool \"Bash|Write\": a tool's name holds only letters, digits, _ and -, and patterns don't work, so list each tool by its own name\n"] }
           excludes: { $.stderr_text: "the tool \"bash\"" }
       - id: asked
         do: anthropic.received
@@ -2967,7 +2967,7 @@ scenarios:
         with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/hk42-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "warning: hooks entry 1 (before_tool) never runs for the tool \"Edit\": Zest's tool is named \"edit\", and capital letters count\n" }
+          contains: { $.stdout_text: ["warning: hooks entry 1 (before_tool) never runs for the tool \"Edit\": Zest's tool is named \"edit\", and capital letters count\n", "warning: hooks entry 1 (before_tool) never runs for the tool \"Bash|Write\": a tool's name holds only letters, digits, _ and -, and patterns don't work, so list each tool by its own name\n"] }
 
   - id: hk-43-zest-inside-a-hook
     name: a Zest that a turn_end hook starts runs no turn_end or after_tool hook and says so, so it asks the model once and ends instead of starting Zest inside Zest without end, while its before_tool guards still block its calls under autopilot and its own commands carry the event on
@@ -4729,3 +4729,115 @@ scenarios:
             "$.entries[1].body.messages[-1].content[0].content": "subfolder guard says no"
             "$.entries[2].body.messages[-1].content[0].content": "~/bin/guard"
           excludes: { "$.entries[2].body.messages[-1].content[0].content": "exit 1" }
+
+  - id: hk-89-read-only-start-with-guards
+    name: "a session that starts read-only, with --read-only or resumed as it was left, says that no hook runs, so the before_tool guards are off too, while one with only a turn_end hook says nothing of guards"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/hk89-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = [\"sh\", \"-c\", \"exit 0\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/hk89-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: config-end
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/hk89-${run.id}-end/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"sh\", \"-c\", \"exit 0\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-end-there
+        do: files.read
+        with: { root: state, path: "keys/hk89-${run.id}-end/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: a
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/hk89-${run.id}/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: a-there
+        do: files.read
+        with: { root: project, path: "hk89-${run.id}/a.txt" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.type: file, $.text: "a\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "hk89-${run.id}", "200", "40", "hk89-${run.id}", "hk89-${run.id}", "--read-only"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: said
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk89-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["read-only mode is on: no hook runs while it is on, so your before_tool guards are off too", "busy=no\n"] } }
+      - id: prompt-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk89-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n› (?:Describe a task|continue).*' } }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "hk89-${run.id}", "Read for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "hk89-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk89-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Read for ${run.id}.", "busy=no\n"] } }
+      - id: leave-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk89-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n› (?:Describe a task|continue).*' } }
+      - id: leave
+        do: zest.run
+        with: { command: tmux, args: ["type", "hk89-${run.id}", "/exit"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "hk89-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: left
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk89-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["exited=1\n"] } }
+      - id: resume
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "hk89-${run.id}b", "200", "40", "hk89-${run.id}", "hk89-${run.id}", "--continue"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: said-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk89-${run.id}b"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["resumed session", "read-only mode is on: no hook runs while it is on, so your before_tool guards are off too", "busy=no\n"] } }
+      - id: start-end
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "hk89-${run.id}c", "200", "40", "hk89-${run.id}", "hk89-${run.id}-end", "--read-only"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: no-guard
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk89-${run.id}c"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "read-only · ", "busy=no\n"] }, excludes: { $.stdout_text: ["before_tool guards"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }

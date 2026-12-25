@@ -8151,3 +8151,104 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["\n  › Retries                   2\n\n  How often Zest sends a failed request again\n"] }
+
+  - id: st-53-web-search-on-in-a-session-without-it
+    name: "turning web search on in a session that started without it says that the setting is saved and that this session goes on without the web tools, never that it applies from the next prompt, and the next request still has no web tool"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/st53-${run.id}/config.toml", "schema_version = 1\n\n[web]\nenabled = false\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "keys/st53-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: a
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/st53-${run.id}/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: a-there
+        do: files.read
+        with: { root: project, path: "st53-${run.id}/a.txt" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.type: file, $.text: "a\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First for ${run.id}." } }
+            - { anthropic: { text: "Second for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "st53-${run.id}", "200", "40", "st53-${run.id}", "st53-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["st53-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n› (?:Describe a task|continue).*' } }
+      - id: first
+        do: zest.run
+        with: { command: tmux, args: ["type", "st53-${run.id}", "One for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "st53-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["st53-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["First for ${run.id}.", "busy=no\n"] } }
+      - id: on-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["st53-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n› (?:Describe a task|continue).*' } }
+      - id: on
+        do: zest.run
+        with: { command: tmux, args: ["type", "st53-${run.id}", "/web-search on"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "st53-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: said
+        do: zest.run
+        with: { command: tmux-screen, args: ["st53-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ web search on, and saved for new sessions\n", "this session started without the web tools and its tool list can"] }, excludes: { $.stdout_text: ["web search on from the next prompt"] } }
+      - id: second-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["st53-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n› (?:Describe a task|continue).*' } }
+      - id: second
+        do: zest.run
+        with: { command: tmux, args: ["type", "st53-${run.id}", "Two for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "st53-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["st53-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Second for ${run.id}.", "busy=no\n"] } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 }, none: { "$.entries[1].body.tools": { name: web_search } } }
