@@ -51,13 +51,18 @@ type bodyOptions struct {
 	effortChanges map[int]string
 }
 
+type refusal struct {
+	model   string
+	feature string
+}
+
 func (a *Adapter) usable(model string) map[string]bool {
 	usable := map[string]bool{}
 	if a.service.features == nil {
 		return usable
 	}
 	for _, feature := range a.service.features(model) {
-		_, refused := a.refused.Load(feature)
+		_, refused := a.refused.Load(refusal{model: model, feature: feature})
 		usable[feature] = !refused
 	}
 	return usable
@@ -84,7 +89,7 @@ func (a *Adapter) exchange(ctx context.Context, req domain.Request, opts bodyOpt
 		r, err := a.send(ctx, req, body, prompt, onText)
 		if err == nil {
 			for _, feature := range without {
-				a.refused.Store(feature, true)
+				a.refused.Store(refusal{model: req.Model, feature: feature}, true)
 			}
 			if _, told := a.told.LoadOrStore(facts.tight, true); facts.tight != "" && !told {
 				r.resp.Notice = facts.tight
