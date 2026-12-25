@@ -257,6 +257,8 @@ specifications:
     path: specs/builder.yaml
   - id: narrow-screen
     path: specs/narrow-screen.yaml
+  - id: sign-in
+    path: specs/sign-in.yaml
   - id: undo-safety
     path: specs/undo-safety.yaml
   - id: undo-keeps

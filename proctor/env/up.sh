@@ -41,13 +41,13 @@ for tool in curl proctor-sim; do
 done
 [ -z "$missing" ] || fail "these aren't on PATH:$missing"
 [ -f "$shared/wasm/filter.wasm" ] || fail "$shared/wasm has no WebAssembly test modules; prepare.sh builds them"
-for program in zest zest-jsonl-check zest-mcp-fake zest-acp-client zest-split-proxy zest-tls-echo; do
+for program in zest zest-jsonl-check zest-mcp-fake zest-acp-client zest-split-proxy zest-tls-echo zest-login-fake; do
 	[ -x "$shared/bin/$program" ] || fail "$shared/bin has no $program build; prepare.sh builds it"
 done
 
 printf 'loopback\n' >"$home/topology"
 mkdir -p "$home/bin" "$home/run/home" "$home/run/zest-home" "$home/run/project" "$home/run/hostile" "$home/run/schemas" "$home/run/docs" "$home/run/bin"
-cp "$shared/bin/zest" "$shared/bin/zest-jsonl-check" "$shared/bin/zest-mcp-fake" "$shared/bin/zest-acp-client" "$shared/bin/zest-split-proxy" "$shared/bin/zest-tls-echo" "$home/bin/"
+cp "$shared/bin/zest" "$shared/bin/zest-jsonl-check" "$shared/bin/zest-mcp-fake" "$shared/bin/zest-acp-client" "$shared/bin/zest-split-proxy" "$shared/bin/zest-tls-echo" "$shared/bin/zest-login-fake" "$home/bin/"
 if [ -n "${ZEST_SLOW_GIT:-}" ]; then
 	real_git=$(command -v git) || fail "git isn't on PATH"
 	printf '%s\n' '#!/bin/sh' 'for word in "$@"; do' '	[ "$word" != add ] || sleep 1.5' 'done' "exec \"$real_git\" \"\$@\"" >"$home/bin/git"
@@ -108,6 +108,8 @@ if [ -z "${ZEST_MACOS_SUITE:-}" ]; then
     values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), GOOGLE_GEMINI_BASE_URL: $(q "$endpoint") }
   services:
     values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), GOOGLE_GEMINI_BASE_URL: $(q "$endpoint") }
+  logins:
+    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), GOOGLE_GEMINI_BASE_URL: $(q "$endpoint") }
   releases:
     values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), GOOGLE_GEMINI_BASE_URL: $(q "$endpoint"), ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest") }
   github: { endpoint: $(q "$releases") }
@@ -129,6 +131,7 @@ programs:
   zest-acp-client: { path: $(q "$home/bin/zest-acp-client") }
   zest-split-proxy: { path: $(q "$home/bin/zest-split-proxy") }
   zest-tls-echo: { path: $(q "$home/bin/zest-tls-echo") }
+  zest-login-fake: { path: $(q "$home/bin/zest-login-fake") }
 YAML
 mv -f "$home/binding.yaml.part" "$home/binding.yaml"
 echo "up: $("$home/bin/zest" version) on loopback, the Anthropic simulator at $endpoint"

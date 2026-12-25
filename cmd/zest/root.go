@@ -73,7 +73,7 @@ func commandNames(cmd *cobra.Command) []string {
 }
 
 func sendsRequests(cmd *cobra.Command) bool {
-	return slices.Contains([]string{"zest", "zest acp", "zest config check", "zest mcp list", "zest mcp login", "zest update"}, cmd.CommandPath())
+	return slices.Contains([]string{"zest", "zest acp", "zest config check", "zest key login", "zest key logout", "zest mcp list", "zest mcp login", "zest update"}, cmd.CommandPath())
 }
 
 func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) *cobra.Command {

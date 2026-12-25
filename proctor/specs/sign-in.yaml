@@ -1,0 +1,811 @@
+scenarios:
+  - id: sg-01-openrouter-key-login
+    name: "zest key login signs in to OpenRouter in the browser with PKCE and a state, asks for a key labelled Zest, stores that key in the key file like a typed one without showing it, and the next run uses it"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg01-${run.id}", "--config", "\\n[provider]\\nname = \"openrouter\"\\n[provider.openrouter]\\nbase_url = \"FAKE/openrouter/v1\""]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: s03
+        do: logins.run
+        with: {"command": "home", "args": ["sg01-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["To sign in to OpenRouter, open this address; Zest tries to open it in your browser and waits up to 5 minutes:\n${fake}/auth?", "Signed in to OpenRouter; stored the API key in the key file /"]}, "excludes": {"$.stdout_text": "proctor-openrouter-login-key-1", "$.stderr_text": "proctor-openrouter-login-key-1"}}
+      - id: s04
+        do: files.read
+        with: {"root": "state", "path": "keys/sg01-${run.id}/openrouter-api-key"}
+        expect: {"equal": {"$.type": "file", "$.text": "proctor-openrouter-login-key-1\n"}}
+      - id: s05
+        do: files.read
+        with: {"root": "state", "path": "keys/sg01-${run.id}/fake.log"}
+        expect: {"equal": {"$.type": "file", "$.text": "key page callback=\"yes\" label=\"Zest\" method=\"S256\" state=\"yes\"\nkey exchange proven=\"yes\"\n"}}
+      - id: s06
+        do: logins.run
+        with: {"command": "home", "args": ["sg01-${run.id}", "zest", "key", "status"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "The API key comes from the key file /"}}
+      - id: s07
+        do: logins.run
+        with: {"command": "home", "args": ["sg01-${run.id}", "zest", "--print", "hello ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Hello from the OpenRouter simulator."}}
+      - id: s08
+        do: anthropic.received
+        with: {"text_contains": "${run.id}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: sg-02a-openrouter-denied
+    name: "zest key login says why OpenRouter gave no key (denied), exits with 1 and stores nothing"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg02a-${run.id}", "--config", "\\n[provider]\\nname = \"openrouter\"\\n[provider.openrouter]\\nbase_url = \"FAKE/openrouter/v1\"", "--fail", "denied"]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: s03
+        do: logins.run
+        with: {"command": "home", "args": ["sg02a-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": "the server refused the sign-in: access_denied The user said no"}}
+      - id: s04
+        do: files.read
+        with: {"root": "state", "path": "keys/sg02a-${run.id}/openrouter-api-key"}
+        expect: {"equal": {"$.exists": false}}
+
+  - id: sg-02b-openrouter-exchange-refused
+    name: "zest key login says why OpenRouter gave no key (exchange-refused), exits with 1 and stores nothing"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg02b-${run.id}", "--config", "\\n[provider]\\nname = \"openrouter\"\\n[provider.openrouter]\\nbase_url = \"FAKE/openrouter/v1\"", "--fail", "exchange-refused"]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: s03
+        do: logins.run
+        with: {"command": "home", "args": ["sg02b-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": "OpenRouter refused the sign-in: Invalid code or code_verifier"}}
+      - id: s04
+        do: files.read
+        with: {"root": "state", "path": "keys/sg02b-${run.id}/openrouter-api-key"}
+        expect: {"equal": {"$.exists": false}}
+
+  - id: sg-02c-openrouter-exchange-empty
+    name: "zest key login says why OpenRouter gave no key (exchange-empty), exits with 1 and stores nothing"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg02c-${run.id}", "--config", "\\n[provider]\\nname = \"openrouter\"\\n[provider.openrouter]\\nbase_url = \"FAKE/openrouter/v1\"", "--fail", "exchange-empty"]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: s03
+        do: logins.run
+        with: {"command": "home", "args": ["sg02c-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": "OpenRouter's answer to the sign-in holds no key"}}
+      - id: s04
+        do: files.read
+        with: {"root": "state", "path": "keys/sg02c-${run.id}/openrouter-api-key"}
+        expect: {"equal": {"$.exists": false}}
+
+  - id: sg-03-welcome-openrouter
+    name: "the welcome screen asks how to connect to OpenRouter, signs in with the browser, checks and stores the key, and goes on to the models and a session"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg03-${run.id}", "--config", "\\n[provider.openrouter]\\nbase_url = \"FAKE/openrouter/v1\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\""]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-login", "sg03-${run.id}", "100", "40", "sg03-${run.id}", "BROWSER=zest-mcp-fake browse"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s05
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Provider", "    OpenRouter\n"]}}
+      - id: s06
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg03-${run.id}", "Down", "Down", "Down", "Down", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s07
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› OpenRouter"]}}
+      - id: s08
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg03-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s09
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Connect", "How do you want to connect to OpenRouter?", "› Continue with OpenRouter", "Opens your browser", "  Use an API key"]}}
+      - id: s10
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg03-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s11
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ API key  works, stored in the key file", "? Model"]}, "excludes": {"$.stdout_text": "proctor-openrouter-login-key-1"}}
+      - id: s12
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg03-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s13
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: s14
+        do: files.read
+        with: {"root": "state", "path": "keys/sg03-${run.id}/openrouter-api-key"}
+        expect: {"equal": {"$.type": "file", "$.text": "proctor-openrouter-login-key-1\n"}}
+      - id: s15
+        do: files.read
+        with: {"root": "state", "path": "keys/sg03-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "name = \"openrouter\""}, "excludes": {"$.text": "key_source"}}
+
+  - id: sg-04a-welcome-waits
+    name: "at 40 columns the welcome screen shows the sign-in address while it waits, Tab copies it, Esc goes back to the choice, the API key way still works, and Ctrl+C quits without storing a key"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg04a-${run.id}", "--config", "\\n[provider.openrouter]\\nbase_url = \"FAKE/openrouter/v1\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\""]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-login", "sg04a-${run.id}", "40", "40", "sg04a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s05
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["    OpenRouter\n"]}}
+      - id: s06
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04a-${run.id}", "Down", "Down", "Down", "Down", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s07
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› OpenRouter"]}}
+      - id: s08
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04a-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s09
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with OpenRouter", "  Use an API key"]}}
+      - id: s10
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04a-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s11
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Connect", "waiting for your browser", "\n${fake}/auth?", "Tab copies the address"]}}
+      - id: s12
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04a-${run.id}", "Tab"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s13
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["address copied"]}}
+      - id: s14
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04a-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s15
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with OpenRouter"]}, "excludes": {"$.stdout_text": "waiting for your browser"}}
+      - id: s16
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04a-${run.id}", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s17
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Use an API key"]}}
+      - id: s18
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04a-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s19
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Paste your OpenRouter API key and"]}}
+      - id: s20
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04a-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s21
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Use an API key"]}}
+      - id: s22
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04a-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s23
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with OpenRouter"]}}
+      - id: s24
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04a-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s25
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["waiting for your browser"]}}
+      - id: s26
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04a-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s27
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1", "exit-code=130"]}}
+      - id: s28
+        do: files.read
+        with: {"root": "state", "path": "keys/sg04a-${run.id}/openrouter-api-key"}
+        expect: {"equal": {"$.exists": false}}
+
+  - id: sg-04b-welcome-waits
+    name: "at 100 columns the welcome screen shows the sign-in address while it waits, Tab copies it, Esc goes back to the choice, the API key way still works, and Ctrl+C quits without storing a key"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg04b-${run.id}", "--config", "\\n[provider.openrouter]\\nbase_url = \"FAKE/openrouter/v1\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\""]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-login", "sg04b-${run.id}", "100", "40", "sg04b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s05
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["    OpenRouter\n"]}}
+      - id: s06
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04b-${run.id}", "Down", "Down", "Down", "Down", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s07
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› OpenRouter"]}}
+      - id: s08
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04b-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s09
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with OpenRouter", "  Use an API key"]}}
+      - id: s10
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04b-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s11
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Connect", "waiting for your browser", "\n${fake}/auth?", "Tab copies the address"]}}
+      - id: s12
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04b-${run.id}", "Tab"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s13
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["address copied"]}}
+      - id: s14
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04b-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s15
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with OpenRouter"]}, "excludes": {"$.stdout_text": "waiting for your browser"}}
+      - id: s16
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04b-${run.id}", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s17
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Use an API key"]}}
+      - id: s18
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04b-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s19
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Paste your OpenRouter API key"]}}
+      - id: s20
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04b-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s21
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Use an API key"]}}
+      - id: s22
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04b-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s23
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with OpenRouter"]}}
+      - id: s24
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04b-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s25
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["waiting for your browser"]}}
+      - id: s26
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg04b-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s27
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg04b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1", "exit-code=130"]}}
+      - id: s28
+        do: files.read
+        with: {"root": "state", "path": "keys/sg04b-${run.id}/openrouter-api-key"}
+        expect: {"equal": {"$.exists": false}}
+
+  - id: sg-05-welcome-refused
+    name: "when OpenRouter refuses the sign-in, or the browser doesn't open, the welcome screen says so and the user can choose again"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg05-${run.id}", "--config", "\\n[provider.openrouter]\\nbase_url = \"FAKE/openrouter/v1\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"", "--fail", "denied"]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-login", "sg05-${run.id}", "100", "40", "sg05-${run.id}", "BROWSER=zest-mcp-fake browse"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s05
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg05-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["    OpenRouter\n"]}}
+      - id: s06
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg05-${run.id}", "Down", "Down", "Down", "Down", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s07
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg05-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› OpenRouter"]}}
+      - id: s08
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg05-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s09
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg05-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with OpenRouter"]}}
+      - id: s10
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg05-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s11
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg05-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with OpenRouter", "the server refused the sign-in: access_denied The user said no"]}}
+      - id: s12
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg05-${run.id}", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s13
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg05-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Use an API key"]}}
+      - id: s14
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg05-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s15
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg05-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Paste your OpenRouter API key"]}, "excludes": {"$.stdout_text": "refused"}}
+      - id: s16
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg05-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s17
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg05-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1"]}}
+
+  - id: sg-06a-browser-fails
+    name: "when the browser doesn't open (/usr/bin/false), the welcome screen says so, and keeps waiting with the address"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg06a-${run.id}", "--config", "\\n[provider.openrouter]\\nbase_url = \"FAKE/openrouter/v1\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\""]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-login", "sg06a-${run.id}", "100", "40", "sg06a-${run.id}", "BROWSER=/usr/bin/false"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s05
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg06a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["    OpenRouter\n"]}}
+      - id: s06
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg06a-${run.id}", "Down", "Down", "Down", "Down", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s07
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg06a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› OpenRouter"]}}
+      - id: s08
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg06a-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s09
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg06a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with OpenRouter"]}}
+      - id: s10
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg06a-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s11
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg06a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["waiting for your browser", "the browser command /usr/bin/false ended with exit status 1", "${fake}/auth?"]}, "matches": {"$.stdout_text": "(?s).*open\\s+the\\s+address\\s+yourself.*"}}
+      - id: s12
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg06a-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s13
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg06a-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1"]}}
+
+  - id: sg-06b-browser-fails
+    name: "when the browser doesn't open (no-such-browser), the welcome screen says so, and keeps waiting with the address"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg06b-${run.id}", "--config", "\\n[provider.openrouter]\\nbase_url = \"FAKE/openrouter/v1\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\""]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-login", "sg06b-${run.id}", "100", "40", "sg06b-${run.id}", "BROWSER=no-such-browser"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s05
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg06b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["    OpenRouter\n"]}}
+      - id: s06
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg06b-${run.id}", "Down", "Down", "Down", "Down", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s07
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg06b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› OpenRouter"]}}
+      - id: s08
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg06b-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s09
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg06b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with OpenRouter"]}}
+      - id: s10
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg06b-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s11
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg06b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["waiting for your browser", "couldn't open a browser", "${fake}/auth?"]}, "matches": {"$.stdout_text": "(?s).*open\\s+the\\s+address\\s+yourself.*"}}
+      - id: s12
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg06b-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s13
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg06b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1"]}}
+
+  - id: sg-07-code-over-ssh
+    name: "over SSH, where no browser can reach Zest, OpenRouter's page shows a code, and pasting it in the welcome screen ends the sign-in with a stored key; a wrong code is refused"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg07-${run.id}", "--config", "\\n[provider.openrouter]\\nbase_url = \"FAKE/openrouter/v1\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\""]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-login", "sg07-${run.id}", "480", "40", "sg07-${run.id}", "BROWSER=", "SSH_CONNECTION=192.0.2.1 1 192.0.2.2 22"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s05
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg07-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["    OpenRouter\n"]}}
+      - id: s06
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg07-${run.id}", "Down", "Down", "Down", "Down", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s07
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg07-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› OpenRouter"]}}
+      - id: s08
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg07-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s09
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg07-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with OpenRouter"]}}
+      - id: s10
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg07-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s11
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg07-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["paste the code"]}}
+        save: {"address": {"from": "$.stdout_text", "capture": "\n *(http://127[^ \n]+)"}}
+      - id: s12
+        do: logins.run
+        with: {"command": "visit", "args": ["${address}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "your code: proctor-key-code-1"}}
+      - id: s13
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sg07-${run.id}", "proctor-key-code-1"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s14
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sg07-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s15
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg07-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ API key  works, stored in the key file"]}}
+      - id: s16
+        do: files.read
+        with: {"root": "state", "path": "keys/sg07-${run.id}/openrouter-api-key"}
+        expect: {"equal": {"$.type": "file", "$.text": "proctor-openrouter-login-key-1\n"}}
+      - id: s17
+        do: files.read
+        with: {"root": "state", "path": "keys/sg07-${run.id}/fake.log"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "key page callback=\"no\" label=\"Zest\" method=\"S256\" state=\"no\"\nkey exchange proven=\"yes\"\n"}}
+
+  - id: sg-08-no-browser-login
+    name: "zest key login with a provider that has no browser sign-in is a usage error that names zest key set, and zest key logout with OpenRouter, whose sign-in ends in an ordinary key, names zest key rm"
+    steps:
+      - id: s01
+        do: logins.run
+        with: {"command": "home", "args": ["sg08-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": "Anthropic has no browser sign-in; zest key set stores an API key"}}
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg08-${run.id}", "--config", "\\n[provider]\\nname = \"openrouter\"\\n[provider.openrouter]\\nbase_url = \"FAKE/openrouter/v1\""]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: s04
+        do: logins.run
+        with: {"command": "home", "args": ["sg08-${run.id}", "zest", "key", "logout"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": "zest key rm"}}
+      - id: s05
+        do: files.read
+        with: {"root": "state", "path": "keys/sg08-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "name = \"openrouter\""}}

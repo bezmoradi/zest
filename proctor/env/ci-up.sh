@@ -77,6 +77,7 @@ ln -sf /usr/local/bin/zest-mcp-fake "$root/bin/zest-mcp-fake"
 ln -sf /usr/local/bin/zest-acp-client "$root/bin/zest-acp-client"
 ln -sf /usr/local/bin/zest-split-proxy "$root/bin/zest-split-proxy"
 ln -sf /usr/local/bin/zest-tls-echo "$root/bin/zest-tls-echo"
+ln -sf /usr/local/bin/zest-login-fake "$root/bin/zest-login-fake"
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	ZEST_DOCKER_GID=$(docker run --rm --pull never --network none --entrypoint stat -v /var/run/docker.sock:/var/run/docker.sock:ro "$image" -c %g /var/run/docker.sock) || fail "can't read the group of the Docker socket the daemon serves"
 	export ZEST_DOCKER_GID
@@ -159,7 +160,7 @@ cid=$(compose ps -q zest)
 running=$(docker inspect --format '{{.Image}}' "$cid") || fail "can't read the image the zest container runs"
 [ "$running" = "$built" ] || fail "the zest container runs $running, not $built"
 version=$(docker exec "$cid" zest version) || fail "zest doesn't run in its container"
-docker exec "$cid" sh -c 'command -v bash && command -v zest-jsonl-check && command -v zest-mcp-fake && command -v zest-acp-client && command -v zest-split-proxy && command -v zest-tls-echo' >/dev/null || fail "the test image has no bash, zest-jsonl-check, zest-mcp-fake, zest-acp-client, zest-split-proxy or zest-tls-echo"
+docker exec "$cid" sh -c 'command -v bash && command -v zest-jsonl-check && command -v zest-mcp-fake && command -v zest-acp-client && command -v zest-split-proxy && command -v zest-tls-echo && command -v zest-login-fake' >/dev/null || fail "the test image has no bash, zest-jsonl-check, zest-mcp-fake, zest-acp-client, zest-split-proxy, zest-tls-echo or zest-login-fake"
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	docker exec "$cid" docker version --format '{{.Server.Version}}' >/dev/null || fail "the zest container can't reach Docker through its socket"
 fi
@@ -177,12 +178,16 @@ gemini_binding="  gemini:
 services_binding="  services:
     container: { name: $(q "$cid"), socket: $(q "$socket") }
     values: { ANTHROPIC_BASE_URL: \"https://anthropic-sim:8443\", OPENAI_BASE_URL: \"https://anthropic-sim:8443/v1\", GOOGLE_GEMINI_BASE_URL: \"https://anthropic-sim:8443\" }"
+logins_binding="  logins:
+    container: { name: $(q "$cid"), socket: $(q "$socket") }
+    values: { ANTHROPIC_BASE_URL: \"https://anthropic-sim:8443\", OPENAI_BASE_URL: \"https://anthropic-sim:8443/v1\", GOOGLE_GEMINI_BASE_URL: \"https://anthropic-sim:8443\" }"
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", OPENAI_BASE_URL: "https://anthropic-sim:8443/v1", GOOGLE_GEMINI_BASE_URL: "https://anthropic-sim:8443" }'
 	telemetry_binding=
 	releases_binding=
 	gemini_binding=
 	services_binding=
+	logins_binding=
 fi
 cat >"$home/binding.yaml.part" <<YAML
 environment: $(q "$name")
@@ -194,6 +199,7 @@ $telemetry_binding
 $releases_binding
 $gemini_binding
 $services_binding
+$logins_binding
   anthropic: { endpoint: $(q "$endpoint"), ca_bundle: $(q "$root/ca/ca.pem") }
   github: { endpoint: $(q "$releases"), ca_bundle: $(q "$root/github-ca/ca.pem") }
 $otel_binding

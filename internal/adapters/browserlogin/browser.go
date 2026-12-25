@@ -1,6 +1,7 @@
 package browserlogin
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -36,6 +37,15 @@ func Open(address string, env []string) (*Browser, error) {
 		b.ended <- nil
 	}()
 	return b, nil
+}
+
+func (b *Browser) Wait(ctx context.Context) error {
+	select {
+	case err := <-b.ended:
+		return err
+	case <-ctx.Done():
+		return nil
+	}
 }
 
 func (b *Browser) Failure() error {

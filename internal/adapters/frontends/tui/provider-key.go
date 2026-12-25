@@ -92,6 +92,10 @@ func (f *keyField) submit(ctx context.Context) tea.Cmd {
 		f.fail(err)
 		return nil
 	}
+	return f.check(ctx, value)
+}
+
+func (f *keyField) check(ctx context.Context, value string) tea.Cmd {
 	f.problem, f.checking = "", true
 	check := f.key.Check
 	return func() tea.Msg {

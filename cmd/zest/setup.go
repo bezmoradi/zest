@@ -155,6 +155,7 @@ func welcomeProviders(ctx context.Context, cfg configs.Config, src configs.Sourc
 			Name:       choice.Name,
 			Label:      choice.Label,
 			Key:        welcomeKey(ctx, pc),
+			SignIn:     signInWayOf(pc),
 			Models:     welcomeModels(pc),
 			Model:      pc.Model,
 			Defaults:   welcomeDefaults(pc),

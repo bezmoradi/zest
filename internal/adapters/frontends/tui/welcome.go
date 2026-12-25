@@ -21,6 +21,7 @@ const (
 	welcomeSaving  = "saving in the config file"
 	welcomeLoading = "listing the installed models"
 	welcomeKeyHint = "Paste your %s API key and press Enter; Ctrl+C quits without storing it."
+	welcomeWay     = "How do you want to connect to %s?"
 	welcomeLabel   = 8
 	blankTopRow    = "\r\n"
 )
@@ -39,6 +40,7 @@ type WelcomeProvider struct {
 	Name     string
 	Label    string
 	Key      ProviderKey
+	SignIn   *SignIn
 	Models   []ModelChoice
 	Model    string
 	Defaults string
@@ -62,6 +64,8 @@ type welcomeStep int
 
 const (
 	stepProvider welcomeStep = iota
+	stepWay
+	stepSignIn
 	stepKey
 	stepModel
 	stepDone
@@ -84,6 +88,9 @@ type welcome struct {
 	switched      bool
 	providerLine  string
 	field         *keyField
+	way           int
+	signing       *signInRun
+	account       string
 	saving        bool
 	working       string
 	behind        []tea.Msg
@@ -248,13 +255,18 @@ func (w *welcome) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return w, w.onKey(msg)
 	case tea.PasteMsg:
-		if w.step == stepKey {
+		switch w.step {
+		case stepKey:
 			w.field.paste(msg.Content)
+		case stepSignIn:
+			w.signing.paste(msg.Content)
 		}
 	case welcomeSavedMsg:
 		return w, w.saved(msg)
 	case keyCheckedMsg:
 		return w, w.checked(msg)
+	case signInEventMsg:
+		return w, w.signInEvent(msg)
 	}
 	return w, nil
 }
@@ -267,6 +279,10 @@ func (w *welcome) onKey(k tea.KeyPressMsg) tea.Cmd {
 	switch w.step {
 	case stepProvider:
 		return w.providerKey(k)
+	case stepWay:
+		return w.wayKey(k)
+	case stepSignIn:
+		return w.signInKey(k)
 	case stepKey:
 		return w.keyKey(k)
 	case stepModel:
@@ -347,9 +363,20 @@ func (w *welcome) chooseProvider() tea.Cmd {
 func (w *welcome) providerChosen(line string) tea.Cmd {
 	w.providerLine = line
 	w.chosen, w.problem = w.pick, ""
-	w.keyLine, w.keyNote = "", ""
+	w.keyLine, w.keyNote, w.account = "", "", ""
 	w.field = newKeyField(w.provider().Label, w.provider().Key, w.cfg.Sanitizer)
 	w.choice = w.currentModel()
+	if way := w.provider().SignIn; way != nil {
+		w.step, w.way = stepWay, 0
+		if way.Account == "" && w.provider().Key.From != "" {
+			w.way = 1
+		}
+		return nil
+	}
+	return w.toKey()
+}
+
+func (w *welcome) toKey() tea.Cmd {
 	if !w.keySaved() {
 		w.keyLine = w.keptKey()
 		return w.toModels()
@@ -358,12 +385,80 @@ func (w *welcome) providerChosen(line string) tea.Cmd {
 	return nil
 }
 
+func (w *welcome) wayKey(k tea.KeyPressMsg) tea.Cmd {
+	switch k.Keystroke() {
+	case "up", "down":
+		w.way = 1 - w.way
+	case "1":
+		w.way = 0
+	case "2":
+		w.way = 1
+	case "esc":
+		w.step, w.problem = stepProvider, ""
+	case "enter":
+		w.problem = ""
+		way := w.provider().SignIn
+		if w.way == 1 {
+			if way.UseKey == nil || !w.keySaved() {
+				return w.toKey()
+			}
+			return w.save(way.UseKey, w.toKey)
+		}
+		return w.signIn()
+	}
+	return nil
+}
+
+func (w *welcome) signIn() tea.Cmd {
+	var start tea.Cmd
+	w.signing, start = startSignIn(w.checks, w.provider().SignIn, w.cfg.Sanitizer)
+	w.step = stepSignIn
+	return start
+}
+
+func (w *welcome) signInKey(k tea.KeyPressMsg) tea.Cmd {
+	if k.Keystroke() == "esc" {
+		w.signing.stop()
+		w.step = stepWay
+		return nil
+	}
+	return w.signing.press(k)
+}
+
+func (w *welcome) signInEvent(msg signInEventMsg) tea.Cmd {
+	done, next := msg.run.take(msg.event)
+	if done == nil {
+		return next
+	}
+	if w.step != stepSignIn || msg.run != w.signing {
+		return nil
+	}
+	w.step = stepWay
+	if done.err != nil {
+		w.problem = w.cfg.Sanitizer.Sanitize(done.err.Error())
+		return nil
+	}
+	if done.result.Key != "" {
+		w.step = stepKey
+		return w.field.check(w.checks, done.result.Key)
+	}
+	p := &w.cfg.Providers[w.chosen]
+	p.SignIn.Account = done.result.Account
+	p.Models, p.Model = done.result.Models, done.result.Model
+	w.account, w.keyNote = done.result.Account, w.cfg.Sanitizer.Sanitize(done.result.Note)
+	w.choice, w.switched = w.currentModel(), true
+	return w.toModels()
+}
+
 func (w *welcome) keyKey(k tea.KeyPressMsg) tea.Cmd {
 	stroke := k.Keystroke()
 	switch {
 	case w.field.checking:
 	case stroke == "esc":
 		w.step = stepProvider
+		if w.provider().SignIn != nil {
+			w.step = stepWay
+		}
 	case stroke != "enter":
 		w.field.press(k)
 	case w.field.blank() && w.provider().Key.From != "":
@@ -412,7 +507,10 @@ func (w *welcome) modelKey(k tea.KeyPressMsg) tea.Cmd {
 		w.choice = (w.choice + 1) % len(p.Models)
 	case "esc":
 		w.step, w.problem = stepProvider, ""
-		if w.keySaved() {
+		switch {
+		case w.provider().SignIn != nil:
+			w.step = stepWay
+		case w.keySaved():
 			w.step = stepKey
 		}
 	case "enter":
@@ -467,6 +565,19 @@ func (w *welcome) lines() []string {
 	case stepProvider:
 		lines = append(lines, w.row(span{"? ", th.accent}, "Provider", w.listHint()))
 		lines = append(lines, w.providerRows()...)
+	case stepWay:
+		lines = append(lines, w.providerRow())
+		lines = append(lines, w.row(span{"? ", th.accent}, "Connect", w.listHint()))
+		lines = append(lines, w.indented(fmt.Sprintf(welcomeWay, w.reveal(w.provider().Label)), th.plain)...)
+		from := w.provider().Key.From
+		if from != "" {
+			from = "Set, from " + w.reveal(from)
+		}
+		lines = append(lines, w.indentedChoices(wayChoices(w.provider().SignIn, from, w.cfg.Sanitizer), w.way)...)
+	case stepSignIn:
+		lines = append(lines, w.providerRow())
+		lines = append(lines, w.row(span{"? ", th.accent}, "Connect", th.muted.Render(w.signing.state())))
+		lines = append(lines, w.signing.lines(th, w.width)...)
 	case stepKey:
 		lines = append(lines, w.providerRow())
 		lines = append(lines, w.row(span{"? ", th.accent}, "API key", w.field.view(th, w.width-welcomeLabel-4)))
@@ -505,6 +616,13 @@ func (w *welcome) lines() []string {
 }
 
 func (w *welcome) keyRows() []string {
+	if w.account != "" {
+		rows := []string{w.row(span{"✓ ", w.th.success}, "Connect", w.reveal(w.provider().SignIn.Service)+separator+w.reveal(w.account))}
+		if w.keyNote != "" {
+			rows = append(rows, w.indented(w.keyNote, w.th.muted)...)
+		}
+		return rows
+	}
 	if w.keyNote == "" {
 		return []string{w.row(span{"✓ ", w.th.success}, "API key", w.keyLine)}
 	}

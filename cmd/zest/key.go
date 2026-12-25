@@ -32,7 +32,7 @@ func newKeyCommand(stdout, stderr io.Writer, exitCode *int, load configLoader) *
 		Use:   "key",
 		Short: "Store, check or remove the API key",
 		Long:  "Zest reads the API key from the provider's own key file, a private plain-text\nfile in Zest's config folder, if that file exists, else from the provider's\nvariable:\n\n" + keyTable() + "\n\nkey_source in the config file makes it use only the source it names: \"file\",\n\"env\", or \"keychain\", the system keychain (the macOS Keychain, or a Secret\nService such as GNOME Keyring on Linux), which Zest uses only when named.\nzest key set and zest key rm work on the current provider's key file, or on its\nkeychain entry with key_source = \"keychain\".\nAny program running as you can read the key file, the keychain entry, and Zest's\nown environment, including a command you approve or one that autopilot runs.",
-		Args:  subcommandArgs("zest key takes set, status or rm"),
+		Args:  subcommandArgs("zest key takes set, login, logout, status or rm"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -43,6 +43,23 @@ func newKeyCommand(stdout, stderr io.Writer, exitCode *int, load configLoader) *
 		Args:  exactArgs(0, "zest key set takes no arguments: it reads the key from the terminal, so the key stays out of your shell history and the process list"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return setKey(cmd.Context(), stdout, stderr, exitCode, load)
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "login",
+		Short: "Sign in with your browser instead of typing an API key",
+		Long:  "zest key login signs in to the current provider with your browser and stores\nwhat Zest gets there. OpenRouter has such a sign-in: it gives Zest an API key\nof its own, stored like one that zest key set stores. Over SSH, OpenRouter shows\na code to paste here.",
+		Args:  exactArgs(0, "zest key login takes no arguments: it signs in to the provider that provider.name names"),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return loginKey(cmd.Context(), stdout, stderr, exitCode, load)
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "logout",
+		Short: "Sign out of the account zest key login signed in to",
+		Args:  exactArgs(0, "zest key logout takes no arguments"),
+		RunE: func(*cobra.Command, []string) error {
+			return logoutKey(load)
 		},
 	})
 	cmd.AddCommand(&cobra.Command{

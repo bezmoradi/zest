@@ -22,6 +22,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$here/../tools/mcpfake" -tr
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$here/../tools/acpclient" -trimpath -o "$ctx/zest-acp-client" .
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$here/../tools/splitproxy" -trimpath -o "$ctx/zest-split-proxy" .
 CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$here/../tools/tlsecho" -trimpath -o "$ctx/zest-tls-echo" .
+CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -C "$here/../tools/loginfake" -trimpath -o "$ctx/zest-login-fake" .
 "$here/wasm.sh" "$ctx/wasm" >/dev/null
 cp "$here/../environments/image/Dockerfile" "$ctx/Dockerfile"
 docker build --quiet --tag "$tag" "$ctx" >/dev/null
