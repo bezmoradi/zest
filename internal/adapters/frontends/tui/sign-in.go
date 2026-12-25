@@ -89,7 +89,7 @@ type signInRun struct {
 	events  chan any
 	codes   chan string
 	address string
-	note    string
+	notes   []string
 	code    *lineField
 	copied  bool
 	ending  bool
@@ -143,7 +143,7 @@ func (r *signInRun) take(event any) (*signInDone, tea.Cmd) {
 	case signInAddress:
 		r.address = string(e)
 	case signInNote:
-		r.note = r.clean.Sanitize(string(e))
+		r.notes = append(r.notes, r.clean.Sanitize(string(e)))
 	case signInAsks:
 		r.code = &lineField{limit: codeMaxText}
 	case signInDone:
@@ -196,8 +196,8 @@ func (r *signInRun) lines(th theme, width int) []string {
 		lines = append(lines, wrapSpans([]span{{signInPaste, th.plain}}, width)...)
 		lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+r.code.view(width-2, th.plain.Reverse(true)))
 	}
-	if r.note != "" {
-		lines = append(lines, wrapSpans([]span{{r.note, th.warning}}, width)...)
+	for _, note := range r.notes {
+		lines = append(lines, wrapSpans([]span{{note, th.warning}}, width)...)
 	}
 	keys := signInKeys
 	if r.copied {
