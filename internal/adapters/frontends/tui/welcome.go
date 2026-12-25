@@ -101,6 +101,7 @@ type welcome struct {
 	modelLine     string
 	problem       string
 	choice        int
+	top           int
 	stopped       bool
 	err           error
 	width         int
@@ -562,7 +563,7 @@ func (w *welcome) View() tea.View {
 		return v
 	}
 	lines := w.lines()
-	over := max(len(lines)-max(w.height-1, 1), 0)
+	over := max(len(lines)-w.room(), 0)
 	v.SetContent(strings.Join(lines[over:], "\n"))
 	return v
 }
@@ -570,10 +571,17 @@ func (w *welcome) View() tea.View {
 func (w *welcome) lines() []string {
 	th := w.th
 	lines := []string{spans(span{welcomeTitle, th.strong}), ""}
+	var problem []string
+	if w.problem != "" && w.step != stepDone {
+		problem = problemRows(th, w.problem, w.width)
+	}
+	list := func(choices []settingChoice, pick int) {
+		lines = append(lines, w.indentedChoices(choices, pick, w.room()-len(lines)-len(problem))...)
+	}
 	switch w.step {
 	case stepProvider:
 		lines = append(lines, w.row(span{"? ", th.accent}, "Provider", w.listHint()))
-		lines = append(lines, w.providerRows()...)
+		list(w.providerChoices(), w.pick)
 	case stepWay:
 		lines = append(lines, w.providerRow())
 		lines = append(lines, w.row(span{"? ", th.accent}, "Connect", w.listHint()))
@@ -582,7 +590,7 @@ func (w *welcome) lines() []string {
 		if from != "" {
 			from = "Set, from " + w.reveal(from)
 		}
-		lines = append(lines, w.indentedChoices(wayChoices(w.provider().SignIn, from, w.cfg.Sanitizer), w.way)...)
+		list(wayChoices(w.provider().SignIn, from, w.cfg.Sanitizer), w.way)
 	case stepSignIn:
 		lines = append(lines, w.providerRow())
 		lines = append(lines, w.row(span{"? ", th.accent}, "Connect", th.muted.Render(w.signing.state())))
@@ -603,7 +611,7 @@ func (w *welcome) lines() []string {
 		lines = append(lines, w.providerRow())
 		lines = append(lines, w.keyRows()...)
 		lines = append(lines, w.row(span{"? ", th.accent}, "Model", w.listHint()))
-		lines = append(lines, w.modelRows()...)
+		list(w.modelChoices(), w.choice)
 	case stepDone:
 		lines = append(lines, w.providerRow())
 		lines = append(lines, w.keyRows()...)
@@ -618,10 +626,11 @@ func (w *welcome) lines() []string {
 		}
 		lines = append(lines, "")
 	}
-	if w.problem != "" && w.step != stepDone {
-		lines = append(lines, problemRows(th, w.problem, w.width)...)
-	}
-	return lines
+	return append(lines, problem...)
+}
+
+func (w *welcome) room() int {
+	return max(w.height-1, 1)
 }
 
 func (w *welcome) keyRows() []string {
@@ -654,26 +663,27 @@ func (w *welcome) indented(text string, style lipgloss.Style) []string {
 	return rows
 }
 
-func (w *welcome) providerRows() []string {
+func (w *welcome) providerChoices() []settingChoice {
 	choices := make([]settingChoice, 0, len(w.cfg.Providers))
 	for _, p := range w.cfg.Providers {
 		choices = append(choices, settingChoice{value: p.Name, cols: []string{w.reveal(p.Label)}})
 	}
-	return w.indentedChoices(choices, w.pick)
+	return choices
 }
 
-func (w *welcome) modelRows() []string {
+func (w *welcome) modelChoices() []settingChoice {
 	choices := make([]settingChoice, 0, len(w.models))
 	for i, c := range w.models {
 		choices = append(choices, settingChoice{value: c.ID, cols: []string{strconv.Itoa(i+1) + " " + w.reveal(c.Name), w.reveal(c.About)}})
 	}
-	return w.indentedChoices(choices, w.choice)
+	return choices
 }
 
-func (w *welcome) indentedChoices(choices []settingChoice, pick int) []string {
-	var out []string
-	for _, line := range choiceRows(w.th, choices, pick, w.width-2).all() {
-		out = append(out, "  "+line)
+func (w *welcome) indentedChoices(choices []settingChoice, pick, room int) []string {
+	shown, top := choiceRows(w.th, choices, pick, w.width-2).window(pick, w.top, room)
+	w.top = top
+	for i, line := range shown {
+		shown[i] = "  " + line
 	}
-	return out
+	return shown
 }
