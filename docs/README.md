@@ -25,6 +25,10 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [The search tool](reference/search.md): how the model finds files by name and text in files, what it skips, its result limits, and which searches ask.
 - [Background shells](reference/background-shells.md): commands the model leaves running, such as a dev server, and how their output is read, capped and stopped.
 - [Google Gemini](reference/gemini.md): using Google's Gemini models, why to use a paid key, their prices and effort levels, and what differs.
+- [Grok (xAI)](reference/grok.md): using xAI's Grok models, what they cost, and what differs.
+- [Ollama](reference/ollama.md): using models on your own computer, giving them enough context, and what each message about Ollama means.
+- [OpenRouter](reference/openrouter.md): using the models of many companies with one key, what they cost, and where your prompts go.
+- [Vercel AI Gateway](reference/vercel.md): the same through Vercel's gateway.
 - [OpenAI](reference/openai.md): using OpenAI's models instead of Anthropic's, their prices, and how compaction and effort work with them.
 - [Builder mode](reference/builder.md): the setting that has the main conversation plan and review while one builder makes every change and runs every check, and what the builder keeps of the session's rules.
 - [`/review`](reference/review.md): one adversarial reviewer that tries to break your uncommitted work or your branch, how its serious findings are checked, and the numbered report.

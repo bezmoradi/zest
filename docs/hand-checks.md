@@ -868,6 +868,28 @@ Google caches by itself and only its answers show how much; the simulator doesn'
 - Steps, with a key used for nothing else that day: run a task of at least 10 steps with `gemini-helium` and `--trace`, then one with `gemini-4-carbon`. Read `input_tokens` of each `response` record, which leaves cached input out, and the cost `/status` shows. The next day, compare the costs with the project's cost in Google's billing report.
 - Expected: from the third or fourth request on, most of the input comes from the cache; the sums differ by less than 3 percent. Repeat after January 12, 2027, when input that isn't read from the cache costs more, and note both.
 
+### HC-401: OpenRouter's whole loop against the real API
+
+The simulator answers as OpenRouter's documentation says; only the real API shows that it takes Zest's requests.
+
+- Steps, with your own key and a limit of a few dollars on it: with a fresh `ZEST_HOME`, choose OpenRouter on the welcome screen, first with a wrong key, then with yours. In a small git project run `zest --trace`: ask the model to read two files at once and change one, then search the web. Then `/model anthropic/claude-sonnet-5.6`, two more prompts, and `/compact`. Compare the cost in `/status` with OpenRouter's activity page.
+- Expected: the wrong key is refused on the screen; no request fails, also not the first after the model changes; the second Claude answer reports cached tokens; the cost matches to the cent. Note the error text of a wrong key sent with `--print`.
+
+### HC-402: Vercel AI Gateway's whole loop against the real API
+
+- Steps: as HC-401, with `provider.name = "vercel"` and a Vercel key. Also keep a `--trace` of one long answer of a Claude model at `max`, and send one prompt longer than the model takes.
+- Expected: as HC-401. Note three things the documentation leaves open: whether the final event's `usage` holds a cost, whether anything arrives while the model thinks for more than 90 seconds (if nothing does, Zest ends the request with `no data from the API for 1m30s`), and the text and status of the error for a prompt that is too long, which must lead to a compaction.
+
+### HC-403: Grok's whole loop against the real API
+
+- Steps: as HC-401 without the model of another company, with `provider.name = "grok"`; start with a wrong key. Then ask a hard question with `--effort xhigh` and `--trace`, and send one prompt longer than the model takes.
+- Expected: the wrong key is refused on the screen and, with `--print`, reported as `the API refused the API key`. Every `usage` has `cost_in_usd_ticks`, and the sum matches xAI's console. Note the longest silence, and the status and text of the error for a prompt that is too long and for an account without credit.
+
+### HC-404: Ollama on a real computer
+
+- Steps: with Ollama stopped, start `zest` with `provider.name = "ollama"`. Start Ollama without `OLLAMA_CONTEXT_LENGTH` and try again, then with 64000. Let a large model load for the first time, ask it to read and change a file, and set `model.max_output_tokens = 200` for one long answer.
+- Expected: each problem is named with what to do; the notice about the context has the number `ollama ps` shows; the first answer comes after the load without an error; the long answer is reported as cut. Note the longest wait before the first text, and which installed models call tools well.
+
 ### HC-331: A day's cost against the provider's own bill
 
 Only the provider knows what it billed. HC-312 compares one short session; a day holds the requests that are easy to miss.
@@ -947,7 +969,7 @@ No scenario sends the interrupt while the summary streams.
 
 ### HC-273: No web tools line for the provider's own endpoint
 
-Every Proctor run points `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` and `GOOGLE_GEMINI_BASE_URL` at the simulator, so a spec can't send a request to the provider's own endpoint.
+Every Proctor run points `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` and `GOOGLE_GEMINI_BASE_URL` at the simulator, and each spec for another provider sets its `base_url` to it, so a spec can't send a request to the provider's own endpoint.
 
 - Steps: with a real key, no `base_url` and no `ANTHROPIC_BASE_URL`, run `zest --print` with `--model claude-no-such-model` so the API answers 400 while web is on; repeat with `provider.name = "openai"` and a made-up `model.id`. Then set `ANTHROPIC_BASE_URL=https://api.anthropic.com` and repeat the first.
 - Expected: each run exits 1 with the API's own message and request ID, and no line about the web tools, including when the variable names the default endpoint.

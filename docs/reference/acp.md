@@ -25,7 +25,7 @@ Stdout carries only protocol messages. Zest keeps a private copy of it for the p
 
 ### Zed
 
-In Zed's `settings.json`, add Zest as a custom agent server, with the same key file or key variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` under OpenAI, or `GEMINI_API_KEY` under Google Gemini) that `zest` uses:
+In Zed's `settings.json`, add Zest as a custom agent server, with the same key file or key variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` under OpenAI, `GEMINI_API_KEY` under Google Gemini, or [that of another provider](keys.md)) that `zest` uses:
 
 ```json
 {

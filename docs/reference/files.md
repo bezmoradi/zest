@@ -31,7 +31,7 @@ An [explore helper](explore.md) gets the files of the folders it works in, under
 | File or folder | What it holds |
 |---|---|
 | `config.toml` | [Your settings](config.md). It can be a symbolic link, such as one into a folder of dotfiles. |
-| `api-key`, `gemini-api-key`, `openai-api-key` | [The API keys](keys.md) for Anthropic, Google Gemini and OpenAI |
+| `api-key`, `gemini-api-key`, `grok-api-key`, `openai-api-key`, `openrouter-api-key`, `vercel-api-key` | [The API keys](keys.md) for Anthropic, Google Gemini, Grok, OpenAI, OpenRouter and Vercel AI Gateway |
 | `mcp-tokens.json` | The sign-ins of remote [MCP servers](mcp.md) |
 | `themes/` | Your [themes](themes.md) |
 | `extensions/` | Zest's copies of [extension](extensions.md) modules added with `--copy` |

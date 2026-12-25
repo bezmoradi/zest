@@ -1,6 +1,6 @@
 # The API key
 
-Zest needs an API key for the provider in use: Anthropic's by default, OpenAI's when `provider.name` is `"openai"` ([OpenAI](openai.md)), or Google's when it is `"gemini"` ([Google Gemini](gemini.md)). Each provider has its own key, and Zest reads it from one of three places:
+Zest needs an API key for the provider in use: Anthropic's by default, or that of the provider `provider.name` names. Each provider has its own key, except [Ollama](ollama.md), which needs none. Zest reads the key from one of three places:
 
 | Source | Anthropic | OpenAI | Google Gemini | Notes |
 |---|---|---|---|---|
@@ -8,13 +8,21 @@ Zest needs an API key for the provider in use: Anthropic's by default, OpenAI's 
 | `env` | The `ANTHROPIC_API_KEY` environment variable | The `OPENAI_API_KEY` environment variable | The `GEMINI_API_KEY` environment variable | Zest says once per state folder that it is using the variable. |
 | `keychain` | The system keychain entry with service `zest` and account `anthropic` | The entry with service `zest` and account `openai` | The entry with service `zest` and account `gemini` | The macOS Keychain, or on Linux a Secret Service such as GNOME Keyring or KWallet. Used only when `key_source = "keychain"`. |
 
+The other providers' key files, variables and keychain accounts:
+
+| Provider | Key file | Variable | Keychain account |
+|---|---|---|---|
+| [Grok (xAI)](grok.md) | `grok-api-key` | `XAI_API_KEY` | `grok` |
+| [OpenRouter](openrouter.md) | `openrouter-api-key` | `OPENROUTER_API_KEY` | `openrouter` |
+| [Vercel AI Gateway](vercel.md) | `vercel-api-key` | `AI_GATEWAY_API_KEY` | `vercel` |
+
 A provider reads only its own key file and its own variable, so no provider ever gets another one's key. When no source is configured, Zest never looks in the keychain: it uses the provider's key file if it exists, else the variable. A key file that exists but can't be used stops Zest with an error; Zest never falls back to the variable past a key file it refused, so a broken or public key file is always noticed.
 
 When there is no key, `zest --print`, `zest key status` and the other commands that need one stop with `no API key found`, the reason, and how to add one: run plain `zest`, which opens the [welcome screen](commands.md#the-welcome-screen), or `zest key set`, or set the variable. With `key_source = "env"` it names only the variable.
 
 ## Choosing the source: `key_source` and `api_key_env`
 
-Two keys in the [config file](config.md)'s table for the provider, `[provider.anthropic]`, `[provider.gemini]` or `[provider.openai]`, choose where its key comes from:
+Two keys in the [config file](config.md)'s table for the provider, such as `[provider.anthropic]` or `[provider.openai]`, choose where its key comes from:
 
 ```toml
 [provider.anthropic]
@@ -23,7 +31,7 @@ api_key_env = "ANTHROPIC_API_KEY"
 ```
 
 - `key_source` is `"file"`, `"env"` or `"keychain"`. When it is set, Zest uses only that source: with `"file"` and no key file, Zest stops with exit code 2 even if the variable is set, with `"env"` it ignores the key file, and with `"keychain"` it reads only the keychain entry (see [The system keychain](#the-system-keychain)). Unset (the default), Zest uses the key file if it exists, else the variable, as above.
-- `api_key_env` names the variable the `env` source reads. Default: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` in `[provider.gemini]` or `OPENAI_API_KEY` in `[provider.openai]`. It must be a variable name: letters, digits and underscores, not starting with a digit.
+- `api_key_env` names the variable the `env` source reads. Default: the provider's variable above. It must be a variable name: letters, digits and underscores, not starting with a digit.
 - `zest key set`, the welcome screen and `zest key rm` work on the current provider's key file, or on its keychain entry with `key_source = "keychain"`, so with `key_source = "env"` they say the source can't store a key, and plain `zest` never opens the welcome screen.
 - `zest key status` and `zest config show` say which source is in use; neither prints the key.
 
