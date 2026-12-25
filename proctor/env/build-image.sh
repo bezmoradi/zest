@@ -21,5 +21,5 @@ GOOS=linux GOARCH="$arch" "$here/programs.sh" build "$ctx/bin" "$checkout"
 chmod 0755 "$ctx/wasm"
 chmod 0444 "$ctx/wasm"/*
 cp "$here/../environments/image/Dockerfile" "$ctx/Dockerfile"
-docker build --quiet --tag "$tag" "$ctx" >/dev/null
+docker build --tag "$tag" "$ctx" >&2
 docker image inspect --format '{{.Id}}' "$tag"
