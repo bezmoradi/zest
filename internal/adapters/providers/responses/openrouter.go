@@ -101,7 +101,7 @@ type openRouterModel struct {
 		CacheRead  string `json:"input_cache_read"`
 		CacheWrite string `json:"input_cache_write"`
 		Overrides  []struct {
-			From int64 `json:"min_prompt_tokens"`
+			Above int64 `json:"min_prompt_tokens"`
 		} `json:"overrides"`
 	} `json:"pricing"`
 	TopProvider struct {
@@ -130,8 +130,8 @@ func openRouterModels(list []byte) ([]Model, error) {
 	for _, m := range answer.Data {
 		window := m.Context
 		for _, dearer := range m.Pricing.Overrides {
-			if dearer.From > 0 {
-				window = min(window, dearer.From)
+			if dearer.Above > 0 {
+				window = min(window, dearer.Above)
 			}
 		}
 		p, known := listedPrice(m.Pricing.Prompt, m.Pricing.Completion, m.Pricing.CacheRead, m.Pricing.CacheWrite)
