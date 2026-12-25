@@ -67,7 +67,7 @@ func messageOf(m conversation.Message, finish string) message {
 	if m.Role == conversation.RoleAssistant {
 		out.Role = roleAssistant
 	}
-	results := 0
+	fromTools := 0
 	for _, b := range m.Blocks {
 		switch b.Kind {
 		case conversation.BlockText:
@@ -75,16 +75,23 @@ func messageOf(m conversation.Message, finish string) message {
 		case conversation.BlockToolCall:
 			out.Parts = append(out.Parts, part{"type": "tool_call", "id": b.ToolCall.ID, "name": b.ToolCall.Name, "arguments": arguments(b.ToolCall.Input)})
 		case conversation.BlockToolResult:
-			results++
+			fromTools += 1 + len(b.ToolResult.Images)
 			out.Parts = append(out.Parts, part{"type": "tool_call_response", "id": b.ToolResult.CallID, "response": b.ToolResult.Content})
+			for _, image := range b.ToolResult.Images {
+				out.Parts = append(out.Parts, imagePart(image))
+			}
 		case conversation.BlockImage:
-			out.Parts = append(out.Parts, part{"type": "blob", "modality": "image", "mime_type": b.Image.MediaType})
+			out.Parts = append(out.Parts, imagePart(b.Image))
 		}
 	}
-	if results > 0 && results == len(out.Parts) {
+	if fromTools > 0 && fromTools == len(out.Parts) {
 		out.Role = roleTool
 	}
 	return out
+}
+
+func imagePart(image conversation.Image) part {
+	return part{"type": "image", "modality": "image", "mime_type": image.MediaType}
 }
 
 func arguments(input []byte) any {

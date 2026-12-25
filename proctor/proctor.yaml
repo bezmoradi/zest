@@ -3973,7 +3973,7 @@ drivers:
             - >-
               set -eu; code=$1; shift;
               case $code in
-              401 | 403 | 503) OTEL_EXPORTER_OTLP_ENDPOINT="$ANTHROPIC_BASE_URL/otlp/$code"; export OTEL_EXPORTER_OTLP_ENDPOINT; exec zest --print "$@";;
+              307 | 401 | 403 | 503) OTEL_EXPORTER_OTLP_ENDPOINT="$ANTHROPIC_BASE_URL/otlp/$code"; export OTEL_EXPORTER_OTLP_ENDPOINT; exec zest --print "$@";;
               *) echo "otel-refused: unknown answer $code" >&2; exit 64;;
               esac
             - zest-otel-refused
@@ -3997,7 +3997,7 @@ drivers:
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ZEST_RELEASES_URL]
-          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, OTEL_EXPORTER_OTLP_PROTOCOL]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, OTEL_EXPORTER_OTLP_PROTOCOL, OTEL_EXPORTER_OTLP_CERTIFICATE, OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE, OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
             HOME: "${instance.dir}/run/home"
@@ -4014,6 +4014,35 @@ drivers:
           step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
           fixed_env:
             OPENAI_API_KEY: proctor-dummy-key-not-a-secret-otel
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-traced:
+          program: zest
+          args: [--print, --autopilot, --trace, --output, jsonl]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME]
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-traced
+            OPENROUTER_API_KEY: proctor-dummy-key-not-a-secret
+            AI_GATEWAY_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        otel-plan:
+          program: /bin/sh
+          args: [-c, 'ZEST_HOME="$0/$1"; ANTHROPIC_BASE_URL=http://127.0.0.1:9; GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:9; HTTPS_PROXY=http://127.0.0.1:9; export ZEST_HOME ANTHROPIC_BASE_URL GOOGLE_GEMINI_BASE_URL HTTPS_PROXY; unset OPENAI_BASE_URL; exec zest --print --autopilot --trace --output jsonl "$2"', "${instance.dir}/run/zest-home/keys"]
+          kind: act
+          targets: [model]
+          extra_args: 2
+          dir: "${instance.dir}/run/project"
+          timeout: 60s
+          env: [ZEST_RELEASES_URL, OTEL_EXPORTER_OTLP_ENDPOINT]
+          step_env: [OTEL_SERVICE_NAME]
+          fixed_env:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         otel-secrets:

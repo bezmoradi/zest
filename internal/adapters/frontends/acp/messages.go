@@ -1,6 +1,10 @@
 package acp
 
-import "encoding/json/jsontext"
+import (
+	"encoding/json/jsontext"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
 
 const (
 	jsonrpcVersion  = "2.0"
@@ -361,9 +365,26 @@ type commandOutput struct {
 }
 
 type usageUpdate struct {
-	SessionUpdate string `json:"sessionUpdate"`
-	Used          *int64 `json:"used,omitzero"`
-	Cost          cost   `json:"cost"`
+	SessionUpdate string     `json:"sessionUpdate"`
+	Used          *int64     `json:"used,omitzero"`
+	Cost          *cost      `json:"cost,omitzero"`
+	Meta          *usageMeta `json:"_meta,omitzero"`
+}
+
+type usageMeta struct {
+	CostUnknown  bool `json:"costUnknown,omitzero"`
+	PriceAssumed bool `json:"priceAssumed,omitzero"`
+}
+
+func costUpdate(spent conversation.Usage) usageUpdate {
+	update := usageUpdate{SessionUpdate: "usage_update"}
+	if !spent.CostUnknown {
+		update.Cost = &cost{Amount: float64(spent.CostMicroUSD) / microUSD, Currency: "USD"}
+	}
+	if spent.CostUnknown || spent.PriceAssumed {
+		update.Meta = &usageMeta{CostUnknown: spent.CostUnknown, PriceAssumed: spent.PriceAssumed}
+	}
+	return update
 }
 
 type cost struct {

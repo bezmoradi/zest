@@ -169,13 +169,11 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 		input = append(input, message)
 	}
 	body := apiRequest{
-		Model:   req.Model,
-		Input:   input,
-		Include: []string{"reasoning.encrypted_content"},
-		Stream:  true,
-	}
-	if !s.noOutputLimit {
-		body.MaxOutputTokens = opts.facts.longestAnswer(req.MaxOutputTokens)
+		Model:           req.Model,
+		Input:           input,
+		Include:         []string{"reasoning.encrypted_content"},
+		Stream:          true,
+		MaxOutputTokens: s.outputLimit(opts.facts, req.MaxOutputTokens),
 	}
 	if s.systemInstructions {
 		body.Instructions = req.System

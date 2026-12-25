@@ -200,7 +200,7 @@ func (k *doorKeeper) Model(ctx context.Context, scope domain.DoorScope, m domain
 	var waitErr error
 	req := conversation.Request{
 		Model: rn.cfg.Model, System: m.System, Messages: messages, MaxOutputTokens: m.MaxTokens, Brief: true,
-		Trace: conversation.TraceScope{SessionID: rn.cfg.SessionID, RunID: rn.id, ParentCallID: scope.CallID},
+		Trace: rn.scopeUnder(scope.CallID),
 		OnWait: func(w conversation.Wait) {
 			if waitErr == nil && domain.ShowsWait(w) {
 				waitErr = rn.emitBesideHelpers(domain.Event{Kind: domain.EventWaiting, Wait: w})

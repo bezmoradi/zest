@@ -87,7 +87,7 @@ func (e *Exporter) extensionRun(f fields, now time.Time) {
 	events := e.doors[run][k]
 	delete(e.doors[run], k)
 	parent := e.parent(f)
-	if t, ok := e.tools[k.call]; ok {
+	if t, ok := e.tools[callKey{run: run, call: k.call}]; ok {
 		parent = trace.ContextWithSpan(context.Background(), t.span)
 	} else if ended, ok := e.endedTools[run][k.call]; ok {
 		parent = trace.ContextWithSpanContext(context.Background(), ended)

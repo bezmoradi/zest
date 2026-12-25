@@ -343,7 +343,7 @@ func (b *builder) start(callID string, rn *run, h *handoff) {
 	br := b.runner
 	br.mu.Lock()
 	defer br.mu.Unlock()
-	br.cfg.ParentCallID = callID
+	br.cfg.ParentRunID, br.cfg.ParentCallID = rn.id, callID
 	br.handoff = h
 	br.awaitsRun = true
 	br.cfg.Model, br.recordedModel = rn.cfg.Model, rn.cfg.Model

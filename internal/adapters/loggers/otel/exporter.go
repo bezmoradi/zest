@@ -50,8 +50,8 @@ type Exporter struct {
 	mu             sync.Mutex
 	sessions       map[string]trace.Span
 	runs           map[string]runSpan
-	tools          map[string]toolSpan
-	approvals      map[string]approval
+	tools          map[callKey]toolSpan
+	approvals      map[callKey]string
 	doors          map[string]map[extensionRunKey][]doorEvent
 	extensionChats map[string][]trace.SpanContext
 	endedTools     map[string]map[string]trace.SpanContext
@@ -68,14 +68,13 @@ type runUsage struct {
 	input, output, cacheRead, cacheWrite int64
 }
 
-type toolSpan struct {
-	span   trace.Span
-	source string
+type callKey struct {
+	run, call string
 }
 
-type approval struct {
-	run    string
-	source string
+type toolSpan struct {
+	span         trace.Span
+	tool, source string
 }
 
 var _ contracts.Tracer = (*Exporter)(nil)
@@ -85,7 +84,7 @@ func New(ctx context.Context, s Settings) (*Exporter, error) {
 	if err != nil || !p.on() {
 		return nil, err
 	}
-	e := &Exporter{settings: s, plan: p, sessions: map[string]trace.Span{}, runs: map[string]runSpan{}, tools: map[string]toolSpan{}, approvals: map[string]approval{}, doors: map[string]map[extensionRunKey][]doorEvent{}, extensionChats: map[string][]trace.SpanContext{}, endedTools: map[string]map[string]trace.SpanContext{}}
+	e := &Exporter{settings: s, plan: p, sessions: map[string]trace.Span{}, runs: map[string]runSpan{}, tools: map[callKey]toolSpan{}, approvals: map[callKey]string{}, doors: map[string]map[extensionRunKey][]doorEvent{}, extensionChats: map[string][]trace.SpanContext{}, endedTools: map[string]map[string]trace.SpanContext{}}
 	otelapi.SetLogger(logr.Discard())
 	otelapi.SetErrorHandler(otelapi.ErrorHandlerFunc(func(err error) { e.failed(p.destinations(), err) }))
 	res, err := resource.New(ctx,
@@ -100,14 +99,22 @@ func New(ctx context.Context, s Settings) (*Exporter, error) {
 		return nil, SettingError("telemetry: reading OTEL_SERVICE_NAME and OTEL_RESOURCE_ATTRIBUTES: " + err.Error())
 	}
 	if p.traces.on {
-		exp, err := otlptracehttp.New(ctx, traceOptions(s, p.traces)...)
+		client, err := collectorClient(s, tracesSignal)
+		if err != nil {
+			return nil, err
+		}
+		exp, err := otlptracehttp.New(ctx, traceOptions(s, p.traces, client)...)
 		if err != nil {
 			return nil, fmt.Errorf("telemetry: setting up the trace exporter: %w", err)
 		}
 		e.traces = sdktrace.NewTracerProvider(sdktrace.WithBatcher(spanExporter{exp, e, p.traces.shownURL}), sdktrace.WithResource(res))
 	}
 	if p.metrics.on {
-		exp, err := otlpmetrichttp.New(ctx, metricOptions(s, p.metrics)...)
+		client, err := collectorClient(s, metricsSignal)
+		if err != nil {
+			return nil, errors.Join(err, e.shutdownTraces(ctx))
+		}
+		exp, err := otlpmetrichttp.New(ctx, metricOptions(s, p.metrics, client)...)
 		if err != nil {
 			return nil, errors.Join(fmt.Errorf("telemetry: setting up the metric exporter: %w", err), e.shutdownTraces(ctx))
 		}
@@ -136,8 +143,8 @@ func (e *Exporter) meter() metric.Meter {
 	return e.metrics.Meter(instrumentationName, opts...)
 }
 
-func traceOptions(s Settings, sig signal) []otlptracehttp.Option {
-	opts := []otlptracehttp.Option{otlptracehttp.WithTimeout(exportTimeout), otlptracehttp.WithProxy(s.Proxy), otlptracehttp.WithRetry(otlptracehttp.RetryConfig{Enabled: false})}
+func traceOptions(s Settings, sig signal, client *http.Client) []otlptracehttp.Option {
+	opts := []otlptracehttp.Option{otlptracehttp.WithHTTPClient(client), otlptracehttp.WithRetry(otlptracehttp.RetryConfig{Enabled: false})}
 	if sig.url != "" {
 		opts = append(opts, otlptracehttp.WithEndpointURL(sig.url))
 	}
@@ -147,8 +154,8 @@ func traceOptions(s Settings, sig signal) []otlptracehttp.Option {
 	return opts
 }
 
-func metricOptions(s Settings, sig signal) []otlpmetrichttp.Option {
-	opts := []otlpmetrichttp.Option{otlpmetrichttp.WithTimeout(exportTimeout), otlpmetrichttp.WithProxy(s.Proxy), otlpmetrichttp.WithRetry(otlpmetrichttp.RetryConfig{Enabled: false})}
+func metricOptions(s Settings, sig signal, client *http.Client) []otlpmetrichttp.Option {
+	opts := []otlpmetrichttp.Option{otlpmetrichttp.WithHTTPClient(client), otlpmetrichttp.WithRetry(otlpmetrichttp.RetryConfig{Enabled: false})}
 	if sig.url != "" {
 		opts = append(opts, otlpmetrichttp.WithEndpointURL(sig.url))
 	}
@@ -204,6 +211,8 @@ func plainFailure(err error) string {
 		return "it was too busy or not ready (HTTP 429, 502, 503 or 504)"
 	case strings.Contains(detail, "401 Unauthorized"), strings.Contains(detail, "403 Forbidden"):
 		return detail + "; telemetry.headers in the config file, or " + envHeaders + ", carries the key it wants"
+	case redirected(detail):
+		return detail + "; Zest follows no redirect, so name the collector's own address as the endpoint"
 	}
 	return detail
 }
@@ -237,12 +246,13 @@ func (e *Exporter) sentThroughProxy(err error) bool {
 func (e *Exporter) Shutdown(ctx context.Context) {
 	e.mu.Lock()
 	e.exiting.Store(true)
-	for id, t := range e.tools {
-		unfinished(t.span)
-		delete(e.tools, id)
+	for key, t := range e.tools {
+		unfinished(t.span, keyToolOutcome.String(outcomeUnknown), semconv.ErrorTypeKey.String(outcomeUnknown))
+		e.countToolCall(t.tool, t.source, outcomeUnknown)
+		delete(e.tools, key)
 	}
 	for id, r := range e.runs {
-		unfinished(r.span)
+		unfinished(r.span, append(r.usage.attributes(), semconv.ErrorTypeKey.String(errorExited))...)
 		delete(e.runs, id)
 	}
 	for id, span := range e.sessions {

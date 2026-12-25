@@ -2,6 +2,7 @@ package otel
 
 import (
 	"context"
+	"maps"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -21,16 +22,23 @@ const (
 	toolTypeFunction  = "function"
 	statusCompleted   = "completed"
 	outcomeDenied     = "denied"
+	outcomeUnknown    = "outcome_unknown"
+	errorExited       = "zest_exited"
 	endReasonFinished = "finished"
 	unfinishedNote    = "Zest exited before this finished"
 
 	millisecondsPerSecond = 1000
 
 	keyRunID          = attribute.Key("zest.run.id")
+	keyParentRunID    = attribute.Key("zest.run.parent_id")
+	keyParentCallID   = attribute.Key("zest.run.parent_call_id")
 	keyRunEndReason   = attribute.Key("zest.run.end_reason")
 	keyRunExitCode    = attribute.Key("zest.run.exit_code")
 	keyPurpose        = attribute.Key("zest.request.purpose")
 	keyCostUSD        = attribute.Key("zest.request.cost_usd")
+	keyCostUnknown    = attribute.Key("zest.request.cost_unknown")
+	keyPriceAssumed   = attribute.Key("zest.request.price_assumed")
+	keyEstimated      = attribute.Key("zest.request.usage_estimated")
 	keyApprovalSource = attribute.Key("zest.approval.source")
 	keyToolOutcome    = attribute.Key("zest.tool.outcome")
 	keyBuildTasks     = attribute.Key("zest.build.tasks")
@@ -118,7 +126,7 @@ func (e *Exporter) parent(f fields) context.Context {
 
 func (e *Exporter) runOrigin(f fields) (context.Context, trace.SpanStartOption) {
 	ctx := context.Background()
-	if t, ok := e.tools[f.text("parent_call_id")]; ok {
+	if t, ok := e.tools[callKey{run: f.text("parent_run_id"), call: f.text("parent_call_id")}]; ok {
 		return trace.ContextWithSpan(ctx, t.span), trace.WithLinks()
 	}
 	id := f.text("session_id")
@@ -134,18 +142,19 @@ func (e *Exporter) runOrigin(f fields) (context.Context, trace.SpanStartOption) 
 
 func (e *Exporter) runStart(f fields) {
 	ctx, link := e.runOrigin(f)
-	_, span := e.tracer.Start(ctx, "invoke_agent "+agentName,
-		link,
-		trace.WithSpanKind(trace.SpanKindInternal),
-		trace.WithAttributes(
-			semconv.GenAIOperationNameInvokeAgent,
-			semconv.GenAIAgentName(agentName),
-			semconv.GenAIAgentVersion(e.settings.ServiceVersion),
-			semconv.GenAIProviderNameKey.String(providerName(f)),
-			semconv.GenAIRequestModel(f.text("model")),
-			semconv.GenAIConversationID(f.text("session_id")),
-			keyRunID.String(f.text("run_id")),
-		))
+	attrs := []attribute.KeyValue{
+		semconv.GenAIOperationNameInvokeAgent,
+		semconv.GenAIAgentName(agentName),
+		semconv.GenAIAgentVersion(e.settings.ServiceVersion),
+		semconv.GenAIProviderNameKey.String(providerName(f)),
+		semconv.GenAIRequestModel(f.text("model")),
+		semconv.GenAIConversationID(f.text("session_id")),
+		keyRunID.String(f.text("run_id")),
+	}
+	if parent := f.text("parent_run_id"); parent != "" {
+		attrs = append(attrs, keyParentRunID.String(parent), keyParentCallID.String(f.text("parent_call_id")))
+	}
+	_, span := e.tracer.Start(ctx, "invoke_agent "+agentName, link, trace.WithSpanKind(trace.SpanKindInternal), trace.WithAttributes(attrs...))
 	e.runs[f.text("run_id")] = runSpan{span: span, conversation: f.text("session_id"), tools: map[string]string{}, usage: &runUsage{}}
 }
 
@@ -160,18 +169,9 @@ func (e *Exporter) runEnd(f fields) {
 	delete(e.doors, id)
 	delete(e.extensionChats, id)
 	delete(e.endedTools, id)
-	for call, a := range e.approvals {
-		if a.run == id {
-			delete(e.approvals, call)
-		}
-	}
+	maps.DeleteFunc(e.approvals, func(key callKey, _ string) bool { return key.run == id })
 	reason := f.text("reason")
-	span.SetAttributes(keyRunEndReason.String(reason), keyRunExitCode.Int64(f.number("exit_code")),
-		semconv.GenAIUsageInputTokens(int(r.usage.input)),
-		semconv.GenAIUsageOutputTokens(int(r.usage.output)),
-		semconv.GenAIUsageCacheReadInputTokens(int(r.usage.cacheRead)),
-		semconv.GenAIUsageCacheCreationInputTokens(int(r.usage.cacheWrite)),
-	)
+	span.SetAttributes(append(r.usage.attributes(), keyRunEndReason.String(reason), keyRunExitCode.Int64(f.number("exit_code")))...)
 	if reason != endReasonFinished {
 		span.SetAttributes(semconv.ErrorTypeKey.String(reason))
 		span.SetStatus(codes.Error, reason)
@@ -219,40 +219,28 @@ func (e *Exporter) modelCall(f fields, now time.Time) {
 		attrs = append(attrs, semconv.GenAIRequestMaxTokens(int(n)))
 	}
 	errorKind := f.text("error_kind")
-	if errorKind == "" {
-		input := f.number("input_tokens")
-		cacheRead, cacheWrite := f.number("cache_read_tokens"), f.number("cache_write_tokens")
-		output := f.number("output_tokens")
-		cost := float64(f.number("cost_micro_usd")) / microUSDPerUSD
-		firstChunk := float64(f.number("first_chunk_ms")) / millisecondsPerSecond
+	if responseModel != "" {
+		attrs = append(attrs, semconv.GenAIResponseModel(responseModel))
+		metricAttrs = append(metricAttrs, semconv.GenAIResponseModel(responseModel))
+	}
+	if _, counted := f["input_tokens"]; counted {
+		usage := usageOf(f)
 		if known {
-			run.usage.add(input+cacheRead+cacheWrite, output, cacheRead, cacheWrite)
+			run.usage.add(usage)
 		}
-		attrs = append(attrs,
-			semconv.GenAIUsageInputTokens(int(input+cacheRead+cacheWrite)),
-			semconv.GenAIUsageOutputTokens(int(output)),
-			semconv.GenAIUsageCacheReadInputTokens(int(cacheRead)),
-			semconv.GenAIUsageCacheCreationInputTokens(int(cacheWrite)),
-			semconv.GenAIResponseFinishReasons(f.text("stop")),
-			semconv.GenAIResponseTimeToFirstChunk(firstChunk),
-			keyCostUSD.Float64(cost),
-		)
-		if id := f.text("response_id"); id != "" {
-			attrs = append(attrs, semconv.GenAIResponseID(id))
-		}
+		attrs = append(append(attrs, usage.attributes()...), costAttributes(f)...)
 		if reasoning := f.number("reasoning_tokens"); reasoning > 0 {
 			attrs = append(attrs, semconv.GenAIUsageReasoningOutputTokens(int(reasoning)))
 		}
-		if responseModel != "" {
-			attrs = append(attrs, semconv.GenAIResponseModel(responseModel))
-			metricAttrs = append(metricAttrs, semconv.GenAIResponseModel(responseModel))
+		e.countUsage(f, usage, metricAttrs)
+	}
+	if errorKind == "" {
+		firstChunk := float64(f.number("first_chunk_ms")) / millisecondsPerSecond
+		attrs = append(attrs, semconv.GenAIResponseFinishReasons(f.text("stop")), semconv.GenAIResponseTimeToFirstChunk(firstChunk))
+		if id := f.text("response_id"); id != "" {
+			attrs = append(attrs, semconv.GenAIResponseID(id))
 		}
-		ctx := context.Background()
-		op, prov := genaiconv.OperationNameChat, genaiconv.ProviderNameAttr(provider)
-		e.inst.tokens.Record(ctx, input+cacheRead+cacheWrite, op, prov, genaiconv.TokenTypeInput, metricAttrs...)
-		e.inst.tokens.Record(ctx, output, op, prov, genaiconv.TokenTypeOutput, metricAttrs...)
-		e.inst.firstChunk.Record(ctx, firstChunk, op, prov, metricAttrs...)
-		e.inst.cost.Add(ctx, cost, metric.WithAttributes(semconv.GenAIProviderNameKey.String(provider), semconv.GenAIRequestModel(model)))
+		e.inst.firstChunk.Record(context.Background(), firstChunk, genaiconv.OperationNameChat, genaiconv.ProviderNameAttr(provider), metricAttrs...)
 	} else {
 		attrs = append(attrs, semconv.ErrorTypeKey.String(errorKind))
 		metricAttrs = append(metricAttrs, semconv.ErrorTypeKey.String(errorKind))
@@ -272,10 +260,47 @@ func (e *Exporter) modelCall(f fields, now time.Time) {
 	e.extensionChat(f, span)
 }
 
+func costAttributes(f fields) []attribute.KeyValue {
+	attrs := []attribute.KeyValue{keyCostUnknown.Bool(true)}
+	if !f.flag("cost_unknown") {
+		attrs = []attribute.KeyValue{keyCostUSD.Float64(f.costUSD())}
+	}
+	if f.flag("price_assumed") {
+		attrs = append(attrs, keyPriceAssumed.Bool(true))
+	}
+	if f.flag("estimated") {
+		attrs = append(attrs, keyEstimated.Bool(true))
+	}
+	return attrs
+}
+
+func (e *Exporter) countUsage(f fields, usage runUsage, metricAttrs []attribute.KeyValue) {
+	ctx, provider := context.Background(), providerName(f)
+	op, prov := genaiconv.OperationNameChat, genaiconv.ProviderNameAttr(provider)
+	e.inst.tokens.Record(ctx, usage.input, op, prov, genaiconv.TokenTypeInput, metricAttrs...)
+	e.inst.tokens.Record(ctx, usage.output, op, prov, genaiconv.TokenTypeOutput, metricAttrs...)
+	if f.flag("cost_unknown") {
+		return
+	}
+	attrs := []attribute.KeyValue{semconv.GenAIProviderNameKey.String(provider), semconv.GenAIRequestModel(f.text("model"))}
+	if f.flag("price_assumed") {
+		attrs = append(attrs, keyPriceAssumed.Bool(true))
+	}
+	e.inst.cost.Add(ctx, f.costUSD(), metric.WithAttributes(attrs...))
+}
+
+func (f fields) call() callKey {
+	return callKey{run: f.text("run_id"), call: f.text("call_id")}
+}
+
+func (f fields) costUSD() float64 {
+	return float64(f.number("cost_micro_usd")) / microUSDPerUSD
+}
+
 func (e *Exporter) approval(f fields, now time.Time) {
-	call, source := f.text("call_id"), f.text("source")
+	source := f.text("source")
 	if !f.flag("denied") {
-		e.approvals[call] = approval{run: f.text("run_id"), source: source}
+		e.approvals[f.call()] = source
 		return
 	}
 	tool := f.text("tool")
@@ -289,21 +314,21 @@ func (e *Exporter) approval(f fields, now time.Time) {
 }
 
 func (e *Exporter) toolStart(f fields) {
-	e.tools[f.text("call_id")] = e.startTool(f)
+	e.tools[f.call()] = e.startTool(f)
 }
 
 func (e *Exporter) startTool(f fields) toolSpan {
-	call := f.text("call_id")
-	a := e.approvals[call]
+	call, tool := f.call(), f.text("tool")
+	source := e.approvals[call]
 	delete(e.approvals, call)
-	_, span := e.tracer.Start(e.parent(f), "execute_tool "+f.text("tool"),
+	_, span := e.tracer.Start(e.parent(f), "execute_tool "+tool,
 		trace.WithSpanKind(trace.SpanKindInternal),
-		trace.WithAttributes(append(e.toolAttributes(f), keyApprovalSource.String(a.source))...))
-	return toolSpan{span: span, source: a.source}
+		trace.WithAttributes(append(e.toolAttributes(f), keyApprovalSource.String(source))...))
+	return toolSpan{span: span, tool: tool, source: source}
 }
 
 func (e *Exporter) toolEnd(f fields) {
-	call := f.text("call_id")
+	call := f.call()
 	t, ok := e.tools[call]
 	if ok {
 		delete(e.tools, call)
@@ -326,7 +351,7 @@ func (e *Exporter) toolEnd(f fields) {
 }
 
 func (e *Exporter) buildReport(f fields) {
-	t, ok := e.tools[f.text("call_id")]
+	t, ok := e.tools[f.call()]
 	if !ok {
 		return
 	}
@@ -362,14 +387,29 @@ func (e *Exporter) learnTools(run string, input any) {
 	}
 }
 
-func unfinished(span trace.Span) {
+func unfinished(span trace.Span, attrs ...attribute.KeyValue) {
+	span.SetAttributes(attrs...)
 	span.SetStatus(codes.Error, unfinishedNote)
 	span.End()
 }
 
-func (u *runUsage) add(input, output, cacheRead, cacheWrite int64) {
-	u.input += input
-	u.output += output
-	u.cacheRead += cacheRead
-	u.cacheWrite += cacheWrite
+func usageOf(f fields) runUsage {
+	cacheRead, cacheWrite := f.number("cache_read_tokens"), f.number("cache_write_tokens")
+	return runUsage{input: f.number("input_tokens") + cacheRead + cacheWrite, output: f.number("output_tokens"), cacheRead: cacheRead, cacheWrite: cacheWrite}
+}
+
+func (u *runUsage) add(o runUsage) {
+	u.input += o.input
+	u.output += o.output
+	u.cacheRead += o.cacheRead
+	u.cacheWrite += o.cacheWrite
+}
+
+func (u runUsage) attributes() []attribute.KeyValue {
+	return []attribute.KeyValue{
+		semconv.GenAIUsageInputTokens(int(u.input)),
+		semconv.GenAIUsageOutputTokens(int(u.output)),
+		semconv.GenAIUsageCacheReadInputTokens(int(u.cacheRead)),
+		semconv.GenAIUsageCacheCreationInputTokens(int(u.cacheWrite)),
+	}
 }

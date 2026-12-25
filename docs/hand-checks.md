@@ -111,7 +111,7 @@ Proctor can't make one output file fail to save while the review's own file and 
 `otel-26-invited-ctrl-c-in-the-ui-still-sends` checks the spans after a Ctrl+C that ends a slow MCP server; no scenario checks `/quit`, a plain Ctrl+C or the notice inside the session.
 
 - Steps: start `proctor-sim otel --addr 127.0.0.1:4318`; run `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 OTEL_SERVICE_NAME=hc267 zest` with the simulator answering one `bash` call, approve it, then `/quit`; read the spans with `curl -s -X POST -H 'Content-Type: application/json' -d '{"service":"hc267"}' http://127.0.0.1:4318/__proctor/spans`. Repeat, ending with Ctrl+C at the empty input. Then stop the receiver and run once more with `OTEL_BSP_SCHEDULE_DELAY=200`.
-- Expected: after `/quit` and after Ctrl+C the receiver holds `zest session`, `invoke_agent zest` under it, two `chat` spans and `execute_tool bash` for service `hc267`, and Zest exits within 3 seconds. With the receiver stopped, the session shows one `telemetry: sending telemetry to … failed` notice, goes on working, and exits within 3 seconds.
+- Expected: after `/quit` and after Ctrl+C the receiver holds `zest session`, `invoke_agent zest`, the root of its own trace with a link to the session's span, two `chat` spans and `execute_tool bash` for service `hc267`, and Zest exits within 3 seconds. With the receiver stopped, the session shows one `telemetry: sending telemetry to … failed` notice, goes on working, and exits within 3 seconds.
 
 ### HC-281: One semantic-convention schema in every export
 
@@ -261,6 +261,20 @@ r4q-03 (`proctor/specs/print.yaml`) checks a run started with `&`. `timeout` put
 - Steps: in a real terminal, against the simulator, have the model ask for `touch a`. Run a script that holds `timeout 25 zest --print "touch it"; echo "code=$?"`, then the same with `timeout --foreground 25`, and answer `y`.
 - Expected: the first denies the command at once, says that Zest can't ask from the terminal's background and names `--foreground`, tells the model, and prints `code=3`; never `interrupted system call`. The second asks, runs the command and prints `code=0`.
 
+### HC-440: What the telemetry's metrics count
+
+Proctor's OTLP receiver accepts metrics but doesn't show them.
+
+- Steps: write a small receiver on `127.0.0.1` that decodes each POST to `/v1/metrics` with `go.opentelemetry.io/proto/otlp` and prints every data point. Point `OTEL_EXPORTER_OTLP_ENDPOINT` at it and, with a dummy key and a local stand-in for the API, run `zest --print` once each: with `claude-opus-5-6`; with a model that isn't in the price table; with a first answer that breaks off after its first text and a second that ends; and with OpenRouter and a model whose price its list doesn't have.
+- Expected: `zest.model.cost` has the cost in the first run, the same with `zest.request.price_assumed` true in the second, the cost of both answers in the third, and isn't there in the fourth. `gen_ai.client.token.usage` has one count of input and one of output tokens per answer, two of each in the third run. The description of `zest.model.cost` says that requests whose cost is unknown aren't counted.
+
+### HC-441: Certificates and the proxy for the collector
+
+No scenario has a collector that speaks TLS.
+
+- Steps: make a self-signed certificate for `127.0.0.1` and a client certificate with `openssl req -x509`, and start a receiver with TLS on `127.0.0.1` that asks for a client certificate and trusts that one. With a dummy key and a local stand-in for the API, run `zest --print hi` with `OTEL_EXPORTER_OTLP_ENDPOINT=https://127.0.0.1:<port>`: without a certificate variable; with `OTEL_EXPORTER_OTLP_CERTIFICATE` only; with the client certificate and key too; and with a wrong `OTEL_EXPORTER_OTLP_CERTIFICATE` but the right `OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE` and `OTEL_EXPORTER_OTLP_METRICS_CERTIFICATE`. Then run once with an `http` endpoint on a host name that doesn't exist and `HTTP_PROXY` naming a plain receiver.
+- Expected: the first two runs end with one notice each that sending failed, for the unknown authority and for the missing client certificate; the third and the fourth send traces and metrics. In the last, the receiver gets both requests with the made-up host in their URL.
+
 ## A scratch build or a program written for the check
 
 Each changes or wraps Zest's code in a scratch copy of the repository. Nothing of it is committed.
@@ -313,6 +327,13 @@ The terminal UI hands Ctrl+Z to Bubble Tea from a goroutine that runs until the 
 
 - Steps: on a Mac, build Zest with `xcodeSelect` in `cmd/zest/trusted-git.go` pointing at a script that runs `exec sleep 30` while a file such as `/tmp/slow` exists and otherwise `/usr/bin/xcode-select "$@"`. With a dummy key, a simulator, a fresh `ZEST_HOME` and `/usr/bin` first in `PATH`, make `/tmp/slow`, start `zest --autopilot` in a project with a file `a`, and have the model run `echo y > a; rm /tmp/slow` in one task and `echo z > a` in the next. Then type `/undo yes`.
 - Expected: before the first task's command, Zest says that it couldn't take a snapshot, since xcode-select didn't say within 5s where Apple's developer tools are, and that this task can't be undone; the command runs at most about 10 seconds after the prompt, 5 for the session's first snapshot and 5 for the task's own, also when the script runs `sleep 30` without `exec`; `/undo yes` takes back the second task. With `/tmp/slow` still there, Ctrl+C at the first task ends the wait at once.
+
+### HC-442: Spans still open when Zest exits
+
+Zest closes a run's spans before it exits in every way a scenario can end it.
+
+- Steps: in a scratch copy of the repository, write a program that makes an exporter with `otel.New`, with the endpoint at `proctor-sim otel --addr 127.0.0.1:4318`, traces `run_start`, a `model_call` with 100 input and 5 output tokens and a `tool_start` with a `run_id`, a `call_id` and `tool` `bash`, then calls `Shutdown`. Read the spans from the receiver as in HC-267.
+- Expected: `execute_tool bash` has `zest.tool.outcome` and `error.type` `outcome_unknown`; `invoke_agent zest` has `error.type` `zest_exited`, 100 input and 5 output tokens; both have status error.
 
 ## A real terminal
 
@@ -1198,3 +1219,6 @@ It needs an editor with a remote project; [acp.md](reference/acp.md) tells how a
 | HC-361 | 5374562f with the fix for it | macOS 27.3, arm64 | 2026-12-24 | Pass, three rounds: `/new` was drawn after 43 to 58 ms, and the changed file was refused with both hashes. A build of f22de996 took 189 to 284 ms and refused it too. | coding agent |
 | HC-370 | 663bf968 | macOS 27.3, arm64, `/usr/bin/timeout` | 2026-12-24 | Pass, with a local stand-in for the API: the first denied the command, printed `code=3` and the model was told; the second asked and ran it, `code=0`. Before the fix the first ended with `interrupted system call`. Linux not run. | coding agent |
 | HC-380 | 1e0ab99c with the fix for it | macOS 27.3, arm64 | 2026-12-24 | Pass: 0.03 s and 24 MiB in the second and third run; the first took 1.5 s with 0.02 s of processor time. A build of 1e0ab99c took 0.90 to 1.11 s and 199 to 215 MiB. | coding agent |
+| HC-440 | a0ee84fa with the change for it | macOS 27.3, arm64 | 2026-12-25 | Pass: $0.006 in the first run, $0.012 with `zest.request.price_assumed` in the second, $0.01006 in the third with two counts each of input and output tokens, and no `zest.model.cost` in the fourth. | coding agent |
+| HC-441 | a0ee84fa with the change for it | macOS 27.3, arm64 | 2026-12-25 | Pass: `certificate signed by unknown authority`, then `certificate required`; the third and fourth sent both signals over TLS, and the proxy got both for the made-up host. | coding agent |
+| HC-442 | a0ee84fa with the change for it | macOS 27.3, arm64 | 2026-12-25 | Pass, with the program added by `go build -overlay`. | coding agent |

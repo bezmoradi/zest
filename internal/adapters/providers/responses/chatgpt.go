@@ -69,7 +69,7 @@ func planModels(list []byte) ([]Model, error) {
 	}
 	models := make([]Model, 0, len(listed))
 	for _, m := range listed {
-		models = append(models, Model{ID: m.Slug, window: openAIWindow, efforts: allEfforts, tools: true, vision: true, search: true, pricing: pricing{known: true}})
+		models = append(models, Model{ID: m.Slug, window: openAIWindow, efforts: allEfforts, tools: true, vision: true, search: true, pricing: pricing{byPlan: true}})
 	}
 	return models, nil
 }

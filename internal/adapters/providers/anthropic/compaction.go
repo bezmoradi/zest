@@ -99,6 +99,10 @@ func (a *Adapter) trigger(model string) int {
 	return a.tuning.Load().CompactAt
 }
 
+func (*Adapter) OutputLimit(_ string, asked int) int {
+	return asked
+}
+
 func (a *Adapter) CompactionTrigger(model string) int64 {
 	if a.tuning.Load().AutoCompactOff || a.compactionOff.Load() {
 		return 0
