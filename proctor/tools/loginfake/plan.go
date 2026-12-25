@@ -19,7 +19,10 @@ import (
 	"time"
 )
 
-const inStream = "stream"
+const (
+	inStream   = "stream"
+	modelLists = "model lists"
+)
 
 type planRefusal struct {
 	code     string
@@ -293,6 +296,13 @@ func (f *fake) models(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !f.admits(w, r) {
+		return
+	}
+	f.mu.Lock()
+	f.counts[modelLists]++
+	unanswered := f.counts[modelLists] > 1 && f.silent("models-silent-later", r)
+	f.mu.Unlock()
+	if unanswered {
 		return
 	}
 	if f.failing("models-refused") {

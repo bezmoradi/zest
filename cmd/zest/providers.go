@@ -176,10 +176,16 @@ func installedNotices(ctx context.Context, cfg configs.Config) []string {
 	if wiring.installed == nil {
 		return nil
 	}
-	if err := wiring.installed(ctx, cfg); err != nil {
-		return []string{wiring.listed() + " can't be listed: " + err.Error()}
+	ctx, cancel := context.WithTimeout(ctx, modelListTimeout)
+	defer cancel()
+	err := wiring.installed(ctx, cfg)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		err = errors.New(wiring.label + " didn't answer in time")
 	}
-	return nil
+	return []string{wiring.listed() + " can't be listed: " + err.Error()}
 }
 
 func (w providerWiring) listed() string {

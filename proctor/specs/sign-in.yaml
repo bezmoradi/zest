@@ -3932,3 +3932,40 @@ scenarios:
         do: files.read
         with: {"root": "state", "path": "keys/sg21f-${run.id}/fake.log"}
         expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "api path=\"/v1/models\""}}
+
+  - id: sg-42-start-without-the-plan-models
+    name: "with the ChatGPT plan, a server that never answers the request for the models keeps Zest from starting for seconds only: it then says that they can't be listed"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg42-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\nkey_source = \"chatgpt\"", "--fail", "models-silent-later"]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: s03
+        do: logins.run
+        with: {"command": "home", "args": ["sg42-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Signed in to ChatGPT as person@example.com."}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-login", "sg42-${run.id}", "100", "40", "sg42-${run.id}", "BROWSER=zest-mcp-fake browse"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s06
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg42-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task", "the models of your ChatGPT plan can't be listed: OpenAI didn't answer in time"]}}
+      - id: s07
+        do: files.read
+        with: {"root": "state", "path": "keys/sg42-${run.id}/fake.log"}
+        expect: {"equal": {"$.type": "file"}, "matches": {"$.text": "(?s).*(?:api path=\"/v1/models\" valid=\"yes\"\n){2}.*"}}
