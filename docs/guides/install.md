@@ -124,9 +124,11 @@ It is also off whenever `CI` or `GITHUB_ACTIONS` is set to a non-empty value. [T
 
 ## Uninstall
 
-Do two things first, while `zest` is still there:
+Do these first, while `zest` is still there:
 
-- With `key_source = "keychain"`, the key is in the system keychain, not in Zest's folders: `zest key rm` deletes the entry, named `zest`, of the current provider. If you stored a key for both providers, set `provider.name` to the other one and run it again.
+- With `key_source = "keychain"`, the key is in the system keychain, not in Zest's folders: `zest key rm` deletes the entry, named `zest`, of the current provider. If you stored keys for several providers, set `provider.name` to each of them in turn and run it again.
+- With a [ChatGPT sign-in](../reference/openai.md#your-chatgpt-plan), run `zest key logout` with `provider.name = "openai"`: it ends the sign-in at OpenAI too, which deleting Zest's folders doesn't.
+- A key that a [browser sign-in to OpenRouter](../reference/openrouter.md#sign-in-with-your-browser) made stays valid until you delete it on [OpenRouter's keys page](https://openrouter.ai/keys).
 - A [background command](../reference/background-shells.md) of a session that crashed can still run. Start `zest` in the project's folder: it names such commands and asks whether to stop them; press `y`.
 
 Then print Zest's folders and delete the binary from the folder you installed it in, `~/.local/bin` unless you set `ZEST_INSTALL_DIR`:

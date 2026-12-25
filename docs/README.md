@@ -40,7 +40,7 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [Editors over ACP](reference/acp.md): `zest acp`, the Agent Client Protocol agent an editor such as Zed runs: sign-in, sessions, prompts, approvals, options and what isn't supported.
 - [Themes](reference/themes.md): theme files, `/theme` and `/reload`.
 - [JSONL output](reference/jsonl.md): the `--output jsonl` format for scripts, a stable contract, with its [JSON Schema](reference/jsonl.schema.json).
-- [Web search and page reading](reference/web.md): both providers' web search and Anthropic's page reading, what you see, what they cost and how to turn them off.
+- [Web search and page reading](reference/web.md): the providers' web search and Anthropic's page reading, what you see, what they cost and how to turn them off.
 - [The release check](reference/release.md): when Zest asks GitHub for a newer release, what it sends, how to turn it off, and how `zest update` installs a release.
 - [The session journal](reference/journal.md): the private file format behind resume and crash recovery.
 - [Telemetry](reference/telemetry.md): OpenTelemetry traces and metrics of each run, model request and tool call, sent to a collector you name.
