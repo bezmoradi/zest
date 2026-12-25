@@ -11,7 +11,7 @@ import (
 
 const (
 	publishedSchema = "docs/reference/jsonl.schema.json"
-	strictSchema    = "proctor/schemas/jsonl-v1.strict.schema.json"
+	strictSchema    = "proctor/main/schemas/jsonl-v1.strict.schema.json"
 )
 
 type schemaNode struct {

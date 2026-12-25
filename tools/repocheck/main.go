@@ -399,8 +399,8 @@ func checkPins(root string) ([]string, error) {
 		sources[s] = []*regexp.Regexp{scriptVersion, sha256Hex}
 	}
 	for _, f := range []string{
-		filepath.Join("proctor", "environments", "image", "Dockerfile"),
-		filepath.Join("proctor", "environments", "compose.yaml"),
+		filepath.Join("proctor", "main", "environments", "image", "Dockerfile"),
+		filepath.Join("proctor", "main", "environments", "compose.yaml"),
 		filepath.Join("configs", "configs.go"),
 	} {
 		sources[filepath.Join(root, f)] = []*regexp.Regexp{sha256Hex}

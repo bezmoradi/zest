@@ -5,7 +5,7 @@ LC_ALL=C
 export LC_ALL
 
 usage() {
-	echo "usage: proctor/env/release-archives.sh FOLDER" >&2
+	echo "usage: proctor/main/env/release-archives.sh FOLDER" >&2
 	echo "  writes the stand-in release v$version that the GitHub simulator serves: four archives and their SHA256SUMS" >&2
 	exit 2
 }

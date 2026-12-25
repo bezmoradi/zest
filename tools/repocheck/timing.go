@@ -87,8 +87,8 @@ func (s specStep) namesAny(kind string) bool {
 
 func checkTiming(root string) ([]string, error) {
 	var problems []string
-	for _, suite := range []string{"proctor", "proctor-docker", "proctor-macos"} {
-		paths, err := filepath.Glob(filepath.Join(root, suite, "specs", "*.yaml"))
+	for _, suite := range []string{"main", "docker", "macos"} {
+		paths, err := filepath.Glob(filepath.Join(root, "proctor", suite, "specs", "*.yaml"))
 		if err != nil {
 			return nil, fmt.Errorf("list the specs of %s: %w", suite, err)
 		}

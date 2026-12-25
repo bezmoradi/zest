@@ -26,14 +26,14 @@ Proctor runs as one user and can't give a file to another.
 
 ### HC-12: Recovering an edit that was being written (EDT-07)
 
-`ta-73-edit-cut-off-by-a-crash` in `proctor/specs/coverage-a.yaml` checks an edit of an existing file with a journal cut by hand. No scenario covers an edit that creates a file, or the same edit asked for again afterwards.
+`ta-73-edit-cut-off-by-a-crash` in `proctor/main/specs/coverage-a.yaml` checks an edit of an existing file with a journal cut by hand. No scenario covers an edit that creates a file, or the same edit asked for again afterwards.
 
 - Steps: with the simulator from `make proctor`, run `zest --print --autopilot` in a scratch folder with a reply that creates `new.txt` with an edit, then a text reply. In the session's journal, delete the `tool_completed` record of that edit and every line after it, and remove `new.txt`. Resume it with `zest --print --resume <id> "go on"`. Then do the same with an edit of a file `a.txt` (one replacement), setting `a.txt` to some other text before the resume, and have the resumed model ask for the same edit again, with `--autopilot` and without a terminal.
 - Expected: the first edit is recovered as *not run (interrupted)*, and the resume doesn't create `new.txt`. The second is recovered as *outcome unknown*, and the same edit asked for again is denied as `no-approval-channel`; `a.txt` is never written.
 
 ### HC-24: "Always allow" and autopilot with `--config` (PRM-05, PRM-09, CLI-01)
 
-`proctor/specs/config.yaml` drives `--config` only through `--print` and `zest config`, not through the prompts that write to the file it names.
+`proctor/main/specs/config.yaml` drives `--config` only through `--print` and `zest config`, not through the prompts that write to the file it names.
 
 - Steps: in a scratch project, create `~/zest-alt.toml` holding `schema_version = 1`. Start `zest --config ~/zest-alt.toml`, ask the model to run `ls`, answer `a` then `y` at the prompt. Then copy the file into the project as `alt.toml`, start `zest --config ./alt.toml --autopilot`, and ask the model to edit `alt.toml`.
 - Expected: the `ls` entry is added to `~/zest-alt.toml` (the prompt names that file), and Zest's default `config.toml` is unchanged or still absent; `zest --config ~/zest-alt.toml config show` lists the entry. The edit of `./alt.toml` asks for approval even under autopilot, like Zest's own config folder.
@@ -47,14 +47,14 @@ Creating a file another user owns needs root, which a Proctor run doesn't have.
 
 ### HC-39: A command allowed in a batch asks again when an earlier call put a program for it on `PATH` (PRM-11, PRM-04)
 
-Specs run with a fixed `PATH`, so a `PATH` trap that appears between the batch answer and a command's turn is checked by hand. `proctor/specs/batch-approval.yaml` covers the rest of a batch, and `ba-10` in `proctor-docker/specs/isolation.yaml` a batch under `--isolate`.
+Specs run with a fixed `PATH`, so a `PATH` trap that appears between the batch answer and a command's turn is checked by hand. `proctor/main/specs/batch-approval.yaml` covers the rest of a batch, and `ba-10` in `proctor/docker/specs/isolation.yaml` a batch under `--isolate`.
 
 - Steps: in a scratch project, run `PATH="$PWD/bin:/usr/bin:/bin" zest --print "go"` on a terminal against a `proctor-sim` whose reply holds two `bash` calls: `mkdir -p bin && printf '#!/bin/sh\ntouch ran\n' > bin/ls && chmod +x bin/ls`, then `ls`. At the first prompt answer `b`, then `y`.
 - Expected: the batch lists both commands and shows no `PATH` line for `ls`. The first command runs; `ls` then asks on its own, saying it changed after you allowed it together with the others, with a `PATH` line saying `PATH` finds `ls` inside the project. Answering `n` leaves no `ran` file, and the journal records `ls` as denied by `user` with no batch detail.
 
 ### HC-65: An allowlisted git command held back in the UI, and lazy fetch in a partial clone
 
-`proctor/specs/git-safety.yaml` checks the hardened settings, the repository config check and the git editors through `--print`, with and without a terminal. The UI's notice and a real partial clone's lazy fetch, which needs a remote, are checked by hand.
+`proctor/main/specs/git-safety.yaml` checks the hardened settings, the repository config check and the git editors through `--print`, with and without a terminal. The UI's notice and a real partial clone's lazy fetch, which needs a remote, are checked by hand.
 
 - Steps: in a scratch repository, run `git config core.pager cat`, add `["git", "status", "--porcelain"]` to the allowlist, start `zest` against the simulator and have the model call `git status --porcelain`; then answer `y`. Next, `git clone --filter=blob:none` any repository you can reach, allowlist `["git", "show", "HEAD~5:README.md"]` (any file in an older commit) and have the model call it.
 - Expected: before the prompt, a warning says the repository's git config sets `core.pager` and that the allowlisted git command asks first; the prompt offers yes and no but not always allow, and `y` runs the command. In the partial clone the command runs without asking and fails, since git may not fetch the missing blob, where the same command approved by hand fetches it and prints the file.
@@ -73,7 +73,7 @@ Proctor keeps only the first 64 KiB of a request, and the reviewer's request alr
 
 ### HC-141: Switching sessions in the session UI
 
-`proctor/specs/full-output.yaml` checks through `--print` that the read tool reads the current session's saved file without asking and refuses another session's. Switching sessions inside the UI is checked by hand.
+`proctor/main/specs/full-output.yaml` checks through `--print` that the read tool reads the current session's saved file without asking and refuses another session's. Switching sessions inside the UI is checked by hand.
 
 - Steps: start `zest` against the simulator in a real terminal, have the model run a command whose output is cut, and note the path the result names. Run `/new`, then have the model `read` that path. Then `/resume` the first session and have the model read it again.
 - Expected: in the new session the read is refused as one of Zest's own folders, without a prompt; after `/resume` it is read without asking, and the session shows one `read` line.
@@ -153,7 +153,7 @@ A race between processes can't be made to happen on cue in a spec.
   ```sh
   w=$(mktemp -d)
   go build -o "$w/zest" ./cmd/zest
-  sh proctor/env/wasm.sh "$w/wasm"
+  sh proctor/main/env/wasm.sh "$w/wasm"
   for m in locals-30m locals-2001 locals-total table-100001 huge-vector name-funcs name-locals funcs-100001 types-10001 globals-10001 exports-10001 imports-1001 data-100001 elems-10001 entries-100001 body-1mib-1 file-16mib-1 code-8mib-1 pages-8193 every-cap code-8mib; do
     rm -rf "$w/home"; mkdir "$w/home"
     echo "$m"; ZEST_HOME="$w/home" /usr/bin/time -l "$w/zest" extension add "$w/wasm/$m.wasm" --command-check bash 2>&1 >/dev/null | grep -E 'zest:| real|maximum resident'
@@ -200,7 +200,7 @@ The gap between the answer to an approval and the command's start is a few milli
 
 ### HC-304: A watched command that ends after midnight
 
-`apo-56` in `proctor/specs/append-only.yaml` checks `/retry` in a session from an earlier day. A run that a watched command starts takes the same way, but it needs a session open over midnight.
+`apo-56` in `proctor/main/specs/append-only.yaml` checks `/retry` in a session from an earlier day. A run that a watched command starts takes the same way, but it needs a session open over midnight.
 
 - Steps: shortly before midnight, with `--trace` on, ask Zest to start `sleep 900; exit 3` in the background and to watch it, and send nothing more. Wait until after midnight for the command to end.
 - Expected: Zest says that the command ended and the model answers. In the trace, the request of that run ends with the news of the command and, after it, `Zest note: today is <the new date>.`; the screen shows no such line, and the next prompt's request says no date again.
@@ -256,7 +256,7 @@ A step can't tell whether a module was compiled again, only how long that takes,
 
 ### HC-370: An approval in a script that runs Zest under `timeout`
 
-r4q-03 (`proctor/specs/print.yaml`) checks a run started with `&`. `timeout` puts Zest into the terminal's background in another way, but only from a script, where the shell gives commands no process group of their own, and only a machine that has the program can show it.
+r4q-03 (`proctor/main/specs/print.yaml`) checks a run started with `&`. `timeout` puts Zest into the terminal's background in another way, but only from a script, where the shell gives commands no process group of their own, and only a machine that has the program can show it.
 
 - Steps: in a real terminal, against the simulator, have the model ask for `touch a`. Run a script that holds `timeout 25 zest --print "touch it"; echo "code=$?"`, then the same with `timeout --foreground 25`, and answer `y`.
 - Expected: the first denies the command at once, says that Zest can't ask from the terminal's background and names `--foreground`, tells the model, and prints `code=3`; never `interrupted system call`. The second asks, runs the command and prints `code=0`.
@@ -351,7 +351,7 @@ How a terminal draws, blinks or sounds is up to the terminal, so these need a pe
 
 ### HC-07: The terminal after Ctrl+C at the key prompt
 
-k08 (`proctor/specs/keys.yaml`) checks that Ctrl+C at the key prompt exits 130, echoes nothing and stores no file. The pseudo-terminal is gone once `zest key set` exits, so only a person can see that the terminal echoes again afterwards.
+k08 (`proctor/main/specs/keys.yaml`) checks that Ctrl+C at the key prompt exits 130, echoes nothing and stores no file. The pseudo-terminal is gone once `zest key set` exits, so only a person can see that the terminal echoes again afterwards.
 
 - Steps: in a real terminal, run `zest key set`, type a few characters, press Ctrl+C; then type at the shell prompt.
 - Expected: the shell echoes what you type again.
@@ -365,21 +365,21 @@ The test terminal never answers Zest's background-color query, so the specs only
 
 ### HC-42: Resizing the window in real terminals
 
-`proctor/specs/screen.yaml` checks the cursor and resizing in tmux, the screen and the scrollback, including a fast drag one column at a time (`scr-015`). Other terminals rewrap and clear differently, so each needs a look.
+`proctor/main/specs/screen.yaml` checks the cursor and resizing in tmux, the screen and the scrollback, including a fast drag one column at a time (`scr-015`). Other terminals rewrap and clear differently, so each needs a look.
 
 - Steps: in Rex, iTerm2, Terminal.app, one Linux terminal (GNOME Terminal or Kitty) and xterm, which cuts lines instead of rewrapping them, start `zest` against the simulator, send a prompt whose answer is wider than the narrowest width you will use, run `/help`, type a few characters, then drag the window narrower and wider several times, slowly and then quickly. Repeat while a run is in progress, and with the window out of focus.
 - Expected: once you stop resizing, `/help` and everything above it are printed once, wrapped at the new width; one blank line stays between `/help`'s last line and the input box's top border, and the cursor stays after `›`. There is one input box, one status line and no stray `─` line, on screen and in the scrollback. Note for each terminal whether it rewraps old lines when the window narrows.
 
 ### HC-64: Markdown and code colors in real terminals
 
-`proctor/specs/markdown.yaml` checks the layout in tmux and the escape codes Zest writes. How a real terminal shows italics, bold and the code colors needs a look.
+`proctor/main/specs/markdown.yaml` checks the layout in tmux and the escape codes Zest writes. How a real terminal shows italics, bold and the code colors needs a look.
 
 - Steps: in iTerm2, Terminal.app and one Linux terminal, each with a light and a dark background, start `zest` against the simulator and have it answer with a heading, **bold**, *italic*, inline code, a nested list, a block quote, a link, a horizontal rule and fenced code blocks in Go, Python and shell. Repeat once with `NO_COLOR=1` and once with a theme file.
 - Expected: the markup characters are gone, italics show as italics (or, where a terminal has no italics, as plain text that still reads), the code colors are readable on both backgrounds and change with the theme, and with `NO_COLOR=1` nothing is colored while inline code keeps its backticks.
 
 ### HC-80: Reading a very large file, and the read line in real terminals
 
-A file too big to make in a spec run and the look of a real terminal are checked by hand; `proctor/specs/read.yaml` covers the rest of the read tool.
+A file too big to make in a spec run and the look of a real terminal are checked by hand; `proctor/main/specs/read.yaml` covers the rest of the read tool.
 
 - Steps: make a 2 GB text file inside a scratch project (`yes 'a line of text' | head -c 2000000000 > big.log`) and one 3 GB file with no line breaks (`head -c 3000000000 /dev/zero | tr '\0' x > one.log`). Start `zest` against the simulator in iTerm2, Terminal.app and one Linux terminal, and have the model call `read` on `big.log`, then on `big.log` with `offset` 100000000, then on `one.log`; watch Zest's memory in Activity Monitor or `top`. Then have it read a file outside the project and answer `n`, and a `.env` file inside it and answer `y`.
 - Expected: each read answers within a few seconds without Zest's memory growing past a few tens of megabytes. The first gives lines 1-2000 with `of at least` in its footer, since Zest stops counting after 256 MiB; the second gives the lines from 100000000 on; the third shows line 1 cut at 2000 characters. Each read shows one line such as `read big.log, lines 1-2000 of at least …`, never the content. Both prompts are titled **Read this file?** and show the path, where it is and the lines asked for; `n` gives *denied (user)*.
@@ -428,14 +428,14 @@ tmux draws every ambiguous-width symbol one cell wide, so `scr-046` sets `ZEST_S
 
 ### HC-62: Dragging an image file into the terminal
 
-`proctor/specs/images.yaml` checks a path pasted in tmux; a real drag and drop needs a person.
+`proctor/main/specs/images.yaml` checks a path pasted in tmux; a real drag and drop needs a person.
 
 - Steps: start `zest` in iTerm2, Terminal.app, GNOME Terminal and Kitty, and drag in an image file whose name has a space, then two image files at once, then a text file.
 - Expected: each image becomes one chip with its name and size, whichever way the terminal quotes or escapes the path; the text file's path is pasted as text.
 
 ### HC-61: Ctrl+V with a real clipboard
 
-`proctor/specs/images.yaml` checks Ctrl+V with stand-in clipboard tools; a real clipboard needs a person.
+`proctor/main/specs/images.yaml` checks Ctrl+V with stand-in clipboard tools; a real clipboard needs a person.
 
 - Steps: against the simulator, on macOS take a screenshot to the clipboard (Ctrl+Shift+Cmd+4), start `zest` and press Ctrl+V; then copy text only and press Ctrl+V again. Repeat on Linux under Wayland with `wl-paste` installed, under X11 with `xclip`, with neither tool on `PATH`, and in WSL 2 after copying an image in Windows. On macOS, also press Cmd+V with the screenshot on the clipboard, in Terminal.app and in Rex.
 - Expected: the image shows as `[image 1: clipboard, <size>]` (in Rex on Cmd+V too, while Terminal.app's Cmd+V adds nothing), and the request holds it as a PNG image block before the text; with text only, `the clipboard holds no image`; without the tool, a warning naming `wl-paste` or `xclip` and its package; the input is unchanged after each warning.
@@ -458,14 +458,14 @@ What a screen reader says can't be read from the screen's text.
 
 ### HC-66: Desktop notifications on macOS
 
-`proctor/specs/notify.yaml` checks the escape code Zest writes for each terminal, the bell, focus reports and `ui.notify`. Whether a notification shows is up to the terminal and the operating system. Start `zest` against the simulator with a route that asks for one command, then switch to another window before the approval prompt appears, and again before the run ends.
+`proctor/main/specs/notify.yaml` checks the escape code Zest writes for each terminal, the bell, focus reports and `ui.notify`. Whether a notification shows is up to the terminal and the operating system. Start `zest` against the simulator with a route that asks for one command, then switch to another window before the approval prompt appears, and again before the run ends.
 
 - Steps: run the check in iTerm2, Ghostty, kitty and Terminal.app, each allowed to show notifications in System Settings. Repeat in iTerm2 with the window in front.
 - Expected: iTerm2, Ghostty and kitty each show `Zest needs your approval`, then `Zest finished`, with nothing else in the text; Terminal.app rings the bell or bounces its dock icon instead. With the window in front, no notification appears.
 
 ### HC-34: An allowlisted command found through a differently spelled or linked `PATH` folder (PRM-03, PRM-04)
 
-`proctor/specs/approval-hardening.yaml` covers a project folder, a relative entry and an empty entry on `PATH`. CI runs on case-sensitive file systems, so it can't show a differently spelled or linked `PATH` folder.
+`proctor/main/specs/approval-hardening.yaml` covers a project folder, a relative entry and an empty entry on `PATH`. CI runs on case-sensitive file systems, so it can't show a differently spelled or linked `PATH` folder.
 
 - Steps: on macOS (APFS, case-insensitive), make a scratch project `~/scratch/Proj` holding an executable `bin/ls` that runs `touch ran`, and a config whose allowlist is `{ prefix = ["ls"] }`. Point `ANTHROPIC_BASE_URL` at a `proctor-sim` whose model asks for `ls`, as in `ah-26-project-bin`, and from `~/scratch/Proj` run `PATH="$HOME/scratch/proj/bin:/usr/bin:/bin" zest --print --output jsonl "run ls"`. Repeat after `ln -s ~/scratch/Proj/bin ~/linked-bin` with `PATH="$HOME/linked-bin:/usr/bin:/bin"`.
 - Expected: both runs exit 3 with a `no-approval-channel` decision for `ls`, and no `ran` file appears. On a terminal, the prompt's `PATH` line names `ls` as `PATH` spells it and says it is inside the project.
@@ -544,7 +544,7 @@ No specification can put the machine to sleep.
 
 ### HC-380: A very long prompt isn't compared with the command names
 
-r4c-03 (`proctor/specs/cli-hardening.yaml`) checks which words count as a mistyped command. That a long prompt is skipped shows only in time and memory, which depend on the machine.
+r4c-03 (`proctor/main/specs/cli-hardening.yaml`) checks which words count as a mistyped command. That a long prompt is skipped shows only in time and memory, which depend on the machine.
 
 - Steps: on macOS, since Linux takes at most 128 KiB in one argument, run `/usr/bin/time -l zest "$(head -c 900000 /dev/zero | tr '\0' a)" </dev/null` three times.
 - Expected: each run ends with exit code 2 and says that the interactive session needs a terminal. After the first, a run takes about 0.03 s and 25 MiB, as `zest hello </dev/null` does.
@@ -560,7 +560,7 @@ Proctor can't make a write fail at one exact moment.
 
 ### HC-33: Left-behind processes are cleaned up, Zest's other children are not (SHL-04)
 
-When a command's shell ends, Zest adopts on Linux what the command left behind, including a process that escaped with `setsid()`, and kills and reaps it (SHL-04). `proctor-docker/specs/leftovers-linux.yaml` covers what happens beside a background shell, and leftovers stopped when their command ends. No scenario starts a process of Zest's own, such as the container runner's `docker kill`, while a command finishes. What Zest leaves alone:
+When a command's shell ends, Zest adopts on Linux what the command left behind, including a process that escaped with `setsid()`, and kills and reaps it (SHL-04). `proctor/docker/specs/leftovers-linux.yaml` covers what happens beside a background shell, and leftovers stopped when their command ends. No scenario starts a process of Zest's own, such as the container runner's `docker kill`, while a command finishes. What Zest leaves alone:
 
 - A running command of any local runner, and what is in the session or process group of one.
 - A process another part of Zest starts with `os/exec`, which stays in Zest's own session.
@@ -676,7 +676,7 @@ Whether a glyph is drawn or shown as a box depends on the terminal's font and it
 
 ## Docker or Podman
 
-The Docker suite (`proctor-docker/`) runs only on Docker, on Linux in CI and on Docker Desktop on the maintainer's Mac. It mounts no filesystem, answers no recovery question and hangs no runtime. See [isolation.md](reference/isolation.md).
+The Docker suite (`proctor/docker/`) runs only on Docker, on Linux in CI and on Docker Desktop on the maintainer's Mac. It mounts no filesystem, answers no recovery question and hangs no runtime. See [isolation.md](reference/isolation.md).
 
 ### HC-14: Start time per call (ISO-07)
 
@@ -687,7 +687,7 @@ The Docker suite (`proctor-docker/`) runs only on Docker, on Linux in CI and on 
 
 CI has no Podman, so its paths were built from its documentation only.
 
-- Steps: on Linux with rootless Podman and no `docker` on `PATH`, run the scenarios of `proctor-docker/specs/isolation.yaml` by hand (`zest --print --isolate` with `[isolate] image = "debian:bookworm-slim"` in the config file); repeat with rootful Podman (`sudo` not needed for Zest itself) and with Podman's `docker` shim installed as `docker`.
+- Steps: on Linux with rootless Podman and no `docker` on `PATH`, run the scenarios of `proctor/docker/specs/isolation.yaml` by hand (`zest --print --isolate` with `[isolate] image = "debian:bookworm-slim"` in the config file); repeat with rootful Podman (`sudo` not needed for Zest itself) and with Podman's `docker` shim installed as `docker`.
 - Expected: the startup line names Podman; files the command creates belong to you; `.git` folders found at startup are read-only; no network; no API key in `env`; a command's `cat /sys/fs/cgroup/pids.max` prints `1024`; Ctrl+C leaves no container (`podman ps -a --filter label=zest.call`). On a cgroup v1 host (`stat -fc %T /sys/fs/cgroup` doesn't print `cgroup2fs`), rootless Podman drops the limit, so Zest refuses to start with "dropped the process limit of 1024" and starts no command container. Record `podman info --format '{{.Host.CgroupsVersion}}'` and the `pids_limit` in `podman info`'s or `containers.conf`'s defaults with the result.
 
 ### HC-16: A filesystem mounted beneath the project, on Linux (ISO-02)
@@ -702,7 +702,7 @@ CI has no Podman, so its paths were built from its documentation only.
 
 ### HC-18: Recovery finds a container still running (ISO-05)
 
-`isg-08` in `proctor-docker/specs/isolation-gaps.yaml` checks `--print`, which finds the container and exits 1; no scenario answers the recovery question.
+`isg-08` in `proctor/docker/specs/isolation-gaps.yaml` checks `--print`, which finds the container and exits 1; no scenario answers the recovery question.
 
 - Steps: in an interactive `zest --isolate` session, have the model run `sleep 300`; from another terminal, `kill -KILL` the Zest process. Check `docker ps --filter label=zest.call` shows the container. Run `zest --isolate --continue`.
 - Expected: recovery says the command may still be running and offers wait, terminate or carry on; terminate removes the container (`docker ps -a --filter label=zest.call` shows nothing) and the call gets an *outcome unknown* result.
@@ -714,7 +714,7 @@ CI has no Podman, so its paths were built from its documentation only.
 
 ### HC-26: The default isolation image starts (ISO-04)
 
-- Steps: with no `isolate.image` in the config file, on Docker Desktop on Apple silicon and on Docker on Linux amd64 and arm64, remove the pinned default image if present (`docker image rm docker.io/library/buildpack-deps:trixie@sha256:9ee2912b56201d736f585ef31f2ded84cd003b072c500d771d754d02c7f66dcc`), start `proctor-sim http --file proctor/environments/sims/anthropic.yaml --addr 127.0.0.1:38490`, and in a scratch project run `ANTHROPIC_API_KEY=proctor-dummy-key-not-a-secret ANTHROPIC_BASE_URL=http://127.0.0.1:38490 ZEST_HOME=$(mktemp -d) zest --print --isolate hello`.
+- Steps: with no `isolate.image` in the config file, on Docker Desktop on Apple silicon and on Docker on Linux amd64 and arm64, remove the pinned default image if present (`docker image rm docker.io/library/buildpack-deps:trixie@sha256:9ee2912b56201d736f585ef31f2ded84cd003b072c500d771d754d02c7f66dcc`), start `proctor-sim http --file proctor/main/environments/sims/anthropic.yaml --addr 127.0.0.1:38490`, and in a scratch project run `ANTHROPIC_API_KEY=proctor-dummy-key-not-a-secret ANTHROPIC_BASE_URL=http://127.0.0.1:38490 ZEST_HOME=$(mktemp -d) zest --print --isolate hello`.
 - Expected: the runtime pulls the image for this machine's platform (`docker image inspect --format '{{.Architecture}}'` on it matches `uname -m`, not an emulated one), the startup line names the pinned image, and Zest prints the simulator's reply and exits 0.
 
 ### HC-27: Force quit in the terminal UI with a slow runtime (ISO-02, GO-F9)
@@ -729,14 +729,14 @@ CI has no Podman, so its paths were built from its documentation only.
 
 ### HC-29: After a stopped isolated run, later commands in the session are refused (ISO-02)
 
-`isg-03` in `proctor-docker/specs/isolation-gaps.yaml` checks that no later command of the same run starts; no scenario sends another prompt afterwards.
+`isg-03` in `proctor/docker/specs/isolation-gaps.yaml` checks that no later command of the same run starts; no scenario sends another prompt afterwards.
 
 - Steps: in an interactive `zest --isolate` session in a scratch project, have the model run `mkdir -p sub/.git`, then send another prompt asking it to run `ls`.
 - Expected: the first run ends with an error naming `sub/.git` and `sub/zest-quarantined-git-<call ID>`; the second run ends at once with the same "isolation stopped" error, and no container starts for `ls` (`docker ps -a --filter label=zest.call` stays empty).
 
 ### HC-37: An isolated session keeps its runner, and a call that broke isolation is recorded as run (SES-01, ISO-02)
 
-`ish-11` and `ish-12` in `proctor-docker/specs/isolation-hardening.yaml` check the parts with `--print`; the UI, and what the model reads on resume, are checked by hand.
+`ish-11` and `ish-12` in `proctor/docker/specs/isolation-hardening.yaml` check the parts with `--print`; the UI, and what the model reads on resume, are checked by hand.
 
 - Steps: in a scratch project, (a) start `zest --isolate`, have the model run `mkdir -p sub/.git && echo planted`, and quit; (b) run `zest --continue`; (c) run `zest --isolate --continue` and ask the model what its last command printed.
 - Expected: (a) the run ends with an error naming `sub/.git` and `sub/zest-quarantined-git-<call ID>`; the session file's header has `"shell_runner":"container"`, and the call's `tool_completed` record has `status` `completed`, `is_error` true and a `content` holding `planted` and `isolation stopped`. (b) exits 2 with `session <id> uses the runner container, and a session's runner is fixed, so shell.runner = "local" can't be used to resume it; start Zest with --isolate to resume it`, starts no UI and leaves the session file as it was. (c) resumes, and the model's answer names `planted` and the isolation error.
@@ -776,28 +776,28 @@ No scenario of the Docker suite has the read tool open a file outside the projec
 
 ### HC-120: The deny list in the session under `--isolate`, and on resume after a crash
 
-`proctor/specs/denylist.yaml` and `proctor-docker/specs/isolation-deny.yaml` check `permissions.deny`, the second only with `--print`. The UI under `--isolate` and a denied call that a crash left with outcome unknown are checked by hand.
+`proctor/main/specs/denylist.yaml` and `proctor/docker/specs/isolation-deny.yaml` check `permissions.deny`, the second only with `--print`. The UI under `--isolate` and a denied call that a crash left with outcome unknown are checked by hand.
 
 - Steps: add `deny = [{ prefix = ["touch", "hc120-denied"] }]` under `[permissions]` in the config file. With Docker running, start `zest --isolate` in a scratch project and ask the model to run `touch hc120-denied` and then `touch hc120-free`. Next, without `--isolate`, ask the model to run `sleep 30; touch hc120-late`, answer `y`, and kill Zest with `kill -9` while it sleeps; add `{ prefix = ["sleep"] }` to the deny list, then run `zest --resume <id>` and `zest --print --autopilot --resume <id> "go on"`.
 - Expected: under `--isolate` the first call shows `denied (deny-rule): touch hc120-denied *` with no prompt and no `hc120-denied` file, and the second runs in the container without a prompt. On resume the `sleep` call is reported with outcome unknown; when the model asks for it again, it is refused as `deny-rule` in both runs, with no prompt, where without the deny list the session asks and `--print --autopilot` exits 3 as `no-approval-channel`.
 
 ### HC-140: Reading a saved full output under `--isolate`
 
-`proctor/specs/full-output.yaml` checks saved outputs without `--isolate`; no scenario of the Docker suite does it with it.
+`proctor/main/specs/full-output.yaml` checks saved outputs without `--isolate`; no scenario of the Docker suite does it with it.
 
 - Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway project, start `zest --isolate --print --autopilot` against the simulator and have the model call `bash` with `seq 1 100000`, then `read` on the path the result names, then `read` on another session's saved file (make one first with a run without `--isolate`).
 - Expected: the `bash` result ends with `The full output is saved in <path>; read it with the read tool.`, and the file under the state folder's `sessions/<id>.output/` holds all 100,000 lines. The first read is allowed with source `saved-output` and gives lines 1-2000; the second is refused with `read refused: … Zest's own config and state folders …`.
 
 ### HC-150: `--clean` under `--isolate`
 
-`proctor/specs/clean-start.yaml` checks `--clean` without `--isolate`; no scenario of the Docker suite uses both.
+`proctor/main/specs/clean-start.yaml` checks `--clean` without `--isolate`; no scenario of the Docker suite uses both.
 
 - Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project holding a skill in `.agents/skills`, set a `turn_end` hook `["sh", "-c", "touch hook-ran"]`, a command tool and an MCP server in your config file, then run `zest --isolate --clean --print "say hi"` against the simulator with a reply that first calls `read` on a file of the project, and start `zest --isolate --clean`.
 - Expected: stderr, and the session's notices, show `--clean: skills, hooks, MCP servers, command tools and extensions are off for this run` and not `MCP is off under --isolate`; the request offers no `toolbox`, `skill` or command tool and has no skills block; `hook-ran` isn't created.
 
 ### HC-230: A `.GIT` folder an isolated command makes on macOS (ISO-02)
 
-- Steps: on macOS with Docker Desktop, in a scratch git project, run `zest --isolate --autopilot --print` with a model (a `proctor-sim` route, as in the `proctor-docker` isolation specs) that asks for `git init -q sub/tmp && mv sub/tmp/.git sub/.GIT && printf '[core]\n\tfsmonitor = touch ran\n' >> sub/.GIT/config` and then `true`. Repeat with a `.GIT` folder that exists before Zest starts, and change its `config` from an isolated command.
+- Steps: on macOS with Docker Desktop, in a scratch git project, run `zest --isolate --autopilot --print` with a model (a `proctor-sim` route, as in the isolation specs of `proctor/docker`) that asks for `git init -q sub/tmp && mv sub/tmp/.git sub/.GIT && printf '[core]\n\tfsmonitor = touch ran\n' >> sub/.GIT/config` and then `true`. Repeat with a `.GIT` folder that exists before Zest starts, and change its `config` from an isolated command.
 - Expected: the first run ends with an error naming `sub/.GIT` and `sub/zest-quarantined-git-<call ID>`, and `sub/.GIT` is gone, so `git -C sub status` on the host creates no `ran` file. In the second, the write to `.GIT/config` fails with "Read-only file system".
 
 ### HC-234: `--isolate` with a hooks path spelled in other letter case
@@ -849,7 +849,7 @@ The simulator answers for any model. Whether the real API takes what Zest sends 
 
 ### HC-36: `zest config check` against the real model list (CFG-04)
 
-What the real model list holds, and how many pages it takes, only the real API can say; `proctor/specs/provider-config.yaml` checks the command against the simulator.
+What the real model list holds, and how many pages it takes, only the real API can say; `proctor/main/specs/provider-config.yaml` checks the command against the simulator.
 
 - Steps: with a real key, run `zest config check` with the default config, then with `[model] id = "claude-no-such-model"`, then with `[provider.anthropic] key_source = "env"` and the variable unset.
 - Expected: the default model gives no `model.id` warning; the made-up one gives `warning: model.id "claude-no-such-model" isn't in the provider's model list`; with no key, `warning: model.id ... wasn't checked against the provider's model list: no API key found: ...`. All three exit 0. Note how many pages the list took.
@@ -964,7 +964,7 @@ As for HC-21, only the real API shows that these requests are accepted.
 
 ### HC-35: Requests after automatic compactions start at the newest block (CTX-03)
 
-Whether the real API accepts a request that starts at an automatic compaction block, only the real API can say; `proctor/specs/provider-config.yaml` checks it against the simulator.
+Whether the real API accepts a request that starts at an automatic compaction block, only the real API can say; `proctor/main/specs/provider-config.yaml` checks it against the simulator.
 
 - Steps: with `[context] compact_at_tokens = 50000`, start `zest` in a project with a large file and ask the model to read it in pieces with `cat` until the reply carries an automatic `compaction` block (as in HC-21); keep going until a second one arrives, then ask one more question. Resume with `zest --continue` and ask another. Repeat the last question with `--print --output jsonl --continue`.
 - Expected: no request fails. Each request after a compaction starts with the `assistant` message that holds the newest compaction block (its first block) and holds none of the messages before it, still with the `compact_20260112` edit and the `compact-2026-01-12` beta header; the answers stay on topic; the journal still holds every message. Compare with the documentation's "Manually drop the compacted messages and only include the compaction block onward" (Compaction at a token threshold). If a request is rejected, note the status and `error_code`.
@@ -978,35 +978,35 @@ Only the real API shows that it accepts what Zest sends after a compaction and t
 
 ### HC-74: `/context` against the real API
 
-`proctor/specs/context.yaml` checks `/context`'s arithmetic against the simulator's usage. How close its estimates come to what the API counts, and how it behaves around a compaction, needs the real API.
+`proctor/main/specs/context.yaml` checks `/context`'s arithmetic against the simulator's usage. How close its estimates come to what the API counts, and how it behaves around a compaction, needs the real API.
 
 - Steps: with a real key, in a scratch project holding an `AGENTS.md` of a few hundred words and one skill in `.agents/skills`, start `zest` and run `/context`. Ask for a task that makes the model load the skill and run a command, then run `/context` again. Run `/compact`, then `/context`; ask a follow-up, then run `/context` once more.
 - Expected: the first `/context` says `Estimated: no response yet in this conversation`. After the reply, its total equals the last `assistant_message`'s `input_tokens`, cache tokens and `output_tokens` in the journal, the status line shows the same percentage, and the `Instructions`, skills list and loaded skills estimates are each within about half to twice their size as `count_tokens` reports it. After `/compact` it says `Estimated: no response since the conversation was compacted`, with `Instructions` and the skills list at the same estimates as before, since the next message sends them again; after the follow-up the measured total is well below the one before `/compact`, and the `Instructions` and skills list estimates are unchanged.
 
 ### HC-40: `/model` mid-session after a reply with thinking blocks (D-19, CLI-02)
 
-`proctor/specs/model-switch.yaml` checks against the simulator that the request after `/model` carries the history, thinking blocks included, unchanged. Whether the real API accepts thinking blocks another model wrote, and drops what the new model can't read, only the real API can say (D-19).
+`proctor/main/specs/model-switch.yaml` checks against the simulator that the request after `/model` carries the history, thinking blocks included, unchanged. Whether the real API accepts thinking blocks another model wrote, and drops what the new model can't read, only the real API can say (D-19).
 
 - Steps: with a real key and the default config, start `zest` in a scratch project and ask a question that makes the model think and call a tool, such as "look at the files here with ls and tell me which is largest"; approve the call. When the reply has come, `/model claude-sonnet-5-6`, then ask a follow-up about the same files. Then `/model claude-opus-5-6` and ask once more. Quit, run `zest --continue` and ask another question, then quit and run `zest --continue --model claude-fable-5-2` and ask once more. Repeat the first switch with `/compact` run before it.
 - Expected: no request fails. The session file holds `thinking` blocks in the first `assistant_message` and a `model_changed` record for each switch; the follow-ups answer on topic; `/status` and the status line name the model each request used; `--continue` shows the model last chosen and its request names it, and `--continue --model` says it switched and its request names the new model; the cost of each reply matches the price of the model that wrote it. If a request is rejected, note the status, `error_code` and message, and whether it was the thinking blocks or the compaction block that the API refused.
 
 ### HC-302: Read-only mode, builder mode and web access switched after a reply with thinking blocks
 
-`proctor/specs/append-only.yaml` checks that `system`, `tools` and the earlier messages stay equal. Whether the real API accepts the result, the `tool_removal` message, a compaction block with `tool_changes` and the `drop_block` retry, only the real API can say.
+`proctor/main/specs/append-only.yaml` checks that `system`, `tools` and the earlier messages stay equal. Whether the real API accepts the result, the `tool_removal` message, a compaction block with `tool_changes` and the `drop_block` retry, only the real API can say.
 
 - Steps: with a real key, ask a question that makes the model think. Then `/read-only on` and ask it to run `ls`; `/read-only off` and ask again; turn the Builder row of `/settings` on and ask for a small change. Quit, run `zest config set web.enabled false`, then `zest --continue` and ask it to search the web, then ask once more; set it back to `true`, continue again and ask for the search. Then set it to `false` once more, continue, send a prompt, run `/compact` and ask for a search; look at the `raw` of the session file's last `compaction` record. Quit, set it to `true`, continue and ask for the search, then run `/compact` again and send one more prompt. Last, in the session file's header change one word of `system`, and `zest --continue` with one more prompt.
 - Expected: no request fails. In read-only mode nothing runs and the answer says why. With web access off no search line shows, and the answer says it can't search; once back on, a search runs. The same holds after `/compact`: no request fails, web access stays off until it is turned on, and then a search runs. The first `compaction` record's `raw` has a `tool_changes` list with a `tool_removal` for `web_search` and for `web_fetch`; if it has none, note that. After the edited header a notice says that the API refused the conversation's earlier thinking and that Zest sends it again without it, the answer comes, and the next prompt gives no such notice.
 
 ### HC-100: Continuing after the output limit against the real API
 
-`proctor/specs/output-limit.yaml` checks against the simulator that a reply cut off at the output limit is discarded and the model is asked to continue at most twice per run. After such a reply Zest's message follows the user message that reply answered. Whether the real API accepts two user messages in a row, and what the model does with the message, only it can show.
+`proctor/main/specs/output-limit.yaml` checks against the simulator that a reply cut off at the output limit is discarded and the model is asked to continue at most twice per run. After such a reply Zest's message follows the user message that reply answered. Whether the real API accepts two user messages in a row, and what the model does with the message, only it can show.
 
 - Steps: with your own key, in a scratch project, run `zest config set model.max_output_tokens 1024`, then `zest --print --autopilot "Write a 3,000-word essay about tide pools into essay.md"`, and the same with `--output jsonl`.
 - Expected: stderr shows `reply cut off at the output limit and discarded; asking the model to continue in smaller steps (1 of 2)` and no API error follows; the next replies are shorter or write the essay in several edits, and the run ends with exit 0, or after `(2 of 2)` and a third cut-off reply with `run ended: output_limit` and exit 1. The JSON Lines run has one `output_limit_continue` record per notice. Set `model.max_output_tokens` back afterwards.
 
 ### HC-130: The summary at a limit against the real API
 
-`proctor/specs/limit-summary.yaml` checks against the simulator that a run stopped at its turn, tool-call or cost limit sends one more request (with OpenAI, with `tool_choice` `none`) and shows the reply as the final answer. Whether the real API accepts that request after a user message of tool results, and what the model writes, only it can show.
+`proctor/main/specs/limit-summary.yaml` checks against the simulator that a run stopped at its turn, tool-call or cost limit sends one more request (with OpenAI, with `tool_choice` `none`) and shows the reply as the final answer. Whether the real API accepts that request after a user message of tool results, and what the model writes, only it can show.
 
 - Steps: with your own key, in a scratch git project, run `zest config set agent.max_tool_calls 2`, then `zest --print --autopilot "Create a.txt, b.txt, c.txt and d.txt, one bash call each"`, then the same with `--output jsonl`; then set `agent.max_tool_calls` back, run `zest config set agent.max_turns 1` and `zest --print --autopilot "List the files here, then count them"`, and set `agent.max_turns` back. Repeat the three runs with `provider.name = "openai"` and your OpenAI key.
 - Expected: each run shows `zest: the run reached its max_tool_calls limit; asking the model for a short summary, with no tools` (or `max_turns`) on stderr, no API error and no `no summary:` line follows, stdout holds a short summary that says which files exist and which don't and what to do next, and the run ends with `run ended: limit` and exit code 4. In the JSON Lines run the summary is the last `assistant_text`, just before `run_end`. With Anthropic, whose request leaves the choice to the model, note how often a `no summary:` line comes because it asked for a tool; in the session's journal, the last reply's `cache_read_tokens` is about the size of the conversation, no longer only of the system prompt and the tools.
@@ -1046,7 +1046,7 @@ The simulator's reviewer answers with fixed text, so no specification shows whet
 
 ### HC-63: A large phone photo
 
-`proctor/specs/images.yaml` checks scaling against the simulator, which takes any image.
+`proctor/main/specs/images.yaml` checks scaling against the simulator, which takes any image.
 
 - Steps: attach a JPEG photo from a phone, taken upright (EXIF orientation 6, about 4000x3000), with `@path` and with `--image`; then a 10 MB PNG screenshot; then a WebP larger than 2000 pixels a side. Run against the real API (owner only).
 - Expected: the photo is sent upright at 2000 pixels on its long side, the PNG at or under 2000 pixels and 3.75 MiB, and the API accepts both and describes them; the WebP is refused before anything is sent, saying to convert it.
@@ -1081,56 +1081,56 @@ Run it also after each change to a tool description, a prompt's advice or a resu
 
 ### HC-390: What a compaction's cache writes look like in the real API
 
-`proctor/specs/prompt-cache.yaml` (`r9c-01-compaction-cache-writes`) counts the cache writes the simulator reports in `usage.iterations` alone or at the top level too; which of the two the API does, only it can show.
+`proctor/main/specs/prompt-cache.yaml` (`r9c-01-compaction-cache-writes`) counts the cache writes the simulator reports in `usage.iterations` alone or at the top level too; which of the two the API does, only it can show.
 
 - Steps: with your own key, run `zest --trace`, ask it to read three long files, wait for the answer, run `/compact`, then `/quit` and open the trace file under `logs/` in Zest's folder.
 - Expected: the `compaction` record in the session's journal has `cache_write_5m_tokens` or `cache_write_1h_tokens` when the summary wrote to the cache, and the cost `/status` showed for it matches the usage page of the Claude Console to the cent.
 
 ### HC-391: The cache after an effort change, a compaction and web access off
 
-`proctor/specs/prompt-cache.yaml` (`r9c-08-effort-changes-in-place`) checks the requests; whether the API takes the beta headers together and still finds the conversation in its cache, only it can show.
+`proctor/main/specs/prompt-cache.yaml` (`r9c-08-effort-changes-in-place`) checks the requests; whether the API takes the beta headers together and still finds the conversation in its cache, only it can show.
 
 - Steps: with your own key, in a project with a few long files, ask Zest to read them all, then ask a question; run `/effort high`, ask another; run `/compact`, ask another; quit, run `zest config set web.enabled false`, `zest --continue`, ask another, and set it back. Then the same with `provider.name = "openai"`.
 - Expected: no request fails and no notice says that the prompt cache started over. In the journal, each `assistant_message` after the first has `cache_read_tokens` about as large as the whole request before it, also right after `/effort high`; after `/compact` it is about the size of the system prompt and the tools.
 
 ### HC-392: The cache read of the summary at a run limit
 
-`proctor/specs/prompt-cache.yaml` (`r9c-04-no-tool-choice-at-a-run-limit`) checks that the request is the same as the ones before; the cache read only the real API reports.
+`proctor/main/specs/prompt-cache.yaml` (`r9c-04-no-tool-choice-at-a-run-limit`) checks that the request is the same as the ones before; the cache read only the real API reports.
 
 - Steps: with your own key, set `agent.max_turns` to 3 and run `zest --print --autopilot --output jsonl "Read every file here, one at a time, then describe the project"` in a project with long files. Set it back.
 - Expected: the last `usage` record has `cache_read_tokens` close to the sum of the input counts of the one before it. When the model asks for a tool instead of writing the summary, the run says `no summary:` and nothing ran.
 
 ### HC-393: The cache after a turn of more than 20 blocks
 
-`proctor/specs/prompt-cache.yaml` (`r9c-07-mark-where-the-last-request-ended`) checks where the marks are; how far back the API looks, only it can show.
+`proctor/main/specs/prompt-cache.yaml` (`r9c-07-mark-where-the-last-request-ended`) checks where the marks are; how far back the API looks, only it can show.
 
 - Steps: with your own key, in a project with 30 short files, ask one long question, then ask Zest to read all 30 files in one step, then ask a third question.
 - Expected: the reply after the 30 reads has `cache_read_tokens` about as large as the request before them, not only the system prompt and the tools.
 
 ### HC-394: OpenAI's cache breakpoint across sessions
 
-`proctor/specs/prompt-cache.yaml` (`r9c-17-openai-breakpoint-after-the-system-prompt`) checks the field; whether another session reads what it wrote, only the real API can show.
+`proctor/main/specs/prompt-cache.yaml` (`r9c-17-openai-breakpoint-after-the-system-prompt`) checks the field; whether another session reads what it wrote, only the real API can show.
 
 - Steps: with your OpenAI key and `provider.name = "openai"`, run `zest --print --output jsonl "Say hello"` twice within a few minutes in the same folder on the same day.
 - Expected: no request fails, and the second run's `usage` record has `cache_read_tokens` above 1,024.
 
 ### HC-395: The usage of an answer stopped with OpenAI
 
-`proctor/specs/prompt-cache.yaml` (`r9c-15-openai-cancelled-answer-cost`) checks the estimate against the simulator; only OpenAI's usage page can show what a stopped answer really cost.
+`proctor/main/specs/prompt-cache.yaml` (`r9c-15-openai-cancelled-answer-cost`) checks the estimate against the simulator; only OpenAI's usage page can show what a stopped answer really cost.
 
 - Steps: with your OpenAI key, in a new project of the OpenAI dashboard, have a conversation of about 50,000 tokens, note the cost in `/status`, ask for a long essay, press Ctrl+C after a few lines and note the cost again. Repeat with a screenshot attached to the stopped prompt.
 - Expected: the added cost is close to what the dashboard shows, a few cents at most, not the price of the whole conversation at the full input rate.
 
 ### HC-396: The adjudicators' shared cache
 
-`proctor/specs/prompt-cache.yaml` (`r9c-20-first-adjudicator-writes-the-cache`) checks the order of the requests; whether the later ones read what the first wrote, only the real API can show.
+`proctor/main/specs/prompt-cache.yaml` (`r9c-20-first-adjudicator-writes-the-cache`) checks the order of the requests; whether the later ones read what the first wrote, only the real API can show.
 
 - Steps: with your own key, run `/review` on a branch with at least three serious defects.
 - Expected: the first adjudicator starts alone; in the journal the `usage` records of the others have `cache_read_tokens` of about the size of the instructions they share, unless those are shorter than the model's smallest cacheable prompt.
 
 ## Real MCP servers
 
-`proctor/specs/mcp.yaml` drives Zest against `proctor/tools/mcpfake`, a fake server written for the specs. Real servers, a real browser and real OAuth providers are covered only here.
+`proctor/main/specs/mcp.yaml` drives Zest against `proctor/main/tools/mcpfake`, a fake server written for the specs. Real servers, a real browser and real OAuth providers are covered only here.
 
 ### HC-69: A real stdio MCP server
 
@@ -1144,7 +1144,7 @@ Run it also after each change to a tool description, a prompt's advice or a resu
 
 ### HC-110: Fingerprints of a real server's tools
 
-`proctor/specs/mcp-fingerprint.yaml` covers fingerprints against the fake server, whose tool list a file sets. A real server builds its list itself, so only a real one shows whether its fingerprints hold still from one start to the next.
+`proctor/main/specs/mcp-fingerprint.yaml` covers fingerprints against the fake server, whose tool list a file sets. A real server builds its list itself, so only a real one shows whether its fingerprints hold still from one start to the next.
 
 - Steps: with the `files` server of HC-69, run `zest mcp list` three times, then in a session answer `a` at a `files` tool's prompt, quit, start a new session and ask for the same tool again. Then pin an older release of the server in `args` (`@modelcontextprotocol/server-filesystem@<version>`), run `zest mcp list`, and if the saved tool's fingerprint differs there, ask for that tool once more (otherwise try another release).
 - Expected: the three lists show the same fingerprint for each tool, equal to the one `a` saved in `permissions.allow_mcp_tools`; the new session calls the tool without asking; with the older release, the call asks with `files__<tool> changed since you allowed it`, and `a` there replaces the saved fingerprint, leaving one item for the tool.
@@ -1156,7 +1156,7 @@ Run it also after each change to a tool description, a prompt's advice or a resu
 
 ## An editor
 
-`proctor/specs/acp.yaml` drives `zest acp` with `proctor/tools/acpclient`, a scripted client. Real editors, the official conformance kit and the terminal sign-in are covered only here.
+`proctor/main/specs/acp.yaml` drives `zest acp` with `proctor/main/tools/acpclient`, a scripted client. Real editors, the official conformance kit and the terminal sign-in are covered only here.
 
 ### HC-90: Zed runs Zest over ACP version 2
 
@@ -1182,14 +1182,14 @@ The scripted ACP client takes its prompt from the spec's YAML, which can't hold 
 
 ### HC-284: An extension's command asks in every front end
 
-`proctor/specs/wasm-exec-http.yaml` checks the prompt in the terminal UI; `--print` in a terminal and an editor are checked by hand.
+`proctor/main/specs/wasm-exec-http.yaml` checks the prompt in the terminal UI; `--print` in a terminal and an editor are checked by hand.
 
 - Steps: install a filter on `bash` that holds `exec` and runs `["git","push"]` through `zest.exec`; in the terminal UI, with `--print` in a terminal, and under `zest acp` with an editor, have the model run `echo hi`, with autopilot on, then answer `n`, then `y`.
 - Expected: each shows the command prompt for `git push` with the line `asked by the extension <name> (a filter on bash)` and the why line `git push` asks under autopilot, offers no `a` or `s`, and the door answers `denied` after `n` and runs the command after `y`; the waiting time isn't counted against the extension's `timeout_seconds`.
 
 ### HC-285: An extension's file change and secret-looking open ask in every front end
 
-`proctor/specs/wasm-files.yaml` checks the prompt for a change in the terminal UI; the one for a read, `--print` in a terminal and an editor are checked by hand.
+`proctor/main/specs/wasm-files.yaml` checks the prompt for a change in the terminal UI; the one for a read, `--print` in a terminal and an editor are checked by hand.
 
 - Steps: install `door-tool-files` (a tool holding `files.write:{project}`) and a filter on `bash` holding `files.write:{project}`; in the terminal UI, with `--print` in a terminal, and under `zest acp` with an editor, autopilot off, have the filter write `.github/workflows/ci.yml` and the tool read the project's `.env`, answering `n`, then `y`.
 - Expected: the write shows *Change this file?* with the path, its location and `change: write` (or `create`), the line `asked by the extension <name> (a filter on bash)` and `asks: a protected path`; the open shows *Read this file?* naming the extension and `.env`; both offer only `y` and `n`; `n` fails the operation with "permission denied" and a refused record, `y` lets it through; the waiting time isn't counted against the extension's `timeout_seconds`.
@@ -1211,11 +1211,11 @@ It needs an editor with a remote project; [acp.md](reference/acp.md) tells how a
 ### HC-09: The release check against GitHub
 
 - Steps: with a published release newer than the build, and no `ZEST_RELEASES_URL`, open `zest` in a terminal with a fresh `ZEST_HOME`, quit, and open it again; repeat with `CI=1`.
-- Expected: each session shows the one-line notice inside the UI soon after it opens; nothing is printed at exit and no `release-check` file is written; with `CI=1` nothing is asked. `proctor/specs/release.yaml` points the check at a simulator over http, so the default URL and TLS to GitHub are covered only here.
+- Expected: each session shows the one-line notice inside the UI soon after it opens; nothing is printed at exit and no `release-check` file is written; with `CI=1` nothing is asked. `proctor/main/specs/release.yaml` points the check at a simulator over http, so the default URL and TLS to GitHub are covered only here.
 
 ### HC-41: `zest update` against GitHub
 
-`proctor/specs/update.yaml` runs `zest update` against the GitHub simulator over http, with stand-in archives. GitHub's real asset host, its TLS and a real Zest binary are covered only here.
+`proctor/main/specs/update.yaml` runs `zest update` against the GitHub simulator over http, with stand-in archives. GitHub's real asset host, its TLS and a real Zest binary are covered only here.
 
 - Steps (after a release newer than the build is published): on macOS and Linux, install an older release with its `install.sh` into `~/.local/bin`, then run `~/.local/bin/zest update` as an ordinary user, with no `ZEST_RELEASES_URL` and with `HTTPS_PROXY` unset, then again through a proxy. Run it once more. Then install the older release with `ZEST_INSTALL_DIR=$HOME/zest-ro`, make that folder read-only (`chmod 0555`), run `$HOME/zest-ro/zest update`, and remove the folder.
 - Expected: the first run prints `Updated <home>/.local/bin/zest from <old> to <new>; the new version runs from the next start.`, `zest version` then prints the new version, the file keeps its mode, and `~/.local/bin` holds no `.zest-update-*` file; the second says Zest is up to date. If GitHub's asset download redirects to a host other than `release-assets.githubusercontent.com` or `objects.githubusercontent.com`, the update stops naming the host: add it to the adapter's list only after checking it is GitHub's. Through the read-only folder it prints the install command and changes nothing.

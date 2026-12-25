@@ -77,7 +77,7 @@ components:
   extensions:            { in: internal/adapters/extensions/** }
   configs:               { in: configs/** }
   cmd:                   { in: cmd/zest }
-  proctor-tools:         { in: proctor/tools/** }
+  proctor-tools:         { in: proctor/main/tools/** }
   repo-tools:            { in: tools/** }
 
 deps:

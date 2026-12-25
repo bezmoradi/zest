@@ -56,7 +56,7 @@ If you notice an older fault on the way, report it and mark it as older. It does
 What this machine can do:
 
 - `sh scripts/lint.sh NAME`, `sh scripts/check-go.sh NAME`, `sh scripts/check-arch.sh` and `sh scripts/check-build.sh` run the checks, and `make build` builds `zest`.
-- The specs can't run here: they need a folder shaped like a Mac's temporary folder, outside `/tmp`, where your commands may not write. Use `proctor validate --config proctor/proctor.yaml` for a changed spec, take the suites' results from this commit's runs on GitHub, and say in the report that you did.
+- The specs can't run here: they need a folder shaped like a Mac's temporary folder, outside `/tmp`, where your commands may not write. Use `proctor validate --config proctor/main/proctor.yaml` for a changed spec, take the suites' results from this commit's runs on GitHub, and say in the report that you did.
 - Docker can't be reached from here, on purpose. Take the results of the checks that need it, and of the Docker suite, from this commit's runs on GitHub.
 - Give a Zest you start a `ZEST_HOME` of its own, a dummy key and a local endpoint. Never let it reach a real provider.
 

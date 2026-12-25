@@ -1,4 +1,4 @@
-module github.com/bezmoradi/zest/proctor/tools/jsonlcheck
+module github.com/bezmoradi/zest/proctor/main/tools/jsonlcheck
 
 go 1.27.5
 
