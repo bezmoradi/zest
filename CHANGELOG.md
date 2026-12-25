@@ -123,6 +123,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - When the provider doesn't answer the check of a key you type, the welcome screen and `/settings` say that; before, they spoke of a model list you never asked for.
 - In a `--trace` file, the system prompt with Google Gemini, Grok and Ollama is written once and each request names it by its hash, as with Anthropic; before, every request held it in full ([trace.md](docs/reference/trace.md)).
 - Where Zest knows no cost, as with a ChatGPT plan, Ollama or a model without a listed price, the lines that end an explore helper, a build or a [`/review`](docs/reference/review.md), and the line about an extension's request to the model, no longer say `$0.00`. With a ChatGPT plan or Ollama, the table of a running review has no cost column.
+- With `telemetry.include_content = true`, images in tool results are named too, and an image is a part of type `image`; before, it was a `blob` without the content that the OpenTelemetry format asks for.
 
 ## 0.5.1 (2026-12-24)
 

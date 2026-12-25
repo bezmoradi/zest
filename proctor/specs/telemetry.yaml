@@ -1703,3 +1703,93 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 0}}
+
+  - id: otel-73-images
+    name: "with telemetry.include_content = true, an image in a tool's result is a part of its own in the span, with its media type and without its data"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/otel73-${run.id}/config.toml", "schema_version = 1\n\n[telemetry]\ninclude_content = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "otel73-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[telemetry]\ninclude_content = true\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "echo iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC | base64 -d > dot.png; ls dot.png"}}}}, {"anthropic": {"tool_use": {"id": "toolu_dot_${run.id}", "name": "read", "input": {"path": "dot.png"}}}}, {"anthropic": {"text": "Seen ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: telemetry.run
+        with: {"command": "otel-print-in", "args": ["otel73-${run.id}", "See ${run.id}"], "env": {"ZEST_HOME": "${state}/otel73-${run.id}", "OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Seen ${run.id}."}}
+      - id: chat
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "chat claude-opus-5-6", "attribute_contains": {"gen_ai.input.messages": "toolu_dot_${run.id}"}}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1}, "matches": {"$.spans[0].attributes['gen_ai.input.messages']": "(?s).*\\{\"role\":\"tool\",\"parts\":\\[\\{\"id\":\"toolu_dot_${run.id}\",\"response\":\"[^\n]*\",\"type\":\"tool_call_response\"\\},\\{\"mime_type\":\"image/png\",\"modality\":\"image\",\"type\":\"image\"\\}\\]\\}.*"}, "excludes": {"$.spans[0].attributes['gen_ai.input.messages']": "\"type\":\"blob\""}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/otel73-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: otel-74-image-in-a-prompt
+    name: "with telemetry.include_content = true, an image in a prompt is a part of type image in the span, with its media type and without its data"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/otel74-${run.id}/config.toml", "schema_version = 1\n\n[telemetry]\ninclude_content = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "otel74-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[telemetry]\ninclude_content = true\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Seen ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/otel74-${run.id}/script.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"See ${run.id}\"}, {\"type\": \"image\", \"mimeType\": \"image/png\", \"data\": \"iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC\"}]}}},\n{\"wait\": {\"id\": 3}},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle\", \"within_ms\": 30000}\n]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-there
+        do: files.read
+        with: {"root": "state", "path": "otel74-${run.id}/script.json"}
+        expect: {"contains": {"$.text": "See ${run.id}"}}
+      - id: talk
+        do: telemetry.run
+        with: {"command": "acp-otel", "args": ["zest-home/otel74-${run.id}/script.json", "acp"], "env": {"ZEST_HOME": "${state}/otel74-${run.id}", "OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0}, "absent": ["$.stdout_json.error"]}
+      - id: chat
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "chat claude-opus-5-6"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1}, "contains": {"$.spans[0].attributes['gen_ai.input.messages']": "{\"mime_type\":\"image/png\",\"modality\":\"image\",\"type\":\"image\"}"}, "excludes": {"$.spans[0].attributes['gen_ai.input.messages']": ["\"type\":\"blob\"", "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1}}
