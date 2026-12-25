@@ -26,6 +26,7 @@ Each folder directly under `internal/adapters/` is a category, such as `provider
 | `contain` | `contain` | The path checks the shell, file, classifier and read adapters and `cmd/zest` share: whether a path is inside a folder, by name, by name in any letter case or by file identity, and a path with its symbolic links resolved |
 | `hide` | `hide` | Replacing Zest's API keys in a stream or a whole text before the shell, read, search and MCP adapters cut it |
 | `procgroup` | `process-group` | Ending a process group for the shell and MCP adapters, and saying whether one is still there |
+| `browserlogin` | `browser-login` | What every sign-in through a browser needs: waiting on 127.0.0.1 for the browser's answer, opening the browser, and a token file only the user can read. The MCP adapter and `cmd/zest` use it |
 
 `hide`:
 
@@ -38,3 +39,9 @@ Each folder directly under `internal/adapters/` is a category, such as `provider
 - A kill waits up to half a second for the group to go and reports one that is still there, since the system accepts a signal that reached any one process of the group.
 - macOS answers EPERM both for a group Zest may not signal and for one whose last process has ended but isn't collected yet, another reason to wait.
 - On Linux it first collects the group's ended processes that Zest adopted as a subreaper, so they don't count as still there.
+
+`browserlogin`:
+
+- A login calls `Listen` with its callback path, builds its address from `RedirectURL`, waits in `Ask`, reads the answer with `Refusal`, and calls `Close`. What differs between services stays with the caller: the address, state, nonce and PKCE, the exchange of the code, and the file's format.
+- `Ask` returns every value the browser brought, since a service may add its own. Call `Refusal` first: a service may refuse without sending the state back, and that must still end the login with its reason. A code goes on only when its state is the one sent, which is the caller's check.
+- `PrivateFile.Update` holds the file's lock while its function runs. Renew a token inside it, after looking at what the file holds now, so that two Zests never use one refresh token twice.

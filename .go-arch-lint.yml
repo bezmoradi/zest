@@ -59,6 +59,7 @@ components:
   contain:               { in: internal/adapters/contain }
   hide:                  { in: internal/adapters/hide }
   process-group:         { in: internal/adapters/procgroup }
+  browser-login:         { in: internal/adapters/browserlogin }
   files:                 { in: internal/adapters/files/** }
   sanitizers:            { in: internal/adapters/sanitizers/** }
   keys:                  { in: internal/adapters/keys/** }
@@ -125,7 +126,7 @@ deps:
   changes:
     mayDependOn: [agent-domain, agent-ports, execution-domain, permission-domain]
   tools-adapters:
-    mayDependOn: [tool-input, contain, hide, process-group, agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
+    mayDependOn: [tool-input, contain, hide, process-group, browser-login, agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
     canUse: [udiff, mcp-sdk]
   files:
     mayDependOn: [contain, execution-domain, execution-ports]
@@ -168,7 +169,7 @@ deps:
     canUse: [wazero, x-sys]
 
   cmd:
-    mayDependOn: [contracts, contain, otel-logger, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, changes, tools-adapters, sanitizers, keys, prompters, frontends, tui, acp, configs, session-domain, session-ports, session-services, journals, snapshots, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files, attachments, extensions, conversation-domain]
+    mayDependOn: [contracts, contain, browser-login, otel-logger, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, changes, tools-adapters, sanitizers, keys, prompters, frontends, tui, acp, configs, session-domain, session-ports, session-services, journals, snapshots, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files, attachments, extensions, conversation-domain]
     anyVendorDeps: true
   proctor-tools:
     canUse: [jsonschema]

@@ -5,11 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"os/exec"
-	"runtime"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -21,7 +17,6 @@ import (
 )
 
 const (
-	signInWait       = 5 * time.Minute
 	secretPrompt     = "Client secret (input is hidden; press Enter if the client has none): "
 	maxSecretBytes   = 4096
 	descriptionWidth = 100
@@ -171,27 +166,16 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 	}
 	wait, cancel := context.WithTimeout(ctx, signInWait)
 	defer cancel()
-	var browser <-chan error
+	page := &signInPage{service: "the MCP server " + name, env: commandEnv(cfg), stdout: stdout, stderr: stderr, sanitizer: sanitizer}
 	result, err := mcp.SignIn(wait, mcp.SignInConfig{
 		Server:       mcpServer(server),
 		Tokens:       tokens,
 		ClientSecret: secret,
 		Version:      zestVersion,
 		Escapes:      ansi.NextInEscape,
-		Show: func(address string) error {
-			text := fmt.Sprintf("To sign in to the MCP server %s, open this address; Zest tries to open it in your browser and waits up to %.0f minutes:\n%s\n", name, signInWait.Minutes(), sanitizer.Sanitize(address))
-			if _, err := io.WriteString(stdout, text); err != nil {
-				return err
-			}
-			ended, err := openBrowser(address, commandEnv(cfg))
-			if err != nil {
-				return printNotice(stderr, fmt.Sprintf("couldn't open a browser (%s); open the address yourself", sanitizer.Sanitize(err.Error())))
-			}
-			browser = ended
-			return nil
-		},
+		Show:         page.show,
 	})
-	if werr := browserEnded(browser, stderr, sanitizer); werr != nil {
+	if werr := page.reportBrowser(); werr != nil {
 		*exitCode = agentdomain.ExitError
 		return errors.Join(err, werr)
 	}
@@ -236,43 +220,6 @@ func clientSecret(ctx context.Context, stdin io.Reader) (string, error) {
 		return "", fmt.Errorf("the client secret on stdin is longer than %d bytes", maxSecretBytes)
 	}
 	return strings.TrimSpace(string(data)), nil
-}
-
-func openBrowser(address string, env []string) (<-chan error, error) {
-	argv := strings.Fields(os.Getenv("BROWSER"))
-	if len(argv) == 0 {
-		switch runtime.GOOS {
-		case "darwin":
-			argv = []string{"open"}
-		default:
-			argv = []string{"xdg-open"}
-		}
-	}
-	cmd := exec.Command(argv[0], append(argv[1:], address)...)
-	cmd.Env = env
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	ended := make(chan error, 1)
-	go func() {
-		if err := cmd.Wait(); err != nil {
-			ended <- fmt.Errorf("the browser command %s ended with %w", argv[0], err)
-			return
-		}
-		ended <- nil
-	}()
-	return ended, nil
-}
-
-func browserEnded(ended <-chan error, stderr io.Writer, sanitizer contracts.Sanitizer) error {
-	select {
-	case err := <-ended:
-		if err != nil {
-			return printNotice(stderr, sanitizer.Sanitize(err.Error()))
-		}
-	default:
-	}
-	return nil
 }
 
 func logoutMCP(ctx context.Context, name string, stdout io.Writer, exitCode *int, load configLoader) error {

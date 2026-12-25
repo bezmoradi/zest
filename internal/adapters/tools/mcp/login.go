@@ -4,28 +4,20 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"golang.org/x/oauth2"
 
+	"github.com/bezmoradi/zest/internal/adapters/browserlogin"
 	"github.com/bezmoradi/zest/internal/adapters/hide"
 )
 
-const (
-	callbackPath   = "/callback"
-	callbackHeader = 10 * time.Second
-	shutdownWait   = 5 * time.Second
-	callbackPage   = "Zest has your answer; you can close this tab.\n"
-)
+const callbackPath = "/callback"
 
 var ErrNoSignIn = errors.New("the server didn't ask for a sign-in, so there is nothing to save")
 
@@ -43,46 +35,21 @@ type SignInResult struct {
 	PageErr error
 }
 
-type callback struct {
-	result *auth.AuthorizationResult
-	err    error
-	page   chan error
-}
-
 func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error) {
 	if cfg.Server.URL == "" {
 		return SignInResult{}, fmt.Errorf("%s is a program Zest starts, not a remote server, so it has no sign-in", cfg.Server.Name)
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	browser, err := browserlogin.Listen(callbackPath)
 	if err != nil {
-		return SignInResult{}, fmt.Errorf("listening for the browser's answer: %w", err)
+		return SignInResult{}, err
 	}
-	redirect := "http://" + listener.Addr().String() + callbackPath
-	answers := make(chan callback, 1)
-	srv := &http.Server{Handler: callbackHandler(answers), ReadHeaderTimeout: callbackHeader}
-	serveErr := make(chan error, 1)
-	go func() { serveErr <- srv.Serve(listener) }()
-	var mu sync.Mutex
-	var pages []chan error
 	defer func() {
-		shutdown, cancel := context.WithTimeout(context.Background(), shutdownWait)
-		defer cancel()
-		if serr := srv.Shutdown(shutdown); serr != nil {
-			if cerr := srv.Close(); cerr != nil {
-				err = errors.Join(err, fmt.Errorf("stopping the listener for the browser's answer: %w", errors.Join(serr, cerr)))
-			}
+		pageErr, cerr := browser.Close()
+		if cerr != nil {
+			err = errors.Join(err, cerr)
 		}
-		if err != nil {
-			return
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		for _, page := range pages {
-			select {
-			case pageErr := <-page:
-				res.PageErr = errors.Join(res.PageErr, pageErr)
-			default:
-			}
+		if err == nil {
+			res.PageErr = pageErr
 		}
 	}()
 
@@ -97,35 +64,25 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 	}
 	noted := metadataTransport{base: notingTransport{base: newHTTPClient().Transport, private: private, address: cfg.Server.URL}}
 	client := &http.Client{Transport: proxyWatch{base: noted, note: noteOf}}
+	var mu sync.Mutex
 	var saved *newSignIn
 	asking := &signInHandler{client: client}
 	once := &oneSignIn{}
 	handlerCfg := &auth.AuthorizationCodeHandlerConfig{
-		RedirectURL:         redirect,
+		RedirectURL:         browser.RedirectURL(),
 		Client:              client,
 		RequestRefreshToken: true,
 		AuthorizationCodeFetcher: func(ctx context.Context, args *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
 			once.asked = true
-			if problem := addressProblem(args.URL); problem != "" {
-				return nil, fmt.Errorf("the server's sign-in address %s, so Zest won't open it", problem)
-			}
-			if err := cfg.Show(args.URL); err != nil {
+			values, err := browser.Ask(ctx, args.URL, cfg.Show)
+			if err != nil {
 				return nil, err
 			}
-			select {
-			case answer := <-answers:
-				if answer.result != nil {
-					private.add(answer.result.Code)
-				}
-				mu.Lock()
-				pages = append(pages, answer.page)
-				mu.Unlock()
-				return answer.result, answer.err
-			case err := <-serveErr:
-				return nil, fmt.Errorf("waiting for the browser's answer: %w", err)
-			case <-ctx.Done():
-				return nil, fmt.Errorf("waiting for the browser's answer: %w", ctx.Err())
+			if err := browserlogin.Refusal(values); err != nil {
+				return nil, err
 			}
+			private.add(values.Get("code"))
+			return &auth.AuthorizationResult{Code: values.Get("code"), State: values.Get("state"), Iss: values.Get("iss")}, nil
 		},
 		NewTokenSource: func(sourceCtx context.Context, oc *oauth2.Config, tok *oauth2.Token) (oauth2.TokenSource, error) {
 			mu.Lock()
@@ -156,7 +113,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 		handlerCfg.PreregisteredClient = pre
 	} else {
 		handlerCfg.DynamicClientRegistrationConfig = &auth.DynamicClientRegistrationConfig{Metadata: &oauthex.ClientRegistrationMetadata{
-			RedirectURIs:            []string{redirect},
+			RedirectURIs:            []string{browser.RedirectURL()},
 			ClientName:              "Zest",
 			GrantTypes:              []string{"authorization_code", "refresh_token"},
 			ResponseTypes:           []string{"code"},
@@ -215,57 +172,14 @@ func (o *oneSignIn) failure() error {
 }
 
 func signInFailure(ctx context.Context, server string, private *private, failed error, atProxy *proxyNote, err error) error {
-	switch {
-	case errors.Is(ctx.Err(), context.Canceled):
-		return fmt.Errorf("signing in to %s was stopped", server)
-	case errors.Is(ctx.Err(), context.DeadlineExceeded) && atProxy.clause() != "":
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) && atProxy.clause() != "" {
 		return fmt.Errorf("signing in to %s failed%s", server, atProxy.clause())
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return fmt.Errorf("signing in to %s ended: no answer came back from the browser in time", server)
-	case failed != nil:
+	}
+	if ended := browserlogin.Ended(ctx, server); ended != nil {
+		return ended
+	}
+	if failed != nil {
 		return fmt.Errorf("signing in to %s failed: %s", server, strings.TrimRight(plain(failed, private), ": \n"))
 	}
 	return fmt.Errorf("signing in to %s failed: %w", server, plainError{err: err, private: private})
-}
-
-func callbackHandler(answers chan<- callback) http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET "+callbackPath, func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		answer := callback{result: &auth.AuthorizationResult{Code: q.Get("code"), State: q.Get("state"), Iss: q.Get("iss")}}
-		if problem := q.Get("error"); problem != "" {
-			answer = callback{err: fmt.Errorf("the server refused the sign-in: %s %s", problem, q.Get("error_description"))}
-		} else if answer.result.Code == "" {
-			answer = callback{err: errors.New("the browser came back without a sign-in code")}
-		}
-		answer.page = make(chan error, 1)
-		select {
-		case answers <- answer:
-		default:
-			http.Error(w, "Zest already has an answer for this sign-in.", http.StatusConflict)
-			return
-		}
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		var pageErr error
-		if _, err := io.WriteString(w, callbackPage); err != nil {
-			pageErr = fmt.Errorf("the browser didn't get Zest's page saying it has the answer: %w", err)
-		}
-		answer.page <- pageErr
-	})
-	return mux
-}
-
-func addressProblem(address string) string {
-	u, err := url.Parse(address)
-	switch {
-	case err != nil || u.Host == "":
-		return "isn't a web address"
-	case u.Scheme == "https":
-		return ""
-	case u.Scheme == "http":
-		if ip := net.ParseIP(u.Hostname()); (ip != nil && ip.IsLoopback()) || u.Hostname() == "localhost" {
-			return ""
-		}
-	}
-	return "isn't https, or http on this machine"
 }
