@@ -2018,7 +2018,7 @@ tables:
         expect:
           equal: { $.exited: true, $.exit_code: 2 }
           contains: { $.stdout_text: ["${row.problem}", "zest --print"] }
-          excludes: { $.stdout_text: ["Ask Zest to do something or hit / for commands", "\e[?1049h", "\e[?2004h"] }
+          excludes: { $.stdout_text: ["Ask Zest to do something", "\e[?1049h", "\e[?2004h"] }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }

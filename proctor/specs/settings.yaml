@@ -7842,7 +7842,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["is there a skill that can do X", "control connected apps.", "Use when the user asks for a changelog."] }
+          contains: { $.stdout_text: ["find a skill for X", "control connected apps.", "Use when the user asks for a changelog."] }
   - id: r6n-02-short-autopilot-notice
     name: "a session that starts with autopilot on from the config file says so in one line of an 80-column window"
     steps:

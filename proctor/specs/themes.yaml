@@ -36,7 +36,7 @@ tables:
         expect:
           equal: { $.exited: true, $.exit_code: 2 }
           contains: { $.stdout_text: ["theme bad", "${state}/${row.home}-${run.id}/themes/bad.json", "${row.problem}", "zest config set ui.theme default"] }
-          excludes: { $.stdout_text: "Ask Zest to do something or hit / for commands" }
+          excludes: { $.stdout_text: "Ask Zest to do something" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }
@@ -211,7 +211,7 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 2 }
           contains: { $.stdout_text: ["theme ${run.id}", "${state}/th03-${run.id}/themes/${run.id}.json", "not found"] }
-          excludes: { $.stdout_text: "Ask Zest to do something or hit / for commands" }
+          excludes: { $.stdout_text: "Ask Zest to do something" }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}" }

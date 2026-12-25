@@ -196,7 +196,7 @@ func KeyHelp() [][2]string {
 func keyHelp(newLine string) [][2]string {
 	return [][2]string{
 		{"Enter", "Send; during a run, steer it: the model reads it at its next step"},
-		{"Alt+Enter", "During a run, queue the prompt until the run ends, as /queue does"},
+		{"Alt+Enter", "During a run, queue the prompt, as /queue does; Option+Return on a Mac"},
 		{newLine, newLineAbout},
 		{"Up, Down", "Earlier prompts; Up also takes back a queued prompt"},
 		{"/", "List the commands: Up and Down select, Tab completes, Esc closes; a space after one shows what it takes"},
