@@ -67,6 +67,7 @@ func (rn *run) helper(h helperRun) *Runner {
 		WaysOn:                rn.cfg.WaysOn.ForHelper(h.model != ""),
 		Extensions:            rn.cfg.Extensions,
 		NoFilters:             !h.filters,
+		Brief:                 true,
 		ChangesClosed:         true,
 	}
 	if rn.readOnlyRun {

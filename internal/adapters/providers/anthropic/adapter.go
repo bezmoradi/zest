@@ -103,6 +103,13 @@ func New(cfg Config) (*Adapter, error) {
 	return a, nil
 }
 
+func (a *Adapter) cacheFor(req domain.Request) cacheControl {
+	if req.Brief {
+		return cacheFiveMinutes
+	}
+	return a.cache
+}
+
 func (a *Adapter) Retune(t wire.Tuning) error {
 	if err := t.Validate(MinCompactAtTokens); err != nil {
 		return fmt.Errorf("anthropic provider: %w", err)

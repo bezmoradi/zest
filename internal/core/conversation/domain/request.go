@@ -38,6 +38,7 @@ type Request struct {
 	MaxOutputTokens int
 	NoToolUse       bool
 	Web             bool
+	Brief           bool
 	DropThinking    bool
 	Trace           TraceScope
 	OnWait          func(Wait)

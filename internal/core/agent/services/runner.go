@@ -126,6 +126,7 @@ type Config struct {
 	LastPolicy            *session.Policy
 	Extensions            []domain.ActiveExtension
 	NoFilters             bool
+	Brief                 bool
 	ChangesClosed         bool
 }
 
@@ -642,6 +643,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			MaxOutputTokens: rn.maxOutputTokens,
 			NoToolUse:       kind == summaryRequest,
 			Web:             rn.cfg.WebDeclared,
+			Brief:           rn.cfg.Brief,
 			DropThinking:    rn.dropThinking,
 			Trace:           rn.scope(),
 			OnWait:          rn.emitWait,
