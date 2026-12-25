@@ -1008,3 +1008,135 @@ scenarios:
             $.count: 2
             $.unmatched: 0
             "$.entries[1].body.compaction.type": summarize
+
+  - id: r4u-16-steer-during-the-first-compaction
+    name: a message sent while the automatic compaction before a prompt's first request runs goes to the model with that prompt, in the same request, not one request later
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer r4u16 ${run.id}." } }
+            - { anthropic: { model: claude-opus-5-5, usage: { input_tokens: 0, output_tokens: 0, iterations: [{ type: compaction, input_tokens: 300, output_tokens: 40 }] }, stop_reason: compaction, content: [{ compaction: { content: "Summary one r4u16 ${run.id}.", encrypted_content: "enc-${run.id}", signature: "sig-${run.id}" } }] } }
+            - { anthropic: { text: "Second answer r4u16 ${run.id}.", usage: { input_tokens: 299500, output_tokens: 600 } } }
+            - { delay: 6s, anthropic: { model: claude-opus-5-5, usage: { input_tokens: 0, output_tokens: 0, iterations: [{ type: compaction, input_tokens: 300100, output_tokens: 40 }] }, stop_reason: compaction, content: [{ compaction: { content: "Summary two r4u16 ${run.id}.", encrypted_content: "enc-${run.id}", signature: "sig-${run.id}" } }] } }
+            - { anthropic: { text: "Third answer r4u16 ${run.id}." } }
+            - { anthropic: { text: "Late answer r4u16 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: first
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "First r4u16 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["First answer r4u16 ${run.id}.", "cursor-row=› Ask Zest to do something\n", "busy=no\n"] }
+      - id: compact
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/compact"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: compact-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: compacted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ conversation compacted", "cursor-row=› Ask Zest to do something\n", "busy=no\n"] }
+      - id: second
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Second r4u16 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Second answer r4u16 ${run.id}.", "cursor-row=› Ask Zest to do something\n", "busy=no\n"] }
+      - id: third
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Third r4u16 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: third-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: summarizing
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.count: 4, "$.entries[3].body.compaction.type": summarize }
+      - id: steer
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Use the blue file r4u16 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: steer-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: steering
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 3s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  steering: Use the blue file r4u16 ${run.id}\n"] }
+      - id: third-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Third answer r4u16 ${run.id}.", "cursor-row=› Ask Zest to do something\n", "busy=no\n"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[4].body.messages[-1].role": user
+          contains:
+            "$.entries[4].body.messages[-1].content[-1].text": "Use the blue file r4u16 ${run.id}"
+          any:
+            "$.entries[4].body.messages": [{ role: user, "content[-1].text": "Third r4u16 ${run.id}" }]
