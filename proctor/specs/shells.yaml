@@ -3748,7 +3748,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Ctrl+C to stop all"] }
+          contains: { $.stdout_text: ["s · Ctrl+C to stop\n"] }
           excludes: { $.stdout_text: ["1 shell"] }
       - id: a-journal
         do: files.tree
@@ -3932,7 +3932,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Ctrl+C to stop all"] }
+          contains: { $.stdout_text: ["s · Ctrl+C to stop\n"] }
           excludes: { $.stdout_text: ["1 shell"] }
       - id: woken
         do: zest.run

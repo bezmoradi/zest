@@ -11,27 +11,50 @@ import (
 const findingsAttempts = 2
 
 type findingsIntake struct {
-	tool     ports.FindingsTool
-	attempts int
-	received bool
-	findings domain.ReviewFindings
-	problem  string
-	refused  string
+	tool        ports.FindingsTool
+	attempts    int
+	received    bool
+	findings    domain.ReviewFindings
+	problem     string
+	refused     string
+	reminded    bool
+	reminderEnd domain.RunEnd
+	strayed     bool
+}
+
+func (f *findingsIntake) closed() bool {
+	return f.received || f.attempts == findingsAttempts
 }
 
 func (f *findingsIntake) over() bool {
-	return f != nil && (f.received || f.attempts == findingsAttempts)
+	return f != nil && (f.closed() || f.strayed && f.attempts == 0)
 }
 
-func (f *findingsIntake) tried() bool {
-	return f != nil && f.attempts > 0
+func (f *findingsIntake) missing() bool {
+	return f != nil && !f.received && f.attempts == 0
+}
+
+func (f *findingsIntake) report(before, text string) string {
+	switch {
+	case f == nil:
+		return text
+	case f.reminded && strings.TrimSpace(before) != "":
+		return before
+	case f.attempts > 0:
+		return before + "\n\n" + text
+	}
+	return text
 }
 
 func (f *findingsIntake) take(call conversation.ToolCall) (conversation.ToolResult, bool) {
-	if f == nil || call.Name != domain.FindingsTool {
+	if f == nil || call.Name != domain.FindingsTool && !f.reminded {
 		return conversation.ToolResult{}, false
 	}
-	if f.over() {
+	if call.Name != domain.FindingsTool {
+		f.strayed = true
+		return conversation.ToolResult{CallID: call.ID, Content: "Not run: the review is done, and Zest takes only " + domain.FindingsTool + " now.", IsError: true}, true
+	}
+	if f.closed() {
 		return conversation.ToolResult{CallID: call.ID, Content: "The review is over: Zest takes no more findings.", IsError: true}, true
 	}
 	f.attempts++
@@ -56,7 +79,14 @@ func (f *findingsIntake) noList(limited string) string {
 	case f.problem != "":
 		return "its " + domain.FindingsTool + " call wasn't valid: " + f.problem
 	}
-	return "it ended without calling " + domain.FindingsTool
+	why := "it ended without calling " + domain.FindingsTool
+	switch f.reminderEnd.Reason {
+	case domain.EndFinished:
+		return why + ", also after Zest reminded it"
+	case domain.EndCancelled:
+		return why
+	}
+	return why + ", and Zest's reminder failed: " + f.reminderEnd.Message
 }
 
 func (f *findingsIntake) ownText(text string) string {

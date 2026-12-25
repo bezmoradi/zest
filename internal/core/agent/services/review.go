@@ -385,6 +385,11 @@ func (rv *reviewRun) agent(id int, asker, system, brief string, findings *findin
 		findings:     findings,
 	})
 	end := inner.Run(ctx, domain.Prompt{Text: brief})
+	if end.Reason == domain.EndFinished && findings.missing() {
+		findings.reminded = true
+		rv.update(id, func(row *domain.ReviewRow) { row.Doing = "thinking" })
+		findings.reminderEnd = inner.Run(ctx, domain.Prompt{Text: domain.FindingsMissingPrompt()})
+	}
 	return agentResult{text: sink.answer, end: end, limits: limits}
 }
 
@@ -620,11 +625,7 @@ func (s *rowSink) Emit(ev domain.Event) error {
 			s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing = "writing" })
 		}
 	case domain.EventAssistantText:
-		if s.findings.tried() {
-			s.answer += "\n\n" + ev.Text
-		} else {
-			s.answer = ev.Text
-		}
+		s.answer = s.findings.report(s.answer, ev.Text)
 	case domain.EventWaiting:
 		s.rv.waiting(s.id, ev.Wait)
 	}

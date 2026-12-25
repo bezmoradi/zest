@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const FindingsTool = "report_findings"
@@ -32,6 +34,10 @@ func (m ReviewFindings) Checked() (ReviewFindings, error) {
 		return slices.Index(severities, a.Severity) - slices.Index(severities, b.Severity)
 	})
 	return out, nil
+}
+
+func FindingsMissingPrompt() string {
+	return conversation.OpenTag(conversation.TagNotice) + "\nYou ended without calling " + FindingsTool + ", so Zest asks once more. Zest has your report as you wrote it: don't review again and don't write it again. Call " + FindingsTool + " now with every finding and open risk in that report, or with empty lists if it has none. Zest runs no other tool now.\n" + conversation.CloseTag(conversation.TagNotice)
 }
 
 func AdjudicatorBrief(change ReviewChange, f ReviewFinding, now time.Time) string {
