@@ -72,6 +72,7 @@ type ProviderSwitch struct {
 	EffortLevels func(model string) []string
 	Effort       agentports.EffortSwitch
 	Attach       Attacher
+	CostUnseen   bool
 }
 
 type Sessions interface {
@@ -138,6 +139,7 @@ type Config struct {
 	PromptHistory int
 
 	MaxRunCostMicroUSD int64
+	CostUnseen         bool
 }
 
 type UI struct {

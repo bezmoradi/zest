@@ -677,8 +677,15 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			if err := rn.countUsage(resp.Usage); err != nil {
 				return conversation.Response{}, outputError(err), false
 			}
+			notices := []string{resp.Notice}
 			if resp.EffortResent {
-				if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: effortResentNotice}); err != nil {
+				notices = append(notices, effortResentNotice)
+			}
+			for _, text := range notices {
+				if text == "" {
+					continue
+				}
+				if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: text}); err != nil {
 					return conversation.Response{}, outputError(err), false
 				}
 			}

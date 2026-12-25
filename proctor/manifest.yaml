@@ -208,6 +208,9 @@ specifications:
   - id: grok
     path: specs/grok.yaml
     split: scenarios
+  - id: ollama
+    path: specs/ollama.yaml
+    split: scenarios
   - id: output-limit
     path: specs/output-limit.yaml
   - id: mcp-fingerprint

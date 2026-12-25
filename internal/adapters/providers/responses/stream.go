@@ -90,6 +90,7 @@ type assembled struct {
 	facts      func(answered, asked string) Model
 	asked      string
 	model      string
+	asksFor    int
 	prompt     domain.Usage
 	clean      func(id string) string
 	terminal   string
@@ -108,7 +109,7 @@ type attemptResult struct {
 
 var errRequestTimeout = errors.New("the request ran past its time limit")
 
-func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte, prompt domain.Usage, key apiKey, onText domain.OnText, t *timing) attemptResult {
+func (a *Adapter) attempt(ctx, reqCtx context.Context, req domain.Request, body []byte, prompt domain.Usage, key apiKey, onText domain.OnText, t *timing) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
 	defer cancelAttempt(nil)
 	silence := wire.WatchSilence(a.service.silence, cancelAttempt)
@@ -117,7 +118,9 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	if err != nil {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "creating the HTTP request: " + err.Error()}}
 	}
-	httpReq.Header.Set("authorization", "Bearer "+key.Reveal())
+	if a.service.NeedsKey() {
+		httpReq.Header.Set("authorization", "Bearer "+key.Reveal())
+	}
 	httpReq.Header.Set("content-type", "application/json")
 	httpReq.Header.Set("accept", "text/event-stream")
 	res, err := a.client.Do(httpReq)
@@ -134,9 +137,9 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return a.statusError(res, model, requestID, hidden)
+		return a.statusError(res, req.Model, requestID, hidden)
 	}
-	asm := &assembled{service: a.service, facts: a.factsOf, asked: model, model: model, prompt: prompt, clean: hidden.ServerID}
+	asm := &assembled{service: a.service, facts: a.factsOf, asked: req.Model, model: req.Model, asksFor: req.MaxOutputTokens, prompt: prompt, clean: hidden.ServerID}
 	fail := func(pe *domain.ProviderError) attemptResult {
 		pe.RequestID = requestID
 		pe.StreamStarted = true
@@ -275,6 +278,9 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 }
 
 func (s *assembled) response(requestID string) (domain.Response, error) {
+	if s.cutAtLimit() {
+		s.terminal, s.result.IncompleteDetails.Reason = "response.incomplete", "max_output_tokens"
+	}
 	msg := domain.Message{Role: domain.RoleAssistant}
 	var refusal strings.Builder
 	hasCalls := false
@@ -349,6 +355,13 @@ func (s *assembled) response(requestID string) (domain.Response, error) {
 		usage.CostMicroUSD += web[i].CostMicroUSD
 	}
 	return domain.Response{Message: msg, Stop: stop, Usage: usage, ID: s.clean(s.result.ID), RequestID: requestID, Model: s.model, Web: web}, nil
+}
+
+func (s *assembled) cutAtLimit() bool {
+	if !s.service.countsCuts || s.terminal != "response.completed" || s.result.Usage == nil {
+		return false
+	}
+	return s.result.Usage.OutputTokens >= int64(s.facts(s.asked, s.asked).longestAnswer(s.asksFor))
 }
 
 func (s *assembled) webCall(item outputItem) (domain.WebCall, bool) {

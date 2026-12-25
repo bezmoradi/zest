@@ -83,6 +83,9 @@ func (a *Adapter) exchange(ctx context.Context, req domain.Request, opts bodyOpt
 			for _, feature := range without {
 				a.refused.Store(feature, true)
 			}
+			if _, told := a.told.LoadOrStore(facts.tight, true); facts.tight != "" && !told {
+				r.resp.Notice = facts.tight
+			}
 			r.resp.EffortResent = !opts.features[featureEffort] && req.Effort != (domain.Effort{}) && domain.EffortJustChanged(req.Messages)
 			return r.resp, nil
 		}

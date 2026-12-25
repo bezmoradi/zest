@@ -1110,7 +1110,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Provider", "  › Anthropic\n", "    OpenRouter\n"]}}
       - id: down
         do: zest.run
-        with: {"command": "tmux", "args": ["keys", "o15-${run.id}", "Down", "Down", "Down", "Down"]}
+        with: {"command": "tmux", "args": ["keys", "o15-${run.id}", "Down", "Down", "Down", "Down", "Down"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: found
         do: zest.run

@@ -56,6 +56,7 @@ type Adapter struct {
 	hideKeys  func(text string) string
 	custom    bool
 	refused   sync.Map
+	told      sync.Map
 }
 
 var _ ports.Provider = (*Adapter)(nil)
@@ -157,7 +158,8 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 		return domain.Response{}, err
 	}
 	resp.CompactAt = a.CompactionTrigger(req.Model)
-	if fits := a.ContextWindow(req.Model) - int64(req.MaxOutputTokens); fits > 0 {
+	facts, _ := a.known(req.Model)
+	if fits := facts.window - int64(facts.longestAnswer(req.MaxOutputTokens)); fits > 0 {
 		resp.CompactAt = min(resp.CompactAt, fits)
 	}
 	return resp, nil
@@ -205,7 +207,7 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, pro
 	for attempt := 1; ; attempt++ {
 		a.traceRequest(scope, attempt, body)
 		t := &timing{start: time.Now()}
-		r := a.attempt(ctx, reqCtx, req.Model, body, prompt, key, onText, t)
+		r := a.attempt(ctx, reqCtx, req, body, prompt, key, onText, t)
 		took := time.Since(t.start)
 		pe := r.err
 		if pe == nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync/atomic"
 	"time"
@@ -36,6 +37,20 @@ func (c *Catalogue) of(from string) (map[string]Model, bool) {
 		return nil, false
 	}
 	return read.models, true
+}
+
+func (c *Catalogue) remember(from string, m Model) {
+	for {
+		read := c.read.Load()
+		next := &catalogued{from: from, models: map[string]Model{}}
+		if read != nil && read.from == from {
+			maps.Copy(next.models, read.models)
+		}
+		next.models[m.ID] = m
+		if c.read.CompareAndSwap(read, next) {
+			return
+		}
+	}
 }
 
 func (c *Catalogue) Efforts(model string, usual []string) []string {
@@ -97,20 +112,14 @@ func (a *Adapter) loadModels(ctx context.Context) error {
 	}
 	byID := make(map[string]Model, len(models))
 	for _, m := range models {
+		m.window, m.longest = max(m.window, 0), max(m.longest, 0)
 		byID[m.ID] = m
 	}
 	a.catalogue.read.Store(&catalogued{from: a.base, models: byID})
 	return nil
 }
 
-func newestBringsImage(messages []domain.Message) bool {
-	if len(messages) == 0 {
-		return false
-	}
-	return slices.ContainsFunc(messages[len(messages)-1].Blocks, func(b domain.Block) bool { return b.Kind == domain.BlockImage })
-}
-
-func (a *Adapter) modelFor(ctx context.Context, req domain.Request, summarize bool) (Model, *domain.ProviderError) {
+func (a *Adapter) listed(ctx context.Context, req domain.Request) (Model, *domain.ProviderError) {
 	for failures := 1; ; failures++ {
 		err := a.loadModels(ctx)
 		if err == nil {
@@ -134,9 +143,44 @@ func (a *Adapter) modelFor(ctx context.Context, req domain.Request, summarize bo
 		}
 	}
 	m, ok := a.known(req.Model)
-	switch {
-	case !ok:
+	if !ok {
 		return Model{}, &domain.ProviderError{Kind: domain.ErrorModelUnavailable, Message: fmt.Sprintf("%s has no model %s", a.service.Label, req.Model)}
+	}
+	return m, nil
+}
+
+func (a *Adapter) prepared(ctx context.Context, req domain.Request) (Model, *domain.ProviderError) {
+	m, pe := a.service.prepare(ctx, a, req.Model)
+	if pe != nil {
+		return Model{}, pe
+	}
+	a.catalogue.remember(a.base, m)
+	overhead := len(req.System)
+	for _, spec := range req.Tools {
+		overhead += len(spec.Description) + len(spec.InputSchema)
+	}
+	if m.tight != "" && m.window < int64(2*overhead/bytesPerToken) {
+		return Model{}, &domain.ProviderError{Kind: domain.ErrorModelUnavailable, Message: m.tight}
+	}
+	return m, nil
+}
+
+func newestBringsImage(messages []domain.Message) bool {
+	if len(messages) == 0 {
+		return false
+	}
+	return slices.ContainsFunc(messages[len(messages)-1].Blocks, func(b domain.Block) bool { return b.Kind == domain.BlockImage })
+}
+
+func (a *Adapter) modelFor(ctx context.Context, req domain.Request, summarize bool) (Model, *domain.ProviderError) {
+	read := a.listed
+	if a.service.prepare != nil {
+		read = a.prepared
+	}
+	m, pe := read(ctx, req)
+	switch {
+	case pe != nil:
+		return Model{}, pe
 	case !m.tools && len(req.Tools) > 0:
 		return Model{}, &domain.ProviderError{Kind: domain.ErrorModelUnavailable, Message: fmt.Sprintf("%s: %v", req.Model, errCantUseTools)}
 	case !m.vision && !summarize && newestBringsImage(req.Messages):

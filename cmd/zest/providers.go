@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bezmoradi/zest/configs"
@@ -47,6 +49,12 @@ type providerWiring struct {
 	images  func() conversation.ImageLimits
 
 	anyListed bool
+	countless bool
+	installed func(ctx context.Context, cfg configs.Config) error
+}
+
+func (w providerWiring) needsKey() bool {
+	return w.keyEnv != ""
 }
 
 type modelChoice struct {
@@ -56,11 +64,12 @@ type modelChoice struct {
 }
 
 var providerWirings = map[string]providerWiring{
-	anthropic.Name:            {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, ""), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: sameEfforts(anthropic.Efforts), models: anthropicModels, images: anthropic.ImageLimits},
+	anthropic.Name:            {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, configs.DefaultModel), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: sameEfforts(anthropic.Efforts), models: anthropicModels, images: anthropic.ImageLimits},
 	responses.OpenAI.Name:     serviceWiring(responses.OpenAI, "openai-api-key"),
 	responses.OpenRouter.Name: serviceWiring(responses.OpenRouter, "openrouter-api-key"),
 	responses.Vercel.Name:     serviceWiring(responses.Vercel, "vercel-api-key"),
 	responses.Grok.Name:       serviceWiring(responses.Grok, "grok-api-key"),
+	responses.Ollama.Name:     ollamaWiring(),
 	gemini.Name:               {label: "Google Gemini", decode: providerFacts(gemini.DecodeSettings, gemini.DefaultModel), build: newGemini, keyEnv: gemini.APIKeyEnv, keyFile: "gemini-api-key", baseURL: gemini.DefaultBaseURL, efforts: gemini.EffortsOf, longest: gemini.MaxOutputTokens, models: geminiModels, images: gemini.ImageLimits},
 }
 
@@ -92,14 +101,63 @@ func serviceWiring(service *responses.Service, keyFile string) providerWiring {
 	}
 }
 
-func modelsOf(service *responses.Service) func() []modelChoice {
-	return func() []modelChoice {
-		var choices []modelChoice
-		for _, c := range service.Models {
-			choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength})
+func ollamaWiring() providerWiring {
+	service, installed := responses.Ollama, &installedModels{}
+	w := serviceWiring(service, "")
+	w.models, w.countless = installed.choices, true
+	w.installed = func(ctx context.Context, cfg configs.Config) error {
+		adapter, err := responses.New(responses.Config{Service: service, Catalogue: responses.NewCatalogue(), BaseURL: cfg.BaseURL, Keys: noKey{}, Tuning: tuningOf(cfg), Sanitizer: newSanitizer(), HideKeys: func(text string) string { return text }})
+		if err != nil {
+			return err
 		}
-		return choices
+		models, err := adapter.Installed(ctx)
+		if err != nil {
+			return err
+		}
+		installed.keep(choicesOf(models))
+		return nil
 	}
+	return w
+}
+
+type installedModels struct {
+	mu     sync.Mutex
+	models []modelChoice
+}
+
+func (i *installedModels) keep(models []modelChoice) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	i.models = models
+}
+
+func (i *installedModels) choices() []modelChoice {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return slices.Clone(i.models)
+}
+
+func choicesOf(models []responses.ModelChoice) []modelChoice {
+	choices := make([]modelChoice, 0, len(models))
+	for _, c := range models {
+		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength})
+	}
+	return choices
+}
+
+func installedNotices(ctx context.Context, cfg configs.Config) []string {
+	wiring := providerWirings[cfg.Provider]
+	if wiring.installed == nil {
+		return nil
+	}
+	if err := wiring.installed(ctx, cfg); err != nil {
+		return []string{"the installed models can't be listed: " + err.Error()}
+	}
+	return nil
+}
+
+func modelsOf(service *responses.Service) func() []modelChoice {
+	return func() []modelChoice { return choicesOf(service.Models) }
 }
 
 type settingsDecoder func(table map[string]any, getenv func(string) string) (wire.Settings, error)
@@ -247,7 +305,7 @@ func providerKeyVariables(cfg configs.Config) []string {
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
 		vars = append(vars, providerWirings[name].keyEnv)
 	}
-	return vars
+	return slices.DeleteFunc(vars, func(name string) bool { return name == "" })
 }
 
 func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
@@ -255,7 +313,7 @@ func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Lo
 	if err != nil {
 		return nil, err
 	}
-	if text, ok := endpointNotice(cfg, sanitizer); ok {
+	for _, text := range providerNotices(cfg, sanitizer) {
 		if err := printNotice(stderr, text); err != nil {
 			return nil, err
 		}
@@ -268,13 +326,32 @@ func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.
 	if !ok {
 		return nil, fmt.Errorf("unknown provider %q; registered providers: %s", cfg.Provider, strings.Join(slices.Sorted(maps.Keys(providerWirings)), ", "))
 	}
-	if err := checkModelSettings(cfg); err != nil {
+	if err := cmp.Or(noModel(cfg), checkModelSettings(cfg)); err != nil {
 		return nil, err
 	}
 	inAPIText := func(text string) string { return agentdomain.HideKeysInAPIText(text, keysRead.inProse()) }
 	sanitize := newSanitizer().Sanitize
 	hideKeys := func(text string) string { return agentdomain.HideAsShown(text, inAPIText, sanitize) }
 	return wiring.build(cfg, rememberedKeys{KeyStore: keys}, logger, tracer, hideKeys, personPauses)
+}
+
+func noModel(cfg configs.Config) error {
+	if cfg.Model != "" {
+		return nil
+	}
+	label := providerLabel(cfg.Provider)
+	return fmt.Errorf("no model is chosen, and %s has no default one: run plain zest to choose, or set %s to a model that `%s list` shows", label, modelKey, cfg.Provider)
+}
+
+func providerNotices(cfg configs.Config, sanitizer contracts.Sanitizer) []string {
+	var notices []string
+	if text, ok := endpointNotice(cfg, sanitizer); ok {
+		notices = append(notices, text)
+	}
+	if providerWirings[cfg.Provider].countless && cfg.MaxRunCostMicroUSD > 0 {
+		notices = append(notices, fmt.Sprintf("the spending limit can't stop a run with %s, which reports no cost", providerLabel(cfg.Provider)))
+	}
+	return notices
 }
 
 func endpointNotice(cfg configs.Config, sanitizer contracts.Sanitizer) (string, bool) {
@@ -285,6 +362,9 @@ func endpointNotice(cfg configs.Config, sanitizer contracts.Sanitizer) (string, 
 }
 
 func modelWarning(ctx context.Context, cfg configs.Config) string {
+	if err := noModel(cfg); err != nil {
+		return err.Error()
+	}
 	model := configs.Quote(cfg.Model)
 	notChecked := func(why string) string {
 		return fmt.Sprintf("model.id %s wasn't checked against the provider's model list: %s", model, why)

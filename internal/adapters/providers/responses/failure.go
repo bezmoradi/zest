@@ -180,6 +180,8 @@ func (a *Adapter) statusError(res *http.Response, model, requestID string, hidde
 	switch {
 	case status < 400:
 		pe.Kind, pe.Message = domain.ErrorMalformedStream, wire.UnexpectedStatus(res, hidden, a.sanitizer.Sanitize)
+	case status == http.StatusUnauthorized && a.service.signIn != "":
+		pe.Kind, pe.Message = domain.ErrorAuthentication, a.service.signIn
 	case status == http.StatusUnauthorized:
 		pe.Kind, pe.Message = domain.ErrorAuthentication, refusedKey
 	case named && kind == domain.ErrorAuthentication:

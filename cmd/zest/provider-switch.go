@@ -65,6 +65,7 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 		return nil, err
 	}
 	wiring := providerWirings[cfg.Provider]
+	listing := installedNotices(ctx, cfg)
 	change := &providerChange{cfg: cfg, provider: provider, view: &tui.ProviderSwitch{
 		Name:         cfg.Provider,
 		Models:       uiModels(cfg),
@@ -73,10 +74,12 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 		EffortLevels: wiring.efforts,
 		Effort:       effortSwitch(provider),
 		Attach:       attach,
+		CostUnseen:   wiring.countless,
 	}}
 	change.notices = append(change.notices, "provider "+wiring.label+" from this session, as provider.name says")
-	if text, ok := endpointNotice(cfg, s.sanitizer); ok {
-		change.notices = append(change.notices, text)
+	change.notices = append(change.notices, providerNotices(cfg, s.sanitizer)...)
+	for _, text := range listing {
+		change.notices = append(change.notices, s.sanitizer.Sanitize(text))
 	}
 	for line := range strings.SplitSeq(strings.TrimSpace(notes.String()), "\n") {
 		if line = strings.TrimPrefix(line, "zest: "); line != "" {

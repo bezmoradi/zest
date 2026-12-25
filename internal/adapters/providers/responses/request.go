@@ -163,15 +163,12 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 	body := apiRequest{
 		Model:           req.Model,
 		Input:           input,
-		MaxOutputTokens: req.MaxOutputTokens,
+		MaxOutputTokens: opts.facts.longestAnswer(req.MaxOutputTokens),
 		Include:         []string{"reasoning.encrypted_content"},
 		Stream:          true,
 	}
 	if s.systemInstructions {
 		body.Instructions = req.System
-	}
-	if opts.facts.longest > 0 {
-		body.MaxOutputTokens = int(min(int64(req.MaxOutputTokens), opts.facts.longest))
 	}
 	if s.cacheFields != nil {
 		body.cacheFields = s.cacheFields(req.Model, conversationKey(req.Trace))
@@ -179,7 +176,8 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 	if effort != "" {
 		body.Reasoning = &reasoning{Effort: effort}
 	}
-	if len(req.Tools) > 0 {
+	noToolUse := req.NoToolUse || opts.summarize
+	if len(req.Tools) > 0 && (!noToolUse || !s.noToolChoice) {
 		body.Tools = make([]any, 0, len(req.Tools)+1)
 		for _, spec := range req.Tools {
 			schema := jsontext.Value(spec.InputSchema)
@@ -193,7 +191,7 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 			body.Tools = append(body.Tools, webSearchTool{Type: s.searchTool})
 		}
 		switch {
-		case req.NoToolUse || opts.summarize:
+		case noToolUse:
 			body.ToolChoice = "none"
 		case restricts && req.WebAtStart() && !req.WebNow():
 			body.ToolChoice = withoutWeb(req.Tools)

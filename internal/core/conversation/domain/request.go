@@ -97,6 +97,7 @@ type Response struct {
 	CompactAt        int64
 	CompactionFailed bool
 	EffortResent     bool
+	Notice           string
 	Summary          string
 	Web              []WebCall
 }

@@ -28,6 +28,7 @@ type Model struct {
 	vision  bool
 	search  bool
 	noGIF   bool
+	tight   string
 	pricing pricing
 }
 
@@ -40,6 +41,13 @@ type pricing struct {
 
 type price struct {
 	input, cached, written, output int64
+}
+
+func (m Model) longestAnswer(asked int) int {
+	if m.longest > 0 {
+		return int(min(int64(asked), m.longest))
+	}
+	return asked
 }
 
 func (p pricing) of(model string, u domain.Usage) domain.Usage {

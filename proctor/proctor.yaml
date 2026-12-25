@@ -3834,7 +3834,7 @@ drivers:
           extra_args: 8
           dir: "${instance.dir}/run/project"
           timeout: 170s
-          step_env: [ZEST_HOME]
+          step_env: [ZEST_HOME, OLLAMA_HOST]
           fixed_env:
             OPENROUTER_API_KEY: proctor-dummy-key-not-a-secret
             XAI_API_KEY: proctor-dummy-key-not-a-secret

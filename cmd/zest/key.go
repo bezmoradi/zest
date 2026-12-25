@@ -18,7 +18,6 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
-	keyservices "github.com/bezmoradi/zest/internal/core/keys/services"
 )
 
 const (
@@ -71,7 +70,7 @@ func setKey(ctx context.Context, stdout, stderr io.Writer, exitCode *int, load c
 		return err
 	}
 	sources := newKeySources(cfg)
-	writer, err := keyservices.Writer(sources.configured, sources.writers())
+	writer, err := sources.writer()
 	if err != nil {
 		return usageError{err.Error()}
 	}
@@ -194,6 +193,10 @@ func keyStatus(ctx context.Context, stdout io.Writer, exitCode *int, load config
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}
+	if !providerWirings[cfg.Provider].needsKey() {
+		_, err = fmt.Fprintf(stdout, "%s needs no API key.\n", providerLabel(cfg.Provider))
+		return err
+	}
 	_, err = fmt.Fprintf(stdout, "The API key comes from %s.\n", store.Describe())
 	return err
 }
@@ -204,7 +207,7 @@ func removeKey(ctx context.Context, stdout io.Writer, exitCode *int, load config
 		return err
 	}
 	sources := newKeySources(cfg)
-	writer, err := keyservices.Writer(sources.configured, sources.writers())
+	writer, err := sources.writer()
 	if err != nil {
 		return usageError{err.Error()}
 	}
@@ -244,7 +247,12 @@ func removeKeyLeftovers(stdout io.Writer, exitCode *int, sources keySources) err
 func keyTable() string {
 	rows := [][3]string{{"provider", "key file", "variable"}}
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
-		rows = append(rows, [3]string{name, providerWirings[name].keyFile, providerWirings[name].keyEnv})
+		wiring := providerWirings[name]
+		if !wiring.needsKey() {
+			rows = append(rows, [3]string{name, "none", "none"})
+			continue
+		}
+		rows = append(rows, [3]string{name, wiring.keyFile, wiring.keyEnv})
 	}
 	var names, files int
 	for _, row := range rows {

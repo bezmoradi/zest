@@ -18,6 +18,8 @@ import (
 )
 
 type keySources struct {
+	label      string
+	needed     bool
 	configured string
 	file       *file.Store
 	env        *env.Store
@@ -30,6 +32,8 @@ const keychainSource = keychain.SourceName
 
 func newKeySources(cfg configs.Config) keySources {
 	return keySources{
+		label:      providerLabel(cfg.Provider),
+		needed:     providerWirings[cfg.Provider].needsKey(),
 		configured: cfg.KeySource,
 		file:       file.New(cfg.Paths.Config, providerWirings[cfg.Provider].keyFile),
 		env:        env.New(cfg.APIKeyEnv),
@@ -37,15 +41,31 @@ func newKeySources(cfg configs.Config) keySources {
 	}
 }
 
+type noKey struct {
+	label string
+}
+
+func (noKey) Source() string { return "none" }
+
+func (n noKey) Describe() string { return "nowhere, since " + n.label + " needs none" }
+
+func (noKey) Load(context.Context) (keydomain.Key, error) { return keydomain.Key{}, nil }
+
 func (k keySources) stores() []keyports.KeyStore {
+	if !k.needed {
+		return []keyports.KeyStore{noKey{label: k.label}}
+	}
 	if k.configured == k.keychain.Source() {
 		return []keyports.KeyStore{k.keychain}
 	}
 	return []keyports.KeyStore{k.file, k.env}
 }
 
-func (k keySources) writers() []keyports.KeyWriter {
-	return []keyports.KeyWriter{k.file, k.keychain}
+func (k keySources) writer() (keyports.KeyWriter, error) {
+	if !k.needed {
+		return nil, fmt.Errorf("%s needs no API key", k.label)
+	}
+	return keyservices.Writer(k.configured, []keyports.KeyWriter{k.file, k.keychain})
 }
 
 func (k keySources) selectStore(ctx context.Context, cfg configs.Config) (keyports.KeyStore, error) {
@@ -93,7 +113,9 @@ func hiddenKeys(ctx context.Context, cfg configs.Config) func() []string {
 		stores = append(stores, env.New(name))
 	}
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
-		stores = append(stores, file.New(cfg.Paths.Config, providerWirings[name].keyFile))
+		if wiring := providerWirings[name]; wiring.needsKey() {
+			stores = append(stores, file.New(cfg.Paths.Config, wiring.keyFile))
+		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(cfg.ProviderKeySources)) {
 		if cfg.ProviderKeySources[name] == keychainSource {

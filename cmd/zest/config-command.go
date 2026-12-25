@@ -283,7 +283,9 @@ func showConfig(ctx context.Context, stdout io.Writer, exitCode *int, load confi
 	}
 	b.WriteString("\n")
 	sources := newKeySources(cfg)
-	if store, err := sources.selectStore(ctx, cfg); err == nil {
+	if !sources.needed {
+		fmt.Fprintf(&b, "API key: none, since %s needs none\n", sources.label)
+	} else if store, err := sources.selectStore(ctx, cfg); err == nil {
 		fmt.Fprintf(&b, "API key: from %s (key source %s)\n", sanitizer.Reveal(store.Describe()), store.Source())
 	} else {
 		fmt.Fprintf(&b, "API key: none usable: %s\n", sanitizer.Sanitize(err.Error()))
@@ -304,7 +306,9 @@ func configPaths(stdout io.Writer, exitCode *int, locate configLocator) error {
 		{"config folder", p.Config},
 	}
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
-		lines = append(lines, [2]string{"key file (" + name + ")", filepath.Join(p.Config, providerWirings[name].keyFile)})
+		if wiring := providerWirings[name]; wiring.needsKey() {
+			lines = append(lines, [2]string{"key file (" + name + ")", filepath.Join(p.Config, wiring.keyFile)})
+		}
 	}
 	lines = append(lines,
 		[2]string{"themes", p.Themes()},

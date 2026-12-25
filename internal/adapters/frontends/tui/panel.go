@@ -914,6 +914,7 @@ func (m *model) switchProvider(to *ProviderSwitch) {
 	m.cfg.EffortLevels = to.EffortLevels
 	m.cfg.Effort = to.Effort
 	m.cfg.Attach = to.Attach
+	m.cfg.CostUnseen = to.CostUnseen
 	m.providerNext = ""
 	delete(m.sessionOnly, settingModel)
 	delete(m.sessionOnly, settingEffort)

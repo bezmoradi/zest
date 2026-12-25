@@ -18,11 +18,11 @@ type Setting struct {
 func (c Config) Settings() []Setting {
 	provider := "provider." + c.Provider + "."
 	settings := []Setting{
-		{Key: "model.id", Value: Quote(c.Model)},
+		modelSetting(c),
 		{Key: "model.max_output_tokens", Value: strconv.Itoa(c.MaxOutputTokens)},
 		exploreModelSetting(c),
 		{Key: "provider.name", Value: Quote(c.Provider)},
-		{Key: provider + "api_key_env", Value: Quote(c.APIKeyEnv)},
+		keyEnvSetting(provider, c),
 		keySourceSetting(provider, c),
 		baseURLSetting(provider, c),
 		effortSetting(provider, c),
@@ -77,6 +77,13 @@ func (c Config) Settings() []Setting {
 	return settings
 }
 
+func modelSetting(c Config) Setting {
+	if c.Model == "" {
+		return Setting{Key: "model.id", Note: "unset: " + c.Provider + " has no default model"}
+	}
+	return Setting{Key: "model.id", Value: Quote(c.Model)}
+}
+
 func exploreModelSetting(c Config) Setting {
 	if c.ExploreModel == "" {
 		return Setting{Key: "explore.model", Note: "unset: the session's model"}
@@ -84,7 +91,19 @@ func exploreModelSetting(c Config) Setting {
 	return Setting{Key: "explore.model", Value: Quote(c.ExploreModel)}
 }
 
+func keyEnvSetting(provider string, c Config) Setting {
+	if c.APIKeyEnv == "" {
+		return Setting{Key: provider + "api_key_env", Note: noKeyNote(c)}
+	}
+	return Setting{Key: provider + "api_key_env", Value: Quote(c.APIKeyEnv)}
+}
+
+func noKeyNote(c Config) string { return "unset: " + c.Provider + " needs no API key" }
+
 func keySourceSetting(provider string, c Config) Setting {
+	if c.APIKeyEnv == "" {
+		return Setting{Key: provider + "key_source", Note: noKeyNote(c)}
+	}
 	if c.KeySource == "" {
 		return Setting{Key: provider + "key_source", Note: "unset: the key file if it exists, else $" + c.APIKeyEnv}
 	}

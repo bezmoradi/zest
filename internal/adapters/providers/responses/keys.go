@@ -46,7 +46,21 @@ func (a *Adapter) ChecksKey(ctx context.Context) error {
 	return nil
 }
 
+func (a *Adapter) Installed(ctx context.Context) ([]ModelChoice, error) {
+	if a.service.installed == nil {
+		return nil, nil
+	}
+	return a.service.installed(ctx, a)
+}
+
 func (a *Adapter) ListsModel(ctx context.Context, id string) (bool, error) {
+	if a.service.shows != nil {
+		m, found, err := a.service.shows(ctx, a, id)
+		if found && !m.tools {
+			err = errCantUseTools
+		}
+		return found, err
+	}
 	if a.service.ListsModels() {
 		if err := a.loadModels(ctx); err != nil {
 			return false, err
@@ -90,7 +104,9 @@ func (a *Adapter) fetch(ctx context.Context, path, what string) (_ []byte, err e
 	if err != nil {
 		return nil, fmt.Errorf("creating the %s request: %w", what, err)
 	}
-	req.Header.Set("authorization", "Bearer "+key.Reveal())
+	if a.service.NeedsKey() {
+		req.Header.Set("authorization", "Bearer "+key.Reveal())
+	}
 	res, err := a.client.Do(req)
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil && !wire.NamesProxy(err) {
