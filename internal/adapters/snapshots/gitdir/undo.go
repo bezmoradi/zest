@@ -710,12 +710,12 @@ func notChecked(err error) error {
 }
 
 func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool, tell domain.UndoProgress) (domain.UndoRecord, error) {
+	asked := ctx
 	release, err := r.hold(ctx)
 	if err != nil {
-		return domain.UndoRecord{}, err
+		return domain.UndoRecord{}, stoppedOr(asked, err)
 	}
 	defer release()
-	asked := ctx
 	files := len(shown.Restore) + len(shown.Remove) + len(shown.BringBack) + len(shown.Conflicts)
 	ctx, cancel := withLimit(ctx, 4*takeTimeout+timeFor(2*files+r.written))
 	defer cancel()
@@ -724,17 +724,21 @@ func (r *Repo) Undo(ctx context.Context, shown domain.UndoPlan, overwrite bool, 
 	r.cleared = false
 	g, err := r.open(ctx)
 	if err != nil {
-		return domain.UndoRecord{}, notPlanned(err)
+		return domain.UndoRecord{}, stoppedOr(asked, notPlanned(err))
 	}
 	p, err := openProject(r.root, g.foldsCase)
 	if err != nil {
 		return domain.UndoRecord{}, err
 	}
 	rec, err := r.undo(ctx, g, p, shown, overwrite, tell)
+	return rec, errors.Join(stoppedOr(asked, err), p.close())
+}
+
+func stoppedOr(asked context.Context, err error) error {
 	if err != nil && asked.Err() != nil {
-		err = domain.ErrUndoStopped
+		return domain.ErrUndoStopped
 	}
-	return rec, errors.Join(err, p.close())
+	return err
 }
 
 type undoSteps struct {
