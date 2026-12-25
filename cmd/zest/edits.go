@@ -17,7 +17,7 @@ import (
 
 const (
 	autopilotUsage         = "run commands and edits without asking (risky ones ask)"
-	readOnlyUsage          = "let the model run no command and change none of your files"
+	readOnlyUsage          = "let the model run no command and edit none of your files"
 	readOnlyWhat           = ": the model can only read, search, explore and call extension tools without their exec, files.write, http and net doors; no command, edit, command tool, MCP tool or hook runs."
 	readOnlyFlagNotice     = "read-only mode is on, as --read-only says" + readOnlyWhat
 	readOnlyConfigNotice   = "read-only mode is on, as agent.read_only in the config file says" + readOnlyWhat

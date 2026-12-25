@@ -1142,7 +1142,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: off
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/read-only off"] }
@@ -1253,7 +1253,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: settings
         do: zest.run
         wait: 1s
@@ -1322,13 +1322,13 @@ scenarios:
         with: { command: interactive, args: [--help] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n +--read-only +let the model run no command and change none of your files\n.*' }
+          matches: { $.stdout_text: '(?s).*\n +--read-only +let the model run no command and edit none of your files\n.*' }
       - id: acp-help
         do: zest.run
         with: { command: interactive, args: [acp, --help] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n +--read-only +let the model run no command and change none of your files\n.*' }
+          matches: { $.stdout_text: '(?s).*\n +--read-only +let the model run no command and edit none of your files\n.*' }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
