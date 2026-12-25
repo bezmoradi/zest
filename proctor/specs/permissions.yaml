@@ -664,6 +664,26 @@ scenarios:
         with: { command: permissions-cmd, args: [add, allow, "env make *"], env: { ZEST_HOME: "${state}/cfg/r11r10-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: add-8
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git subtree -P a *"], env: { ZEST_HOME: "${state}/cfg/r11r10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: git subtree -P a * lets git subtree push run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+      - id: add-9
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git subtree --prefix=a *"], env: { ZEST_HOME: "${state}/cfg/r11r10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: git subtree --prefix=a * lets git subtree push run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+      - id: add-10
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git lfs --x *"], env: { ZEST_HOME: "${state}/cfg/r11r10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: git lfs --x * lets git lfs push run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+      - id: add-11
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git subtree -P a pull *"], env: { ZEST_HOME: "${state}/cfg/r11r10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
       - id: written
         do: files.read
         with: { root: state, path: "cfg/r11r10-${run.id}/config.toml" }

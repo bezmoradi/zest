@@ -60,6 +60,7 @@ const (
 	optRemoves
 	optPasses
 	optRewrites
+	optPair
 )
 
 var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optRecords, optCode, optEach, optAssign, optMethod, optField, optBody, optUnset, optPattern, optPatternFile, optSkipsFolder, optSkipsFile, optOnlyFiles, optGlob, optSuffix, optRewrites}
@@ -112,6 +113,8 @@ func (o options) read(words []string, i int) ([]given, int) {
 			return []given{{kind, value}}, 1
 		case slices.Contains(valueOptions, kind):
 			return []given{{kind, wordAt(words, i+1)}}, 2
+		case kind == optPair:
+			return []given{{kind: kind}}, 3
 		}
 		return []given{{kind: kind}}, 1
 	}

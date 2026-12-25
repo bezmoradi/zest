@@ -190,11 +190,24 @@ var (
 		long:   table(map[option][]string{optTarget: {"keyout", "out"}}),
 	}
 	scpOptions        = options{short: table(map[option][]byte{optValue: []byte("DFJPSXcilo")})}
-	typescriptOptions = options{short: table(map[option][]byte{optValue: []byte("BEIOTcmot")}), long: commandWrappers["script"].long}
-	sqliteOptions     = options{
+	straceOptions     = options{short: table(map[option][]byte{optTarget: []byte("o"), optValue: []byte("EIOPSUXabepsu")}), long: map[string]option{"output": optTarget}}
+	timeOptions       = options{short: table(map[option][]byte{optTarget: []byte("o"), optValue: []byte("f")}), long: table(map[option][]string{optTarget: {"output"}, optValue: {"format"}})}
+	typescriptOptions = options{
+		short: table(map[option][]byte{optTarget: []byte("BIOT"), optValue: []byte("Ecmot")}),
+		long: table(map[option][]string{
+			optTarget: {"log-in", "log-io", "log-out", "log-timing"},
+			optValue:  {"command", "echo", "logging-format", "output-limit"},
+		}),
+	}
+	sqliteOptions = options{
 		exact:  true,
 		dashed: true,
-		long:   table(map[option][]string{optCheck: {"readonly"}, optCode: {"cmd"}, optValue: {"init", "maxsize", "mmap", "newline", "nonce", "nullvalue", "separator", "vfs"}}),
+		long: table(map[option][]string{
+			optCheck: {"readonly"},
+			optCode:  {"cmd"},
+			optPair:  {"lookaside", "pagecache"},
+			optValue: {"alg", "escape", "heap", "hexkey", "init", "key", "maxsize", "mmap", "newline", "nonce", "nullvalue", "screenwidth", "separator", "textkey", "vfs"},
+		}),
 	}
 	uniqOptions = options{
 		short: table(map[option][]byte{optValue: []byte("fsw")}),
@@ -207,7 +220,7 @@ var (
 		dashedNames: []string{"EBCDIC", "autoskip", "bits", "capitalize", "cols", "groupsize", "include", "len", "name", "offset", "plain", "postscript", "ps", "revert", "seek", "uppercase"},
 	}
 	sqlReads       = regexp.MustCompile(`(?i)^\s*(?:(?:explain|select)\b[^;]*;?|\.(?:databases|dump|indexes|schema|tables)\b[^;\n]*)\s*$`)
-	sqlWrites      = regexp.MustCompile(`(?i)\b(?:edit|load_extension|writefile)\s*\(`)
+	sqlWrites      = regexp.MustCompile(`(?i)\b(?:edit|load_extension|writefile)\b`)
 	remoteCopiers  = []string{"rsync", "scp"}
 	tarPrograms    = []string{"bsdtar", "tar"}
 	mirrorPrograms = []string{cpioProgram, dittoProgram, paxProgram}
@@ -234,8 +247,10 @@ var (
 		"script":   {typescriptOptions},
 		"sort":     {sortOptions},
 		"sqlite3":  {sqliteOptions},
+		"strace":   {straceOptions},
 		"tar":      {tarOptions},
 		"tee":      {{}},
+		"time":     {timeOptions},
 		"touch":    {touchOptions},
 		"truncate": {truncateOptions},
 		"uniq":     {uniqOptions},
@@ -243,6 +258,13 @@ var (
 		"wget":     {wgetOptions},
 		"xxd":      {xxdOptions},
 	}
+)
+
+const shortestDotCommand = 3
+
+var (
+	targetWriters      = []string{"base64", "openssl", "sort", "strace", "time"}
+	sqliteFileCommands = []string{"backup", "clone", "excel", "log", "once", "output", "save"}
 )
 
 func writesFiles(name string) bool {
@@ -460,12 +482,12 @@ func writtenBy(name string, given arguments) []writtenPath {
 		return archivedBy(name, given)
 	case name == "plutil":
 		return propertyListsBy(given)
-	case name == "base64", name == "openssl", name == "sort":
+	case slices.Contains(targetWriters, name):
 		return pathsBelow("", given.values(optTarget))
 	case name == "script":
-		return pathsBelow("", given.operands[:min(1, len(given.operands))])
+		return pathsBelow("", append(given.values(optTarget), given.operands[:min(1, len(given.operands))]...))
 	case name == "sqlite3":
-		return openedDatabase(given)
+		return databaseWrites(given)
 	case name == "uniq", name == "xxd":
 		return pathsBelow("", given.operands[min(1, len(given.operands)):min(2, len(given.operands))])
 	case slices.Contains(tarPrograms, name) && given.has(optPacks):
@@ -507,15 +529,52 @@ func writtenBy(name string, given arguments) []writtenPath {
 	return paths
 }
 
-func openedDatabase(given arguments) []writtenPath {
-	if len(given.operands) == 0 {
-		return nil
+func databaseWrites(given arguments) []writtenPath {
+	statements := append(given.values(optCode), given.operands[min(1, len(given.operands)):]...)
+	var files []string
+	for _, statement := range statements {
+		files = append(files, dotCommandFiles(statement)...)
 	}
-	statements := append(given.values(optCode), given.operands[1:]...)
-	if given.has(optCheck) || len(statements) > 0 && !slices.ContainsFunc(statements, changesDatabase) {
-		return nil
+	if len(given.operands) > 0 && !given.has(optCheck) && (len(statements) == 0 || slices.ContainsFunc(statements, changesDatabase)) {
+		files = append(files, databaseFile(given.operands[0]))
 	}
-	return pathsBelow("", given.operands[:1])
+	return pathsBelow("", files)
+}
+
+func dotCommandFiles(statement string) []string {
+	var files []string
+	for line := range strings.Lines(inputQuotes.Replace(Written(statement))) {
+		words := strings.Fields(line)
+		if len(words) < 2 || !writesByDotCommand(words[0]) || strings.HasPrefix(words[1], "|") {
+			continue
+		}
+		file := words[len(words)-1]
+		if Unread(statement) {
+			file = UnreadWord(file)
+		}
+		files = append(files, file)
+	}
+	return files
+}
+
+func writesByDotCommand(word string) bool {
+	name, dotted := strings.CutPrefix(word, ".")
+	return dotted && len(name) >= shortestDotCommand && slices.ContainsFunc(sqliteFileCommands, func(command string) bool { return strings.HasPrefix(command, name) })
+}
+
+func databaseFile(word string) string {
+	address, isAddress := strings.CutPrefix(inputQuotes.Replace(Written(word)), "file:")
+	if !isAddress {
+		return word
+	}
+	file, _, _ := strings.Cut(address, "?")
+	if afterHost, hasHost := strings.CutPrefix(file, "//"); hasHost {
+		file = strings.TrimPrefix(afterHost, "localhost")
+	}
+	if Unread(word) {
+		return UnreadWord(file)
+	}
+	return file
 }
 
 func changesDatabase(statement string) bool {

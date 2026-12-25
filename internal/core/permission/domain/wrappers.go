@@ -9,13 +9,10 @@ type wrapper struct {
 	operands int
 	verb     string
 	joins    bool
-	scripts  bool
+	trailing bool
 }
 
-var (
-	followsNone   = []string{"gdb", "lldb", "parallel", "screen", "tmux"}
-	scriptOptions = []string{"-c", "--command"}
-)
+var followsNone = []string{"gdb", "lldb", "parallel", "screen", "tmux"}
 
 var commandWrappers = map[string]wrapper{
 	"bundle":  {verb: "exec", long: table(map[option][]string{optValue: {"gemfile"}})},
@@ -37,7 +34,7 @@ var commandWrappers = map[string]wrapper{
 			optValue:  {"conflict-exit-code", "timeout", "wait"},
 		}),
 		operands: 1,
-		scripts:  true,
+		trailing: true,
 	},
 	"nsenter": {
 		short: table(map[option][]byte{optFlag: []byte("CTUZaeimnpu"), optValue: []byte("GStNW")}),
@@ -52,7 +49,7 @@ var commandWrappers = map[string]wrapper{
 			optValue:  {"echo", "log-in", "log-io", "log-out", "log-timing", "logging-format", "output-limit"},
 		}),
 		operands: 1,
-		scripts:  true,
+		trailing: true,
 	},
 	"setsid": {
 		short: table(map[option][]byte{optFlag: []byte("cfw")}),

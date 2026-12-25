@@ -29,19 +29,28 @@ func (w *walker) holds(name string, values ...string) {
 }
 
 func (w *walker) keeps(name string, values ...string) {
-	known := slices.ContainsFunc(values, func(value string) bool { return !domain.Unread(value) })
 	if !w.script.WrittenOut {
-		w.valued = w.valued || known
-		if known {
-			w.named[name] = true
-		}
+		w.names(name, values)
 		return
 	}
+	known := slices.ContainsFunc(values, func(value string) bool { return !domain.Unread(value) })
 	if size := givenSize(values); known && size <= maxGiven && w.effort.Spend(1+size/bytesPerStep) {
 		w.given = w.given.With(name, values)
 		return
 	}
 	w.forgets(name)
+}
+
+func (w *walker) names(name string, values []string) {
+	for _, value := range values {
+		climbs, given := w.named.Of(value)
+		if !domain.Unread(value) {
+			w.valued, given = true, true
+		}
+		if given {
+			w.named[name] = w.named[name] || climbs || domain.Climbs(value)
+		}
+	}
 }
 
 func givenSize(values []string) int {
@@ -227,6 +236,9 @@ func (w *walker) forEach(loop syntax.Loop, read func()) {
 	w.holds(name)
 	for _, item := range items {
 		if domain.Unread(item) {
+			if !w.script.WrittenOut {
+				w.holds(name, item)
+			}
 			continue
 		}
 		w.holds(name, item)

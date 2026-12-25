@@ -188,8 +188,8 @@ A write asks when it goes to a file or folder in your home folder whose name the
 |---|---|
 | Redirections | the file after `>`, `>>`, `&>` or `>&` |
 | Copying and linking | the destination of `cp`, `mv`, `install`, `ln`, `link`, `rsync` and `scp`, when it is on this computer, also given with `-t` or `--target-directory`, and every folder `install -d` makes |
-| Plain writers | the files of `tee`, `truncate`, `touch`, `dd of=`, `sort -o`, `base64 -o`, `openssl -out` and `-keyout`, and `sponge`; the second file of `uniq` and `xxd`; the file `script` records to |
-| Databases | the file `sqlite3` opens, unless `-readonly` or statements that only read come with it, such as `select …` or `.schema` |
+| Plain writers | the files of `tee`, `truncate`, `touch`, `dd of=`, `sort -o`, `base64 -o`, `openssl -out` and `-keyout`, and `sponge`; the second file of `uniq` and `xxd`; the file `script` records to, also with `-O`, `-I`, `-B` or `-T`; the `-o` file of `strace` and `time` |
+| Databases | the file `sqlite3` opens, also as a `file:` address, unless `-readonly` or statements that only read come with it, such as `select …` or `.schema`; the file that `.backup`, `.save`, `.clone`, `.output`, `.once`, `.log` or `.excel` names |
 | Editors | the files of `sed -i`, macOS `sed -I`, `perl -i`, `ruby -i`, `gawk -i inplace`, `ed` and `ex`, and of `vim`, `nvim` or `vi` with commands to run (`-c`, `--cmd`, `+cmd`, `-S`, `-s`, `-es`) |
 | Formatters and converters | the files `black`, `shfmt -w` and the like rewrite, the `--output-file` of `ruff`, and the files `dos2unix` converts, with `-n` the second of each pair, not the one it only reads |
 | Patches | the file `patch` is given, its `-o` and `-r` files and the folder it works in, also with `-d`; the `--directory` of `git apply --unsafe-paths` |
@@ -322,7 +322,7 @@ A command that changes the files a search finds can break a repository, and [`/u
 - `$PWD` is the project's folder until the first `cd`.
 - When a variable can have one of several values, as after an `if`, Zest tries each, up to eight. With several such variables it tries the first of each together, then the second of each, not every combination.
 - The second look only adds what the values show: deleting `"$X"` or running a program named `$CMD` asks whatever its value.
-- A command can be too long for the second look, such as one with two nested loops over 300 items each. It then asks when it writes to a path whose folder only a variable it sets names, by a redirection, a writer or after a `cd` there: `it writes to a path that only a variable names, in a command too long for Zest to follow: "$F"`. A long loop without such a write runs, and so does one that writes to `build/$i.log`.
+- A command can be too long for the second look, such as one with two nested loops over 300 items each. It then asks when it writes to a path whose folder only a variable it sets names, by a redirection, a writer, a `git clone`, a link it makes to such a path or after a `cd` there: `it writes to a path that only a variable names, in a command too long for Zest to follow: "$F"`. That goes for a second variable that takes its value from the first, for the arguments of a function or of `sh -c`, and for a variable whose value holds `..`, wherever it stands in the path. It misses a path that `read` or `xargs` takes from such a variable. A long loop without such a write runs, and so does one that writes to `build/$i.log`.
 
 ## Files with secret names in a commit
 

@@ -214,29 +214,35 @@ func (s Spot) notesGone(words []string, call Call) {
 	}
 }
 
-func (s Spot) linking(name string, args []string, call Call) (linking, bool) {
-	var given arguments
-	var out linking
+func linkArguments(name string, args []string) (given arguments, hard, links bool) {
 	switch {
 	case name == linkProgram:
-		given = moveOptions.joinedArguments(args)
-		out.hard = !hasFlag(args, 's', "--symbolic")
+		return moveOptions.joinedArguments(args), !hasFlag(args, 's', "--symbolic"), true
 	case name == linkOnly && len(operands(args)) == 2:
-		given, out.hard = arguments{operands: operands(args)}, true
+		return arguments{operands: operands(args)}, true, true
 	case name == copyProgram && hasFlag(args, 'l', "--link"):
-		given, out.hard = copyOptions.joinedArguments(args), true
+		return copyOptions.joinedArguments(args), true, true
 	case name == copyProgram && hasFlag(args, 's', "--symbolic-link"):
-		given = copyOptions.joinedArguments(args)
-	default:
-		return linking{}, false
+		return copyOptions.joinedArguments(args), false, true
 	}
-	folder, sources := given.destination()
+	return arguments{}, false, false
+}
+
+func linkedPlaces(name string, given arguments) (folder string, sources []string) {
+	folder, sources = given.destination()
 	if folder == "" && name == linkProgram {
-		folder, sources = currentFolder, given.operands
+		return currentFolder, given.operands
 	}
-	if folder == "" || Unread(folder) {
+	return folder, sources
+}
+
+func (s Spot) linking(name string, args []string, call Call) (linking, bool) {
+	given, hard, links := linkArguments(name, args)
+	folder, sources := linkedPlaces(name, given)
+	if !links || folder == "" || Unread(folder) {
 		return linking{}, false
 	}
+	out := linking{hard: hard}
 	out.places = s.placed([]string{folder}, call)
 	out.sources = slices.DeleteFunc(slices.Clone(sources), func(source string) bool {
 		return Unread(source) || strings.ContainsAny(source, GlobChars) || strings.Contains(source, foundPath)

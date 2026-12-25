@@ -838,6 +838,7 @@ Autopilot watches files, git and the commands above. These run without asking:
 - **what a script does,** including a `cd` or a variable in one the command sources (`. ./env.sh; rm -rf out`);
 - **a download saved to a file and then run** (`curl -o x.py …; python3 x.py`), or fetched into a `$(…)` by a program other than `curl` or `wget`;
 - **a command run through a program Zest doesn't follow:** `ssh`, `tmux`, `screen`, `parallel`, `gdb` or macOS's `arch -arm64`;
+- **what another program's own code or commands do:** a program or a file that `sqlite3` runs or reads with `.shell`, `.system`, `.read`, `-init` or a `|` before its name, `awk`'s `system()`, or a `:!` in `vim`;
 - **a program git runs because of a variable** such as `GIT_PAGER`, `GIT_EXTERNAL_DIFF` or `GIT_SSH_COMMAND`, or because of the settings or hooks that `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_GLOBAL` or `GIT_TEMPLATE_DIR` brings in;
 - **a change of who may use a file** (`chmod`, `setfacl`), and a write by an editor's own code (`emacs --eval`);
 - **some links:** a hard link that was there before the command, one the command makes whose name or target Zest can't read, one inside a folder the command moves or copies, and one that leads to `/dev/stdin`;
@@ -903,7 +904,7 @@ When several apply, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
 
 ### Processes a command leaves running
 
-A command that Zest isn't allowed to stop, such as one running `sudo`, holds it up for about 6 seconds after its time limit or your Ctrl+C. Zest then goes on, and the result says that the command still runs, names its process group and says how to end it.
+A command that Zest isn't allowed to stop, such as one running `sudo`, holds it up for about 6 seconds after its time limit or your Ctrl+C. Zest then goes on, and the result says that the command, or the part of it that Zest couldn't stop, still runs, names its process group and says how to end it.
 
 A process a `bash` call leaves running with `&`, also under `nohup`, is stopped when the call's command ends, and the result tells the model so, so it doesn't take the process for running; under `--isolate` the process ends with its container and the result doesn't mention it. A dev server has to run as a [background command](background-shells.md).
 

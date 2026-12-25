@@ -204,6 +204,9 @@ func (e Entry) alwaysAskCovered(ask Asklist) string {
 	asking := slices.Concat(builtinAsk, selfGrantEntries, ask.Entries)
 	for _, words := range Reach(nil, Call{Words: e.Words}).Words() {
 		folded := Entry{Words: withFoldedProgram(words), Prefix: e.Prefix}
+		if e.Prefix {
+			folded.Words = beforeVerb(folded.Words)
+		}
 		if at := slices.IndexFunc(asking, func(a Entry) bool { return folded.Matches(withFoldedProgram(a.Words)) }); at >= 0 {
 			return shown(asking[at].Words)
 		}

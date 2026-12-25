@@ -142,6 +142,13 @@ func (s gitSyntax) read(word string) (found []gitOption, awaits bool) {
 	return found, false
 }
 
+func beforeVerb(words []string) []string {
+	if len(words) > 2 && words[0] == "git" && slices.Contains(gitGroups, words[1]) && strings.HasPrefix(words[2], loneDash) {
+		return words[:2]
+	}
+	return words
+}
+
 func withVerbFirst(words []string) []string {
 	syntax := gitSyntaxes[words[0]]
 	for i := 1; i < len(words); i++ {

@@ -89,7 +89,7 @@ type Classification struct {
 	TooDeep    bool
 	Writes     []Write
 	Gives      bool
-	GivenNames map[string]bool
+	GivenNames GivenNames
 	Ways       int
 	RealRoot   string
 	RealPath   func(path string) (string, bool)

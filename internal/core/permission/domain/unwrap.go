@@ -386,9 +386,10 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 	u.open = u.open || open
 	rest := call.from(i)
 	switch {
-	case w.scripts && slices.Contains(scriptOptions, wordAt(words, i)):
+	case w.trailing && strings.HasPrefix(wordAt(words, i), loneDash):
 		u.open = true
-		u.script(call.script(wordAt(words, i+1)))
+		w.operands, w.trailing = 0, false
+		u.wrapped(name, w, call, start, i, false)
 		return false
 	case w.joins && !asWritten && !open && needsShell(rest.Words):
 		if u.pays(rest.Words) {

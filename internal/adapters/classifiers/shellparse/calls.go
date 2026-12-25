@@ -142,7 +142,7 @@ type walker struct {
 	given   *domain.Given
 	ways    int
 	valued  bool
-	named   map[string]bool
+	named   domain.GivenNames
 	splits  bool
 	running map[string]bool
 	scoped  []string
@@ -159,7 +159,7 @@ type walker struct {
 func newWalker(effort *domain.Effort, script domain.Script, root, home string, homeSet bool) *walker {
 	return &walker{
 		effort: effort, script: script, root: root, home: home, homeSet: homeSet, values: script.Values.Over(), takers: map[string][]string{}, changed: map[string]bool{},
-		temps: map[string]tempSetting{}, spoiled: map[string]bool{}, filled: map[string]bool{}, copied: map[string][]string{}, locals: map[string]bool{}, named: map[string]bool{},
+		temps: map[string]tempSetting{}, spoiled: map[string]bool{}, filled: map[string]bool{}, copied: map[string][]string{}, locals: map[string]bool{}, named: domain.GivenNames{},
 		keepsTraps: script.KeepsTraps, globs: script.Globs, listed: slices.Clone(script.Listed), functions: script.Functions.Over(), aliases: (*domain.Definitions)(nil).Over(), files: map[string]*syntax.File{},
 	}
 }
