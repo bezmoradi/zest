@@ -1627,6 +1627,70 @@ scenarios:
         expect:
           equal: { $.count: 1 }
 
+  - id: otel-65-key-in-a-call-id
+    name: "a call ID that holds the API key reaches the spans and the trace file with the key hidden, and the provider as it came"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/otel65-${run.id}/config.toml", "schema_version = 1\n\n[telemetry]\ninclude_content = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "otel65-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[telemetry]\ninclude_content = true\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"content": [{"tool_use": {"id": "toolu_proctor-dummy-key-not-a-secret-traced_a", "name": "bash", "input": {"command": "echo otel65"}}}, {"tool_use": {"id": "toolu_proctor-dummy-key-not-a-secret-traced_b", "name": "explore", "input": {"question": "Where is otel65-${run.id}?"}}}]}}, {"anthropic": {"text": "Nowhere for otel65-${run.id}."}}, {"anthropic": {"text": "Hidden for ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: telemetry.run
+        with: {"command": "otel-traced", "args": ["Ask otel65-${run.id}"], "env": {"ZEST_HOME": "${state}/otel65-${run.id}", "OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Hidden for ${run.id}."}}
+        save: {"sid": {"from": "$.stdout_text", "capture": "\"session_id\":\"([^\"]+)\""}}
+      - id: tool
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "execute_tool bash"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['gen_ai.tool.call.id']": "toolu_[Zest's API key, hidden]_a"}}
+        save: {"trace": "$.spans[0].trace_id"}
+      - id: explore
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "execute_tool explore"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['gen_ai.tool.call.id']": "toolu_[Zest's API key, hidden]_b"}}
+        save: {"explore": "$.spans[0].span_id"}
+      - id: helper
+        do: otel.spans
+        with: {"trace_id": "${trace}", "name": "invoke_agent zest"}
+        expect: {"count": {"$.spans": {"where": {"parent_span_id": "${explore}"}, "is": 1}}}
+      - id: chats
+        do: otel.spans
+        with: {"trace_id": "${trace}", "name": "chat claude-opus-5-6", "attribute_contains": {"gen_ai.input.messages": "toolu_[Zest's API key, hidden]_a"}}
+        expect: {"equal": {"$.count": 1}}
+      - id: no-key-in-spans
+        do: otel.spans
+        with: {"trace_id": "${trace}", "attribute_contains": {"gen_ai.input.messages": "proctor-dummy-key-not-a-secret-traced"}}
+        expect: {"equal": {"$.count": 0}}
+      - id: no-key-in-answers
+        do: otel.spans
+        with: {"trace_id": "${trace}", "attribute_contains": {"gen_ai.output.messages": "proctor-dummy-key-not-a-secret-traced"}}
+        expect: {"equal": {"$.count": 0}}
+      - id: no-key-in-trace
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/otel65-${run.id}/logs/trace-${sid}.jsonl", "proctor-dummy-key-not-a-secret-traced"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "0\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3, "$.entries[2].body.messages[2].content[0].tool_use_id": "toolu_proctor-dummy-key-not-a-secret-traced_a", "$.entries[2].body.messages[2].content[1].tool_use_id": "toolu_proctor-dummy-key-not-a-secret-traced_b"}}
+
   - id: otel-66-redirect
     name: "a collector that answers with a redirect gets nothing sent on to the address it names, and the notice says that Zest follows none"
     steps:

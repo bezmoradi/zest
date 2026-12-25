@@ -2,6 +2,7 @@ package services
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -12,14 +13,32 @@ import (
 const modelCallKind = "model_call"
 
 func (rn *run) scope() conversation.TraceScope {
-	return conversation.TraceScope{SessionID: rn.cfg.SessionID, RunID: rn.id, ParentCallID: rn.cfg.ParentCallID}
+	return rn.scopeUnder(rn.cfg.ParentCallID)
+}
+
+func (rn *run) scopeUnder(parentCall string) conversation.TraceScope {
+	return conversation.TraceScope{SessionID: rn.cfg.SessionID, RunID: rn.id, ParentCallID: domain.HideKeysInProse(parentCall, rn.cfg.HiddenKeys())}
 }
 
 func (rn *run) trace(kind string, fields ...any) {
 	if rn.deps.Tracer == nil {
 		return
 	}
-	rn.deps.Tracer.Trace(kind, append(rn.scope().Fields(), fields...)...)
+	rn.traceIn(rn.scope(), kind, fields)
+}
+
+func (rn *run) traceIn(scope conversation.TraceScope, kind string, fields []any) {
+	rn.deps.Tracer.Trace(kind, append(scope.Fields(), rn.withoutKeys(fields)...)...)
+}
+
+func (rn *run) withoutKeys(fields []any) []any {
+	keys, hidden := rn.cfg.HiddenKeys(), slices.Clone(fields)
+	for i, value := range hidden {
+		if text, ok := value.(string); ok {
+			hidden[i] = domain.HideKeysInProse(text, keys)
+		}
+	}
+	return hidden
 }
 
 func (rn *run) callModel(purpose string, req conversation.Request, call func() (conversation.Response, error)) (conversation.Response, error) {
@@ -36,11 +55,11 @@ func (rn *run) callModel(purpose string, req conversation.Request, call func() (
 		if perr, ok := errors.AsType[*conversation.ProviderError](err); ok {
 			kind = perr.Kind.String()
 		}
-		rn.deps.Tracer.Trace(modelCallKind, append(append(req.Trace.Fields(), fields...), "error_kind", kind, "error", domain.HideKeysInProse(err.Error(), rn.cfg.HiddenKeys()))...)
+		rn.traceIn(req.Trace, modelCallKind, append(fields, "error_kind", kind, "error", err.Error()))
 		return resp, err
 	}
 	u := resp.Usage
-	rn.deps.Tracer.Trace(modelCallKind, append(append(req.Trace.Fields(), fields...),
+	rn.traceIn(req.Trace, modelCallKind, append(fields,
 		"response_model", resp.Model,
 		"response_id", resp.ID,
 		"request_id", resp.RequestID,
@@ -53,7 +72,7 @@ func (rn *run) callModel(purpose string, req conversation.Request, call func() (
 		"cache_write_tokens", u.CacheWrite5mTokens+u.CacheWrite1hTokens,
 		"cost_micro_usd", u.CostMicroUSD,
 		"output", contracts.Content(func() any { return domain.HideKeysInReply(resp, rn.cfg.HiddenKeys()).Message }),
-	)...)
+	))
 	return resp, err
 }
 

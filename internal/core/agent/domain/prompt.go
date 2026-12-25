@@ -74,7 +74,14 @@ func HideKeysInRequest(r conversation.Request, keys []string) conversation.Reque
 	for i, m := range r.Messages {
 		if m.Role == conversation.RoleAssistant {
 			r.Messages[i] = hideKeysInMessage(m, keys)
+			continue
 		}
+		m.Blocks = slices.Clone(m.Blocks)
+		for at := range m.Blocks {
+			result := &m.Blocks[at].ToolResult
+			result.CallID = HideKeysInProse(result.CallID, keys)
+		}
+		r.Messages[i] = m
 	}
 	return r
 }
@@ -86,6 +93,7 @@ func hideKeysInMessage(m conversation.Message, keys []string) conversation.Messa
 		if hidden := HideKeysInProse(b.Text, keys); hidden != b.Text {
 			b.Text, b.Provider = hidden, conversation.ProviderData{}
 		}
+		b.ToolCall.ID, b.ToolCall.Name = HideKeysInProse(b.ToolCall.ID, keys), HideKeysInProse(b.ToolCall.Name, keys)
 		b.ToolCall.Input = hideKeysInJSON(b.ToolCall.Input, keys)
 		b.Provider.Raw = hideKeysInJSON(b.Provider.Raw, keys)
 	}

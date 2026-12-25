@@ -74,7 +74,7 @@ Zest sends no OpenTelemetry logs or events: with `include_content = true` the sp
 
 ## What is never sent
 
-- **The API key and the ChatGPT sign-in**, in any form, and no request header Zest sends to the model.
+- **The API key and the ChatGPT sign-in**, in any form, also where a tool call's ID holds one, and no request header Zest sends to the model.
 - **The collector's headers**: they go only to the collector as headers, and `zest config show`, the logs, the journal, the trace file and error messages never show their values. Zest keeps `OTEL_EXPORTER_OTLP_HEADERS` and `OTEL_EXPORTER_OTLP_{TRACES,METRICS,LOGS}_HEADERS` out of the environment of every command it runs, as it does the API key.
 - **Content**, unless `telemetry.include_content = true`: no prompt, reply, system prompt, command, path, file content or output. Error spans carry the error's kind, never its message, since a message can hold a path.
 
