@@ -2023,6 +2023,130 @@ scenarios:
         expect:
           equal: { $.count: 1 }
 
+  - id: oa-54-other-error-shapes
+    name: "an endpoint that writes its errors in one of the other two shapes the services behind the Responses format use, a number as error.code or the text itself as error with the code beside it, is reported with its own message and the right kind, before the answer and in the middle of the stream"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/oa54-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\nmax_retries = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa54-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { status: 429, json: { error: { code: 429, message: "Too many at once for ${run.id}", metadata: {} } } }
+            - { status: 404, json: { code: not-found, error: "The model gpt-6.2-sol does not exist for ${run.id}" } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.failed
+                data: {"type":"response.failed","response":{"id":"resp_oa54","status":"failed","output":[],"error":{"code":502,"message":"Upstream went away for ${run.id}"}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.failed
+                data: {"type":"response.failed","response":{"id":"resp_oa54","status":"failed","output":[],"error":{"code":502,"message":"Upstream went away for ${run.id}"}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: number
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Meet a number for ${run.id}"], env: { ZEST_HOME: "${state}/oa54-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "rate limit (HTTP 429): Too many at once for ${run.id}" }
+      - id: text
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Meet a text for ${run.id}"], env: { ZEST_HOME: "${state}/oa54-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "(HTTP 404): The model gpt-6.2-sol does not exist for ${run.id}" }
+          excludes: { $.stderr_text: "isn't the API's error format" }
+      - id: streamed
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Meet a broken stream for ${run.id}"], env: { ZEST_HOME: "${state}/oa54-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "the stream reported an error: 502: Upstream went away for ${run.id}" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+  - id: oa-55-other-model-gets-no-reasoning
+    name: "after a switch to another OpenAI model the earlier answers go to it as plain text and calls, without the first model's encrypted reasoning, which only the model that wrote it can use"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa55-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa55-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"reasoning","id":"rs_oa55","summary":[],"encrypted_content":"enc-oa55"},{"type":"function_call","id":"fc_oa55","call_id":"call_oa55","name":"read","arguments":"{\"path\":\"missing-oa55.txt\"}","status":"completed"}],"usage":{"input_tokens":1000,"output_tokens":80}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","id":"msg_oa55","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Sol looked for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.3-astra","output":[{"type":"message","id":"msg_oa55_2","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Astra went on for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1200,"output_tokens":10}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: first
+        do: zest.run
+        with: { command: openai-home, args: ["in:oa55-${run.id}", zest, --print, "Look for ${run.id}"], env: { ZEST_HOME: "${state}/oa55-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Sol looked for ${run.id}.\n" } }
+      - id: switched
+        do: zest.run
+        with: { command: openai-home, args: ["in:oa55-${run.id}", zest, --print, --continue, --model=gpt-6.3-astra, "Go on for ${run.id}"], env: { ZEST_HOME: "${state}/oa55-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Astra went on for ${run.id}.\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.input[2].encrypted_content": enc-oa55
+            "$.entries[2].body.model": gpt-6.3-astra
+            "$.entries[2].body.input[2].type": function_call
+            "$.entries[2].body.input[2].call_id": call_oa55
+            "$.entries[2].body.input[2].name": read
+            "$.entries[2].body.input[3].type": function_call_output
+            "$.entries[2].body.input[3].call_id": call_oa55
+            "$.entries[2].body.input[4]": { role: assistant, content: "Sol looked for ${run.id}." }
+            "$.entries[2].body.input[5].content": "Go on for ${run.id}"
+          length: { "$.entries[2].body.input": 6 }
+
 tables:
   - id: oa-07-base-url-refused
     name: an OpenAI base URL over plain http to another machine, or one that holds a user name and password, stops zest with exit 2 naming the setting before any request, blaming the config file only for its own value and the variable alone for the environment's, and the password never appears in the message

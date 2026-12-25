@@ -128,6 +128,7 @@ type wireBlock struct {
 	CallResult  string `json:"result_content,omitzero"`
 	IsError     bool   `json:"is_error,omitzero"`
 	Provider    string `json:"provider,omitzero"`
+	Model       string `json:"model,omitzero"`
 	Raw         string `json:"raw,omitzero"`
 	RawBase64   []byte `json:"raw_base64,omitzero"`
 }

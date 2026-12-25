@@ -277,7 +277,7 @@ A `usage` holds these, each left out when it is 0:
 
 A `result` is `status` (`completed`, `rejected`, `failed`, `timed_out`, `cancelled`, `not_run`, `outcome_unknown`), `not_run_reason`, `exit_code` when there is one, `truncated`, `content` (the exact text the model gets) and `is_error`.
 
-A block is `kind` (`text`, `tool_call`, `tool_result`, `opaque`), its typed fields (`text`; or `call_id`, `name` and `input`, the input's exact text, for a `tool_call`; or `call_id`, `result_content`, the result's text, and `is_error`, present only when `true`, for a `tool_result`), and `provider` with `raw`, the exact JSON text the provider sent, as a string. An `input` or `raw` that isn't valid UTF-8 is kept byte for byte as `input_base64` or `raw_base64` instead. A block without `raw` is rebuilt by the provider adapter from its typed fields.
+A block is `kind` (`text`, `tool_call`, `tool_result`, `opaque`), its typed fields (`text`; or `call_id`, `name` and `input`, the input's exact text, for a `tool_call`; or `call_id`, `result_content`, the result's text, and `is_error`, present only when `true`, for a `tool_result`), and `provider` with `raw`, the exact JSON text the provider sent, as a string, and `model`, the model that was asked, from the providers whose reasoning only that model can use. An `input` or `raw` that isn't valid UTF-8 is kept byte for byte as `input_base64` or `raw_base64` instead. A block without `raw` is rebuilt by the provider adapter from its typed fields.
 
 ## Reading and recovery
 

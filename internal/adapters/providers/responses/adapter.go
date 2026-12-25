@@ -174,7 +174,7 @@ func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string)
 	if err != nil {
 		return domain.Response{}, fmt.Errorf("encoding the compaction summary: %w", err)
 	}
-	resp.Message = domain.Message{Role: domain.RoleAssistant, Blocks: []domain.Block{{Kind: domain.BlockOpaque, Provider: domain.ProviderData{Provider: a.service.Name, Raw: raw}}}}
+	resp.Message = domain.Message{Role: domain.RoleAssistant, Blocks: []domain.Block{{Kind: domain.BlockOpaque, Provider: domain.ProviderData{Provider: a.service.Name, Model: req.Model, Raw: raw}}}}
 	resp.Stop = domain.StopReason{Kind: domain.StopCompacted, Raw: compactionMarker}
 	resp.Usage.Compactions = 1
 	resp.Summary = summary

@@ -26,6 +26,7 @@ const (
 
 type ProviderData struct {
 	Provider string
+	Model    string
 	Raw      []byte
 }
 

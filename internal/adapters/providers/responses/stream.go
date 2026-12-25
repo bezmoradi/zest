@@ -17,20 +17,13 @@ import (
 )
 
 const (
-	maxLineBytes  = 16 << 20
-	maxErrorBytes = 64 << 10
-	dataPrefix    = "data:"
-	doneMarker    = "[DONE]"
+	maxLineBytes = 16 << 20
+	dataPrefix   = "data:"
+	doneMarker   = "[DONE]"
 
-	contextLengthExceeded = "context_length_exceeded"
-	stringAboveMaxLength  = "string_above_max_length"
-	stringTooLong         = "string too long"
-	insufficientQuota     = "insufficient_quota"
-	modelNotFound         = "model_not_found"
-	modelParam            = "model"
-	webSearchItem         = "web_search_call"
-	messageItem           = "message"
-	reasoningItem         = "reasoning"
+	webSearchItem = "web_search_call"
+	messageItem   = "message"
+	reasoningItem = "reasoning"
 )
 
 type streamEvent struct {
@@ -39,7 +32,7 @@ type streamEvent struct {
 	Item     outputItem   `json:"item"`
 	Response *apiResponse `json:"response"`
 	Message  string       `json:"message"`
-	Code     string       `json:"code"`
+	Code     errorCode    `json:"code"`
 }
 
 type apiResponse struct {
@@ -83,15 +76,9 @@ type apiUsage struct {
 	} `json:"output_tokens_details"`
 }
 
-type apiError struct {
-	Message string `json:"message"`
-	Type    string `json:"type"`
-	Code    string `json:"code"`
-	Param   any    `json:"param"`
-}
-
 type assembled struct {
 	service    *Service
+	asked      string
 	model      string
 	prompt     domain.Usage
 	clean      func(id string) string
@@ -139,7 +126,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	if res.StatusCode != http.StatusOK {
 		return a.statusError(res, model, requestID, hidden)
 	}
-	asm := &assembled{service: a.service, model: model, prompt: prompt, clean: hidden.ServerID}
+	asm := &assembled{service: a.service, asked: model, model: model, prompt: prompt, clean: hidden.ServerID}
 	fail := func(pe *domain.ProviderError) attemptResult {
 		pe.RequestID = requestID
 		pe.StreamStarted = true
@@ -269,81 +256,14 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 		s.terminal, s.result = event.Type, event.Response
 		if event.Type == "response.failed" {
 			if e := s.result.Error; e != nil {
-				return streamFailure(e.Code, e.Message)
+				return streamFailure(*e)
 			}
-			return streamFailure("", "the response failed")
+			return streamFailure(apiError{Message: "the response failed"})
 		}
 	case "error":
-		return streamFailure(event.Code, event.Message)
+		return streamFailure(apiError{Code: event.Code, Message: event.Message})
 	}
 	return nil
-}
-
-var kindsByCode = map[string]domain.ErrorKind{
-	contextLengthExceeded:            domain.ErrorContextOverflow,
-	stringAboveMaxLength:             domain.ErrorTooLarge,
-	insufficientQuota:                domain.ErrorBilling,
-	"billing_hard_limit_reached":     domain.ErrorBilling,
-	"rate_limit_exceeded":            domain.ErrorRateLimit,
-	"invalid_api_key":                domain.ErrorAuthentication,
-	modelNotFound:                    domain.ErrorModelUnavailable,
-	"invalid_prompt":                 domain.ErrorInvalidRequest,
-	"invalid_image":                  domain.ErrorInvalidRequest,
-	"invalid_image_format":           domain.ErrorInvalidRequest,
-	"invalid_base64_image":           domain.ErrorInvalidRequest,
-	"invalid_image_mode":             domain.ErrorInvalidRequest,
-	"image_too_large":                domain.ErrorInvalidRequest,
-	"image_too_small":                domain.ErrorInvalidRequest,
-	"image_file_too_large":           domain.ErrorInvalidRequest,
-	"image_parse_error":              domain.ErrorInvalidRequest,
-	"image_content_policy_violation": domain.ErrorInvalidRequest,
-	"unsupported_image_media_type":   domain.ErrorInvalidRequest,
-	"empty_image_file":               domain.ErrorInvalidRequest,
-}
-
-func streamFailure(code string, message string) *domain.ProviderError {
-	kind, named := kindsByCode[code]
-	switch {
-	case named:
-	case tooLong(code, message):
-		kind = domain.ErrorTooLarge
-	default:
-		kind = domain.ErrorServer
-	}
-	reason := strings.TrimSpace(message)
-	switch {
-	case reason == "" && code == "":
-		reason = "no reason given"
-	case reason == "":
-		reason = code
-	case code != "":
-		reason = code + ": " + reason
-	}
-	said := "the stream reported an error: " + reason
-	if kind == domain.ErrorBilling {
-		said = wire.BillingProblem(said)
-	}
-	return &domain.ProviderError{Kind: kind, Message: said}
-}
-
-func cannotPay(status int, e apiError) bool {
-	return status == http.StatusPaymentRequired || e.Type == insufficientQuota || kindsByCode[e.Code] == domain.ErrorBilling
-}
-
-func missingModel(status int, e apiError, model string) bool {
-	switch {
-	case e.Code == modelNotFound:
-		return true
-	case status != http.StatusNotFound:
-		return false
-	case e.Param != nil:
-		return e.Param == modelParam
-	}
-	return wire.NamesModel(e.Message, model)
-}
-
-func tooLong(code, message string) bool {
-	return code == stringAboveMaxLength || strings.Contains(message, stringTooLong)
 }
 
 func (s *assembled) response(requestID string) (domain.Response, error) {
@@ -356,7 +276,7 @@ func (s *assembled) response(requestID string) (domain.Response, error) {
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return domain.Response{}, fmt.Errorf("decoding a response item: %w", err)
 		}
-		provider := domain.ProviderData{Provider: s.service.Name, Raw: raw}
+		provider := domain.ProviderData{Provider: s.service.Name, Model: s.asked, Raw: raw}
 		switch item.Type {
 		case reasoningItem:
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
@@ -473,60 +393,4 @@ type apiKey interface {
 
 func (a *Adapter) keysBeside(key apiKey) wire.KeyHider {
 	return wire.NewKeyHider(a.hideKeys, key.String())
-}
-
-func (a *Adapter) statusError(res *http.Response, model, requestID string, hidden wire.KeyHider) attemptResult {
-	raw, readErr := wire.ReadBody(res.Body, maxErrorBytes)
-	var body struct {
-		Error apiError `json:"error"`
-	}
-	status := res.StatusCode
-	message := http.StatusText(status)
-	switch {
-	case readErr != nil:
-		message += fmt.Sprintf(" (reading the error body failed: %v)", readErr)
-	case json.Unmarshal(raw, &body) == nil && body.Error.Message != "":
-		message = body.Error.Message
-	case len(raw) > 0:
-		message += wire.ForeignBodyNote(raw, hidden, a.sanitizer.Sanitize)
-	}
-	pe := &domain.ProviderError{Status: status, RequestID: requestID, Message: message, CustomEndpoint: a.custom}
-	retry := false
-	switch {
-	case status < 400:
-		pe.Kind, pe.Message = domain.ErrorMalformedStream, wire.UnexpectedStatus(res, hidden, a.sanitizer.Sanitize)
-	case status == http.StatusUnauthorized:
-		pe.Kind, pe.Message = domain.ErrorAuthentication, "the API refused the API key"
-	case (status == http.StatusBadRequest || cannotPay(status, body.Error)) && wire.SaysCreditTooLow(body.Error.Message):
-		pe.Kind, pe.Message = domain.ErrorBilling, wire.CreditTooLow
-	case cannotPay(status, body.Error):
-		pe.Kind, pe.Message = domain.ErrorBilling, wire.BillingProblem(message)
-	case missingModel(status, body.Error, model):
-		pe.Kind = domain.ErrorModelUnavailable
-	case status == http.StatusForbidden:
-		pe.Kind = domain.ErrorPermission
-	case status == http.StatusNotFound:
-		pe.Kind = domain.ErrorNotFound
-	case status == http.StatusRequestEntityTooLarge:
-		pe.Kind = domain.ErrorTooLarge
-	case body.Error.Code == contextLengthExceeded:
-		pe.Kind = domain.ErrorContextOverflow
-	case status == http.StatusBadRequest && tooLong(body.Error.Code, body.Error.Message):
-		pe.Kind = domain.ErrorTooLarge
-	case status == http.StatusTooManyRequests:
-		pe.Kind, retry = domain.ErrorRateLimit, true
-	case status == http.StatusConflict:
-		pe.Kind, retry = domain.ErrorConflict, true
-	case status == http.StatusRequestTimeout || status >= 500:
-		pe.Kind, retry = domain.ErrorServer, true
-	default:
-		pe.Kind = domain.ErrorInvalidRequest
-	}
-	switch res.Header.Get("x-should-retry") {
-	case "true":
-		retry = true
-	case "false":
-		retry = false
-	}
-	return attemptResult{err: pe, retry: retry, wait: wire.RetryAfter(res.Header)}
 }

@@ -675,7 +675,7 @@ func encodeAssistant(w *wireEntry, a domain.Assistant) error {
 		if !ok {
 			return fmt.Errorf("unknown block kind %d", b.Kind)
 		}
-		wb := wireBlock{Kind: kind, Text: b.Text, Provider: b.Provider.Provider}
+		wb := wireBlock{Kind: kind, Text: b.Text, Provider: b.Provider.Provider, Model: b.Provider.Model}
 		switch b.Kind {
 		case conversation.BlockToolCall:
 			wb.CallID, wb.Name = b.ToolCall.ID, b.ToolCall.Name
@@ -1145,7 +1145,7 @@ func decodeAssistant(w wireEntry) (domain.Assistant, error) {
 		if !ok {
 			return domain.Assistant{}, fmt.Errorf("unknown block kind %q", wb.Kind)
 		}
-		b := conversation.Block{Kind: kind, Text: wb.Text, Provider: conversation.ProviderData{Provider: wb.Provider}}
+		b := conversation.Block{Kind: kind, Text: wb.Text, Provider: conversation.ProviderData{Provider: wb.Provider, Model: wb.Model}}
 		switch {
 		case wb.Raw != "":
 			b.Provider.Raw = []byte(wb.Raw)

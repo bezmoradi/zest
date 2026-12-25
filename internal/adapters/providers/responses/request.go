@@ -122,7 +122,7 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 	default:
 		effort = domain.NamedEffort(domain.EffortNow(req.Messages, req.Effort.Start), "")
 	}
-	input, err := s.convert(req.System, req.Messages, opts)
+	input, err := s.convert(req.Model, req.System, req.Messages, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +199,7 @@ func systemContent(system string, opts bodyOptions) any {
 	return []contentPart{{Type: "input_text", Text: system, PromptCacheBreakpoint: &cacheBreakpoint{Mode: "explicit"}}}
 }
 
-func (s *Service) convert(system string, messages []domain.Message, opts bodyOptions) ([]any, error) {
+func (s *Service) convert(model, system string, messages []domain.Message, opts bodyOptions) ([]any, error) {
 	start, summary := s.lastSummary(messages)
 	messages = messages[start+1:]
 	out := make([]any, 0, len(messages)+2+len(opts.extra))
@@ -221,7 +221,7 @@ func (s *Service) convert(system string, messages []domain.Message, opts bodyOpt
 			}
 			out = append(out, converted...)
 		case domain.RoleAssistant:
-			out = s.appendAssistant(out, m)
+			out = s.appendAssistant(out, model, m)
 		default:
 			return nil, fmt.Errorf("a message has an unknown role %d", m.Role)
 		}
@@ -281,13 +281,13 @@ func saysNothing(b domain.Block) bool {
 	return json.Unmarshal(b.Provider.Raw, &item) == nil && (item.Type == reasoningItem || item.Type == messageItem)
 }
 
-func (s *Service) appendAssistant(out []any, m domain.Message) []any {
+func (s *Service) appendAssistant(out []any, model string, m domain.Message) []any {
 	blocks := m.Blocks
 	for len(blocks) > 0 && saysNothing(blocks[len(blocks)-1]) {
 		blocks = blocks[:len(blocks)-1]
 	}
 	for _, b := range blocks {
-		if b.Provider.Provider == s.Name && len(b.Provider.Raw) > 0 {
+		if b.Provider.Provider == s.Name && b.Provider.Model == model && len(b.Provider.Raw) > 0 {
 			out = append(out, jsontext.Value(b.Provider.Raw))
 			continue
 		}
