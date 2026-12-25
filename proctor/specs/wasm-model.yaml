@@ -93,3 +93,76 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 4 } }
+
+  - id: ext-249-model-door-without-a-cost
+    name: "the line about an extension's side request to the model ends with its cost, $0.00 when it cost a fraction of a cent, and names no amount with Ollama, which reports no cost"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ext-249-${run.id}", "x", "wasm:door-tool-model", "pin", "grants = [\"model\"]\\ntool = {}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "x_x__run", "input": {"lines": "model {\"messages\":[{\"role\":\"user\",\"text\":\"why ${run.id}\"}],\"max_tokens\":64}\n"}}}}, {"anthropic": {"text": "flaky", "usage": {"input_tokens": 812, "output_tokens": 9}}}, {"anthropic": {"text": "Classified ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: priced
+        do: zest.run
+        with: {"command": "wx-print", "args": ["ext-249-${run.id}", "project", "Classify for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stderr_text": "⚑ x asked the model: 812 input and 9 output tokens, $0.00\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 3}}
+      - id: ollama-config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ext-249-ollama-${run.id}", "x", "wasm:door-tool-model", "pin", "grants = [\"model\"]\\ntool = {}\\n\\n[provider]\\nname = \"ollama\"\\n\\n[provider.ollama]\\nbase_url = \"SIMULATOR/ollama/v1\"\\n\\n[model]\\nid = \"qwen:big\""]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ollama-config-there
+        do: files.read
+        with: {"root": "state", "path": "wx/ext-249-ollama-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "name = \"ollama\""}}
+      - id: ollama-answer
+        do: anthropic.respond
+        as: ollama_answers
+        with:
+          route: ollama_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"x_x__run","arguments":"{\"lines\": \"model {\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"text\\\":\\\"why ${run.id}\\\"}],\\\"max_tokens\\\":64}\\n\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"flaky"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"flaky","annotations":[]}]}],"usage":{"input_tokens":812,"output_tokens":9}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Classified ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Classified ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"ollama_mark": "$.last_seq"}
+      - id: unpriced
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Classify for ${run.id}"], "env": {"ZEST_HOME": "${state}/wx/ext-249-ollama-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stderr_text": "⚑ x asked the model: 812 input and 9 output tokens\n"}}
+      - id: ollama-requests
+        do: anthropic.received
+        with: {"after": "${ollama_mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"equal": {"$.count": 3}}

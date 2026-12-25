@@ -856,3 +856,225 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
         expect: {"equal": {"$.count": 3}, "absent": ["$.entries[1].body.tools"], "contains": {"$.entries[2].body.input[0].content": "SUMMARY of the work"}}
+
+  - id: ol-09-no-cost-of-a-helper
+    name: "with Ollama, which reports no cost, the lines that end an explore helper and a build say how long they took and no amount"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ol09-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n\n[agent]\nbuilder = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ol09-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n\n[agent]\nbuilder = true\n"
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/ol09-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ol09-${run.id}/keep.txt", "old\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "ol09-${run.id}/keep.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "old\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: ollama_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"explore","arguments":"{\"question\": \"Where is it?\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Found it."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Found it.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"function_call","id":"fc_2","call_id":"call_2","name":"build","arguments":"{\"task\": \"Change keep.txt\", \"tasks\": [{\"id\": \"1\", \"task\": \"Change keep.txt\", \"done_when\": \"it is done\"}]}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"function_call","id":"fc_3","call_id":"call_3","name":"edit","arguments":"{\"path\": \"keep.txt\", \"old_text\": \"old\\n\", \"new_text\": \"new\\n\"}","status":"completed"},{"type":"function_call","id":"fc_4","call_id":"call_4","name":"build_report","arguments":"{\"tasks\": [{\"id\": \"1\", \"status\": \"done\", \"evidence\": \"keep.txt says new\"}], \"decisions\": [], \"found\": [], \"outside_changes\": []}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Built."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Built.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"All done for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"All done for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "l09-${run.id}", "160", "50", "ol09-${run.id}", "ol09-${run.id}", "--autopilot"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: ask
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "l09-${run.id}", "Work for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "l09-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ All done for ${run.id}."]}}
+      - id: explored
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n  ↳ explore-1 answered[^\\n$]* · [0-9]+s\\n.*"}}
+      - id: built
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l09-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            "$.exit_code": 0
+          matches:
+            "$.stdout_text": "(?s).*\\n⚒ the builder finished after 1 tool call · [0-9]+s\\n  report complete\\n.*"
+          excludes:
+            "$.stdout_text": "$0"
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"equal": {"$.count": 6}}
+
+  - id: ol-10-no-cost-of-a-review
+    name: "with Ollama, which reports no cost, the running /review table has no cost column and no gap in its place, and the line that ends the review says no amount"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ol10-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ol10-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/ol10-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: init
+        do: zest.run
+        with: {"command": "git-repo", "args": ["init", "ol10-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: commit
+        do: zest.run
+        with: {"command": "git-repo", "args": ["commit", "ol10-${run.id}", "base"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: edit
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ol10-${run.id}/base.txt", "edited base\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: edit-there
+        do: files.read
+        with: {"root": "project", "path": "ol10-${run.id}/base.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "edited base\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: ollama_responses
+          answers:
+            - delay: 5s
+              headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "qwen:big", "output": [{"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Report of the reviewer for ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 100, "output_tokens": 10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "l10-${run.id}", "160", "50", "ol10-${run.id}", "ol10-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l10-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: review
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "l10-${run.id}", "/review"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: review-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "l10-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: running
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l10-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n  • adversarial reviewer  [0-9]+s  thinking\\n.*"}}
+      - id: finished
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l10-${run.id}"]}
+        eventually: { within: 60s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n[✓!] review finished: [^$]*? in [0-9]+s\\n.*"}, "excludes": {"$.stdout_text": "$0"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"contains": {"$.entries[0].body.instructions": "You are part of Zest's /review"}}

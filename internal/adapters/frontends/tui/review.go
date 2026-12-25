@@ -130,10 +130,11 @@ func (m *model) reviewRowSpans(r agentdomain.ReviewRow, now time.Time, cols revi
 		mark,
 		{name, th.strong},
 		{strings.Repeat(" ", cols.name-cellWidth(name)) + reviewGap, th.plain},
-		{padLeft(agentdomain.FormatRoundedDollars(r.CostMicroUSD), cols.cost), th.muted},
-		{reviewGap, th.plain},
-		{padLeft(rowElapsed(r, now), cols.elapsed), th.muted},
 	}
+	if !m.cfg.CostUnseen {
+		parts = append(parts, span{padLeft(agentdomain.FormatRoundedDollars(r.CostMicroUSD), cols.cost), th.muted}, span{reviewGap, th.plain})
+	}
+	parts = append(parts, span{padLeft(rowElapsed(r, now), cols.elapsed), th.muted})
 	if result := r.Shown(now); result != "" {
 		parts = append(parts, span{reviewGap, th.plain}, span{m.sanitize(result), style})
 	}

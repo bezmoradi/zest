@@ -271,7 +271,7 @@ func (r ReviewReport) Summary(elapsed time.Duration, costMicroUSD int64) string 
 	case total > 0:
 		what = fmt.Sprintf("%s (%d fix now, %d your decision, %d won't fix)", CountOf(total, "finding", "findings"), fixNow, decision, wontFix)
 	}
-	return fmt.Sprintf("review finished: %s in %s, %s", what, FormatElapsed(elapsed), FormatRoundedDollars(costMicroUSD))
+	return fmt.Sprintf("review finished: %s in %s%s", what, FormatElapsed(elapsed), CostAfter(", ", costMicroUSD))
 }
 
 func (r ReviewReport) where(i int, show func(string) string) string {
