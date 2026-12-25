@@ -132,7 +132,12 @@ func (i *installedModels) from(service *responses.Service, catalogue *responses.
 		if err != nil {
 			return err
 		}
+		ctx, cancel := context.WithTimeout(ctx, modelListTimeout)
+		defer cancel()
 		models, err := adapter.Installed(ctx)
+		if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return errors.New(service.Label + " didn't answer in time")
+		}
 		if err != nil {
 			return err
 		}
@@ -154,14 +159,9 @@ func installedNotices(ctx context.Context, cfg configs.Config) []string {
 	if wiring.installed == nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, modelListTimeout)
-	defer cancel()
 	err := wiring.installed(ctx, cfg)
-	switch {
-	case err == nil:
+	if err == nil {
 		return nil
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		err = errors.New(wiring.label + " didn't answer in time")
 	}
 	return []string{wiring.listed() + " can't be listed: " + err.Error()}
 }

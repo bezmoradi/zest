@@ -4140,6 +4140,97 @@ scenarios:
         with: {"root": "state", "path": "keys/sg42-${run.id}/fake.log"}
         expect: {"equal": {"$.type": "file"}, "matches": {"$.text": "(?s).*(?:api path=\"/v1/models\" valid=\"yes\"\n){2}.*"}}
 
+  - id: sg-45a-key-login-and-a-silent-model-list
+    name: "with a saved ChatGPT sign-in, zest key login against a server that never answers the request for the models ends within seconds and says so"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg45a-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"", "--fail", "models-silent-later"]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: first
+        do: logins.run
+        with: {"command": "home", "args": ["sg45a-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Signed in to ChatGPT as person@example.com."}}
+      - id: again
+        do: logins.run
+        with: {"command": "home", "args": ["sg45a-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": "but Zest doesn't use the plan yet, since its models can't be listed: OpenAI didn't answer in time"}}
+      - id: asked
+        do: files.read
+        with: {"root": "state", "path": "keys/sg45a-${run.id}/fake.log"}
+        expect: {"equal": {"$.type": "file"}, "matches": {"$.text": "(?s).*(?:api path=\"/v1/models\" valid=\"yes\"\n){2}.*"}}
+
+  - id: sg-45b-provider-and-a-silent-model-list
+    name: "a change to the ChatGPT plan with /provider against a server that never answers the request for the models ends within seconds, says so and leaves the provider as it was"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg45b-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\n[provider.openrouter]\\nbase_url = \"FAKE/openrouter/v1\"", "--fail", "models-silent-later"]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: plan
+        do: logins.run
+        with: {"command": "home", "args": ["sg45b-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Signed in to ChatGPT as person@example.com."}}
+      - id: other
+        do: logins.run
+        with: {"command": "home", "args": ["sg45b-${run.id}", "zest", "config", "set", "provider.name", "openrouter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: router
+        do: logins.run
+        with: {"command": "home", "args": ["sg45b-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-login", "sg45b-${run.id}", "100", "40", "sg45b-${run.id}", "BROWSER=zest-mcp-fake browse"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg45b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task", "busy=no"]}}
+      - id: type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sg45b-${run.id}", "/provider openai"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: typed
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg45b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /provider openai\n"]}}
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg45b-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: told
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg45b-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["OpenAI didn't answer in time; nothing was written"]}}
+      - id: kept
+        do: files.read
+        with: {"root": "state", "path": "keys/sg45b-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "name = \"openrouter\""}}
+
   - id: sg-43a-chatgpt-refusal-without-a-state
     name: "a refusal without the sign-in's state, which any page could send, doesn't end the browser sign-in to chatgpt: Zest says once, in its own words, that it still waits, and the right answer then signs in"
     steps:
