@@ -77,13 +77,14 @@ func (rn *run) build(ctx context.Context, callID string, a permission.Action) do
 	fresh := start == startAfterContextLimit
 	h := &handoff{tasks: a.Handoff.List(), snapshot: func() string { return rn.projectNow(snapshotAfterChecks) }}
 	b.start(callID, rn, h)
-	before := rn.projectNow(snapshotBeforeBuild)
 	rn.setActiveBuilder(b)
+	before := rn.projectNow(snapshotBeforeBuild)
 	end := rn.runBuilder(ctx, b, task)
 	if end.Reason == domain.EndFinished && h.missing() {
 		end = rn.runBuilder(ctx, b, domain.ReportMissingPrompt(h.tasks))
 	}
 	rn.setActiveBuilder(nil)
+	b.runner.endActiveRun()
 	if h.checks != nil {
 		rn.builderChecks = h.checks
 	}
@@ -92,7 +93,7 @@ func (rn *run) build(ctx context.Context, callID string, a permission.Action) do
 	}
 	result := domain.BuildResult{Answer: b.sink.answer, End: end, Calls: b.sink.calls, Steers: b.sink.steers, Fresh: fresh, Handoff: h.result()}
 	result.Handoff.Unchanged = before != "" && rn.projectNow(snapshotAfterBuild) == before
-	rn.trace(buildReportKind, "call_id", callID, "tasks", len(result.Handoff.Tasks), "outcome", result.Handoff.Outcome(), "received", result.Handoff.Report != nil, "sent_back", result.Handoff.SentBack)
+	rn.trace(buildReportKind, "call_id", callID, "tasks", len(result.Handoff.Tasks), "outcome", result.Handoff.Outcome(), "received", result.Handoff.Report != nil, "sent_back", result.Handoff.SentBack, "unchanged", result.Handoff.Unchanged)
 	switch end.Reason {
 	case domain.EndContextLimit:
 		rn.dropBuilder()
@@ -321,6 +322,7 @@ func (b *builder) start(callID string, rn *run, h *handoff) {
 	defer br.mu.Unlock()
 	br.cfg.ParentCallID = callID
 	br.handoff = h
+	br.awaitsRun = true
 	br.cfg.Model, br.recordedModel = rn.cfg.Model, rn.cfg.Model
 	br.maxOutputTokens = rn.maxOutputTokens
 	br.lent = rn.budget

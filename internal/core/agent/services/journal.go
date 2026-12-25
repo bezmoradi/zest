@@ -178,7 +178,7 @@ func recordedReport(h *domain.HandoffReport) *session.BuildReport {
 	if h == nil {
 		return nil
 	}
-	r := &session.BuildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack}
+	r := &session.BuildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Unchanged: h.Unchanged}
 	if h.Report == nil {
 		for _, t := range h.Tasks {
 			r.Missing = append(r.Missing, t.ID)
@@ -261,7 +261,7 @@ var helperOps = map[permission.HelperOp]string{
 }
 
 func (r *Runner) discardedRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {
-	e := keptRecord(domain.HideKeysInReply(resp, r.cfg.HiddenKeys))
+	e := keptRecord(domain.HideKeysInReply(resp, r.cfg.HiddenKeys()))
 	e.Assistant.Kept, e.Assistant.Discard = false, reason
 	return e
 }

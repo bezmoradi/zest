@@ -51,15 +51,19 @@ func (s Spot) contentsHold(name string, args []string, call Call) string {
 	return s.writesHold(slices.Values(written), call)
 }
 
-func (s Spot) hiddenIn(source string, kept []string, call Call) []string {
-	var out []string
-	folders := slices.DeleteFunc(call.paths(s.Root, source), func(folder string) bool {
+func (s Spot) foldersAt(source string, call Call) []string {
+	return slices.DeleteFunc(call.paths(s.Root, source), func(folder string) bool {
 		if s.IsFolder == nil || strings.ContainsAny(folder, GlobChars) {
 			return s.IsFolder == nil
 		}
 		real, ok := s.RealPath(folder)
 		return !ok || !s.IsFolder(real)
 	})
+}
+
+func (s Spot) hiddenIn(source string, kept []string, call Call) []string {
+	var out []string
+	folders := s.foldersAt(source, call)
 	if call.AfterCd && len(folders) > 1 && !filepath.IsAbs(source) {
 		folders = folders[1:]
 	}

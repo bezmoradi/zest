@@ -18,6 +18,9 @@ const (
 	readonlyCommand = "readonly"
 	coprocDefault   = "COPROC"
 	homeVariable    = "HOME"
+	workingFolder   = "PWD"
+	fieldSeparators = "IFS"
+	usualSeparators = " \t\n"
 	anyOpenFile     = "{"
 	standardIn      = "0"
 	anyPattern      = "*"
@@ -69,6 +72,11 @@ type statement struct {
 	stdin domain.Origin
 }
 
+type unreadLines struct {
+	rest  string
+	known bool
+}
+
 type feeding struct {
 	stage *syntax.Stmt
 	from  [][]string
@@ -83,6 +91,7 @@ type printing struct {
 type walker struct {
 	effort    *domain.Effort
 	script    domain.Script
+	root      string
 	text      string
 	home      string
 	homeSet   bool
@@ -91,6 +100,7 @@ type walker struct {
 	writes    []domain.Write
 	traps     []trap
 	current   statement
+	lines     unreadLines
 	fed       feeding
 	feed      [][]string
 	listed    []domain.Listed
@@ -145,9 +155,9 @@ type walker struct {
 	reading   map[string]bool
 }
 
-func newWalker(effort *domain.Effort, script domain.Script, home string, homeSet bool) *walker {
+func newWalker(effort *domain.Effort, script domain.Script, root, home string, homeSet bool) *walker {
 	return &walker{
-		effort: effort, script: script, home: home, homeSet: homeSet, values: script.Values.Over(), takers: map[string][]string{}, changed: map[string]bool{},
+		effort: effort, script: script, root: root, home: home, homeSet: homeSet, values: script.Values.Over(), takers: map[string][]string{}, changed: map[string]bool{},
 		temps: map[string]tempSetting{}, spoiled: map[string]bool{}, filled: map[string]bool{}, copied: map[string][]string{}, locals: map[string]bool{},
 		keepsTraps: script.KeepsTraps, globs: script.Globs, listed: slices.Clone(script.Listed), functions: script.Functions.Over(), aliases: (*domain.Definitions)(nil).Over(), files: map[string]*syntax.File{},
 	}
@@ -187,7 +197,10 @@ func (w *walker) replacedUnused(file *syntax.File, text string) map[*syntax.Func
 func (w *walker) pass(file *syntax.File) {
 	w.text, w.homeKnown, w.place, w.depth, w.lastStaysIn = w.script.Text, w.homeSet, w.script.Place, w.script.Depth, w.script.LastStaysIn
 	w.calls, w.writes, w.certain, w.onSuccess, w.entered = nil, nil, "", "", map[string]bool{}
-	w.given, w.running, w.scoped = w.script.Given, map[string]bool{}, nil
+	w.given, w.running, w.scoped, w.lines = w.script.Given, map[string]bool{}, nil, linesIn(w.script.Stdin)
+	if w.script.WrittenOut && !w.place.AfterCd {
+		w.given = w.given.With(workingFolder, []string{w.root})
+	}
 	w.visited, w.expanding, w.reading = map[visit]departure{}, map[string]bool{}, map[string]bool{}
 	w.printed, w.bodies, w.readers = map[printing]domain.Origin{}, map[visit]domain.Origin{}, map[*syntax.CmdSubst]bool{}
 	w.apart(func() { w.stmts(file.Stmts, w.script.Stdin) })
@@ -335,7 +348,7 @@ func (w *walker) stmt(s *syntax.Stmt, stdin domain.Origin) {
 }
 
 func (w *walker) inPlace(s *syntax.Stmt, stdin domain.Origin) {
-	outer, refed, feed := w.current, w.refed, w.feed
+	outer, refed, feed, lines, ownInput := w.current, w.refed, w.feed, w.lines, false
 	w.current = statement{stmt: s, stdin: stdin}
 	for _, r := range s.Redirs {
 		w.substitutions(r)
@@ -348,6 +361,9 @@ func (w *walker) inPlace(s *syntax.Stmt, stdin domain.Origin) {
 			w.writes = append(w.writes, domain.Write{Path: w.value(r.Word), After: len(w.calls), Place: w.place, Globs: w.globs, Listed: w.reachable()})
 		}
 		input, redirects := w.redirected(r, stdin)
+		if opensInput(r) && (r.N == nil || r.N.Value == standardIn) {
+			w.lines, ownInput = linesIn(input), true
+		}
 		switch {
 		case !redirects:
 		case r.N == nil || r.N.Value == standardIn:
@@ -370,6 +386,9 @@ func (w *walker) inPlace(s *syntax.Stmt, stdin domain.Origin) {
 		w.onSuccess = w.certain
 	}
 	w.current, w.refed, w.feed = outer, refed, feed
+	if ownInput {
+		w.lines = lines
+	}
 }
 
 func (w *walker) replacesShell(cmd syntax.Command) bool {
@@ -598,8 +617,10 @@ func (w *walker) simple(cmd syntax.Command, stdin domain.Origin) {
 					maps.Copy(w.looped, outer)
 				}
 				w.maybe(func() {
-					w.stmts(c.Cond, stdin)
-					w.stmts(c.Do, stdin)
+					w.eachLine(func() {
+						w.stmts(c.Cond, stdin)
+						w.stmts(c.Do, stdin)
+					})
 				})
 			})
 		})
@@ -682,14 +703,14 @@ func (w *walker) loopValue(loop syntax.Loop) {
 }
 
 func (w *walker) pipeline(stages []*syntax.Stmt, alone bool, stdin domain.Origin) {
-	refed, fed, feed := w.refed, w.fed, w.feed
-	defer func() { w.refed, w.fed, w.feed = refed, fed, feed }()
+	refed, fed, feed, lines := w.refed, w.fed, w.feed, w.lines
+	defer func() { w.refed, w.fed, w.feed, w.lines = refed, fed, feed, lines }()
 	var from [][]string
 	for i, stage := range stages {
-		w.fed = feeding{stage: stage, from: from, alone: alone && !w.redirectsInput(stage)}
+		w.fed = feeding{stage: stage, from: from, alone: alone && !slices.ContainsFunc(stage.Redirs, opensInput)}
 		w.refed = refed || i > 0
 		if i > 0 {
-			w.feed = from
+			w.feed, w.lines = from, linesIn(stdin)
 		}
 		if i == len(stages)-1 && w.lastStaysIn {
 			w.maybe(func() { w.stmt(stage, stdin) })
@@ -712,11 +733,12 @@ func pipesErrors(c *syntax.BinaryCmd) bool {
 	})
 }
 
-func (w *walker) redirectsInput(stage *syntax.Stmt) bool {
-	return slices.ContainsFunc(stage.Redirs, func(r *syntax.Redirect) bool {
-		_, redirects := w.redirected(r, domain.Origin{})
-		return redirects || r.Op == syntax.RdrIn || r.Op == syntax.RdrInOut || r.Op == syntax.DplIn
-	})
+func opensInput(r *syntax.Redirect) bool {
+	switch r.Op {
+	case syntax.RdrIn, syntax.RdrInOut, syntax.DplIn, syntax.Hdoc, syntax.DashHdoc, syntax.WordHdoc:
+		return true
+	}
+	return false
 }
 
 func (w *walker) onlyPrints(stage *syntax.Stmt) bool {
@@ -1669,6 +1691,7 @@ func (w *walker) paramText(p *syntax.ParamExp) (string, bool) {
 	if w.homeParam(p) {
 		return w.home, true
 	}
+	w.valued = w.valued || !w.place.AfterCd && plainParam(w.written(p), workingFolder)
 	return w.valueGiven(p)
 }
 

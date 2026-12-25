@@ -87,7 +87,7 @@ func newKeyStore(ctx context.Context, cfg configs.Config, notices io.Writer) (ke
 	return store, markShown(cfg.Paths, envKeyStamp)
 }
 
-func hiddenKeys(ctx context.Context, cfg configs.Config) []string {
+func hiddenKeys(ctx context.Context, cfg configs.Config) func() []string {
 	var stores []keyports.KeyStore
 	for _, name := range providerKeyVariables(cfg) {
 		stores = append(stores, env.New(name))
@@ -102,10 +102,10 @@ func hiddenKeys(ctx context.Context, cfg configs.Config) []string {
 	}
 	var keys []string
 	for _, store := range stores {
-		if key, err := store.Load(ctx); err == nil && !slices.Contains(keys, key.Reveal()) {
+		if key, err := store.Load(ctx); err == nil {
 			keys = append(keys, key.Reveal())
 		}
 	}
 	keysRead.add(keys...)
-	return keys
+	return keysRead.all
 }

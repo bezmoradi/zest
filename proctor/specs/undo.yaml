@@ -562,7 +562,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    /undo \[yes\|overwrite\] {4}Show what undoing the last task does; /undo yes undoes it\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    /undo {16}Show what undoing the last task does; /undo yes undoes it\n.*' }
       - id: type-yes
         do: zest.run
         with: { command: tmux, args: [type, "u4-${run.id}", "/undo yes"] }

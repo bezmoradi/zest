@@ -14,14 +14,14 @@ func (r *Runner) Steer(text string) bool {
 	if strings.TrimSpace(text) == "" {
 		return false
 	}
-	text = domain.HideKeysInProse(text, r.cfg.HiddenKeys)
+	text = domain.HideKeysInProse(text, r.cfg.HiddenKeys())
 	return r.steerBuilder(text) || r.queueSteer(text)
 }
 
 func (r *Runner) queueSteer(text string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.activeRun == "" {
+	if r.activeRun == "" && !r.awaitsRun {
 		return false
 	}
 	r.steers = append(r.steers, text)

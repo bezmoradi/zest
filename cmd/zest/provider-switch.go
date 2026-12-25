@@ -56,7 +56,6 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 	if err != nil {
 		return nil, err
 	}
-	keysRead.add(hiddenKeys(ctx, cfg)...)
 	provider, err := buildProvider(cfg, keys, s.logger, tracerOf(s.trace), true)
 	if err != nil {
 		return nil, err

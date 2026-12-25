@@ -116,7 +116,7 @@ func (k *doorKeeper) Exec(ctx context.Context, scope domain.DoorScope, x domain.
 	if !use.Ran {
 		return domain.DoorExecResult{Duration: ran.Duration, Refused: &domain.DoorError{Code: use.Error, Message: use.Message}}, nil
 	}
-	keys := rn.cfg.HiddenKeys
+	keys := rn.cfg.HiddenKeys()
 	return domain.DoorExecResult{
 		ExitCode: ran.ExitCode, Duration: ran.Duration,
 		Stdout: domain.ExtensionText(ran.Stdout.Head+ran.Stdout.Tail, keys), StdoutOmitted: ran.Stdout.Omitted(),
@@ -227,7 +227,7 @@ func (k *doorKeeper) Model(ctx context.Context, scope domain.DoorScope, m domain
 		result.Refused = &domain.DoorError{Code: domain.DoorFailed, Message: err.Error()}
 		return result, nil
 	}
-	result.Text, result.Stop = domain.ExtensionText(resp.Message.Text(), rn.cfg.HiddenKeys), domain.ModelStop(resp.Stop.Kind)
+	result.Text, result.Stop = domain.ExtensionText(resp.Message.Text(), rn.cfg.HiddenKeys()), domain.ModelStop(resp.Stop.Kind)
 	return result, nil
 }
 
@@ -261,7 +261,7 @@ func (k *doorKeeper) Ask(ctx context.Context, scope domain.DoorScope, q domain.D
 	case len(answer) > domain.MaxDoorAnswerBytes:
 		return domain.DoorAnswer{Refused: &domain.DoorError{Code: domain.DoorTooLarge, Message: fmt.Sprintf("the answer is %d bytes, over %d", len(answer), domain.MaxDoorAnswerBytes)}}, nil
 	}
-	return domain.DoorAnswer{Answer: domain.ExtensionText(answer, k.rn.cfg.HiddenKeys)}, nil
+	return domain.DoorAnswer{Answer: domain.ExtensionText(answer, k.rn.cfg.HiddenKeys())}, nil
 }
 
 func (k *doorKeeper) Record(_ context.Context, scope domain.DoorScope, use domain.DoorUse) error {
@@ -274,7 +274,7 @@ func (k *doorKeeper) Record(_ context.Context, scope domain.DoorScope, use domai
 		}
 	}
 	use.Kind, use.CallID = scope.Kind, scope.CallID
-	rec := use.ForRecord(env, rn.cfg.HiddenKeys)
+	rec := use.ForRecord(env, rn.cfg.HiddenKeys())
 	if err := rn.record(session.Entry{Type: session.RecordExtensionIO, CallID: scope.CallID, Door: doorRecord(rec)}); err != nil {
 		return err
 	}

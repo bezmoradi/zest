@@ -15,12 +15,10 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
-	"github.com/bezmoradi/zest/internal/adapters/keys/env"
-	"github.com/bezmoradi/zest/internal/adapters/keys/file"
-	"github.com/bezmoradi/zest/internal/adapters/keys/keychain"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
+	keyports "github.com/bezmoradi/zest/internal/core/keys/ports"
 	keyservices "github.com/bezmoradi/zest/internal/core/keys/services"
 )
 
@@ -170,9 +168,9 @@ func saveWelcomeProvider(ctx context.Context, src configs.Sources, name string) 
 	return err
 }
 
-func welcomeKey(ctx context.Context, cfg configs.Config) tui.WelcomeKey {
+func welcomeKey(ctx context.Context, cfg configs.Config) tui.ProviderKey {
 	sources := newKeySources(cfg)
-	var key tui.WelcomeKey
+	var key tui.ProviderKey
 	if store, err := sources.selectStore(ctx, cfg); err == nil {
 		key.From = store.Describe()
 	}
@@ -181,7 +179,13 @@ func welcomeKey(ctx context.Context, cfg configs.Config) tui.WelcomeKey {
 		key.Problem = err.Error()
 		return key
 	}
-	key.Where = keyFileName
+	typed := typedProviderKey(writer, func() (configs.Config, error) { return cfg, nil })
+	typed.From = key.From
+	return typed
+}
+
+func typedProviderKey(writer keyports.KeyWriter, config func() (configs.Config, error)) tui.ProviderKey {
+	key := tui.ProviderKey{Where: keyFileName}
 	if writer.Source() == keychainSource {
 		key.Where = keychainName
 	}
@@ -190,10 +194,23 @@ func welcomeKey(ctx context.Context, cfg configs.Config) tui.WelcomeKey {
 		return err
 	}
 	key.Check = func(ctx context.Context, value string) error {
+		cfg, err := config()
+		if err != nil {
+			return err
+		}
 		return checkTypedKey(ctx, cfg, value)
 	}
-	key.Save = func(value string) error {
+	key.Save = func(ctx context.Context, value string) error {
+		cfg, err := config()
+		if err != nil {
+			return err
+		}
 		k, err := keydomain.NewKey(value)
+		if err != nil {
+			return err
+		}
+		sources := newKeySources(cfg)
+		writer, err := keyservices.Writer(sources.configured, sources.writers())
 		if err != nil {
 			return err
 		}
@@ -202,10 +219,18 @@ func welcomeKey(ctx context.Context, cfg configs.Config) tui.WelcomeKey {
 	return key
 }
 
-func checkTypedKey(ctx context.Context, cfg configs.Config, value string) error {
+func checkTypedKey(ctx context.Context, cfg configs.Config, value string) (err error) {
 	k, err := keydomain.NewKey(value)
 	if err != nil {
 		return err
+	}
+	if keysRead.add(value) && agentdomain.ShortKey(value) {
+		stopped := ctx.Err
+		defer func() {
+			if errors.Is(err, tui.ErrKeyRejected) || stopped() != nil {
+				keysRead.forget(value)
+			}
+		}()
 	}
 	provider, err := buildProvider(cfg, typedKey{key: k}, nil, nil, false)
 	if err != nil {
@@ -232,7 +257,7 @@ func (typedKey) Source() string {
 }
 
 func (typedKey) Describe() string {
-	return "the key typed on the welcome screen"
+	return "the key you typed"
 }
 
 func (t typedKey) Load(context.Context) (keydomain.Key, error) {
@@ -468,68 +493,99 @@ func (s uiSettings) SaveWeb(ctx context.Context, on bool) error {
 	return nil
 }
 
-func (s uiSettings) SaveProvider(ctx context.Context, name string) (bool, error) {
-	cfg, err := loadConfig(s.src.File)
+func (s uiSettings) withProvider(name string) (now, next configs.Config, err error) {
+	now, err = loadConfig(s.src.File)
 	if err != nil {
-		return false, err
+		return now, next, err
 	}
-	if name == cfg.Provider {
-		if _, err := configs.SetValue(ctx, s.src, providerKey, name); err != nil {
-			return false, err
-		}
-		s.sessions.markProvider(name)
-		return false, nil
+	if _, ok := providerWirings[name]; !ok {
+		return now, next, fmt.Errorf("%q isn't a provider this Zest has", name)
 	}
-	wiring, ok := providerWirings[name]
-	if !ok {
-		return false, fmt.Errorf("%q isn't a provider this Zest has", name)
+	next, err = now.WithProvider(s.src, name)
+	if err != nil || name == now.Provider {
+		return now, next, err
 	}
-	switched := cfg
-	switched.Provider = name
-	if err := cmp.Or(startableAfter(providerKey, true, switched)); err != nil {
-		return false, fmt.Errorf("%w; nothing was written", err)
+	if err := cmp.Or(startableAfter(providerKey, true, next)); err != nil {
+		return now, next, fmt.Errorf("%w; nothing was written", err)
 	}
-	facts, err := wiring.decode(cfg.User.Providers[name], os.Getenv)
-	if err != nil {
-		return false, err
-	}
-	sources := keySources{configured: facts.KeySource, file: file.New(cfg.Paths.Config, wiring.keyFile), env: env.New(facts.APIKeyEnv), keychain: keychain.New(name, facts.APIKeyEnv)}
-	if _, err := keyservices.Select(ctx, facts.KeySource, sources.stores()); err != nil {
-		if errors.Is(err, keydomain.ErrKeyMissing) {
-			return false, missingProviderKey(name, cfg.User.Model, facts)
-		}
-		return false, fmt.Errorf("%w; nothing was written", err)
-	}
-	if _, err := configs.SetValue(ctx, s.src, providerKey, name); err != nil {
-		return false, err
-	}
-	s.sessions.markProvider(name)
-	if cfg.User.Model == "" || modelOfProvider(name, cfg.User.Model) {
-		return false, nil
-	}
-	if _, err := configs.UnsetValue(ctx, s.src, modelKey); err != nil {
-		return false, err
-	}
-	return true, nil
+	return now, next, nil
 }
 
-func missingProviderKey(name, model string, facts configs.ProviderFacts) error {
-	label := providerWirings[name].label
-	steps := "run zest config set " + providerKey + " " + name
-	if model != "" && !modelOfProvider(name, model) {
-		steps += ", then zest config unset " + modelKey
+func (s uiSettings) KeyMarks(ctx context.Context) (map[string]string, error) {
+	cfg, err := loadConfig(s.src.File)
+	if err != nil {
+		return nil, err
 	}
-	steps += ", then zest key set"
-	restart := "set $" + facts.APIKeyEnv + " and start Zest again"
-	switch facts.KeySource {
-	case env.New("").Source():
-		return fmt.Errorf("no %s API key: %s; nothing was written", label, restart)
-	case file.New("", "").Source():
-		return fmt.Errorf("no %s API key in its key file: %s; nothing was written", label, steps)
-	case keychainSource:
-		return fmt.Errorf("no %s API key in the system keychain: %s; nothing was written", label, steps)
+	marks := map[string]string{}
+	for name := range providerWirings {
+		next, err := cfg.WithProvider(s.src, name)
+		if err != nil {
+			return nil, err
+		}
+		if next.KeySource == keychainSource {
+			continue
+		}
+		sources := newKeySources(next)
+		_, err = keyservices.Select(ctx, sources.configured, sources.stores())
+		switch {
+		case errors.Is(err, keydomain.ErrKeyMissing):
+			marks[name] = "no API key"
+		case err != nil:
+			marks[name] = "no usable API key"
+		}
 	}
-	return fmt.Errorf("no %s API key: %s, or %s; nothing was written", label, restart, steps)
+	return marks, nil
+}
+
+func (s uiSettings) SaveProvider(ctx context.Context, name string) (tui.ProviderSaved, error) {
+	now, next, err := s.withProvider(name)
+	if err != nil {
+		return tui.ProviderSaved{}, err
+	}
+	key, problem, err := s.keyToAsk(ctx, name, next)
+	if err != nil || key != nil {
+		return tui.ProviderSaved{Key: key, KeyProblem: problem}, err
+	}
+	if _, err := configs.SetValue(ctx, s.src, providerKey, name); err != nil {
+		return tui.ProviderSaved{}, err
+	}
+	s.sessions.markProvider(name)
+	saved := tui.ProviderSaved{Named: true}
+	if name == now.Provider || now.User.Model == "" || modelOfProvider(name, now.User.Model) {
+		return saved, nil
+	}
+	if _, err := configs.UnsetValue(ctx, s.src, modelKey); err != nil {
+		return saved, fmt.Errorf("provider.name is now %s, but model.id still names a model of %s: %w", name, providerLabel(now.Provider), err)
+	}
+	saved.ModelDropped = true
+	return saved, nil
+}
+
+func (s uiSettings) keyToAsk(ctx context.Context, name string, next configs.Config) (*tui.ProviderKey, string, error) {
+	sources := newKeySources(next)
+	_, err := keyservices.Select(ctx, sources.configured, sources.stores())
+	missing := errors.Is(err, keydomain.ErrKeyMissing)
+	switch {
+	case err == nil:
+		return nil, "", nil
+	case !missing && !errors.Is(err, keydomain.ErrKeyRefused) && !errors.Is(err, keydomain.ErrKeyInvalid):
+		return nil, "", fmt.Errorf("%w; nothing was written", err)
+	}
+	writer, noWriter := keyservices.Writer(sources.configured, sources.writers())
+	switch {
+	case noWriter != nil && missing:
+		return nil, "", fmt.Errorf("%s's API key comes only from $%s: set it and start Zest again", providerLabel(name), next.APIKeyEnv)
+	case noWriter != nil:
+		return nil, "", fmt.Errorf("%w: correct it and start Zest again", err)
+	}
+	key := typedProviderKey(writer, func() (configs.Config, error) {
+		_, latest, err := s.withProvider(name)
+		return latest, err
+	})
+	if missing {
+		return &key, "", nil
+	}
+	return &key, err.Error(), nil
 }
 
 func uiProviders() []tui.ProviderChoice {

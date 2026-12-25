@@ -1,0 +1,279 @@
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/bezmoradi/zest/internal/core/contracts"
+)
+
+const (
+	providerNameKey = "provider.name"
+	keyFieldChecks  = "checking"
+	keyFieldRefused = "%s refused this key"
+	keyFieldMaxText = 4096
+	panelKeyHint    = "Paste your %s API key and press Enter · Esc to go back"
+	panelKeyBusy    = "Esc to stop"
+	panelKeyStores  = "saving"
+	panelKeyAsked   = "the run waits for your answer; Esc shows what it asks"
+)
+
+var ErrKeyRejected = errors.New("the key was refused")
+
+type ProviderKey struct {
+	From    string
+	Problem string
+	Where   string
+	Valid   func(value string) error
+	Check   func(ctx context.Context, value string) error
+	Save    func(ctx context.Context, value string) error
+}
+
+type ProviderSaved struct {
+	Key          *ProviderKey
+	KeyProblem   string
+	Named        bool
+	ModelDropped bool
+}
+
+type keyField struct {
+	label    string
+	key      ProviderKey
+	line     lineField
+	checking bool
+	problem  string
+	clean    contracts.Sanitizer
+}
+
+type keyCheckedMsg struct {
+	field *keyField
+	value string
+	err   error
+}
+
+func newKeyField(label string, key ProviderKey, clean contracts.Sanitizer) *keyField {
+	return &keyField{label: clean.Reveal(label), key: key, clean: clean, line: lineField{hidden: true, limit: keyFieldMaxText}}
+}
+
+func (f *keyField) edit(change func(line *lineField)) {
+	if f.checking {
+		return
+	}
+	change(&f.line)
+	if f.problem != "" && f.key.Valid(strings.TrimSpace(f.line.text())) == nil {
+		f.problem = ""
+	}
+}
+
+func (f *keyField) paste(text string) {
+	f.edit(func(line *lineField) { line.insert(text) })
+}
+
+func (f *keyField) press(k tea.KeyPressMsg) {
+	f.edit(func(line *lineField) { line.key(k) })
+}
+
+func (f *keyField) blank() bool {
+	return strings.TrimSpace(f.line.text()) == ""
+}
+
+func (f *keyField) submit(ctx context.Context) tea.Cmd {
+	value := strings.TrimSpace(f.line.text())
+	f.line.set("")
+	if value == "" {
+		f.problem = "paste your API key first"
+		return nil
+	}
+	if err := f.key.Valid(value); err != nil {
+		f.fail(err)
+		return nil
+	}
+	f.problem, f.checking = "", true
+	check := f.key.Check
+	return func() tea.Msg {
+		return keyCheckedMsg{field: f, value: value, err: check(ctx, value)}
+	}
+}
+
+func (f *keyField) passed(msg keyCheckedMsg) bool {
+	if msg.field != f || !f.checking {
+		return false
+	}
+	f.checking = false
+	if errors.Is(msg.err, ErrKeyRejected) {
+		f.problem = fmt.Sprintf(keyFieldRefused, f.label)
+		return false
+	}
+	return true
+}
+
+func (f *keyField) fail(err error) {
+	f.problem = f.clean.Sanitize(err.Error())
+}
+
+func (f *keyField) view(th theme, width int) string {
+	if f.checking {
+		return th.muted.Render(keyFieldChecks)
+	}
+	return f.line.view(width, th.plain.Reverse(true))
+}
+
+type providerKeyEntry struct {
+	*keyField
+	provider string
+	stop     context.CancelFunc
+}
+
+func (m *model) saveProvider(name string) {
+	p, settings := m.panel, m.cfg.Settings
+	var saved ProviderSaved
+	m.saveInPanel(panelSaving, func(ctx context.Context) (err error) {
+		saved, err = settings.SaveProvider(ctx, name)
+		return err
+	}, func() {
+		if saved.Key != nil {
+			p.entry = &providerKeyEntry{keyField: newKeyField(m.providerLabel(name), *saved.Key, m.cfg.Sanitizer), provider: name}
+			p.entry.problem = m.sanitize(saved.KeyProblem)
+			return
+		}
+		m.panelLeft(p)
+		m.providerSaved(name, saved)
+	})
+}
+
+func (m *model) providerKeyKey(k tea.KeyPressMsg) tea.Cmd {
+	p := m.panel
+	e := p.entry
+	switch stroke := k.Keystroke(); {
+	case (stroke == "esc" || stroke == "ctrl+c") && e.checking:
+		e.stop()
+		e.keyField = newKeyField(e.label, e.key, m.cfg.Sanitizer)
+	case stroke == "esc" || stroke == "ctrl+c":
+		p.entry = nil
+	case stroke == "enter" && !e.checking:
+		ctx, stop := context.WithCancel(m.parent)
+		e.stop = stop
+		check := e.submit(ctx)
+		if check == nil {
+			stop()
+		}
+		return check
+	default:
+		e.press(k)
+	}
+	return nil
+}
+
+func (m *model) onKeyChecked(msg keyCheckedMsg) {
+	p := m.panel
+	if m.quitting || p == nil || p.entry == nil || p.entry.keyField != msg.field {
+		return
+	}
+	e := p.entry
+	e.stop()
+	if !e.passed(msg) {
+		return
+	}
+	settings, stored := m.cfg.Settings, false
+	var saved ProviderSaved
+	m.saveInPanelOr(panelSaving, func(ctx context.Context) (err error) {
+		if err := e.key.Save(ctx, msg.value); err != nil {
+			return err
+		}
+		stored = true
+		if saved, err = settings.SaveProvider(ctx, e.provider); err == nil && saved.Key != nil {
+			return errors.New("the stored key is gone again")
+		}
+		return err
+	}, func() {
+		p.entry = nil
+		m.panelLeft(p)
+		m.providerKeySaved(e, saved, msg.err)
+	}, func(err error) {
+		if !stored {
+			e.fail(err)
+			return
+		}
+		m.providerKeyStored(p, saved, err)
+	})
+}
+
+func (m *model) providerKeySaved(e *providerKeyEntry, saved ProviderSaved, unchecked error) {
+	tail := "; " + e.label + " starts with the next /new"
+	if e.provider == m.cfg.Provider {
+		tail = "; this session uses " + e.label + " already"
+	}
+	m.noteProvider(e.provider)
+	m.commitDone([]span{{e.label + " key saved", m.th.plain}, {tail + m.modelDropped(e.provider, saved), m.th.muted}})
+	if unchecked != nil {
+		m.commitWarning("Zest couldn't check the " + e.label + " key: " + m.sanitize(unchecked.Error()))
+	}
+	m.noteFileProblem()
+}
+
+func (m *model) providerKeyStored(p *settingsPanel, saved ProviderSaved, err error) {
+	e := p.entry
+	p.entry = nil
+	if saved.Named {
+		m.noteProvider(e.provider)
+	}
+	if p.kind == settingProvider {
+		m.openSetting(settingProvider)
+		p.pick = pickOf(p.choices, e.provider)
+	}
+	p.problem = e.label + " key saved, but not the switch to " + e.label + ": " + m.sanitize(err.Error())
+}
+
+func (m *model) noteProvider(name string) {
+	m.providerNext = name
+	if name == m.cfg.Provider {
+		m.providerNext = ""
+	}
+}
+
+func (m *model) providerSaved(name string, saved ProviderSaved) {
+	label := m.providerLabel(name)
+	m.noteProvider(name)
+	if name == m.cfg.Provider {
+		m.commitInfo([]span{{"provider ", m.th.muted}, {label, m.th.plain}, {savedLine(alreadyInUse), m.th.muted}})
+		return
+	}
+	m.commitDone([]span{{"provider " + label, m.th.plain}, {" " + fromNextNew + ", and " + savedForNew + m.modelDropped(name, saved), m.th.muted}})
+	m.noteFileProblem()
+}
+
+func (m *model) modelDropped(name string, saved ProviderSaved) string {
+	if !saved.ModelDropped {
+		return ""
+	}
+	return "; model.id is removed, so " + m.providerLabel(name) + "'s default model is used"
+}
+
+func (m *model) providerKeyLines() []string {
+	th, e := m.th, m.panel.entry
+	saving := m.panel.stopSaving != nil
+	hint, shown := fmt.Sprintf(panelKeyHint, e.label), e.view(th, m.width-2)
+	if saving {
+		shown = th.muted.Render(panelKeyStores)
+	}
+	if saving || e.checking {
+		hint = panelKeyBusy
+	}
+	lines := wrapSpans([]span{{settingLabels[settingProvider], th.strong}, {separator + hint, th.muted}}, m.width)
+	lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+shown)
+	if m.runAsks() {
+		lines = append(lines, wrapSpans([]span{{panelKeyAsked, th.warning}}, m.width)...)
+	}
+	if e.problem != "" {
+		lines = append(lines, problemRows(th, e.problem, m.width)...)
+	}
+	return lines
+}
+
+func (m *model) keyFieldOpen() bool {
+	return m.panel != nil && m.panel.entry != nil
+}

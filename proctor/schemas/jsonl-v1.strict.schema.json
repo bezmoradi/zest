@@ -718,6 +718,9 @@
             "sent_back": {
               "type": "boolean"
             },
+            "unchanged": {
+              "type": "boolean"
+            },
             "tasks": {
               "type": "array",
               "items": {

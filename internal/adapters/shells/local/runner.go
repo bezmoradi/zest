@@ -42,7 +42,7 @@ type Config struct {
 	Executable  string
 	SessionRoot string
 	Warn        func(ctx context.Context, message string, args ...any)
-	Secrets     []string
+	Secrets     func() []string
 	SecretMark  string
 	Escapes     hide.Escapes
 }
