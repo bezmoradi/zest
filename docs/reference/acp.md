@@ -51,10 +51,10 @@ An editor started from the Dock or a launcher doesn't read your shell's startup 
 
 `initialize` advertises two sign-in methods:
 
-- `zest-key` (type `agent`): `auth/login` with it checks that Zest has an API key for the provider in use, from the key file or the variable, or the [ChatGPT sign-in](openai.md#your-chatgpt-plan) that `key_source` names, exactly as `zest` finds it ([The API key](keys.md)). Without one it fails with `-32000` and says to run `zest acp setup`. It never opens a browser. Zest never puts the key, or any part of it, in a message.
+- `zest-key` (type `agent`): `auth/login` with it checks that Zest has an API key for the provider in use, from the key file or the variable, or the [ChatGPT sign-in](openai.md#your-chatgpt-plan) that `key_source` names, exactly as `zest` finds it ([The API key](keys.md)). Without one it fails with `-32000` and says to run `zest acp setup`. With [Ollama](ollama.md), which needs no key, it always succeeds. It never opens a browser. Zest never puts the key, or any part of it, in a message.
 - `zest-setup` (type `terminal`), only for an editor that says it can run a terminal: the editor runs `zest acp setup` in a terminal, then starts a new connection.
 
-A connection starts signed in when Zest has a key. `auth/logout` signs out only that connection: `session/new`, `session/resume` and `session/prompt` then fail with `-32000` until `auth/login`, and the key stays where it is (`zest key rm` removes it). `auth/status` reports `authenticated` or `unauthenticated`, with the key's source, never the key, and `auth/status_update` reports each change.
+A connection starts signed in when Zest has what the provider needs: a key, the ChatGPT sign-in, or nothing with Ollama. `auth/logout` signs out only that connection: `session/new`, `session/resume` and `session/prompt` then fail with `-32000` until `auth/login`, and the key or sign-in stays where it is (`zest key rm` and `zest key logout` remove them). `auth/status` reports `authenticated` or `unauthenticated`, with the key's source, never the key, and `auth/status_update` reports each change.
 
 ## Sessions
 
@@ -155,8 +155,8 @@ A dismissed request, an answer Zest doesn't recognize and a failed request all c
 
 | `configId` | Category | Values |
 |---|---|---|
-| `model` | `model` | The models Zest knows, and the session's model if it isn't one of them. |
-| `effort` | `thought_level` | `default` (the model's own), always offered, also when an effort is configured, so the editor can go back to it; then every level the provider accepts, `low`, `medium`, `high`, `xhigh` and `max`. |
+| `model` | `model` | The models Zest knows for the provider, or with Ollama and a ChatGPT plan those listed when `zest acp` started, and the session's model if it isn't one of them. |
+| `effort` | `thought_level` | `default` (the model's own), always offered, also when an effort is configured, so the editor can go back to it; then the levels Zest offers for the model, such as `low`, `medium`, `high`, `xhigh` and `max` with Anthropic ([each provider's levels](config.md#every-key)). |
 | `mode` | `mode` | `ask`, or `autopilot` ([autopilot](commands.md#autopilot)), which the home-folder guard refuses. A session starts in `autopilot` when `agent.autopilot = true` is in the [config file](config.md), unless its folder is your home folder or holds it; then it starts in `ask` with a notice that says why. |
 | `read_only` | `_read_only` | `on` with `zest acp --read-only` or `agent.read_only = true` in the config file (`--read-only=false` overrides it), or `off`; only the current value is offered, since the editor can't switch [read-only mode](commands.md#read-only-mode). In it the model can use only the tools that can't change your files or run commands, an [extension's tools](extensions.md#tool) with their changing and network doors closed among them: Zest refuses a call to any other tool, naming the mode, without a permission request. |
 
@@ -182,7 +182,7 @@ A model or effort chosen during a run applies when the run ends. They also retur
 | `-32600` | A batch, a line that isn't a JSON-RPC object, a `jsonrpc` other than `"2.0"`, an ID that isn't a string or an integer, a request with a `null` ID, a message with no ID that is neither a request, a notification nor a response, a request whose ID is that of a request still in progress, a request before `initialize`, `initialize` after another request, or a line over 16 MiB. A message with an ID but no method, `result` or `error` looks like a broken response, so it gets no answer and is only logged. |
 | `-32601` | A method Zest doesn't implement. |
 | `-32602` | Invalid parameters, a value Zest doesn't take, a relative path, a session of another folder or runner, or one another Zest process has open. |
-| `-32000` | No API key, or the connection signed out. |
+| `-32000` | No API key or ChatGPT sign-in where the provider needs one, or the connection signed out. |
 | `-32603` | Something failed inside Zest: a session or the session list couldn't be read or written, a setting couldn't be changed or saved, a skill couldn't be started, or a run ended with an error before its prompt was taken. A run that ends with an error after that ends its turn with `stopReason` `error` and the same code in the `state_update`'s `error`. |
 | `-32002` | A session that isn't open on this connection, with its ID in `data.sessionId`. |
 | `-32022` | A protocol version below 2. |
