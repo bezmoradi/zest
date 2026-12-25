@@ -106,7 +106,7 @@ When a change applies: [saved in `/settings`](commands.md#when-a-saved-setting-a
 
 ### The model of the explore helpers
 
-With Anthropic, Google Gemini and OpenAI with an API key, Zest refuses to start with an `explore.model` of another provider: `explore.model "gpt-5" isn't a model of the anthropic provider`, followed by the provider's models. The models of the other providers and of the ChatGPT plan aren't built into Zest, so there a model that doesn't exist fails only when a helper first uses it. `zest config set`, `zest config unset`, `/settings`, `zest config check` and `/reload` refuse it too, also when what changes is the provider: then unset `explore.model` first, unless the file already kept Zest from loading it. A change of any other key is written also while the file holds such a model.
+With Anthropic, Google Gemini and OpenAI with an API key, Zest refuses to start with an `explore.model` of another provider: `explore.model "gpt-5" isn't a model of the anthropic provider`, followed by the provider's models. The models of the other providers and of the ChatGPT plan aren't built into Zest, so there it refuses only a model of Anthropic, Google Gemini or OpenAI by its plain name, and any other that doesn't exist fails when a helper first uses it. `zest config set`, `zest config unset`, `/settings`, `zest config check` and `/reload` refuse it too, also when what changes is the provider: then unset `explore.model` first, unless the file already kept Zest from loading it. A change of any other key is written also while the file holds such a model.
 
 A change of `explore.model` in `/settings` applies from the next request; `/reload` names one made elsewhere as waiting for a restart of Zest, or for the `/new` that brings a new provider. It applies to explore only: [`/review`](review.md)'s reviewer and adjudicators always use the session's model. `/status` shows it.
 
@@ -228,7 +228,7 @@ The value is read by the key's type: a whole number for the token, turn, call, r
 
 **What it checks.** The new value must pass every check loading makes, the provider's included, or nothing is written and it exits 2 with the problem, as a run would show it. These keys have a check of their own:
 
-- With Anthropic, Google Gemini and OpenAI with an API key, `explore.model` must be a model of the provider the file then has, also when `provider.name` changes: `explore.model "claude-haiku-5-5" isn't a model of the openai provider, so unset explore.model first`.
+- With Anthropic, Google Gemini and OpenAI with an API key, `explore.model` must be a model of the provider the file then has, also when `provider.name` changes: `explore.model "claude-haiku-5-5" isn't a model of the openai provider, so unset explore.model first`. With another provider it must not be a built-in model of one of these three.
 - With Google Gemini, `model.max_output_tokens` must be at most 65536, and `provider.gemini.effort` a level that `model.id` and `explore.model` have, also when the model or `provider.name` changes: `gemini-4-carbon has no effort level xhigh; it takes low, medium or high`.
 - `ui.theme` must load as starting Zest loads it. A name with no theme file in the [themes folder](themes.md), or a theme file Zest can't use, is refused with the message `zest` would stop with.
 - `shell.executable` must be bash and lie outside the current folder.

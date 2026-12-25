@@ -1268,6 +1268,42 @@ scenarios:
         with: { root: state, path: "keys/cs63-${run.id}/config.toml" }
         expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
 
+  - id: cs-66-open-list-lacks-the-explore-model
+    name: "a provider with an open model list is refused too when explore.model is on another provider's built-in list: zest config set provider.name writes nothing and says to unset explore.model first, and a name that no built-in list holds goes through"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs66-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "ollama"], env: { ZEST_HOME: "${state}/keys/cs66-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: explore.model \"claude-haiku-5-5\" isn't a model of the ollama provider, so unset explore.model first; nothing was written\n" }
+      - id: unwritten
+        do: files.read
+        with: { root: state, path: "keys/cs66-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n" } }
+      - id: other-model
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs66-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"qwen3:8b\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: taken
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "ollama"], env: { ZEST_HOME: "${state}/keys/cs66-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Set provider.name = \"ollama\" in " }
+      - id: written
+        do: files.read
+        with: { root: state, path: "keys/cs66-${run.id}/config.toml" }
+        expect: { contains: { $.text: "name = \"ollama\"" } }
+
   - id: cs-61-provider-that-lacks-the-explore-model
     name: "zest config set provider.name, zest config unset provider.name and both rows of /settings that choose the provider refuse a provider that doesn't have explore.model's model, since the next start would, write nothing and say to unset explore.model first; then it works"
     steps:
