@@ -369,6 +369,9 @@ func (a *assembler) messageStart(data []byte) error {
 	a.started = true
 	a.id, a.model = a.clean(e.Message.ID), a.clean(e.Message.Model)
 	a.usage.merge(e.Message.Usage)
+	if a.onText != nil {
+		a.onText(domain.TextDelta{Begun: true})
+	}
 	return nil
 }
 

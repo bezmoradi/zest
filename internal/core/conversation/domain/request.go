@@ -92,6 +92,7 @@ type Response struct {
 }
 
 type TextDelta struct {
+	Begun   bool
 	Text    string
 	Apart   bool
 	Discard bool

@@ -126,6 +126,7 @@ type Config struct {
 	LastPolicy            *session.Policy
 	Extensions            []domain.ActiveExtension
 	NoFilters             bool
+	AnswerBegun           func()
 	Brief                 bool
 	ChangesClosed         bool
 }
@@ -802,6 +803,12 @@ func (r *Runner) emit(ev domain.Event) error {
 
 func (rn *run) emitText(d conversation.TextDelta) {
 	if rn.textErr != nil {
+		return
+	}
+	if d.Begun {
+		if rn.cfg.AnswerBegun != nil {
+			rn.cfg.AnswerBegun()
+		}
 		return
 	}
 	if d.Apart {

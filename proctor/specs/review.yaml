@@ -537,7 +537,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-46-adjudicators-all-at-once
-    name: "/review checks every Critical and High finding at once, with no cap, so with five of them the fifth adjudicator is asked and shows thinking while the other four still work, and the review finishes with all five checked"
+    name: "/review checks every Critical and High finding at once, with no cap, as soon as the first adjudicator's answer begins, so with five of them the fifth adjudicator is asked and shows thinking while the other four still work, and the review finishes with all five checked"
     steps:
       - id: init
         do: zest.run
@@ -581,7 +581,7 @@ scenarios:
         with:
           route: review_adjudicator
           answers:
-            - { delay: 6s, anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n", stream: { pause: 3s } } }
             - { delay: 6s, anthropic: { text: "HOLDS\n\nFix: untested\n" } }
             - { delay: 6s, anthropic: { text: "HOLDS\n\nFix: untested\n" } }
             - { delay: 6s, anthropic: { text: "HOLDS\n\nFix: untested\n" } }
@@ -623,7 +623,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  • adjudicator: One rv46 +\$0\.00 +[0-9]+s  thinking\n  • adjudicator: Two rv46 +\$0\.00 +[0-9]+s  thinking\n  • adjudicator: Three rv46 +\$0\.00 +[0-9]+s  thinking\n  • adjudicator: Four rv46 +\$0\.00 +[0-9]+s  thinking\n  • adjudicator: Five rv46 +\$0\.00 +[0-9]+s  thinking\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  • adjudicator: One rv46 +\$0\.00 +[0-9]+s  (?:thinking|writing)\n  • adjudicator: Two rv46 +\$0\.00 +[0-9]+s  thinking\n  • adjudicator: Three rv46 +\$0\.00 +[0-9]+s  thinking\n  • adjudicator: Four rv46 +\$0\.00 +[0-9]+s  thinking\n  • adjudicator: Five rv46 +\$0\.00 +[0-9]+s  thinking\n.*' }
           excludes: { $.stdout_text: "waiting its turn" }
       - id: all-asked-at-once
         do: anthropic.received

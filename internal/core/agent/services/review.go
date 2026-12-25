@@ -148,7 +148,7 @@ func (rn *run) review(req domain.ReviewRequest) domain.ReviewEnd {
 
 	id := rv.addRow(domain.ReviewerRow, reviewerName)
 	intake := &findingsIntake{tool: rn.deps.FindingsTool}
-	res := rv.guardedAgent(id, reviewerName, domain.ReviewerSystem(rn.deps.ReviewPrompts.Reviewer), brief, intake)
+	res := rv.guardedAgent(id, reviewerName, domain.ReviewerSystem(rn.deps.ReviewPrompts.Reviewer), brief, intake, agentTurn{})
 	res.text = intake.ownText(res.text)
 	rv.finishAgent(id, res, func(row *domain.ReviewRow) {
 		switch {
@@ -347,16 +347,16 @@ func (rv *reviewRun) usage(id int, u conversation.Usage) {
 	}
 }
 
-func (rv *reviewRun) guardedAgent(id int, asker, system, brief string, findings *findingsIntake) (res agentResult) {
+func (rv *reviewRun) guardedAgent(id int, asker, system, brief string, findings *findingsIntake, turn agentTurn) (res agentResult) {
 	defer func() {
 		if p := recover(); p != nil {
 			res = agentResult{end: domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("it crashed: %v", p)}}
 		}
 	}()
-	return rv.agent(id, asker, system, brief, findings)
+	return rv.agent(id, asker, system, brief, findings, turn)
 }
 
-func (rv *reviewRun) agent(id int, asker, system, brief string, findings *findingsIntake) agentResult {
+func (rv *reviewRun) agent(id int, asker, system, brief string, findings *findingsIntake, turn agentTurn) agentResult {
 	ctx, cancel := context.WithCancel(rv.ctx)
 	defer cancel()
 	rn := rv.rn
@@ -383,7 +383,9 @@ func (rv *reviewRun) agent(id int, asker, system, brief string, findings *findin
 		instructions: rn.deps.ReviewInstructions,
 		loaded:       rv.instructions,
 		findings:     findings,
+		answerBegun:  turn.begun,
 	})
+	rv.await(ctx, id, turn)
 	end := inner.Run(ctx, domain.Prompt{Text: brief})
 	if end.Reason == domain.EndFinished && findings.missing() {
 		findings.reminded = true
@@ -391,6 +393,22 @@ func (rv *reviewRun) agent(id int, asker, system, brief string, findings *findin
 		findings.reminderEnd = inner.Run(ctx, domain.Prompt{Text: domain.FindingsMissingPrompt()})
 	}
 	return agentResult{text: sink.answer, end: end, limits: limits}
+}
+
+type agentTurn struct {
+	after <-chan struct{}
+	begun func()
+}
+
+func (rv *reviewRun) await(ctx context.Context, id int, turn agentTurn) {
+	if turn.after == nil {
+		return
+	}
+	select {
+	case <-turn.after:
+		rv.update(id, func(row *domain.ReviewRow) { row.Doing = "thinking" })
+	case <-ctx.Done():
+	}
 }
 
 type agentResult struct {
@@ -569,14 +587,24 @@ func (rv *reviewRun) adjudicate(change domain.ReviewChange, findings []domain.Re
 			continue
 		}
 		serious[i] = rv.addRow(domain.AdjudicatorRow, "adjudicator: "+domain.OneLine(f.Title))
+		if len(serious) > 1 {
+			rv.update(serious[i], func(row *domain.ReviewRow) { row.Doing = "waiting for the first adjudicator" })
+		}
 	}
+	begun := make(chan struct{})
+	turn := agentTurn{begun: sync.OnceFunc(func() { close(begun) })}
 	for i, f := range findings {
 		id, ok := serious[i]
 		if !ok {
 			continue
 		}
+		mine := turn
+		turn = agentTurn{after: begun}
 		wg.Go(func() {
-			res := rv.guardedAgent(id, "adjudicator", domain.AdjudicatorSystem(rv.rn.deps.ReviewPrompts.Adjudicator), domain.AdjudicatorBrief(change, f, time.Now()), nil)
+			if mine.begun != nil {
+				defer mine.begun()
+			}
+			res := rv.guardedAgent(id, "adjudicator", domain.AdjudicatorSystem(rv.rn.deps.ReviewPrompts.Adjudicator), domain.AdjudicatorBrief(change, f, time.Now()), nil, mine)
 			a := domain.Adjudication{}
 			rv.finishAgent(id, res, func(row *domain.ReviewRow) {
 				a.Verdict, a.Fix = domain.AdjudicatorVerdict(res.text)

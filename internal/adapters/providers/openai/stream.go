@@ -239,6 +239,10 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 		s.model = s.clean(event.Response.Model)
 	}
 	switch event.Type {
+	case "response.output_item.added":
+		if onText != nil {
+			onText(domain.TextDelta{Begun: true})
+		}
 	case "response.output_text.delta":
 		s.deltaBytes += int64(len(event.Delta))
 		if onText != nil && event.Delta != "" {

@@ -365,10 +365,7 @@ scenarios:
         with: { command: jsonl-home, args: ["--autopilot", "Reach the limit for ${run.id}"], env: { ZEST_HOME: "${state}/r9c04-${run.id}" } }
         expect:
           equal: { $.exit_code: 4, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": limit }
-          any:
-            $.stdout_json.records:
-              type: notice
-              text: "no summary: the model's reply stopped with \"tool_use\", so it was discarded and no tool ran"
+          contains: { $.stderr_text: "no summary: the model's reply stopped with \"tool_use\", so it was discarded and no tool ran" }
           count: { $.stdout_json.records: { where: { type: action_result }, is: 1 } }
       - id: requests
         do: anthropic.received
@@ -636,3 +633,341 @@ scenarios:
             "$.entries[4].body.messages[6].content[-1].cache_control": { type: ephemeral }
           length: { "$.entries[2].body.messages[4].content": 2 }
           absent: ["$.entries[0].body.messages[0].content[-1].cache_control", "$.entries[1].body.messages[2].content[-1].cache_control", "$.entries[2].body.messages[0].content[-1].cache_control", "$.entries[2].body.messages[4].content[-1].cache_control", "$.entries[3].body.messages[2].content[-1].cache_control", "$.entries[3].body.messages[6].content[-1].cache_control", "$.entries[4].body.messages[4].content[-1].cache_control", "$.entries[5].body.messages[0].content[-1].cache_control", "$.entries[5].body.messages[1].content[-1].cache_control"]
+
+  - id: r9c-20-first-adjudicator-writes-the-cache
+    name: "with several serious findings the first adjudicator starts alone and the others say that they wait for it, so they read the instructions they share from the prompt cache; once its answer begins the others are asked and the review finishes with all checked"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "r9c20-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "r9c20-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "r9c20-${run.id}", "main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "r9c20-${run.id}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: go-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9c20-${run.id}/cmd/main.go", "package main\n\nfunc main() { println(\"r9c20 ${run.id}\") }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dockerfile
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9c20-${run.id}/Dockerfile", "FROM scratch\nCOPY r9c20 /r9c20-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "r9c20-${run.id}/Dockerfile" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Report of the adversarial reviewer r9c20.", tool_use: { name: report_findings, input: { findings: [{ title: "One r9c20", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Two r9c20", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Three r9c20", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+      - id: adjudicators
+        do: anthropic.respond
+        as: adjudicators
+        with:
+          route: review_adjudicator
+          answers:
+            - { delay: 6s, anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+        expect: { equal: { $.active: true } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "200", "60", "r9c20-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: others-wait
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  • adjudicator: One r9c20 +\$0\.00 +[0-9]+s  thinking.*\n  • adjudicator: Two r9c20 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n  • adjudicator: Three r9c20 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n.*' }
+      - id: one-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_adjudicator } }
+        expect: { equal: { $.count: 1 } }
+      - id: all-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_adjudicator } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 3 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 300ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ review finished: 3 findings (3 fix now, 0 your decision, 0 won't fix)", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: all
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/r9c20-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: r9c-21-first-adjudicator-fails
+    name: "when the first adjudicator's request fails, the others start all the same and the review finishes"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "r9c21-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "r9c21-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "r9c21-${run.id}", "main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "r9c21-${run.id}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: go-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9c21-${run.id}/cmd/main.go", "package main\n\nfunc main() { println(\"r9c21 ${run.id}\") }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dockerfile
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9c21-${run.id}/Dockerfile", "FROM scratch\nCOPY r9c21 /r9c21-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "r9c21-${run.id}/Dockerfile" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Report of the adversarial reviewer r9c21.", tool_use: { name: report_findings, input: { findings: [{ title: "One r9c21", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Two r9c21", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Three r9c21", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+      - id: adjudicators
+        do: anthropic.respond
+        as: adjudicators
+        with:
+          route: review_adjudicator
+          answers:
+            - { delay: 2s, status: 400, json: { type: error, error: { type: invalid_request_error, message: "Refused r9c21." } } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+        expect: { equal: { $.active: true } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "200", "60", "r9c21-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: others-wait
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  • adjudicator: One r9c21 +\$0\.00 +[0-9]+s  thinking.*\n  • adjudicator: Two r9c21 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n  • adjudicator: Three r9c21 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n.*' }
+      - id: all-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_adjudicator } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 3 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 300ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ review finished: 3 findings (3 fix now, 0 your decision, 0 won't fix)", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: all
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/r9c21-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: r9c-22-first-adjudicator-stopped
+    name: "when the person stops the first adjudicator before its answer begins, the others start all the same and the review finishes"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "r9c22-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "r9c22-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "r9c22-${run.id}", "main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "r9c22-${run.id}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: go-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9c22-${run.id}/cmd/main.go", "package main\n\nfunc main() { println(\"r9c22 ${run.id}\") }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dockerfile
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9c22-${run.id}/Dockerfile", "FROM scratch\nCOPY r9c22 /r9c22-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "r9c22-${run.id}/Dockerfile" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Report of the adversarial reviewer r9c22.", tool_use: { name: report_findings, input: { findings: [{ title: "One r9c22", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Two r9c22", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Three r9c22", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+      - id: adjudicators
+        do: anthropic.respond
+        as: adjudicators
+        with:
+          route: review_adjudicator
+          answers:
+            - { delay: 60s, anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+        expect: { equal: { $.active: true } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "200", "60", "r9c22-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: others-wait
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  • adjudicator: One r9c22 +\$0\.00 +[0-9]+s  thinking.*\n  • adjudicator: Two r9c22 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n  • adjudicator: Three r9c22 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n.*' }
+      - id: tab
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Tab] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stop
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [type, "s-${run.id}", x] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: all-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_adjudicator } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 3 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 300ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ review finished: 3 findings (3 fix now, 0 your decision, 0 won't fix)", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: all
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/r9c22-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
