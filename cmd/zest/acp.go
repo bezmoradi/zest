@@ -211,7 +211,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 	}
 	var models []acp.Model
 	for _, m := range wiring.models() {
-		models = append(models, acp.Model{ID: m.id, Name: m.name, Description: m.strength})
+		models = append(models, acp.Model{ID: m.ID, Name: m.Name, Description: m.Strength})
 	}
 	agent := acp.New(acp.Config{
 		In:           stdin,

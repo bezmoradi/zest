@@ -44,7 +44,7 @@ func (a *Adapter) ChecksKey(ctx context.Context) error {
 	return nil
 }
 
-func (a *Adapter) Installed(ctx context.Context) ([]ModelChoice, error) {
+func (a *Adapter) Installed(ctx context.Context) ([]wire.ModelChoice, error) {
 	if a.service.installed == nil {
 		return nil, nil
 	}

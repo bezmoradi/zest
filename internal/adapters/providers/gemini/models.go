@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -51,14 +52,8 @@ var modelTable = map[string]modelFacts{
 	flashLite: {efforts: allEfforts[:4], price: price{input: 300_000, cached: 30_000, output: 2_500_000}},
 }
 
-type ModelChoice struct {
-	ID       string
-	Name     string
-	Strength string
-}
-
-func ModelChoices() []ModelChoice {
-	return []ModelChoice{
+func ModelChoices() []wire.ModelChoice {
+	return []wire.ModelChoice{
 		{ID: carbon, Name: "Gemini 4 Carbon", Strength: "The most capable"},
 		{ID: neon, Name: "Gemini 4 Neon", Strength: "Very capable"},
 		{ID: helium, Name: "Gemini Helium", Strength: "Capable and fast"},

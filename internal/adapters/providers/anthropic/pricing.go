@@ -3,6 +3,8 @@ package anthropic
 import (
 	"math"
 	"strings"
+
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 )
 
 const microUSD = 1_000_000
@@ -90,14 +92,8 @@ func highestPrice() price {
 	return hi
 }
 
-type ModelChoice struct {
-	ID       string
-	Name     string
-	Strength string
-}
-
-func ModelChoices() []ModelChoice {
-	return []ModelChoice{
+func ModelChoices() []wire.ModelChoice {
+	return []wire.ModelChoice{
 		{ID: "claude-fable-5-2", Name: "Claude Fable 5.2", Strength: "The most capable"},
 		{ID: "claude-opus-5-6", Name: "Claude Opus 5.6", Strength: "Very capable"},
 		{ID: "claude-opus-5-5", Name: "Claude Opus 5.5", Strength: "The Opus before 5.6"},

@@ -77,7 +77,7 @@ func planModels(list []byte) ([]Model, error) {
 	return models, nil
 }
 
-func planInstalled(ctx context.Context, a *Adapter) ([]ModelChoice, error) {
+func planInstalled(ctx context.Context, a *Adapter) ([]wire.ModelChoice, error) {
 	data, err := a.modelList(ctx)
 	if err != nil {
 		return nil, err
@@ -89,16 +89,16 @@ func planInstalled(ctx context.Context, a *Adapter) ([]ModelChoice, error) {
 	if err := a.keepModels(data); err != nil {
 		return nil, err
 	}
-	var choices []ModelChoice
+	var choices []wire.ModelChoice
 	for _, m := range listed {
 		if m.Visibility != planListed {
 			continue
 		}
-		choice := ModelChoice{ID: m.Slug, Name: m.Name}
+		choice := wire.ModelChoice{ID: m.Slug, Name: m.Name}
 		if choice.Name == "" {
 			choice.Name = m.Slug
 		}
-		if at := slices.IndexFunc(OpenAI.Models, func(c ModelChoice) bool { return c.ID == m.Slug }); at >= 0 {
+		if at := slices.IndexFunc(OpenAI.Models, func(c wire.ModelChoice) bool { return c.ID == m.Slug }); at >= 0 {
 			choice.Strength = OpenAI.Models[at].Strength
 		}
 		choices = append(choices, choice)

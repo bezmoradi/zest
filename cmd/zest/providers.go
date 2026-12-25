@@ -48,7 +48,7 @@ type providerWiring struct {
 	baseURL string
 	efforts func(model string) []string
 	longest int
-	models  func() []modelChoice
+	models  func() []wire.ModelChoice
 	images  func() conversation.ImageLimits
 
 	anyListed bool
@@ -61,20 +61,14 @@ func (w providerWiring) needsKey() bool {
 	return w.keyEnv != ""
 }
 
-type modelChoice struct {
-	id       string
-	name     string
-	strength string
-}
-
 var providerWirings = map[string]providerWiring{
-	anthropic.Name:            {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, configs.DefaultModel), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: sameEfforts(anthropic.Efforts), models: anthropicModels, images: anthropic.ImageLimits},
+	anthropic.Name:            {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, configs.DefaultModel), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: sameEfforts(anthropic.Efforts), models: anthropic.ModelChoices, images: anthropic.ImageLimits},
 	responses.OpenAI.Name:     serviceWiring(responses.OpenAI, openAIKeyFile),
 	responses.OpenRouter.Name: serviceWiring(responses.OpenRouter, "openrouter-api-key"),
 	responses.Vercel.Name:     serviceWiring(responses.Vercel, "vercel-api-key"),
 	responses.Grok.Name:       serviceWiring(responses.Grok, "grok-api-key"),
 	responses.Ollama.Name:     ollamaWiring(),
-	gemini.Name:               {label: "Google Gemini", decode: providerFacts(gemini.DecodeSettings, gemini.DefaultModel), build: newGemini, keyEnv: gemini.APIKeyEnv, keyFile: "gemini-api-key", baseURL: gemini.DefaultBaseURL, efforts: gemini.EffortsOf, longest: gemini.MaxOutputTokens, models: geminiModels, images: gemini.ImageLimits},
+	gemini.Name:               {label: "Google Gemini", decode: providerFacts(gemini.DecodeSettings, gemini.DefaultModel), build: newGemini, keyEnv: gemini.APIKeyEnv, keyFile: "gemini-api-key", baseURL: gemini.DefaultBaseURL, efforts: gemini.EffortsOf, longest: gemini.MaxOutputTokens, models: gemini.ModelChoices, images: gemini.ImageLimits},
 }
 
 var chatGPTWiring = newChatGPTWiring()
@@ -88,14 +82,6 @@ func wiringOf(cfg configs.Config) providerWiring {
 
 func sameEfforts(levels []string) func(string) []string {
 	return func(string) []string { return levels }
-}
-
-func geminiModels() []modelChoice {
-	var choices []modelChoice
-	for _, c := range gemini.ModelChoices() {
-		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength})
-	}
-	return choices
 }
 
 func serviceWiring(service *responses.Service, keyFile string) providerWiring {
@@ -130,7 +116,7 @@ func ollamaWiring() providerWiring {
 		if err != nil {
 			return err
 		}
-		installed.keep(choicesOf(models))
+		installed.keep(models)
 		return nil
 	}
 	return w
@@ -148,27 +134,19 @@ func hideReadKeys() keyHider {
 
 type installedModels struct {
 	mu     sync.Mutex
-	models []modelChoice
+	models []wire.ModelChoice
 }
 
-func (i *installedModels) keep(models []modelChoice) {
+func (i *installedModels) keep(models []wire.ModelChoice) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	i.models = models
 }
 
-func (i *installedModels) choices() []modelChoice {
+func (i *installedModels) choices() []wire.ModelChoice {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	return slices.Clone(i.models)
-}
-
-func choicesOf(models []responses.ModelChoice) []modelChoice {
-	choices := make([]modelChoice, 0, len(models))
-	for _, c := range models {
-		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength})
-	}
-	return choices
 }
 
 func installedNotices(ctx context.Context, cfg configs.Config) []string {
@@ -189,8 +167,8 @@ func (w providerWiring) listed() string {
 	return "the installed models"
 }
 
-func modelsOf(service *responses.Service) func() []modelChoice {
-	return func() []modelChoice { return choicesOf(service.Models) }
+func modelsOf(service *responses.Service) func() []wire.ModelChoice {
+	return func() []wire.ModelChoice { return service.Models }
 }
 
 type settingsDecoder func(table map[string]any, getenv func(string) string) (wire.Settings, error)
@@ -244,14 +222,6 @@ func newGemini(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logg
 		return nil, err
 	}
 	return adapter, nil
-}
-
-func anthropicModels() []modelChoice {
-	var choices []modelChoice
-	for _, c := range anthropic.ModelChoices() {
-		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength})
-	}
-	return choices
 }
 
 type wiredProvider interface {

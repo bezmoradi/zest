@@ -13,6 +13,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/keys/signin"
 	"github.com/bezmoradi/zest/internal/adapters/providers/responses"
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
 )
@@ -78,7 +79,7 @@ func newChatGPTWiring() providerWiring {
 		if err != nil {
 			return err
 		}
-		listed.keep(choicesOf(models))
+		listed.keep(models)
 		return nil
 	}
 	return w
@@ -194,11 +195,11 @@ func signInToPlan(ctx context.Context, cfg configs.Config, account *signin.ChatG
 func planModel(cfg configs.Config) string {
 	models := chatGPTWiring.models()
 	for _, wanted := range []string{cfg.Model, responses.ChatGPT.DefaultModel} {
-		if slices.ContainsFunc(models, func(c modelChoice) bool { return c.id == wanted }) {
+		if slices.ContainsFunc(models, func(c wire.ModelChoice) bool { return c.ID == wanted }) {
 			return wanted
 		}
 	}
-	return models[0].id
+	return models[0].ID
 }
 
 func saveSource(ctx context.Context, src configs.Sources, model string) error {

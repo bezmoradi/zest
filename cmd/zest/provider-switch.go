@@ -8,6 +8,7 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 )
 
 type providerChange struct {
@@ -18,7 +19,7 @@ type providerChange struct {
 }
 
 func (w providerWiring) has(model string) bool {
-	return w.models != nil && slices.ContainsFunc(w.models(), func(c modelChoice) bool { return c.id == model })
+	return w.models != nil && slices.ContainsFunc(w.models(), func(c wire.ModelChoice) bool { return c.ID == model })
 }
 
 func (s *uiSessions) markProvider(name string) {

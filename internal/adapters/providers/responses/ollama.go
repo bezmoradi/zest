@@ -163,7 +163,7 @@ type ollamaListed struct {
 	Capabilities []string `json:"capabilities"`
 }
 
-func ollamaInstalled(ctx context.Context, a *Adapter) ([]ModelChoice, error) {
+func ollamaInstalled(ctx context.Context, a *Adapter) ([]wire.ModelChoice, error) {
 	ctx, cancel := a.answerWithin(ctx, ollamaCallTimeout)
 	defer cancel()
 	var list struct {
@@ -175,14 +175,14 @@ func ollamaInstalled(ctx context.Context, a *Adapter) ([]ModelChoice, error) {
 	slices.SortFunc(list.Models, func(a, b ollamaListed) int {
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	})
-	var here, cloud []ModelChoice
+	var here, cloud []wire.ModelChoice
 	for _, m := range list.Models {
 		switch {
 		case len(m.Capabilities) > 0 && !slices.Contains(m.Capabilities, ollamaTools):
 		case m.RemoteHost != "":
-			cloud = append(cloud, ModelChoice{ID: m.Name, Name: m.Name, Strength: "Runs in Ollama's cloud: prompts leave this computer"})
+			cloud = append(cloud, wire.ModelChoice{ID: m.Name, Name: m.Name, Strength: "Runs in Ollama's cloud: prompts leave this computer"})
 		default:
-			here = append(here, ModelChoice{ID: m.Name, Name: m.Name, Strength: fmt.Sprintf("Runs on this computer, %.1f GB", float64(m.Size)/bytesPerGB)})
+			here = append(here, wire.ModelChoice{ID: m.Name, Name: m.Name, Strength: fmt.Sprintf("Runs on this computer, %.1f GB", float64(m.Size)/bytesPerGB)})
 		}
 	}
 	if len(here)+len(cloud) == 0 {
