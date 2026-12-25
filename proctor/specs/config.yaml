@@ -136,7 +136,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent: ["$.entries[1].body.tool_choice"]
 
   - id: cfg-04-max-tool-calls
     name: agent.max_tool_calls from the config gives every call past it one not-run (limit) result, then gets the model's summary from one request that allows no tool, names max_tool_calls in run_end and exits 4
@@ -185,7 +186,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent: ["$.entries[1].body.tool_choice"]
 
   - id: cfg-05-cost-budget
     name: agent.max_run_cost_usd from the config is the run's budget, so a reply costing more than it runs no call, the model's summary comes from one request that allows no tool, and the run ends at max_run_cost_usd with exit 4
@@ -236,7 +238,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent: ["$.entries[1].body.tool_choice"]
 
   - id: cfg-06-cost-off
     name: agent.max_run_cost_usd = 0 turns the spending limit off, so a reply that costs far more than $20 doesn't stop the run, and zest config show says the limit is off

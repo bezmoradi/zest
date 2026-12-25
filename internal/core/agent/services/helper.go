@@ -24,6 +24,7 @@ type helperRun struct {
 	loaded       domain.Instructions
 	filters      bool
 	findings     *findingsIntake
+	answerBegun  func()
 }
 
 func (rn *run) helper(h helperRun) *Runner {
@@ -67,6 +68,8 @@ func (rn *run) helper(h helperRun) *Runner {
 		WaysOn:                rn.cfg.WaysOn.ForHelper(h.model != ""),
 		Extensions:            rn.cfg.Extensions,
 		NoFilters:             !h.filters,
+		Brief:                 true,
+		AnswerBegun:           h.answerBegun,
 		ChangesClosed:         true,
 	}
 	if rn.readOnlyRun {

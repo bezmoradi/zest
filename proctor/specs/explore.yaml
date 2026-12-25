@@ -260,10 +260,9 @@ scenarios:
           equal:
             $.count: 4
             $.unmatched: 0
-            "$.entries[2].body.tool_choice": { type: none }
-            "$.entries[3].body.tool_choice": { type: none }
           contains:
             "$.entries[3].body.messages[2].content[0].content": "Partial answer for ${run.id}."
+          absent: ["$.entries[2].body.tool_choice", "$.entries[3].body.tool_choice"]
 
   - id: ex-04-ui-and-print
     name: in the terminal UI an explore call shows one line with its question, then one with what the helper read, how long it took and its cost, never the helper's own calls as calls of their own; zest --print shows it on stderr the same way

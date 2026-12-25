@@ -138,6 +138,10 @@ func webpTooBig(width, height, size int, limits ImageLimits) error {
 	return fmt.Errorf("%s, and Zest can't scale a WebP image down: convert it to PNG or JPEG first", why)
 }
 
+func (i Image) Size() (int, int, error) {
+	return imageSize(i.MediaType, i.Data)
+}
+
 func imageSize(mediaType string, data []byte) (int, int, error) {
 	var cfg image.Config
 	var err error

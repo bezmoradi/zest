@@ -31,13 +31,16 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 	vs := readView(req.Messages)
 	withoutIt := a.compactionOff.Load()
 	auto := !withoutIt && (!a.tuning.Load().AutoCompactOff || vs.holds)
-	resp, code, err := a.sendCode(ctx, req, a.streamOptions(req, auto, vs.onDemand), a.streamBetas(auto, vs.onDemand), onText)
+	opts := a.streamOptions(req, auto, vs.onDemand)
+	resp, code, err := a.exchange(ctx, req, opts, onText)
 	var pe *domain.ProviderError
 	if err != nil && auto && !vs.onDemand && errors.As(err, &pe) && compactionRejected(pe, code) {
 		withoutIt = true
 		a.trace(req.Trace, "decision", "decision", "send again without compaction", "reason", "the API endpoint refused a request that allows compaction", "status", pe.Status)
 		a.logger.Warn(ctx, "the API endpoint refused a request that allows compaction; sending it again without", "status", pe.Status, "request_id", pe.RequestID)
-		resp, _, err = a.sendCode(ctx, req, a.streamOptions(req, false, vs.onDemand), a.streamBetas(false, vs.onDemand), onText)
+		again := a.streamOptions(req, false, vs.onDemand)
+		again.withoutCompaction, again.without = true, opts.without
+		resp, _, err = a.exchange(ctx, req, again, onText)
 		if err == nil {
 			a.compactionOff.Store(true)
 		}
@@ -60,23 +63,8 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 }
 
 func (a *Adapter) streamOptions(req domain.Request, auto, onDemand bool) bodyOptions {
-	return bodyOptions{cache: a.cache, effort: a.Effort(), compactAt: a.trigger(req.Model), autoEdit: auto && !onDemand}
-}
-
-func (a *Adapter) streamBetas(auto, onDemand bool) string {
-	var features []string
-	if auto && !onDemand {
-		features = append(features, betaCompactAuto)
-	}
-	if onDemand {
-		features = append(features, betaCompactNow)
-	}
-	return betaHeader(features...)
-}
-
-func (a *Adapter) send(ctx context.Context, req domain.Request, opts bodyOptions, betas string, onText domain.OnText) (domain.Response, error) {
-	resp, _, err := a.sendCode(ctx, req, opts, betas, onText)
-	return resp, err
+	cache := a.cacheFor(req)
+	return bodyOptions{system: cache, messages: cache, compactAt: a.trigger(req.Model), autoEdit: auto && !onDemand, without: map[string]bool{}}
 }
 
 func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOptions, betas string, onText domain.OnText) (domain.Response, string, error) {
@@ -88,9 +76,6 @@ func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOpt
 		return domain.Response{}, "", &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 	}
 	toolSwitch := toolSwitchOf(req)
-	if toolSwitch != domain.ToolsUnswitched {
-		betas += "," + betaToolChanges
-	}
 	key, err := a.keys.Load(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
@@ -200,7 +185,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 	if *asm.stopReason == "stop_sequence" {
 		a.logger.Info(ctx, "the model stopped at a stop sequence", "request_id", requestID)
 	}
-	usage := priced(pricingModel(asm, req.Model), asm.finalUsage(len(body)))
+	usage := asm.finalUsage(pricingModel(asm, req.Model), len(body))
 	usage.CostMicroUSD += asm.web.cost()
 	stop := asm.stop()
 	stop.Raw, stop.Detail = hidden.ServerID(stop.Raw), hidden.Hide(stop.Detail)
@@ -259,7 +244,7 @@ func (a *Adapter) streamFailure(ctx, reqCtx context.Context, idle bool, asm *ass
 	}
 	pe.RequestID = requestID
 	pe.StreamStarted = true
-	pe.Usage = priced(pricingModel(asm, model), asm.estimatedUsage())
+	pe.Usage = asm.estimatedUsage(pricingModel(asm, model))
 	pe.Usage.CostMicroUSD += asm.web.cost()
 	if asm.textForwarded && onText != nil {
 		onText(domain.TextDelta{Discard: true, Broken: true})

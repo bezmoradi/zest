@@ -5215,7 +5215,7 @@ scenarios:
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
 
   - id: acp-113-back-to-the-default-effort
-    name: "in an editor, choosing default for the effort takes back --effort max: the options say default and the next request asks for no effort, whether it was chosen between two runs or during one"
+    name: "in an editor, choosing default for the effort takes back --effort max: the options say default and the next message goes out with the level the model has by itself, whether it was chosen between two runs or during one, while the top of the request keeps the first level"
     steps:
       - id: state
         do: zest.run
@@ -5294,8 +5294,12 @@ scenarios:
             $.count: 4
             $.unmatched: 0
             "$.entries[0].body.output_config.effort": max
+            "$.entries[1].body.output_config.effort": max
             "$.entries[2].body.output_config.effort": max
-          absent: ["$.entries[1].body.output_config", "$.entries[3].body.output_config"]
+            "$.entries[3].body.output_config.effort": max
+            "$.entries[1].body.messages[3]": { role: system, content: [], output_config: { effort: medium } }
+            "$.entries[2].body.messages[6]": { role: system, content: [], output_config: { effort: max } }
+            "$.entries[3].body.messages[9]": { role: system, content: [], output_config: { effort: medium } }
 
   - id: sh-65-editor-keeps-half-an-answer
     name: "when the connection drops in the middle of an answer under zest acp, the editor keeps the text that came, marked (interrupted), and the next answer is a message of its own"

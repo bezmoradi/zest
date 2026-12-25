@@ -61,7 +61,8 @@ tables:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent: ["$.entries[1].body.tool_choice"]
     columns: [case, marker, stop, discard]
     rows:
       - [lsum-04-tool-use, tooluse, tool_use, unexpected_stop]
@@ -70,7 +71,7 @@ tables:
 
 scenarios:
   - id: lsum-01-turn-limit
-    name: at the turn limit Zest sends one last request that offers the same tools but allows none (tool_choice none), asking the model for a short summary in a user message of its own; JSON Lines shows the summary as the last assistant_text and the run still ends at max_turns with exit 4
+    name: at the turn limit Zest sends one last request that offers the same tools, without a tool_choice that would make the API read the conversation again at full price, asking the model for a short summary in a user message of its own; JSON Lines shows the summary as the last assistant_text and the run still ends at max_turns with exit 4
     steps:
       - id: state
         do: zest.run
@@ -116,7 +117,6 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.tool_choice": { type: none }
             "$.entries[0].body.tools[0].name": bash
             "$.entries[0].body.tools[1].name": edit
             "$.entries[0].body.tools[2].name": read
@@ -139,13 +139,13 @@ scenarios:
             "$.entries[1].body.tools[9].name": notes
             "$.entries[1].body.tools[12].name": web_search
             "$.entries[1].body.tools[13].name": web_fetch
-            "$.entries[1].body.messages[0]": { role: user, content: [{ type: text, text: "Stop after one reply lsum01 for ${run.id}" }] }
+            "$.entries[1].body.messages[0]": { role: user, content: [{ type: text, text: "Stop after one reply lsum01 for ${run.id}", cache_control: { type: ephemeral } }] }
             "$.entries[1].body.messages[1].role": assistant
             "$.entries[1].body.messages[2].role": user
             "$.entries[1].body.messages[2].content[0].type": tool_result
             "$.entries[1].body.messages[3].role": user
             "$.entries[1].body.messages[3].content[0].type": text
-          absent: ["$.entries[0].body.tool_choice"]
+          absent: ["$.entries[0].body.tool_choice", "$.entries[1].body.tool_choice"]
           length: { "$.entries[0].body.tools": 14, "$.entries[1].body.tools": 14, "$.entries[1].body.messages": 4, "$.entries[1].body.messages[3].content": 1 }
           contains:
             "$.entries[1].body.messages[3].content[0].text": ["reached a limit", "no more tools can run", "short summary", "what is done", "what to do next"]
@@ -207,7 +207,6 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.tool_choice": { type: none }
             "$.entries[1].body.messages[2].role": user
             "$.entries[1].body.messages[2].content[0].type": tool_result
             "$.entries[1].body.messages[2].content[1].type": tool_result
@@ -215,6 +214,7 @@ scenarios:
           length: { "$.entries[1].body.messages": 4 }
           contains:
             "$.entries[1].body.messages[3].content[0].text": "short summary"
+          absent: ["$.entries[1].body.tool_choice"]
 
   - id: lsum-03-cost-cap
     name: at the spending limit the summary request is still sent, so the run can go past the cap; its cost is counted in run_cost_usd and in the run_end message, and the run ends at max_run_cost_usd with exit 4
@@ -272,7 +272,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent: ["$.entries[1].body.tool_choice"]
 
   - id: lsum-12-cost-cap-under-a-cent
     name: a run stopped at a spending limit under a cent says exactly what it cost, not $0.00
@@ -328,7 +329,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent: ["$.entries[1].body.tool_choice"]
 
   - id: lsum-05-summary-request-fails
     name: when the summary request itself fails, Zest says so on stderr, sends no other request and ends the run at the original limit with exit 4, not with the request's error
@@ -526,7 +528,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent: ["$.entries[1].body.tool_choice"]
       - id: exit
         do: zest.stdin
         on: zest
@@ -621,7 +624,8 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         eventually: { within: 10s, every: 200ms }
         expect:
-          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.tool_choice": { type: none } }
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent: ["$.entries[1].body.tool_choice"]
 
   - id: lsum-10-after-output-limit-continue
     name: a turn limit reached right after a reply cut off at the output limit still gets the summary request, which follows Zest's message asking to continue and holds none of the discarded reply
@@ -670,11 +674,10 @@ scenarios:
           equal:
             $.count: 3
             $.unmatched: 0
-            "$.entries[2].body.tool_choice": { type: none }
             "$.entries[2].body.messages[0]": { role: user, content: [{ type: text, text: "Hit the turn limit lsum10 for ${run.id}" }] }
             "$.entries[2].body.messages[1].role": user
             "$.entries[2].body.messages[2].role": user
-          absent: ["$.entries[1].body.tool_choice"]
+          absent: ["$.entries[1].body.tool_choice", "$.entries[2].body.tool_choice"]
           length: { "$.entries[2].body.messages": 3 }
           contains:
             "$.entries[2].body.messages[1].content[0].text": "smaller steps"

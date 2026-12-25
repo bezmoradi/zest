@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -19,8 +20,9 @@ import (
 const (
 	requestTimeout = 60 * time.Minute
 	apiVersion     = "2026-10-21"
-	betaFeatures   = "thinking-binding-controls-2026-08-01"
 	maxRetryAfter  = 60 * time.Second
+
+	betaThinkingBinding = "thinking-binding-controls-2026-08-01"
 )
 
 type Config struct {
@@ -45,6 +47,7 @@ type Adapter struct {
 	logger        contracts.Logger
 	tuning        atomic.Pointer[wire.Tuning]
 	compactionOff atomic.Bool
+	refusedBetas  sync.Map
 	tracer        contracts.Tracer
 	sanitizer     contracts.Sanitizer
 	hideKeys      func(text string) string
@@ -101,6 +104,13 @@ func New(cfg Config) (*Adapter, error) {
 		return nil, err
 	}
 	return a, nil
+}
+
+func (a *Adapter) cacheFor(req domain.Request) cacheControl {
+	if req.Brief {
+		return cacheFiveMinutes
+	}
+	return a.cache
 }
 
 func (a *Adapter) Retune(t wire.Tuning) error {

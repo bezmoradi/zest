@@ -443,14 +443,14 @@ Some settings can also change for this session only ([Session-only or saved](#se
 | Typed | What it does |
 |---|---|
 | `/autopilot on\|off` | Turn [autopilot](#autopilot) on or off for this session. |
-| `/effort <level>` | Change the effort level from the next request: `low`, `medium`, `high`, `xhigh` or `max`. The status line shows a level you chose after the model, such as `Opus 5.6 (max)`. The model's own default is chosen on the setting's own screen. |
+| `/effort <level>` | Change the effort level from your next message: `low`, `medium`, `high`, `xhigh` or `max`. The status line shows a level you chose after the model, such as `Opus 5.6 (max)`. The model's own default is chosen on the setting's own screen. |
 | `/model <id>` | Switch the model from the next request, in the same session. Only a model the picker lists is taken. |
 | `/read-only on\|off` | Turn [read-only mode](#read-only-mode) on at once, or off after asking [Leave read-only mode?](#at-an-approval-prompt) |
 | `/theme <name>` | Switch to that theme at once ([Themes](themes.md)). |
 | `/verbosity minimal\|normal\|verbose` | How much of each tool call the conversation shows. `minimal` (the default): each command or edit on its line, and a result only when it failed. `normal`: every result line and a failed command's output. `verbose`: also the last lines of every command's output. Approvals, errors and warnings always show, and the journal and Ctrl+O always have everything. An edit's line shows its path relative to the project, its prompt the full path. |
 
 - `/effort`, `/model`, `/theme` and `/verbosity` ask whether to [save the choice](#session-only-or-saved). Choosing the value already in use asks nothing and saves it. A value that isn't one of the choices is refused at once, naming them.
-- **A new model or effort level starts the prompt cache over, so the next request costs more.**
+- **A new model starts the prompt cache over, so the next request costs more.** A new effort level doesn't, with the models `/model` lists: it goes into the conversation with your next message, and what came before stays cached. With another model, or an endpoint that refuses such a change, it starts the cache over too, and Zest says so after the first answer.
 - After `/model`, the whole conversation goes to the new model; the API leaves out what that model can't read. The switch is kept with the session, so a resumed session continues with it, and each reply is priced at the model that wrote it.
 
 ### Session-only or saved
@@ -484,7 +484,8 @@ A setting saved in `/settings` applies to the open session and to every session 
 | Autopilot | At once, to the next call Zest decides on |
 | Read-only, theme, notifications, verbosity, the other `ui.*` keys | At once; `ui.resumed_messages` with the next session you resume |
 | Builder, web search | From the next prompt |
-| Model, effort, spending limit, `explore.model`, `model.max_output_tokens`, `agent.max_turns`, `agent.max_tool_calls`, `context.*`, `max_retries` of the provider in use | From the next request |
+| Effort | From your next message |
+| Model, spending limit, `explore.model`, `model.max_output_tokens`, `agent.max_turns`, `agent.max_tool_calls`, `context.*`, `max_retries` of the provider in use | From the next request |
 | Provider, with its `api_key_env`, `key_source` and `base_url` when you switch to it | With the next `/new`, never inside a conversation |
 | `shell.*` except `shell.runner`, `read.*` | With the next `/new`, since a conversation keeps its shell and tools |
 | `api_key_env`, `key_source` and `base_url` of the provider in use, `shell.runner`, `isolate.image`, `telemetry.*` | After a restart of Zest, which sets them up as it starts |

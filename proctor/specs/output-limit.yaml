@@ -324,8 +324,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 3, $.unmatched: 0, "$.entries[2].body.tool_choice": { type: none } }
-          absent: ["$.entries[1].body.tool_choice"]
+          equal: { $.count: 3, $.unmatched: 0 }
+          absent: ["$.entries[1].body.tool_choice", "$.entries[2].body.tool_choice"]
 
   - id: ol-07-cost-limit
     name: a cut-off reply that takes the run past its spending limit isn't followed by a continue; the only request after it is the summary request that allows no tool, and the run ends at the limit with exit 4
@@ -381,8 +381,8 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.tool_choice": { type: none }
             "$.entries[1].body.messages[1].role": user
           length: { "$.entries[1].body.messages": 2 }
           contains: { "$.entries[1].body.messages[1].content[0].text": "short summary" }
           excludes: { "$.entries[1].body.messages": [smaller steps, tool_use, "ol07-${run.id}"] }
+          absent: ["$.entries[1].body.tool_choice"]

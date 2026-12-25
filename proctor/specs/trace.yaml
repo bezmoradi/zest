@@ -47,6 +47,7 @@ scenarios:
               - '"kind":"message"'
               - '"kind":"request"'
               - '"messages":["sha256:'
+              - '"messages":[{"hash":"sha256:'
               - '"max_tokens":'
               - '"kind":"response"'
               - '"first_byte_ms":'

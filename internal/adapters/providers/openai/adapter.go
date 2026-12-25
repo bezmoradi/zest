@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -49,6 +50,7 @@ type Adapter struct {
 	sanitizer contracts.Sanitizer
 	hideKeys  func(text string) string
 	custom    bool
+	refused   sync.Map
 }
 
 var _ ports.Provider = (*Adapter)(nil)
@@ -138,15 +140,10 @@ func (a *Adapter) SetEffort(level string) error {
 }
 
 func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.OnText) (domain.Response, error) {
-	body, err := buildBody(req, a.Effort(), nil, false)
-	if err != nil {
-		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
-	}
-	r, err := a.send(ctx, req, body, onText)
+	resp, err := a.exchange(ctx, req, bodyOptions{}, onText)
 	if err != nil {
 		return domain.Response{}, err
 	}
-	resp := r.resp
 	if !a.tuning.Load().AutoCompactOff {
 		resp.CompactAt = int64(a.tuning.Load().CompactAt)
 		if fits := contextWindow - int64(req.MaxOutputTokens); fits > 0 {
@@ -157,16 +154,11 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 }
 
 func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string) (domain.Response, error) {
-	prompt := wire.SummaryInstructions(compactTask, focus, compactClosing)
-	body, err := buildBody(req, a.Effort(), []inputMessage{{Role: "user", Content: prompt}}, true)
-	if err != nil {
-		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the compaction request: " + err.Error()}
-	}
-	r, err := a.send(ctx, req, body, nil)
+	extra := []inputMessage{{Role: "user", Content: wire.SummaryInstructions(compactTask, focus, compactClosing)}}
+	resp, err := a.exchange(ctx, req, bodyOptions{extra: extra, summarize: true}, nil)
 	if err != nil {
 		return domain.Response{}, err
 	}
-	resp := r.resp
 	summary := strings.TrimSpace(resp.Message.Text())
 	if resp.Stop.Kind != domain.StopFinished || wire.SaysNothing(summary) {
 		resp.Stop = domain.StopReason{Kind: domain.StopCompactionFailed, Raw: resp.Stop.Raw, Detail: "the model wrote no summary"}
@@ -189,7 +181,7 @@ type timing struct {
 	firstEvent time.Duration
 }
 
-func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, onText domain.OnText) (attemptResult, error) {
+func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, prompt domain.Usage, onText domain.OnText) (attemptResult, error) {
 	scope := req.Trace
 	key, err := a.keys.Load(ctx)
 	if err != nil {
@@ -203,7 +195,7 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, onT
 	for attempt := 1; ; attempt++ {
 		a.traceRequest(scope, attempt, body)
 		t := &timing{start: time.Now()}
-		r := a.attempt(ctx, reqCtx, req.Model, body, key, onText, t)
+		r := a.attempt(ctx, reqCtx, req.Model, body, prompt, key, onText, t)
 		took := time.Since(t.start)
 		pe := r.err
 		if pe == nil {

@@ -199,7 +199,7 @@ func (k *doorKeeper) Model(ctx context.Context, scope domain.DoorScope, m domain
 	}
 	var waitErr error
 	req := conversation.Request{
-		Model: rn.cfg.Model, System: m.System, Messages: messages, MaxOutputTokens: m.MaxTokens,
+		Model: rn.cfg.Model, System: m.System, Messages: messages, MaxOutputTokens: m.MaxTokens, Brief: true,
 		Trace: conversation.TraceScope{SessionID: rn.cfg.SessionID, RunID: rn.id, ParentCallID: scope.CallID},
 		OnWait: func(w conversation.Wait) {
 			if waitErr == nil && domain.ShowsWait(w) {
@@ -238,7 +238,7 @@ func (k *doorKeeper) countModel(u conversation.Usage) error {
 	if err := rn.recordUsage(u); err != nil {
 		return err
 	}
-	if err := rn.countUsageFor(u, doorModelPurpose); err != nil {
+	if err := rn.countAside(u, doorModelPurpose); err != nil {
 		return &outputFailure{err}
 	}
 	return nil

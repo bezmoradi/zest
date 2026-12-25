@@ -1262,7 +1262,8 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
-          equal: { $.count: 6, $.unmatched: 0, "$.entries[5].body.tool_choice": { type: none } }
+          equal: { $.count: 6, $.unmatched: 0 }
+          absent: ["$.entries[5].body.tool_choice"]
 
   - id: bg-41-no-turn-past-the-messages-limit
     name: "in the terminal UI, once a message has used exactly its limit of replies, a watched command that ends starts no turn: Zest says why, once however many of them end, leaves the other shell running, and the next message brings the model all the news with a count of its own"

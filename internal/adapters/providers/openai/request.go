@@ -31,6 +31,12 @@ type contentPart struct {
 	Text     string `json:"text,omitzero"`
 	ImageURL string `json:"image_url,omitzero"`
 	Detail   string `json:"detail,omitzero"`
+
+	PromptCacheBreakpoint *cacheBreakpoint `json:"prompt_cache_breakpoint,omitzero"`
+}
+
+type cacheBreakpoint struct {
+	Mode string `json:"mode"`
 }
 
 type functionCall struct {
@@ -62,12 +68,28 @@ type apiRequest struct {
 	Model           string     `json:"model"`
 	Input           []any      `json:"input"`
 	Tools           []any      `json:"tools,omitzero"`
-	ToolChoice      string     `json:"tool_choice,omitzero"`
+	ToolChoice      any        `json:"tool_choice,omitzero"`
 	MaxOutputTokens int        `json:"max_output_tokens"`
 	Reasoning       *reasoning `json:"reasoning,omitzero"`
 	Include         []string   `json:"include"`
 	Store           bool       `json:"store"`
 	Stream          bool       `json:"stream"`
+}
+
+type functionName struct {
+	Type string `json:"type"`
+	Name string `json:"name"`
+}
+
+type allowedTools struct {
+	Type  string         `json:"type"`
+	Mode  string         `json:"mode"`
+	Tools []functionName `json:"tools"`
+}
+
+type configurationUpdate struct {
+	Type      string    `json:"type"`
+	Reasoning reasoning `json:"reasoning"`
 }
 
 type compactionData struct {
@@ -85,18 +107,26 @@ type webSearchTool struct {
 	Type string `json:"type"`
 }
 
-func buildBody(req domain.Request, effort string, extra []inputMessage, summarize bool) ([]byte, error) {
+func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	if req.Model == "" {
 		return nil, errors.New("no model given")
 	}
 	if req.MaxOutputTokens <= 0 {
 		return nil, errors.New("the output token limit must be positive")
 	}
-	input, err := convert(req.System, req.Messages, len(extra))
+	effort := opts.effort
+	switch {
+	case req.Effort == (domain.Effort{}):
+	case opts.features[featureEffort]:
+		effort, opts.effortChanges = domain.NamedEffort(req.Effort.Top, ""), domain.EffortChanges(req.Messages, defaultEffort)
+	default:
+		effort = domain.NamedEffort(domain.EffortNow(req.Messages, req.Effort.Start), "")
+	}
+	input, err := convert(req.System, req.Messages, opts)
 	if err != nil {
 		return nil, err
 	}
-	for _, message := range extra {
+	for _, message := range opts.extra {
 		input = append(input, message)
 	}
 	body := apiRequest{
@@ -118,14 +148,26 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, summariz
 			}
 			body.Tools = append(body.Tools, apiTool{Type: "function", Name: spec.Name, Description: spec.Description, Parameters: schema})
 		}
-		if req.WebNow() {
+		restricts := opts.features[featureAllowedTools]
+		if req.WebNow() || (restricts && req.WebAtStart()) {
 			body.Tools = append(body.Tools, webSearchTool{Type: webSearchName})
 		}
-		if req.NoToolUse || summarize {
+		switch {
+		case req.NoToolUse || opts.summarize:
 			body.ToolChoice = "none"
+		case restricts && req.WebAtStart() && !req.WebNow():
+			body.ToolChoice = withoutWeb(req.Tools)
 		}
 	}
 	return json.Marshal(body)
+}
+
+func withoutWeb(tools []domain.ToolSpec) allowedTools {
+	allowed := allowedTools{Type: featureAllowedTools, Mode: "auto"}
+	for _, spec := range tools {
+		allowed.Tools = append(allowed.Tools, functionName{Type: "function", Name: spec.Name})
+	}
+	return allowed
 }
 
 func lastSummary(messages []domain.Message) (int, string) {
@@ -150,22 +192,32 @@ func summaryOf(m domain.Message) (string, bool) {
 	return "", false
 }
 
-func convert(system string, messages []domain.Message, extra int) ([]any, error) {
+func systemContent(system string, opts bodyOptions) any {
+	if !opts.features[featureBreakpoint] {
+		return system
+	}
+	return []contentPart{{Type: "input_text", Text: system, PromptCacheBreakpoint: &cacheBreakpoint{Mode: "explicit"}}}
+}
+
+func convert(system string, messages []domain.Message, opts bodyOptions) ([]any, error) {
 	start, summary := lastSummary(messages)
 	messages = messages[start+1:]
-	out := make([]any, 0, len(messages)+2+extra)
+	out := make([]any, 0, len(messages)+2+len(opts.extra))
 	if system != "" {
-		out = append(out, inputMessage{Role: "developer", Content: system})
+		out = append(out, inputMessage{Role: "developer", Content: systemContent(system, opts)})
 	}
 	if start >= 0 {
 		out = append(out, inputMessage{Role: "user", Content: summaryLead + summary})
 	}
-	for _, m := range messages {
+	for i, m := range messages {
 		switch m.Role {
 		case domain.RoleUser:
 			converted, err := userMessages(m)
 			if err != nil {
 				return nil, err
+			}
+			if level, ok := opts.effortChanges[start+1+i]; ok {
+				converted = slices.Insert(converted, len(converted)-1, any(configurationUpdate{Type: featureEffort, Reasoning: reasoning{Effort: level}}))
 			}
 			out = append(out, converted...)
 		case domain.RoleAssistant:

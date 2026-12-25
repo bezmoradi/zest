@@ -106,6 +106,7 @@ type Config struct {
 	LastActivity          time.Time
 	Forked                bool
 	ContextFrom           int
+	Effort                conversation.Effort
 	ParentCallID          string
 	NeverAsks             string
 	PendingReview         string
@@ -126,6 +127,8 @@ type Config struct {
 	LastPolicy            *session.Policy
 	Extensions            []domain.ActiveExtension
 	NoFilters             bool
+	AnswerBegun           func()
+	Brief                 bool
 	ChangesClosed         bool
 }
 
@@ -197,6 +200,9 @@ type Runner struct {
 	measuring        sync.Mutex
 	parent           *Runner
 	changedTools     *changedTools
+	effort           conversation.Effort
+	effortModel      string
+	measured         conversation.Measured
 	lent             *domain.Budget
 	worked           atomic.Bool
 	denials          int
@@ -262,6 +268,10 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		builderUndo:      cfg.BuilderUndo,
 		lastPolicy:       cfg.LastPolicy,
 		changedTools:     newChangedTools(cfg.ChangedTools),
+		effort:           conversation.Effort{Start: cmp.Or(cfg.Effort.Start, conversation.EffortDefault), Top: cfg.Effort.Top},
+	}
+	if cfg.Effort.Top != "" {
+		r.effortModel = cfg.Model
 	}
 	r.worked.Store(cfg.Worked)
 	r.reviewRan.Store(cfg.ReviewRan)
@@ -275,6 +285,7 @@ type run struct {
 	budget           *domain.Budget
 	repeats          *domain.RepeatWatch
 	maxOutputTokens  int
+	nudgePending     bool
 	noChannel        int
 	unasked          []domain.Unasked
 	checkHooks       []domain.Hook
@@ -634,6 +645,9 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		if rn.ctx.Err() != nil {
 			return conversation.Response{}, domain.CancelledEnd(), false
 		}
+		if err := rn.tellEffort(); err != nil {
+			return conversation.Response{}, journalEnd(err), false
+		}
 		req := conversation.Request{
 			Model:           rn.cfg.Model,
 			System:          rn.cfg.System,
@@ -642,7 +656,10 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			MaxOutputTokens: rn.maxOutputTokens,
 			NoToolUse:       kind == summaryRequest,
 			Web:             rn.cfg.WebDeclared,
+			Brief:           rn.cfg.Brief,
+			Effort:          rn.effortLevels(),
 			DropThinking:    rn.dropThinking,
+			Measured:        rn.measured,
 			Trace:           rn.scope(),
 			OnWait:          rn.emitWait,
 		}
@@ -653,10 +670,17 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		rn.streamed = conversation.TextParts{}
 		resp, err := rn.callModel(purpose, req, func() (conversation.Response, error) { return rn.deps.Provider.Stream(rn.ctx, req, rn.emitText) })
 		if err == nil {
+			rn.measured = conversation.Measured{Model: req.Model, Messages: len(req.Messages), Tokens: resp.Usage.Tokens() - resp.Usage.OutputTokens, At: time.Now()}
+			rn.effort, rn.effortModel = req.Effort, req.Model
 			rn.compactAt = resp.CompactAt
 			rn.budget.CountReply()
 			if err := rn.countUsage(resp.Usage); err != nil {
 				return conversation.Response{}, outputError(err), false
+			}
+			if resp.EffortResent {
+				if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: effortResentNotice}); err != nil {
+					return conversation.Response{}, outputError(err), false
+				}
 			}
 			return resp, domain.RunEnd{}, true
 		}
@@ -754,12 +778,18 @@ func (rn *run) wait(d time.Duration) bool {
 }
 
 func (rn *run) countUsage(u conversation.Usage) error {
-	return rn.countUsageFor(u, "")
+	return rn.countUsageOf(domain.Event{Usage: u})
 }
 
-func (rn *run) countUsageFor(u conversation.Usage, purpose string) error {
+func (rn *run) countAside(u conversation.Usage, purpose string) error {
+	return rn.countUsageOf(domain.Event{Usage: u, UsagePurpose: purpose, UsageAside: true})
+}
+
+func (rn *run) countUsageOf(ev domain.Event) error {
+	u := ev.Usage
 	rn.budget.AddCost(u.CostMicroUSD)
-	if err := rn.emit(domain.Event{Kind: domain.EventUsage, Usage: u, RunCostMicroUSD: rn.budget.CostMicroUSD(), UsagePurpose: purpose}); err != nil {
+	ev.Kind, ev.RunCostMicroUSD = domain.EventUsage, rn.budget.CostMicroUSD()
+	if err := rn.emit(ev); err != nil {
 		return err
 	}
 	if u.PriceAssumed && !rn.priceNoticeShown {
@@ -794,6 +824,12 @@ func (r *Runner) emit(ev domain.Event) error {
 
 func (rn *run) emitText(d conversation.TextDelta) {
 	if rn.textErr != nil {
+		return
+	}
+	if d.Begun {
+		if rn.cfg.AnswerBegun != nil {
+			rn.cfg.AnswerBegun()
+		}
 		return
 	}
 	if d.Apart {

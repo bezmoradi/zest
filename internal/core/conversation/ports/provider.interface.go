@@ -14,5 +14,6 @@ type Provider interface {
 	ContextWindow(model string) int64
 	CompactionTrigger(model string) int64
 	WebTools() []string
+	Effort() string
 	AwaitsServerTool(messages []domain.Message) bool
 }

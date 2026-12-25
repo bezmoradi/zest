@@ -233,7 +233,7 @@ func (s *exploreSink) count(ev domain.Event) error {
 		s.journalErr = err
 		return err
 	}
-	if err := rn.countUsage(ev.Usage); err != nil {
+	if err := rn.countAside(ev.Usage, ""); err != nil {
 		s.err = err
 		return err
 	}

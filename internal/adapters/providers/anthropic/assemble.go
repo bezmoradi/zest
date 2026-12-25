@@ -47,12 +47,18 @@ type apiCacheCreation struct {
 }
 
 type apiIteration struct {
-	Type                     string `json:"type"`
-	InputTokens              int64  `json:"input_tokens"`
-	OutputTokens             int64  `json:"output_tokens"`
-	CacheReadInputTokens     int64  `json:"cache_read_input_tokens"`
-	CacheCreationInputTokens int64  `json:"cache_creation_input_tokens"`
+	Type                     string            `json:"type"`
+	InputTokens              int64             `json:"input_tokens"`
+	OutputTokens             int64             `json:"output_tokens"`
+	CacheReadInputTokens     int64             `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens int64             `json:"cache_creation_input_tokens"`
+	CacheCreation            *apiCacheCreation `json:"cache_creation"`
 }
+
+const (
+	iterationMessage    = "message"
+	iterationCompaction = "compaction"
+)
 
 type apiUsage struct {
 	InputTokens              *int64            `json:"input_tokens"`
@@ -134,10 +140,36 @@ type usageState struct {
 	input, output, cacheRead, cacheCreation int64
 	write5m, write1h                        int64
 	breakdown                               bool
-	compaction                              apiIteration
-	compactions                             int64
-	reply                                   apiIteration
+	iterations                              []apiIteration
 	inputSeen, outputSeen                   bool
+}
+
+type usagePart struct {
+	input, output, cacheRead, write5m, write1h int64
+}
+
+func (p usagePart) prompt() int64 {
+	return addSaturated(addSaturated(p.input, p.cacheRead), addSaturated(p.write5m, p.write1h))
+}
+
+func (p usagePart) add(o usagePart) usagePart {
+	return usagePart{
+		input:     addSaturated(p.input, o.input),
+		output:    addSaturated(p.output, o.output),
+		cacheRead: addSaturated(p.cacheRead, o.cacheRead),
+		write5m:   addSaturated(p.write5m, o.write5m),
+		write1h:   addSaturated(p.write1h, o.write1h),
+	}
+}
+
+func (p usagePart) beyond(o usagePart) usagePart {
+	return usagePart{
+		input:     max(p.input-o.input, 0),
+		output:    max(p.output-o.output, 0),
+		cacheRead: max(p.cacheRead-o.cacheRead, 0),
+		write5m:   max(p.write5m-o.write5m, 0),
+		write1h:   max(p.write1h-o.write1h, 0),
+	}
 }
 
 func (u *usageState) merge(a *apiUsage) {
@@ -150,60 +182,94 @@ func (u *usageState) merge(a *apiUsage) {
 	setIf(&u.output, a.OutputTokens)
 	setIf(&u.cacheRead, a.CacheReadInputTokens)
 	setIf(&u.cacheCreation, a.CacheCreationInputTokens)
-	if c := a.CacheCreation; c != nil && (c.Ephemeral5m != nil || c.Ephemeral1h != nil) {
+	if c := a.CacheCreation; c.split() {
 		u.breakdown = true
 		setIf(&u.write5m, c.Ephemeral5m)
 		setIf(&u.write1h, c.Ephemeral1h)
 	}
 	if a.Iterations != nil {
-		u.compaction, u.compactions, u.reply = apiIteration{}, 0, apiIteration{}
-		for _, it := range *a.Iterations {
-			if it.Type == "message" {
-				u.reply = it
-			}
-			if it.Type != "compaction" {
-				continue
-			}
-			u.compactions++
-			u.compaction.InputTokens += max(it.InputTokens, 0)
-			u.compaction.OutputTokens += max(it.OutputTokens, 0)
-			u.compaction.CacheReadInputTokens += max(it.CacheReadInputTokens, 0)
-			u.compaction.CacheCreationInputTokens += max(it.CacheCreationInputTokens, 0)
-		}
+		u.iterations = *a.Iterations
 	}
 }
 
 func setIf(dst *int64, v *int64) {
 	if v != nil {
-		*dst = *v
+		*dst = max(*v, 0)
 	}
 }
 
-func (u *usageState) usage() domain.Usage {
-	out := domain.Usage{
-		InputTokens:     u.input,
-		OutputTokens:    u.output,
-		CacheReadTokens: u.cacheRead,
+func (c *apiCacheCreation) split() bool {
+	return c != nil && (c.Ephemeral5m != nil || c.Ephemeral1h != nil)
+}
+
+func (it apiIteration) part() usagePart {
+	p := usagePart{input: max(it.InputTokens, 0), output: max(it.OutputTokens, 0), cacheRead: max(it.CacheReadInputTokens, 0)}
+	if it.CacheCreation.split() {
+		setIf(&p.write5m, it.CacheCreation.Ephemeral5m)
+		setIf(&p.write1h, it.CacheCreation.Ephemeral1h)
 	}
+	return p
+}
+
+func (u *usageState) topLevel() usagePart {
+	top := usagePart{input: u.input, output: u.output, cacheRead: u.cacheRead, write5m: u.cacheCreation}
 	if u.breakdown {
-		out.CacheWrite5mTokens = u.write5m
-		out.CacheWrite1hTokens = u.write1h
-	} else {
-		out.CacheWrite5mTokens = u.cacheCreation
+		top.write5m, top.write1h = u.write5m, u.write1h
 	}
-	if u.compactions > 0 {
-		out.ContextTokens = max(u.reply.InputTokens, 0) + max(u.reply.CacheReadInputTokens, 0) + max(u.reply.CacheCreationInputTokens, 0) + max(u.reply.OutputTokens, 0)
+	return top
+}
+
+func (u *usageState) parts() (parts []usagePart, beside usagePart) {
+	top := u.topLevel()
+	var writes, replies usagePart
+	for _, it := range u.iterations {
+		p := it.part()
+		writes = writes.add(usagePart{write5m: p.write5m, write1h: p.write1h})
 	}
-	out.InputTokens += u.compaction.InputTokens
-	out.OutputTokens += u.compaction.OutputTokens
-	out.CacheReadTokens += u.compaction.CacheReadInputTokens
-	out.Compactions = u.compactions
-	if u.compactions > 0 {
-		out.CompactionInputTokens = u.compaction.InputTokens
-		out.CompactionOutputTokens = u.compaction.OutputTokens
-		out.CompactionCacheReadTokens = u.compaction.CacheReadInputTokens
-		out.CompactionCacheWriteTokens = u.compaction.CacheCreationInputTokens
+	for _, it := range u.iterations {
+		p := it.part()
+		if !it.CacheCreation.split() {
+			p.write1h = min(max(it.CacheCreationInputTokens, 0), max(top.write1h-writes.write1h, 0))
+			p.write5m = max(it.CacheCreationInputTokens, 0) - p.write1h
+			writes = writes.add(usagePart{write5m: p.write5m, write1h: p.write1h})
+		}
+		if it.Type == iterationMessage {
+			replies = replies.add(usagePart{input: p.input, output: p.output, cacheRead: p.cacheRead})
+		}
+		parts = append(parts, p)
 	}
+	beside = top.beyond(replies.add(writes))
+	if !u.breakdown {
+		beside.write5m = max(top.write5m-addSaturated(writes.write5m, writes.write1h), 0)
+	}
+	return parts, beside
+}
+
+func (u *usageState) usage(model string) domain.Usage {
+	parts, beside := u.parts()
+	m, known := modelPriceFor(model)
+	cost := m.forPrompt(u.topLevel().prompt()).of(beside)
+	total := beside
+	out := domain.Usage{PriceAssumed: !known}
+	if !known {
+		out.UnpricedModel = model
+	}
+	var compaction usagePart
+	for i, p := range parts {
+		cost, total = addSaturated(cost, m.forPrompt(p.prompt()).of(p)), total.add(p)
+		switch u.iterations[i].Type {
+		case iterationMessage:
+			out.ContextTokens = addSaturated(p.prompt(), p.output)
+		case iterationCompaction:
+			out.Compactions++
+			compaction = compaction.add(p)
+		}
+	}
+	out.InputTokens, out.OutputTokens, out.CacheReadTokens = total.input, total.output, total.cacheRead
+	out.CacheWrite5mTokens, out.CacheWrite1hTokens = total.write5m, total.write1h
+	out.CompactionInputTokens, out.CompactionOutputTokens, out.CompactionCacheReadTokens = compaction.input, compaction.output, compaction.cacheRead
+	out.CompactionCacheWriteTokens = addSaturated(compaction.write5m, compaction.write1h)
+	out.CostMicroUSD = roundUpMicroUSD(cost)
 	return out
 }
 
@@ -303,6 +369,9 @@ func (a *assembler) messageStart(data []byte) error {
 	a.started = true
 	a.id, a.model = a.clean(e.Message.ID), a.clean(e.Message.Model)
 	a.usage.merge(e.Message.Usage)
+	if a.onText != nil {
+		a.onText(domain.TextDelta{Begun: true})
+	}
 	return nil
 }
 
@@ -661,20 +730,22 @@ func refusalDetail(d *stopDetails) string {
 	return strings.Join(parts, ": ")
 }
 
-func (a *assembler) finalUsage(requestBytes int) domain.Usage {
-	u := a.usage.usage()
-	if !a.usage.inputSeen {
-		u.InputTokens, u.Estimated = int64(requestBytes+3)/4, true
+func (a *assembler) finalUsage(model string, requestBytes int) domain.Usage {
+	estimated := false
+	if !a.usage.inputSeen && len(a.usage.iterations) == 0 {
+		a.usage.input, estimated = int64(requestBytes+3)/4, true
 	}
-	if !a.usage.outputSeen {
-		u.OutputTokens, u.Estimated = (a.deltaBytes+3)/4, true
+	if !a.usage.outputSeen && len(a.usage.iterations) == 0 {
+		a.usage.output, estimated = (a.deltaBytes+3)/4, true
 	}
+	u := a.usage.usage(model)
+	u.Estimated = estimated
 	return u
 }
 
-func (a *assembler) estimatedUsage() domain.Usage {
-	u := a.usage.usage()
-	u.OutputTokens = max(u.OutputTokens, (a.deltaBytes+3)/4)
+func (a *assembler) estimatedUsage(model string) domain.Usage {
+	a.usage.output = max(a.usage.output, (a.deltaBytes+3)/4)
+	u := a.usage.usage(model)
 	u.Estimated = true
 	return u
 }
