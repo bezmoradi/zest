@@ -32,7 +32,7 @@ type compactionBlock struct {
 }
 
 func readCompaction(b domain.Block) (compactionBlock, bool) {
-	if b.Kind != domain.BlockOpaque || b.Provider.Provider != providerName || len(b.Provider.Raw) == 0 {
+	if b.Kind != domain.BlockOpaque || b.Provider.Provider != Name || len(b.Provider.Raw) == 0 {
 		return compactionBlock{}, false
 	}
 	obj, err := decodeObject(jsontext.Value(b.Provider.Raw))

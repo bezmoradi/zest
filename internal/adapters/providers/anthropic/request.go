@@ -11,8 +11,6 @@ import (
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const providerName = "anthropic"
-
 type cacheControl struct {
 	Type string `json:"type"`
 	TTL  string `json:"ttl,omitzero"`
@@ -288,7 +286,7 @@ func wireMessage(m domain.Message) (apiMessage, error) {
 }
 
 func wireBlock(b domain.Block) (jsontext.Value, error) {
-	if b.Provider.Provider == providerName && len(b.Provider.Raw) > 0 {
+	if b.Provider.Provider == Name && len(b.Provider.Raw) > 0 {
 		raw := jsontext.Value(b.Provider.Raw)
 		if !raw.IsValid() || raw.Kind() != '{' {
 			return nil, errors.New("the stored provider block is not a JSON object")
@@ -326,7 +324,7 @@ func wireBlock(b domain.Block) (jsontext.Value, error) {
 		}
 		v = img
 	case domain.BlockOpaque:
-		return nil, fmt.Errorf("an opaque block from provider %q can't be sent to %s", b.Provider.Provider, providerName)
+		return nil, fmt.Errorf("an opaque block from provider %q can't be sent to %s", b.Provider.Provider, Name)
 	default:
 		return nil, fmt.Errorf("unknown block kind %d", int(b.Kind))
 	}

@@ -141,5 +141,5 @@ func (a *Adapter) Server() domain.Server {
 }
 
 func (a *Adapter) Name() string {
-	return providerName
+	return Name
 }

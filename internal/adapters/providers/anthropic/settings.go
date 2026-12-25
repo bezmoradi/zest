@@ -3,7 +3,7 @@ package anthropic
 import "github.com/bezmoradi/zest/internal/adapters/providers/wire"
 
 const (
-	Name           = providerName
+	Name           = "anthropic"
 	DefaultBaseURL = "https://api.anthropic.com"
 	APIKeyEnv      = "ANTHROPIC_API_KEY"
 	BaseURLEnv     = "ANTHROPIC_BASE_URL"

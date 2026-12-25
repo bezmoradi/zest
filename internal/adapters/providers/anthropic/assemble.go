@@ -602,7 +602,7 @@ func (b *blockState) finish() (domain.Block, error) {
 	if err != nil {
 		return out, err
 	}
-	out.Provider = domain.ProviderData{Provider: providerName, Raw: []byte(encoded)}
+	out.Provider = domain.ProviderData{Provider: Name, Raw: []byte(encoded)}
 	return out, nil
 }
 
