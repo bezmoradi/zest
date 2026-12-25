@@ -203,7 +203,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/update(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Install the newest.*Skills.*/deploy(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Deploys for skc-${run.id}-ui\..*/lint-rules(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Lints for skc-${run.id}-ui\..*/write-docs(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Writes docs for skc-${run.id}-ui\..*' }
+          matches: { $.stdout_text: '(?s).*/update(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Install the newest.*Skills.*/deploy(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Deploys for skc-${run.id}-ui(?:\x1b\[[0-9;:]*[A-Za-z])*\r?\n.*/lint-rules(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Lints for skc-${run.id}-ui(?:\x1b\[[0-9;:]*[A-Za-z])*\r?\n.*/write-docs(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+Writes docs for skc-${run.id}-ui(?:\x1b\[[0-9;:]*[A-Za-z])*\r?\n.*' }
       - id: command
         do: zest.stdin
         on: zest
@@ -222,7 +222,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*/write-docs the UI for ${run.id}.*↳(?:\x1b\[[0-9;:]*m|[ ])*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+write-docs.*◆(?:\x1b\[[0-9;:]*m|[ ])*UI docs for ${run.id}\..*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*›(?:\x1b\[[0-9;:]*m|[ ])*/write-docs the UI for ${run.id}.*↳(?:\x1b\[[0-9;:]*m|[ ])*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+write-docs.*◆(?:\x1b\[[0-9;:]*m|[ ])*UI docs for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: skills
         do: zest.stdin
         on: zest
@@ -281,7 +281,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+lint-rules.*◆(?:\x1b\[[0-9;:]*m|[ ])*Queued lint for ${run.id}\..*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*loaded skill(?:\x1b\[[0-9;:]*m|[ ])+lint-rules.*◆(?:\x1b\[[0-9;:]*m|[ ])*Queued lint for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: export
         do: zest.stdin
         on: zest

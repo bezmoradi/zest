@@ -531,7 +531,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Refused in the UI for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Refused in the UI for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -634,7 +634,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Batch without the denied one for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Batch without the denied one for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -717,7 +717,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Before the reload for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Before the reload for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: reload
         do: zest.stdin
         on: zest
@@ -751,7 +751,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*After the reload for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*After the reload for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest

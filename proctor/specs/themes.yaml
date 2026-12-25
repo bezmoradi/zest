@@ -141,7 +141,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Draw with the probe theme for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Draw with the probe theme for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -340,7 +340,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*First prompt in probe colors for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*First prompt in probe colors for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: broken-switch
         do: zest.stdin
         on: zest
@@ -429,7 +429,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Second prompt still in probe colors for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Second prompt still in probe colors for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -635,7 +635,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;51;204;85m› (?:\x1b\[[0-9;:]*m)*Draw in true color for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;51;204;85m› (?:\x1b\[[0-9;:]*m)*Draw in true color for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -715,7 +715,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;255;184;107m› (?:\x1b\[[0-9;:]*m)*Draw in high contrast for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;255;184;107m› (?:\x1b\[[0-9;:]*m)*Draw in high contrast for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: list
         do: zest.stdin
         on: zest
@@ -781,7 +781,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;216;174;140m› (?:\x1b\[[0-9;:]*m)*Draw calmly for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;216;174;140m› (?:\x1b\[[0-9;:]*m)*Draw calmly for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest

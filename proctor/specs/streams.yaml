@@ -364,7 +364,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› First ${run.id}\n! the model answered with nothing; send another prompt to go on\n\n─.*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› First ${run.id}\n! the model answered with nothing; send another prompt to go on\n\n─.*\n› Describe a task or hit / for commands.*' }
       - id: two
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Second ${run.id}"] }
@@ -379,7 +379,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› Second ${run.id}\n! the model answered with nothing; send another prompt to go on\n\n─.*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n› Second ${run.id}\n! the model answered with nothing; send another prompt to go on\n\n─.*\n› Describe a task or hit / for commands.*' }
       - id: three
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Third ${run.id}"] }

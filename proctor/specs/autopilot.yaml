@@ -104,7 +104,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Chained for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Chained for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: off-typed-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }

@@ -77,7 +77,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer cc01 for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer cc01 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: compact
         do: zest.stdin
         on: zest
@@ -183,7 +183,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Third answer cc01 for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Third answer cc01 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: export
         do: zest.stdin
         on: zest
@@ -552,7 +552,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*First answer cc04 for ${run.id}.*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*First answer cc04 for ${run.id}.*\n› Describe a task or hit / for commands.*' }
       - id: long-lead-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -763,7 +763,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer cc03 for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer cc03 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: compact
         do: zest.stdin
         on: zest

@@ -953,7 +953,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Ran e166 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Ran e166 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

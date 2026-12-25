@@ -80,7 +80,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Allowed together for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Allowed together for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -194,7 +194,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Denied together for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Denied together for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -322,7 +322,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Mixed batch done for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Mixed batch done for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -448,7 +448,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*One at a time for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*One at a time for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -1038,7 +1038,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Tall batch done ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Tall batch done ${run.id}.*\n› Describe a task or hit / for commands.*' }
       - id: exit-typed-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -1139,7 +1139,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*touch ba12-${run.id}-stale.*stopped.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*touch ba12-${run.id}-stale.*stopped.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: second-prompt
         do: zest.stdin
         on: zest
@@ -1177,7 +1177,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Asked again for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Asked again for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest

@@ -112,7 +112,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*First answer sd02 for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*First answer sd02 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: compact
         do: zest.stdin
         on: zest
@@ -193,7 +193,7 @@ scenarios:
         on: resumed
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*After resume sd02 for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*After resume sd02 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: status-again
         do: zest.stdin
         on: resumed
@@ -354,7 +354,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Allowed after the lock for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Allowed after the lock for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -496,7 +496,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Ran once without the entry for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Ran once without the entry for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest

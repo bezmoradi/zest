@@ -334,7 +334,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Outside edit done for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Outside edit done for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -419,7 +419,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Linked edit refused for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Linked edit refused for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -568,7 +568,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Saw the change for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Saw the change for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -772,7 +772,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*First batch done for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*First batch done for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: mode-off
         do: zest.stdin
         on: zest
@@ -838,7 +838,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Second batch done for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Second batch done for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest

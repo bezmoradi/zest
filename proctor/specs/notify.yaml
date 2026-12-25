@@ -250,7 +250,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Done-n03-${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Done-n03-${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -555,7 +555,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*stopped.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*stopped.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: hold-prompt
         do: zest.stdin
         on: zest
@@ -729,7 +729,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Done-n08-${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Done-n08-${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: reload
         do: zest.stdin
         on: zest
@@ -911,7 +911,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Question 1 of n09 for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Question 1 of n09 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: bell-after-answer-1
         do: zest.output
         on: zest
@@ -929,7 +929,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Question 2 of n09 for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Question 2 of n09 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: bell-after-answer-2
         do: zest.output
         on: zest
@@ -947,7 +947,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Question 3 of n09 for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Question 3 of n09 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: bell-after-answer-3
         do: zest.output
         on: zest
@@ -965,7 +965,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Question 4 of n09 for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Question 4 of n09 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: bell-after-answer-4
         do: zest.output
         on: zest

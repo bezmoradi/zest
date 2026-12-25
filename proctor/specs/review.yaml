@@ -285,7 +285,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Model reply rv04 that the reviewer never sees ${run.id}.*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Model reply rv04 that the reviewer never sees ${run.id}.*\n› Describe a task or hit / for commands.*' }
       - id: type-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -721,7 +721,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Hello from the Anthropic simulator\..*\n› Describe a task or hit / for commands.*' }
       - id: type-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -1050,7 +1050,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Model reply rv49 that the reviewer never sees ${run.id}.*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Model reply rv49 that the reviewer never sees ${run.id}.*\n› Describe a task or hit / for commands.*' }
       - id: type-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -2156,7 +2156,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*› Fix what the review found rv10 ${run.id}.*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*› Fix what the review found rv10 ${run.id}.*\n› Describe a task or hit / for commands.*' }
       - id: older-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -4754,7 +4754,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Hello from the Anthropic simulator\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Hello from the Anthropic simulator\..*\n› Describe a task or hit / for commands.*' }
       - id: first-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }

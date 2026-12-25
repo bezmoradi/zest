@@ -65,7 +65,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf01 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed uf01 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: vault-open
         do: files.read
         with: { root: project, path: "uf01-${run.id}/vault" }
@@ -254,7 +254,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf02 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed uf02 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: vault-gone
         do: files.read
         with: { root: project, path: "uf02-${run.id}/vault" }
@@ -420,7 +420,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf03 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed uf03 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: kept-after
         do: files.read
         with: { root: project, path: "uf03-${run.id}/kept" }
@@ -606,7 +606,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf04 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed uf04 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: shut-closed
         do: files.read
         with: { root: project, path: "uf04-${run.id}/shut" }
@@ -787,7 +787,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf05 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed uf05 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: since
         do: zest.run
         with: { command: fixture, args: [mode, "project/uf05-${run.id}/mine", "750"] }
@@ -933,7 +933,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf06 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed uf06 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: since
         do: zest.run
         with: { command: fixture, args: [mode, "project/uf06-${run.id}/mine", "750"] }
@@ -1075,7 +1075,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf07 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed uf07 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: d-gone
         do: zest.run
         with: { command: fixture, args: [remove, "project/uf07-${run.id}/d", "-"] }
@@ -1253,7 +1253,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf08 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed uf08 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: ab-open
         do: files.read
         with: { root: project, path: "uf08-${run.id}/a/b" }
@@ -1416,7 +1416,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf09 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed uf09 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["f09-${run.id}"] }
@@ -1545,7 +1545,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf10 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed uf10 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: root-open
         do: files.read
         with: { root: project, path: "uf10-${run.id}" }
@@ -1697,7 +1697,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf11 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed uf11 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: skip-changed
         do: files.read
         with: { root: project, path: "uf11-${run.id}/skip" }
@@ -1791,7 +1791,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf12 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed uf12 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["f12-${run.id}"] }
@@ -1934,7 +1934,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf13 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed uf13 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["f13-${run.id}"] }
@@ -2050,7 +2050,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf14 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed uf14 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: d-link
         do: zest.run
         with: { command: fixture, args: [link, "project/uf14-${run.id}/d", "e"] }
@@ -2196,7 +2196,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed uf15 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed uf15 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: session-snapshots
         do: files.tree
         with: { root: state, path: "keys/uf15-${run.id}/snapshots", depth: 1 }

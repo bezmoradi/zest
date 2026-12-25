@@ -40,7 +40,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Journaled answer for ${run.id}\..*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Journaled answer for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: status
         do: zest.stdin
         on: zest
@@ -161,7 +161,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Inside the UI for ${run.id}\..*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Inside the UI for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -248,7 +248,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Resumed the fixture in the UI for ${run.id}\..*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Resumed the fixture in the UI for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -302,7 +302,7 @@ scenarios:
         on: other
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Switched the fixture for ${run.id}\..*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Switched the fixture for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: other-exit
         do: zest.stdin
         on: other
@@ -490,7 +490,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Answer in switch b for ${run.id}\..*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Answer in switch b for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -625,7 +625,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Recovered after terminating for ${run.id}\..*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Recovered after terminating for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -882,7 +882,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Waited and recovered for ${run.id}\..*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Waited and recovered for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -950,7 +950,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*First session answer for ${run.id}\..*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*First session answer for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: status
         do: zest.stdin
         on: zest
@@ -1002,7 +1002,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Second session answer for ${run.id}\..*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Second session answer for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -1089,7 +1089,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Answer before quitting ${run.id}\..*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Answer before quitting ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: status
         do: zest.stdin
         on: zest
@@ -1477,7 +1477,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Back in the older session for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Back in the older session for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

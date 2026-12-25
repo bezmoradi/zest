@@ -322,7 +322,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Run this command\?.*echo x >> ls08-${run.id}-marks.*b(?:\x1b\[[0-9;:]*m|[ ])+all 6.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*echo x >> ls08-${run.id}-marks.*b(?:\x1b\[[0-9;:]*m|[ ])+all 6.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest

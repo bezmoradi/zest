@@ -639,7 +639,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Shown for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Shown for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -788,7 +788,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Second go for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Second go for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: export
         do: zest.stdin
         on: zest
@@ -2083,7 +2083,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Changed-hk30-${run.id}.*the turn_end hook ran after the model changed files it may depend on: Makefile.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Changed-hk30-${run.id}.*the turn_end hook ran after the model changed files it may depend on: Makefile.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest

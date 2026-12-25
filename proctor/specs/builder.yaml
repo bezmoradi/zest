@@ -931,7 +931,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n⚒ build First builder task bm03\n.*First prompt done ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n⚒ build First builder task bm03\n.*First prompt done ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: off-open-idle
         do: zest.run
         with: { command: tmux-screen, args: ["bm03-${run.id}"] }
@@ -1016,7 +1016,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Second prompt done ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Second prompt done ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: on-open-idle
         do: zest.run
         with: { command: tmux-screen, args: ["bm03-${run.id}"] }
@@ -1101,7 +1101,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Third prompt done ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Third prompt done ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1181,7 +1181,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n⚒ build Change keep\.txt for bm06\n✎ keep\.txt\n⚒ build_report\n  ↳ recorded\n⚒ the builder finished after 1 tool call · [0-9]+s · \$[0-9]+\.[0-9]{2}\n  report complete\n  \[1\] done: keep\.txt says new\n\n◆ Changed for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*\n⚒ build Change keep\.txt for bm06\n✎ keep\.txt\n⚒ build_report\n  ↳ recorded\n⚒ the builder finished after 1 tool call · [0-9]+s · \$[0-9]+\.[0-9]{2}\n  report complete\n  \[1\] done: keep\.txt says new\n\n◆ Changed for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
           excludes: { $.stdout_text: "Changed keep.txt bm06." }
       - id: changed
         do: files.read

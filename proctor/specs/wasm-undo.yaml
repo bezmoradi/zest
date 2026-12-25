@@ -66,7 +66,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Wrote e163 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Wrote e163 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: changed
         do: files.read
         with: { root: project, path: "e163-${run.id}/kept.txt" }
@@ -184,7 +184,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Read e164 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Read e164 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: made
         do: files.read
         with: { root: project, path: "e164-${run.id}/made.txt" }
@@ -314,7 +314,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Checked e165 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Checked e165 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

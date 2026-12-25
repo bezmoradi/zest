@@ -76,7 +76,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed the files for un01 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed the files for un01 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u1-${run.id}"] }
@@ -172,7 +172,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Noted the undo for un01 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Noted the undo for un01 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-again-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u1-${run.id}"] }
@@ -295,7 +295,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Edited for un02 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Edited for un02 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u2-${run.id}"] }
@@ -459,7 +459,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Ran for un03 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Ran for un03 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u3-${run.id}"] }
@@ -674,7 +674,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Ran for un05 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Ran for un05 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u5-${run.id}"] }
@@ -812,7 +812,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Edited for un06 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Edited for un06 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u6-${run.id}"] }
@@ -930,7 +930,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Answered un07 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Answered un07 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u7-${run.id}"] }
@@ -1251,7 +1251,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Started un10 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Started un10 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u10-${run.id}"] }
@@ -1425,7 +1425,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Made a for un11 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Made a for un11 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-exit-a-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u11a-${run.id}"] }
@@ -1486,7 +1486,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Made b for un11 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Made b for un11 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-exit-b-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u11b-${run.id}"] }
@@ -1656,7 +1656,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Grew for un12 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Grew for un12 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u12-${run.id}"] }
@@ -1779,7 +1779,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Started un13 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Started un13 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u13-${run.id}"] }
@@ -1906,7 +1906,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Blocked un14 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Blocked un14 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u14-${run.id}"] }
@@ -2025,7 +2025,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Chatted un15 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Chatted un15 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u15-${run.id}"] }
@@ -2134,7 +2134,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Built un16 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Built un16 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u16-${run.id}"] }
@@ -2299,7 +2299,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Did two un17 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Did two un17 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u17-${run.id}"] }
@@ -2513,7 +2513,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed un18 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed un18 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u18-${run.id}"] }
@@ -2732,7 +2732,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed the files for un20 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed the files for un20 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: session-snapshots
         do: files.tree
         with: { root: state, path: "keys/un20-${run.id}/snapshots", depth: 1 }
@@ -2904,7 +2904,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Home edit done for un21 ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Home edit done for un21 ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: undo
         do: zest.stdin
         on: zest
@@ -3036,7 +3036,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Made the folder for un23 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Made the folder for un23 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: lock
         do: zest.run
         with: { command: fixture, args: [mode, "project/un23-${run.id}/p", "555"] }
@@ -3190,7 +3190,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Edit done for un24 ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Edit done for un24 ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: undo
         do: zest.stdin
         on: zest
@@ -3281,7 +3281,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Edit done for un25 ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Edit done for un25 ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: undo
         do: zest.stdin
         on: zest
@@ -3404,7 +3404,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Made a for un26 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Made a for un26 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u26-${run.id}"] }
@@ -3541,7 +3541,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Made a for un27 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Made a for un27 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u27-${run.id}"] }
@@ -3822,7 +3822,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Made a for un31 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Made a for un31 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: type-undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["u31-${run.id}"] }
@@ -4228,7 +4228,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Changed for un35 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Changed for un35 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -4372,7 +4372,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Started un50 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Started un50 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -4475,7 +4475,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Tried both for un51 ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Tried both for un51 ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: not-started
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

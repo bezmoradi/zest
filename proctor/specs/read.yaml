@@ -595,7 +595,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*denied \(user\).*◆(?:\x1b\[[0-9;:]*m|[ ])*UI reads done for ${run.id}\..*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*denied \(user\).*◆(?:\x1b\[[0-9;:]*m|[ ])*UI reads done for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: export
         do: zest.stdin
         on: zest

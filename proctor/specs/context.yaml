@@ -66,7 +66,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Context answer for ${run.id}.*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Context answer for ${run.id}.*\n› Describe a task or hit / for commands.*' }
       - id: context-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -355,7 +355,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Read api for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Read api for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: context-idle
         do: zest.run
         with: { command: tmux-screen, args: ["f-${run.id}"] }
@@ -466,7 +466,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Overhead answer ctx06\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Overhead answer ctx06\..*\n› Describe a task or hit / for commands.*' }
       - id: context-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }

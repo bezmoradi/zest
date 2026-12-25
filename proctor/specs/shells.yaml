@@ -341,7 +341,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Started it for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Started it for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
       - id: list-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -696,7 +696,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Started it for ${run.id}\..*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Started it for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: reload
         do: zest.stdin
         on: zest
@@ -1084,7 +1084,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Woken(?:\x1b\[[0-9;:]*m|[ ])+by.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Woken(?:\x1b\[[0-9;:]*m|[ ])+by.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest

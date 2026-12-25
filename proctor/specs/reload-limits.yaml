@@ -70,7 +70,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Summary at the limit for ${run.id}.*stopped at a limit \(max_tool_calls\).*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Summary at the limit for ${run.id}.*stopped at a limit \(max_tool_calls\).*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: new
         do: zest.stdin
         on: zest
@@ -102,7 +102,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*New session answer for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*New session answer for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -204,7 +204,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Old session answer for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*Old session answer for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: new
         do: zest.stdin
         on: zest
@@ -234,7 +234,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*New session answer for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*New session answer for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -366,7 +366,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*New model answer for ${run.id}.*/ for commands.*' }
+          matches: { $.stdout_text: '(?s).*New model answer for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
       - id: exit
         do: zest.stdin
         on: zest
