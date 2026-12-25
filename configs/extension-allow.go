@@ -2,7 +2,6 @@ package configs
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -14,15 +13,13 @@ const (
 	maxExtensionToolNameLength = 64
 )
 
-var extensionToolPart = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-
 func ValidExtensionToolName(name string) bool {
 	rest, ok := strings.CutPrefix(name, permission.ExtensionToolPrefix)
 	if !ok || len(name) > maxExtensionToolNameLength {
 		return false
 	}
 	extension, tool, ok := strings.Cut(rest, extensionToolSeparator)
-	return ok && ValidExtensionName(extension) && extensionToolPart.MatchString(tool)
+	return ok && ValidExtensionName(extension) && permission.ValidToolName(tool)
 }
 
 func (d *userDecoder) extensionTools(t map[string]any) ([]permission.ExtensionAllowEntry, error) {

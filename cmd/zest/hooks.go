@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 func withCommands(ws agentports.Workspace, cfg configs.Config, root string, sh shell, sanitizer contracts.Sanitizer) agentports.Workspace {
@@ -64,8 +64,6 @@ func hookNotices(cfg configs.Config, root string, inContainer bool) []string {
 	return append([]string{notice}, warnings...)
 }
 
-var providerToolName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-
 func hookWarnings(cfg configs.Config, root string, inContainer bool, off []string) []string {
 	names := ownToolNames()
 	for _, tool := range cfg.User.Tools {
@@ -78,7 +76,7 @@ func hookWarnings(cfg configs.Config, root string, inContainer bool, off []strin
 		}
 		where := fmt.Sprintf("hooks entry %d (%s)", i+1, h.Event)
 		for _, tool := range h.Tools {
-			if !providerToolName.MatchString(tool) {
+			if !permission.ValidToolName(tool) {
 				warnings = append(warnings, fmt.Sprintf("%s never runs for the tool %q: a tool's name holds only letters, digits, _ and -, and patterns don't work, so list each tool by its own name", where, tool))
 				continue
 			}

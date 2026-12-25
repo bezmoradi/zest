@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"regexp"
 	"slices"
 	"sync"
 	"syscall"
@@ -19,6 +18,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
@@ -31,8 +31,6 @@ const (
 	leftoverGrace    = 2 * time.Second
 	LongestStop      = 2*exitWait + outputWait + leftoverGrace
 )
-
-var apiToolName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
 type Server struct {
 	Name         string
@@ -435,7 +433,7 @@ func unoffered(listed []string, offered map[string]bool) []string {
 func ToolName(server, tool string) (string, string) {
 	name := server + Separator + tool
 	switch {
-	case !apiToolName.MatchString(tool):
+	case !permission.ValidToolName(tool):
 		return name, "a tool name may hold only letters, digits, _ and -"
 	case len(name) > MaxToolNameBytes:
 		return name, fmt.Sprintf("%s%s<tool> would be longer than the %d characters a tool name may have", server, Separator, MaxToolNameBytes)
