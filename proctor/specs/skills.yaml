@@ -1228,7 +1228,7 @@ scenarios:
           any: { "$.entries[0].body.tools": { name: skill } }
           contains:
             "$.entries[0].body.tools[?@.name=='skill'].description": "The skill `zest` is built into Zest"
-            "$.entries[1].body.messages[2].content[0].content": ["`/settings`: Change any setting, or type its name, as in /model", "Shift+Tab: Turn autopilot on or off", "Theme, `ui.theme` = `\"default\"`. The colors Zest draws with", "### `zest config set <key> <value>`"]
+            "$.entries[1].body.messages[2].content[0].content": ["`/settings`: Change any setting, or type its name, as in /model", "Shift+Tab: Turn autopilot on or off", "Theme, `ui.theme` = `\"default\"`. The colors Zest draws with.", "### `zest config set <key> <value>`"]
             "$.entries[2].body.messages[0].content[0].text": ["<skill name=\"zest\">\n", "`/settings`: Change any setting, or type its name, as in /model", "ARGUMENTS: the keys for ${run.id}"]
       - id: own
         do: zest.run
