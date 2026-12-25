@@ -123,6 +123,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Where Zest knows no cost, as with a ChatGPT plan, Ollama or a model without a listed price, the lines that end an explore helper, a build or a [`/review`](docs/reference/review.md), and the line about an extension's request to the model, no longer say `$0.00`. With a ChatGPT plan or Ollama, the table of a running review has no cost column.
 - When the model starts to watch a [background shell](docs/reference/background-shells.md) that has printed nothing for a long time, it gets no notices for the times already past; before, it got them all at once.
 - A [background shell](docs/reference/background-shells.md) that Zest isn't allowed to stop, such as one running `sudo`, no longer holds up `shell_stop`, `/shells stop` or Zest's end until it ends by itself: Zest gives up after about 6 seconds, says what still runs and how to end it.
+- [`/review`](docs/reference/review.md) of uncommitted work tells its reviewer to compare with `HEAD` throughout; before, its instructions also spoke of the main branch, so it could have reviewed the branch's commits too.
 
 ## 0.5.1 (2026-12-24)
 

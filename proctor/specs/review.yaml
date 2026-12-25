@@ -319,7 +319,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
         expect:
           equal: { $.count: 1 }
-          contains: { "$.entries[0].body.system[0].text": "`AGENTS.md`, `CLAUDE.md` and `.claude/CLAUDE.md`, plus the files they import with `@path`, but not `CLAUDE.local.md`, a personal file that can hold secrets;" }
+          contains: { "$.entries[0].body.system[0].text": ["`AGENTS.md`, `CLAUDE.md` and `.claude/CLAUDE.md`, plus the files they import with `@path`, but not `CLAUDE.local.md`, a personal file that can hold secrets;", "When the brief says that only the uncommitted work is reviewed, `HEAD` is both the base and the merge base"] }
       - id: main-model
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
