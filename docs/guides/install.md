@@ -60,7 +60,7 @@ Use the newest tag that `git tag` lists. `make build` writes `./zest`; copy it t
 
 ## Store the API key
 
-Zest needs an API key for its provider: Anthropic's by default, OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)), Google's with `provider.name = "gemini"` ([Google Gemini](../reference/gemini.md)), or that of [OpenRouter](../reference/openrouter.md), [Vercel AI Gateway](../reference/vercel.md) or [Grok (xAI)](../reference/grok.md). [Ollama](../reference/ollama.md) needs none. The first time you run `zest` with no key, its [welcome screen](../reference/commands.md#the-welcome-screen) asks for the provider, its key and the default model. `/settings` in a session changes these later. To store only the key:
+Zest needs an API key for its provider: Anthropic's by default, OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)), Google's with `provider.name = "gemini"` ([Google Gemini](../reference/gemini.md)), or that of [OpenRouter](../reference/openrouter.md), [Vercel AI Gateway](../reference/vercel.md) or [Grok (xAI)](../reference/grok.md). [Ollama](../reference/ollama.md) needs none. The first time you run `zest` with no key, its [welcome screen](../reference/commands.md#the-welcome-screen) asks for the provider, its key and the default model. With OpenAI and OpenRouter you can sign in with your browser instead: to [your ChatGPT plan](../reference/openai.md#your-chatgpt-plan), or for [a key that OpenRouter makes](../reference/openrouter.md#sign-in-with-your-browser). `/settings` in a session changes these later. To store only the key:
 
 ```sh
 zest key set

@@ -1,6 +1,6 @@
 # OpenAI
 
-Zest uses Anthropic's Claude models by default. To use OpenAI's models instead, choose OpenAI on the [welcome screen](commands.md#the-welcome-screen) the first time you run `zest`, or set the provider in the config file and give Zest an OpenAI API key:
+Zest uses Anthropic's Claude models by default. To use OpenAI's models instead, choose OpenAI on the [welcome screen](commands.md#the-welcome-screen) the first time you run `zest`. It then asks how to connect: with [your ChatGPT plan](#your-chatgpt-plan), or with an API key, which OpenAI bills per use. Or set the provider in the config file and give Zest an OpenAI API key:
 
 ```toml
 schema_version = 1
@@ -14,9 +14,30 @@ export OPENAI_API_KEY=<your key>
 zest
 ```
 
-The Provider row of `/settings` does the same from a session: it lists the providers, and choosing another one saves `provider.name`, which takes effect from the next `/new` and when Zest starts again, never in the middle of a conversation: the running conversation keeps the provider it started with. `/reload` after editing `provider.name` does the same. When that provider has no API key, the row asks for it, checks it and stores it before it switches ([A provider without an API key](commands.md#a-provider-without-an-api-key)). It also removes `model.id` from the config file unless it is one of the new provider's models, since a model of one provider means nothing to another, so the new provider starts with its own default model. While `provider.name` names another provider than the running conversation's, a model chosen as the default for new sessions applies to the conversation but isn't saved as `model.id`.
+The Provider row of `/settings` does the same from a session: it lists the providers, and choosing another one saves `provider.name`, which takes effect from the next `/new` and when Zest starts again, never in the middle of a conversation: the running conversation keeps the provider it started with. `/reload` after editing `provider.name` does the same. For OpenAI and [OpenRouter](openrouter.md) the row first asks how to connect, with a browser sign-in or an API key. When the provider has no API key, the row asks for it, checks it and stores it before it switches ([A provider without an API key](commands.md#a-provider-without-an-api-key)). It also removes `model.id` from the config file unless it is one of the new provider's models, since a model of one provider means nothing to another, so the new provider starts with its own default model. While `provider.name` names another provider than the running conversation's, a model chosen as the default for new sessions applies to the conversation but isn't saved as `model.id`.
 
 The welcome screen, `/settings` and `zest key set` store the key in OpenAI's own key file, `openai-api-key` in Zest's config folder; Zest never reads the Anthropic key file `api-key` for OpenAI, or OpenAI's for Anthropic ([The API key](keys.md)). `[provider.openai]` takes `api_key_env`, `key_source`, `base_url` and `effort` ([Config](config.md)).
+
+## Your ChatGPT plan
+
+With a ChatGPT plan that OpenAI lets other apps use, Zest can work on that plan instead of an API key. Choose `Continue with ChatGPT` on the welcome screen or in the Provider row of `/settings`, or run:
+
+```sh
+zest key login
+```
+
+Your browser opens OpenAI's sign-in page, and Zest waits up to 5 minutes for the answer. When no browser opens, open the address Zest shows yourself, on the same computer. Over SSH Zest says that ChatGPT needs a browser on this computer: sign in from a terminal on the computer itself, or use an API key.
+
+- **One way at a time.** `provider.openai.key_source = "chatgpt"` makes the plan the way Zest connects; the sign-in sets it. Zest never changes from the plan to an API key or back by itself: not at the plan's limit, not when the sign-in has ended, and not because `OPENAI_API_KEY` is set. To use an API key, choose it in `/settings` or run `zest config unset provider.openai.key_source`; the saved sign-in stays, so choosing the plan again needs no browser.
+- **What it costs.** The status line shows `ChatGPT plan` instead of a dollar amount, and `/status` links to [your usage](https://chatgpt.com/settings/usage). OpenAI doesn't tell Zest what a request uses of the plan, so `agent.max_run_cost_usd` can't stop a run, which Zest says at the start when it is set, and [JSON Lines](jsonl.md) has a cost of 0. `agent.max_turns` works.
+- **At the limit** the run ends with a message that links to your usage, and Zest doesn't try again.
+- **Models** are the ones OpenAI lists for your account. When `model.id` isn't one of them, the sign-in sets another and says which.
+- **Requests** go to the same address as with a key, without `max_output_tokens`, which the plan doesn't take, so `model.max_output_tokens` has no effect. When the plan refuses web search, Zest sends the request again without it and says so once.
+- **`--print`, CI and editors** use the saved sign-in and never open a browser. Without one they stop and name `zest key login`.
+
+Zest saves one account. `zest key login --another-account` signs in with another one and replaces the first when the new sign-in works. `zest key logout` signs out: it asks OpenAI to end the sign-in, for at most 8 seconds, and deletes the tokens here. When OpenAI doesn't confirm it, Zest says so; then disconnect Zest in ChatGPT's settings.
+
+The sign-in is in `chatgpt-login.json` in Zest's config folder, with mode 0600: the two tokens, your email address, the IDs that OpenAI knows you, this computer and Zest by, and whether you declined the plan permission, so that the next sign-in asks for it again. Zest checks the ID token that OpenAI sends with them and doesn't keep it, so there is one secret less in the file; signing in again can therefore show one more screen to choose the account. The tokens are as secret as a key, and Zest hides them [in the same places](keys.md#where-zest-hides-the-key). Zest renews them shortly before they end; when OpenAI doesn't answer, it goes on with the token it has while that still holds. It sends them only to the server that gave them: with OpenAI's own address in `base_url`, to `auth.openai.com` and `api.openai.com`; after you change `base_url` to another server, Zest refuses to use the saved sign-in there.
 
 ## Models and prices
 

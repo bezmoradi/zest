@@ -890,6 +890,29 @@ The simulator answers as OpenRouter's documentation says; only the real API show
 - Steps: with Ollama stopped, start `zest` with `provider.name = "ollama"`. Start Ollama without `OLLAMA_CONTEXT_LENGTH` and try again, then with 64000. Let a large model load for the first time, ask it to read and change a file, and set `model.max_output_tokens = 200` for one long answer.
 - Expected: each problem is named with what to do; the notice about the context has the number `ollama ps` shows; the first answer comes after the load without an error; the long answer is reported as cut. Note the longest wait before the first text, and which installed models call tools well.
 
+### HC-405: Signing in to a real ChatGPT account
+
+Specs use a fake issuer, so OpenAI's pages, its signature and its answers are covered only here. Use the maintainer's own ChatGPT account.
+
+- Steps: with a fresh `ZEST_HOME` and no `OPENAI_API_KEY`, run `zest`, choose OpenAI, then `Continue with ChatGPT`, and allow Zest in the browser. Choose a model, ask for a small change to a file that needs `read`, `edit` and `bash`, then a question that needs the web, then `/compact`, then another question. Look at `/status` and open its link. Quit and run `zest --print hello`. Leave Zest for more than an hour and ask again.
+- Expected: the page names Zest and asks once for the plan; the welcome screen shows your email address and the account's models; the edits, the web search and the compaction work, or web search is refused with Zest's own line about it; the status line shows `ChatGPT plan`; the usage page counts the requests; after an hour the answer comes without a new sign-in.
+- Note what the documentation leaves open: the models' context windows (Zest assumes 272,000 tokens), and whether the plan takes images, effort levels and web search.
+
+### HC-406: Leaving a real ChatGPT account
+
+- Steps, after HC-405: with another fresh `ZEST_HOME`, run `zest key login` and decline the plan permission on OpenAI's page, then run it again and allow it. Back in the first `ZEST_HOME`, run `zest key login` and see that no browser opens. Run `zest key login --another-account` with a second account, if you have one. Set `OPENAI_API_KEY` to a dummy value and run `zest --print hello`. Run `zest key logout`, then `zest --print hello`, and look at the connected apps in ChatGPT's settings. Sign in again, disconnect Zest in ChatGPT's settings, wait an hour and run `zest --print hello`.
+- Expected: after you declined, Zest says so, and the second sign-in shows the permission again and works; the run with the dummy key still uses the plan; after `logout` Zest names `zest key login`, doesn't use the dummy key, and ChatGPT's settings no longer list the sign-in; after disconnecting there, Zest says that the sign-in has ended.
+
+### HC-407: A plan at its limit, and one without access
+
+- Steps: on an account that has reached its limit, and on one whose plan or region OpenAI doesn't allow, run `zest --print hello`.
+- Expected: the first ends with a link to the usage page and no second request; the second says that the account can't use its plan in other apps, or what OpenAI answered.
+
+### HC-408: Signing in to a real OpenRouter account
+
+- Steps: with a fresh `ZEST_HOME`, run `zest`, choose OpenRouter, then `Continue with OpenRouter`. Ask a question. Then over SSH from another computer, with another fresh `ZEST_HOME`, do the same and paste the code. Look at OpenRouter's keys page, and delete both keys there.
+- Expected: both sign-ins end in a working key; the keys page lists each with the label `Zest`; after the deletion the next request says that OpenRouter refused the key.
+
 ### HC-331: A day's cost against the provider's own bill
 
 Only the provider knows what it billed. HC-312 compares one short session; a day holds the requests that are easy to miss.
