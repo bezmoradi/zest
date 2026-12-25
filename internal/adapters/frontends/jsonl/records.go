@@ -192,6 +192,7 @@ type usageRecord struct {
 	RunCostUSD         float64 `json:"run_cost_usd"`
 	Estimated          bool    `json:"estimated"`
 	PriceAssumed       bool    `json:"price_assumed"`
+	CostUnknown        bool    `json:"cost_unknown,omitzero"`
 	Compactions        int64   `json:"compactions,omitzero"`
 	Purpose            string  `json:"purpose,omitempty"`
 }

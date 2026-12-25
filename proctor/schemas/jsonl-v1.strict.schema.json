@@ -871,6 +871,9 @@
         "price_assumed": {
           "type": "boolean"
         },
+        "cost_unknown": {
+          "const": true
+        },
         "compactions": {
           "type": "integer",
           "minimum": 1

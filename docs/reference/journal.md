@@ -270,14 +270,14 @@ Zest writes these records for the reader only: resume never reads them.
 A `usage` holds these, each left out when it is 0:
 
 - `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_5m_tokens` and `cache_write_1h_tokens`, each including any automatic compaction's own tokens;
-- `cost_micro_usd`, and `price_assumed` and `estimated` when they are true;
+- `cost_micro_usd`, and `price_assumed`, `cost_unknown` and `estimated` when they are true;
 - `compactions`, how many automatic compactions the reply made;
 - `context_tokens`, when the API lists the model calls a reply took (its usage iterations), as after a compaction or with web searches: the context's size after the last of them, which `/context`, the status line and an editor show;
 - after a compaction, the compaction step's own numbers as the API reported them, before Zest adds them to the totals, each at its own price: `compaction_input_tokens`, `compaction_output_tokens`, `compaction_cache_read_tokens` and `compaction_cache_write_tokens`. When the reply repeats the compaction's cache write in its own, the totals count it once.
 
 A `result` is `status` (`completed`, `rejected`, `failed`, `timed_out`, `cancelled`, `not_run`, `outcome_unknown`), `not_run_reason`, `exit_code` when there is one, `truncated`, `content` (the exact text the model gets) and `is_error`.
 
-A block is `kind` (`text`, `tool_call`, `tool_result`, `opaque`), its typed fields (`text`; or `call_id`, `name` and `input`, the input's exact text, for a `tool_call`; or `call_id`, `result_content`, the result's text, and `is_error`, present only when `true`, for a `tool_result`), and `provider` with `raw`, the exact JSON text the provider sent, as a string. An `input` or `raw` that isn't valid UTF-8 is kept byte for byte as `input_base64` or `raw_base64` instead. A block without `raw` is rebuilt by the provider adapter from its typed fields.
+A block is `kind` (`text`, `tool_call`, `tool_result`, `opaque`), its typed fields (`text`; or `call_id`, `name` and `input`, the input's exact text, for a `tool_call`; or `call_id`, `result_content`, the result's text, and `is_error`, present only when `true`, for a `tool_result`), and `provider` with `raw`, the exact JSON text the provider sent, as a string, and `model`, the model that was asked, from the providers whose reasoning only that model can use. An `input` or `raw` that isn't valid UTF-8 is kept byte for byte as `input_base64` or `raw_base64` instead. A block without `raw` is rebuilt by the provider adapter from its typed fields.
 
 ## Reading and recovery
 

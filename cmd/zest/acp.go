@@ -172,8 +172,9 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		return agentdomain.ExitError, err
 	}
 	var start []string
-	if text, ok := endpointNotice(cfg, sanitizer); ok {
-		start = append(start, text)
+	start = append(start, providerNotices(cfg, sanitizer)...)
+	for _, text := range installedNotices(ctx, cfg) {
+		start = append(start, sanitizer.Sanitize(text))
 	}
 	tel, err := startTelemetry(ctx, cfg, stderr, sanitizer, logger)
 	if err != nil {

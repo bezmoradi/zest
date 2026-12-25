@@ -1,12 +1,9 @@
 package gemini
 
 import (
-	"bytes"
 	"encoding/base64"
-	"fmt"
-	"image/gif"
-	"image/png"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -22,25 +19,12 @@ func ImageLimits() domain.ImageLimits {
 }
 
 func imageOf(img domain.Image) (imagePart, error) {
-	mediaType, data := img.MediaType, img.Data
-	if mediaType == domain.MediaGIF {
-		still, err := stillOf(data)
+	if img.MediaType == domain.MediaGIF {
+		still, err := wire.GIFAsPNG(img.Name, img.Data)
 		if err != nil {
-			return imagePart{}, fmt.Errorf("the GIF image %q can't be sent as PNG, and the API takes no GIF: %w", img.Name, err)
+			return imagePart{}, err
 		}
-		mediaType, data = domain.MediaPNG, still
+		img.MediaType, img.Data = domain.MediaPNG, still
 	}
-	return imagePart{Type: "image", MIMEType: mediaType, Data: base64.StdEncoding.EncodeToString(data)}, nil
-}
-
-func stillOf(data []byte) ([]byte, error) {
-	first, err := gif.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	var out bytes.Buffer
-	if err := png.Encode(&out, first); err != nil {
-		return nil, err
-	}
-	return out.Bytes(), nil
+	return imagePart{Type: "image", MIMEType: img.MediaType, Data: base64.StdEncoding.EncodeToString(img.Data)}, nil
 }

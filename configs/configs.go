@@ -343,7 +343,7 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 	c.BaseURLFrom = facts.BaseURLFrom
 	c.Effort = facts.Effort
 	c.MaxRetries = facts.MaxRetries
-	if u.Model == "" && facts.Model != "" {
+	if u.Model == "" {
 		c.Model = facts.Model
 	}
 	return nil

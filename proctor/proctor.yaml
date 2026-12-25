@@ -3819,6 +3819,45 @@ drivers:
             GEMINI_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+  services:
+    official: cli
+    policy:
+      defaults:
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL, GOOGLE_GEMINI_BASE_URL]
+        fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
+      commands:
+        home:
+          program: /bin/sh
+          args: [-c, 'use() { c="$ZEST_HOME/config.toml"; if [ -f "$c" ]; then t=$(sed "s|SIMULATOR|$${OPENAI_BASE_URL%/v1}|" "$c") && printf "%s\n" "$t" >"$c" || exit; fi; ANTHROPIC_BASE_URL=http://127.0.0.1:9; GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:9; OPENAI_BASE_URL=http://127.0.0.1:9; HTTPS_PROXY=http://127.0.0.1:9; NO_PROXY=anthropic-sim; export ANTHROPIC_BASE_URL GOOGLE_GEMINI_BASE_URL OPENAI_BASE_URL HTTPS_PROXY NO_PROXY; }; case "$1" in in:*) mkdir -p "$${1#in:}" && cd "$${1#in:}" || exit; shift;; esac; case "$1" in zest | zest-acp-client) ;; *) echo "home: runs only zest or zest-acp-client, not $1" >&2; exit 64;; esac; use; exec "$@"', services-home]
+          kind: act
+          targets: [model]
+          extra_args: 8
+          dir: "${instance.dir}/run/project"
+          timeout: 170s
+          step_env: [ZEST_HOME, OLLAMA_HOST]
+          fixed_env:
+            OPENROUTER_API_KEY: proctor-dummy-key-not-a-secret
+            XAI_API_KEY: proctor-dummy-key-not-a-secret
+            AI_GATEWAY_API_KEY: proctor-dummy-key-not-a-secret
+            OTHER_PROVIDER_KEY: proctor-other-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        jsonl:
+          program: /bin/sh
+          args: [-c, 'use() { c="$ZEST_HOME/config.toml"; if [ -f "$c" ]; then t=$(sed "s|SIMULATOR|$${OPENAI_BASE_URL%/v1}|" "$c") && printf "%s\n" "$t" >"$c" || exit; fi; ANTHROPIC_BASE_URL=http://127.0.0.1:9; GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:9; OPENAI_BASE_URL=http://127.0.0.1:9; HTTPS_PROXY=http://127.0.0.1:9; NO_PROXY=anthropic-sim; export ANTHROPIC_BASE_URL GOOGLE_GEMINI_BASE_URL OPENAI_BASE_URL HTTPS_PROXY NO_PROXY; }; use; mkdir -p "$1" && cd "$1" || exit; shift; exec zest-jsonl-check --schema "$0" -- --print --output jsonl "$@"', "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"]
+          kind: act
+          targets: [model]
+          extra_args: 8
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          step_env: [ZEST_HOME]
+          fixed_env:
+            OPENROUTER_API_KEY: proctor-dummy-key-not-a-secret
+            XAI_API_KEY: proctor-dummy-key-not-a-secret
+            AI_GATEWAY_API_KEY: proctor-dummy-key-not-a-secret
+            OTHER_PROVIDER_KEY: proctor-other-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
   telemetry:
     official: cli
     policy:
@@ -4314,6 +4353,10 @@ relations:
     shows:
       - { driver: files, target: root/state }
   - act: { driver: gemini, target: model }
+    shows:
+      - { driver: anthropic, target: routes }
+      - { driver: files, target: root/state }
+  - act: { driver: services, target: model }
     shows:
       - { driver: anthropic, target: routes }
       - { driver: files, target: root/state }

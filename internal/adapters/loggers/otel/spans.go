@@ -22,7 +22,6 @@ const (
 	statusCompleted   = "completed"
 	outcomeDenied     = "denied"
 	endReasonFinished = "finished"
-	geminiProvider    = "gemini"
 	unfinishedNote    = "Zest exited before this finished"
 
 	millisecondsPerSecond = 1000
@@ -180,10 +179,15 @@ func (e *Exporter) runEnd(f fields) {
 	span.End()
 }
 
+var conventionalProviders = map[string]attribute.KeyValue{
+	"gemini": semconv.GenAIProviderNameGCPGemini,
+	"grok":   semconv.GenAIProviderNameXAI,
+}
+
 func providerName(f fields) string {
 	name := f.text("provider")
-	if name == geminiProvider {
-		return semconv.GenAIProviderNameGCPGemini.Value.AsString()
+	if known, ok := conventionalProviders[name]; ok {
+		return known.Value.AsString()
 	}
 	return name
 }

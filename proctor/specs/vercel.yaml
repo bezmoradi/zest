@@ -1,0 +1,510 @@
+scenarios:
+  - id: vc-01-tools-and-cost
+    name: "with provider.name \"vercel\", Zest reads the model list once, streams from Vercel's Responses format with openai/gpt-6.2-sol, names the conversation only by a hash in prompt_cache_key, sends nothing that names Zest as an app, runs the call it gets, sends the reasoning back whole and counts each reply at the list's prices"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/vc01-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "vc01-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n"}}
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["search", "vc-${run.id}-01"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "vc-${run.id}-01/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "alpha\nbeta\ngamma\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: vercel_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"ENC_${run.id}","future":{"b":1,"a":2}},{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":"{\"path\": \"src/main.txt\"}","status":"completed"}],"usage":{"input_tokens":2000,"output_tokens":100,"input_tokens_details":{"cached_tokens":1000,"cache_write_tokens":400}}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Read it through Vercel for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Read it through Vercel for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":100}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": ["vc-${run.id}-01/proj", "Read the main file for ${run.id}"], "env": {"ZEST_HOME": "${state}/vc01-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[-1].reason": "finished"
+            "$.stdout_json.records[0].provider": "vercel"
+            "$.stdout_json.records[-2].text": "Read it through Vercel for ${run.id}."
+          any:
+            "$.stdout_json.records": [{"type": "usage", "input_tokens": 600, "cache_read_tokens": 1000, "cache_write_5m_tokens": 400, "output_tokens": 100, "cost_usd": 0.0033, "price_assumed": false}, {"type": "usage", "cost_usd": 0.003}]
+        save: {"sid": "$.stdout_json.records[0].session_id"}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "vercel_responses"}}
+        expect:
+          equal:
+            "$.count": 2
+            "$.unmatched": 0
+            "$.entries[0].body.model": "openai/gpt-6.2-sol"
+            "$.entries[0].body.store": false
+            "$.entries[0].body.input[0].role": "developer"
+            "$.entries[0].body.input[0].content[0].prompt_cache_breakpoint": {"mode": "explicit"}
+            "$.entries[1].body.input[2]": {"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "ENC_${run.id}", "future": {"b": 1, "a": 2}}
+            "$.entries[1].body.input[4].call_id": "call_1"
+          matches:
+            "$.entries[0].body.prompt_cache_key": "[0-9a-f]{32}"
+          absent: ["$.entries[0].headers.http-referer", "$.entries[0].headers.x-title", "$.entries[0].body.caching", "$.entries[0].body.session_id", "$.entries[0].body.cache_control"]
+          excludes:
+            "$.entries[0].body": ["proctor-dummy-key-not-a-secret", "${sid}"]
+        save: {"conversation": "$.entries[0].body.prompt_cache_key"}
+      - id: same-conversation
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "vercel_responses"}}
+        expect: {"equal": {"$.entries[1].body.prompt_cache_key": "${conversation}"}}
+      - id: list-once
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "vercel_models"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: vc-02-claude-and-grok
+    name: "with Vercel, a Claude model gets caching auto and no cache breakpoint, and a GIF for a Grok model is sent as a PNG"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/vc02-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n\n[model]\nid = \"anthropic/claude-opus-5.6\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "vc02-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n\n[model]\nid = \"anthropic/claude-opus-5.6\"\n"
+      - id: config-b
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/vc02-${run.id}-b/config.toml", "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n\n[model]\nid = \"spacexai/grok-4.7\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-b-there
+        do: files.read
+        with: {"root": "state", "path": "vc02-${run.id}-b/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n\n[model]\nid = \"spacexai/grok-4.7\"\n"
+      - id: images
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["files", "project/img-vc02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: images-there
+        do: files.read
+        with: {"root": "project", "path": "img-vc02-${run.id}/dot.gif"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: vercel_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Claude through Vercel for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"anthropic/claude-opus-5.6","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Claude through Vercel for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Seen for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"spacexai/grok-4.7","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Seen for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: claude
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--effort", "max", "Ask Claude for ${run.id}"], "env": {"ZEST_HOME": "${state}/vc02-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Claude through Vercel for ${run.id}.\n"}}
+      - id: grok
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--image", "img-vc02-${run.id}/dot.gif", "Describe for ${run.id}"], "env": {"ZEST_HOME": "${state}/vc02-${run.id}-b"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "vercel_responses"}}
+        expect:
+          equal:
+            "$.count": 2
+            "$.unmatched": 0
+            "$.entries[0].body.caching": "auto"
+            "$.entries[0].body.reasoning": {"effort": "max"}
+          matches:
+            "$.entries[1].body.input[1].content[0].image_url": "data:image/png;base64,iVBOR.*"
+          excludes:
+            "$.entries[0].body": "prompt_cache_breakpoint"
+          absent: ["$.entries[1].body.caching"]
+
+  - id: vc-03-errors
+    name: "with Vercel, a refused key, a spent budget, a missing payment method, a conversation that is too long and too many requests are each reported as what they are"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/vc03-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\nmax_retries = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "vc03-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\nmax_retries = 1\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: vercel_responses
+          answers:
+            - {"status": 401, "json": {"error": {"type": "authentication_error", "message": "Invalid API key proctor-dummy-key-not-a-secret"}}}
+            - {"status": 402, "json": {"error": {"type": "quota_for_entity_exceeded", "message": "The budget is spent for ${run.id}"}}}
+            - {"status": 403, "json": {"error": {"type": "customer_verification_required", "message": "Add a payment method for ${run.id}"}}}
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "prompt is too long: 1200000 tokens > 1000000 maximum"}}}
+            - {"status": 429, "json": {"error": {"type": "rate_limit_exceeded", "message": "Slow down, ${run.id}"}}, "headers": {"Retry-After": "1"}}
+            - {"status": 429, "json": {"error": {"type": "rate_limit_exceeded", "message": "Slow down, ${run.id}"}}, "headers": {"Retry-After": "1"}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: refused-key
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "One ${run.id}"], "env": {"ZEST_HOME": "${state}/vc03-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "the API refused the API key"
+          excludes:
+            "$.stderr_text": "proctor-dummy-key-not-a-secret"
+      - id: no-credit
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Two ${run.id}"], "env": {"ZEST_HOME": "${state}/vc03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "The budget is spent for ${run.id}"}}
+      - id: no-payment
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Three ${run.id}"], "env": {"ZEST_HOME": "${state}/vc03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "Add a payment method for ${run.id}"}}
+      - id: too-long
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Four ${run.id}"], "env": {"ZEST_HOME": "${state}/vc03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 5, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "context_limit"}}
+      - id: limited
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Five ${run.id}"], "env": {"ZEST_HOME": "${state}/vc03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "rate limit (HTTP 429): Slow down, ${run.id}"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "vercel_responses"}}
+        expect: {"equal": {"$.count": 6, "$.unmatched": 0}}
+
+  - id: vc-04-web-search
+    name: "with Vercel and web access on, a model whose entry in the list has web search gets it and each search costs what the list says, and a model without it gets none"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/vc04-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n\n[web]\nenabled = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "vc04-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n\n[web]\nenabled = true\n"
+      - id: config-b
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/vc04-${run.id}-b/config.toml", "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n\n[model]\nid = \"small/coder\"\n\n[web]\nenabled = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-b-there
+        do: files.read
+        with: {"root": "state", "path": "vc04-${run.id}-b/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n\n[model]\nid = \"small/coder\"\n\n[web]\nenabled = true\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: vercel_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Found for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"web_search_call","id":"ws_1","status":"completed","action":{"type":"search","query":"zest news ${run.id}"}},{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Found for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":100}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"No web for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"small/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"No web for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Search the web for ${run.id}"], "env": {"ZEST_HOME": "${state}/vc04-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+          any:
+            "$.stdout_json.records": [{"type": "usage", "cost_usd": 0.013}, {"type": "web", "kind": "search", "cost_usd": 0.01}]
+      - id: without
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Search the web again for ${run.id}"], "env": {"ZEST_HOME": "${state}/vc04-${run.id}-b"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "vercel_responses"}}
+        expect: {"equal": {"$.count": 2}, "any": {"$.entries[0].body.tools": {"type": "web_search"}}, "none": {"$.entries[1].body.tools": {"type": "web_search"}}}
+
+  - id: vc-05-key-commands-and-check
+    name: "with Vercel, zest key status names AI_GATEWAY_API_KEY, zest key rm names its own key file, zest config check looks model.id up in the list, and an approved command does not see the key"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/vc05-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "vc05-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n"}}
+      - id: status
+        do: services.run
+        with: {"command": "home", "args": ["zest", "key", "status"], "env": {"ZEST_HOME": "${state}/vc05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "The API key comes from $AI_GATEWAY_API_KEY.\n"}}
+      - id: remove
+        do: services.run
+        with: {"command": "home", "args": ["zest", "key", "rm"], "env": {"ZEST_HOME": "${state}/vc05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Nothing to remove", "vc05-${run.id}/vercel-api-key"]}}
+      - id: check
+        do: services.run
+        with: {"command": "home", "args": ["zest", "config", "check"], "env": {"ZEST_HOME": "${state}/vc05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "config.toml is valid"}, "excludes": {"$.stdout_text": "model list"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: vercel_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"bash","arguments":"{\"command\": \"env > vc05-${run.id}.out && echo dumped-${run.id}\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Dumped for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Dumped for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "home", "args": ["in:vc05-${run.id}", "zest", "--print", "--autopilot", "Dump the environment for ${run.id}"], "env": {"ZEST_HOME": "${state}/vc05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: child-env
+        do: files.read
+        with: {"root": "project", "path": "vc05-${run.id}/vc05-${run.id}.out"}
+        expect: {"equal": {"$.exists": true}, "contains": {"$.text": "AGENT=zest"}, "excludes": {"$.text": ["AI_GATEWAY_API_KEY", "proctor-dummy-key-not-a-secret"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "vercel_responses"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/vc05-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: vc-06-welcome
+    name: "the welcome screen offers Vercel AI Gateway, checks its key against the credits address, lists its five models, saves key and provider, and the session answers"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/vc06-${run.id}/config.toml", "schema_version = 1\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/vc06-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n"}}
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/vc06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark
+        do: anthropic.received
+        with: {"text_contains": "${run.id}"}
+        expect: {"present": ["$.last_seq"]}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-nokey", "v06-${run.id}", "100", "30", "vc06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: providers
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["v06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Provider", "  › Anthropic\n", "    Vercel AI Gateway\n"]}}
+      - id: up
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "v06-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: found
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["v06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Vercel AI Gateway"]}}
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "v06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-step
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["v06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Paste your Vercel AI Gateway API key and press Enter; Ctrl+C quits without storing it."]}}
+      - id: type-key
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "v06-${run.id}", "proctor-vercel-key-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "v06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: models
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["v06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Claude Opus 5.6", "Claude Sonnet 5.6", "GPT-6.2 Sol", "GPT-6.3 Astra", "Grok 4.7"]}}
+      - id: choose
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "v06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: session
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["v06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: vercel_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Welcome from Vercel for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Welcome from Vercel for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"answered": "$.last_seq"}
+      - id: prompt
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "v06-${run.id}", "Hello ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "v06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: greeted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["v06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ Welcome from Vercel for ${run.id}."]}}
+      - id: key-file
+        do: files.read
+        with: {"root": "state", "path": "keys/vc06-${run.id}/vercel-api-key"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "proctor-vercel-key-${run.id}"}}
+      - id: config-saved
+        do: files.read
+        with: {"root": "state", "path": "keys/vc06-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "name = \"vercel\""}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${answered}", "where": {"$.route": "vercel_responses"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].body.model": "openai/gpt-6.2-sol"}}
+      - id: key-checked
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "vercel_credits"}}
+        expect: {"equal": {"$.count": 1}}

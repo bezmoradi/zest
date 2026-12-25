@@ -1,0 +1,858 @@
+scenarios:
+  - id: ol-01-tools
+    name: "with provider.name \"ollama\", Zest needs no key and sends none, has Ollama load the model once and asks which context it got, sends the prompt as instructions, runs the call it gets, sends the reasoning back whole and counts tokens without a cost"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol01-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "ol01-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["search", "ol-${run.id}-01"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "ol-${run.id}-01/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "alpha\nbeta\ngamma\n"}}
+      - id: context
+        do: anthropic.respond
+        as: contexts
+        with:
+          route: ollama_ps
+          answers:
+            - {"json": {"models": []}}
+            - {"json": {"models": [{"name": "qwen:big", "model": "qwen:big", "context_length": 131072}]}}
+            - {"json": {"models": [{"name": "qwen:big", "model": "qwen:big", "context_length": 131072}]}}
+        expect: {"equal": {"$.active": true}}
+        save: {"ps_mark": "$.last_seq"}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: ollama_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"Look first."}],"encrypted_content":"Look first.","future":{"b":1,"a":2}},{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":"{\"path\": \"src/main.txt\"}","status":"completed"}],"usage":{"input_tokens":2000,"output_tokens":100}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Read it here for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Read it here for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":3000,"output_tokens":50}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": ["ol-${run.id}-01/proj", "Read the main file for ${run.id}"], "env": {"ZEST_HOME": "${state}/ol01-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[-1].reason": "finished"
+            "$.stdout_json.records[0].provider": "ollama"
+            "$.stdout_json.records[-2].text": "Read it here for ${run.id}."
+          any:
+            "$.stdout_json.records": [{"type": "usage", "input_tokens": 2000, "output_tokens": 100, "cost_usd": 0, "price_assumed": false}]
+          excludes:
+            "$.stderr_text": ["cost", "context"]
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        expect:
+          equal:
+            "$.count": 2
+            "$.unmatched": 0
+            "$.entries[0].body.model": "qwen:big"
+            "$.entries[0].body.max_output_tokens": 32768
+            "$.entries[0].body.input[0].role": "user"
+            "$.entries[1].body.input[1]": {"type": "reasoning", "id": "rs_1", "summary": [{"type": "summary_text", "text": "Look first."}], "encrypted_content": "Look first.", "future": {"b": 1, "a": 2}}
+            "$.entries[1].body.input[3].call_id": "call_1"
+          contains:
+            "$.entries[0].body.instructions": "You are running inside Zest"
+          absent: ["$.entries[0].headers.authorization", "$.entries[0].body.prompt_cache_key", "$.entries[0].body.tool_choice", "$.entries[0].body.reasoning"]
+      - id: loaded-once
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_load"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].body.model": "qwen:big"}, "absent": ["$.entries[0].body.prompt", "$.entries[0].headers.authorization"]}
+      - id: context-asked
+        do: anthropic.received
+        with: {"after": "${ps_mark}", "where": {"$.route": "ollama_ps"}}
+        expect: {"equal": {"$.count": 3}}
+
+  - id: ol-02-context
+    name: "with Ollama, a model running with less context than coding needs is used with one notice that says what to set, and one whose context can't hold Zest's own prompt stops the run with that advice and no request"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol02-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "ol02-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"
+      - id: context
+        do: anthropic.respond
+        as: contexts
+        with:
+          route: ollama_ps
+          answers:
+            - {"json": {"models": [{"name": "qwen:big", "model": "qwen:big", "context_length": 32768}]}}
+            - {"json": {"models": [{"name": "qwen:big", "model": "qwen:big", "context_length": 32768}]}}
+            - {"json": {"models": [{"name": "qwen:big", "model": "qwen:big", "context_length": 4096}]}}
+        expect: {"equal": {"$.active": true}}
+        save: {"ps_mark": "$.last_seq"}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: ollama_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Tight for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Tight for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: tight
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol02-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_text": "Tight for ${run.id}.\n"
+          contains:
+            "$.stderr_text": "Ollama runs qwen:big with 32768 tokens of context, too few for coding. Set OLLAMA_CONTEXT_LENGTH=64000 and restart Ollama, or raise it in the app's settings."
+      - id: tight-again
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask again ${run.id}"], "env": {"ZEST_HOME": "${state}/ol02-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: too-small
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask more ${run.id}"], "env": {"ZEST_HOME": "${state}/ol02-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "Ollama runs qwen:big with 4096 tokens of context, too few for coding. Set OLLAMA_CONTEXT_LENGTH=64000 and restart Ollama"
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"equal": {"$.count": 2, "$.entries[0].body.max_output_tokens": 8192}}
+      - id: context-asked
+        do: anthropic.received
+        with: {"after": "${ps_mark}", "where": {"$.route": "ollama_ps"}}
+        expect: {"equal": {"$.count": 3}}
+
+  - id: ol-03-cut-answer
+    name: "with Ollama, an answer that ends at the token limit, which Ollama reports as complete, is treated as cut off"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol03-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "ol03-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: ollama_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Cut for ${run.id}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Cut for ${run.id}","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":16384}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Cut for ${run.id}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Cut for ${run.id}","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":16384}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Cut for ${run.id}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Cut for ${run.id}","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":16384}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Write at length ${run.id}"], "env": {"ZEST_HOME": "${state}/ol03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "output_limit"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"equal": {"$.count": 3, "$.entries[0].body.max_output_tokens": 16384}}
+
+  - id: ol-04-errors
+    name: "with Ollama, a server that isn't running, a model that isn't installed, one that can't use tools, one that fails to load, a cloud model without a login and a missing model.id are each reported with what to do"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config-off
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol04-${run.id}-a/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"http://127.0.0.1:9/v1\"\n\n[model]\nid = \"qwen:big\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-off-there
+        do: files.read
+        with: {"root": "state", "path": "ol04-${run.id}-a/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"http://127.0.0.1:9/v1\"\n\n[model]\nid = \"qwen:big\"\n"
+      - id: config-gone
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol04-${run.id}-b/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"gone:1b\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-gone-there
+        do: files.read
+        with: {"root": "state", "path": "ol04-${run.id}-b/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"gone:1b\"\n"
+      - id: config-talker
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol04-${run.id}-c/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"talker:1b\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-talker-there
+        do: files.read
+        with: {"root": "state", "path": "ol04-${run.id}-c/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"talker:1b\"\n"
+      - id: config-broken
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol04-${run.id}-d/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\nmax_retries = 0\n\n[model]\nid = \"qwen:big\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-broken-there
+        do: files.read
+        with: {"root": "state", "path": "ol04-${run.id}-d/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\nmax_retries = 0\n\n[model]\nid = \"qwen:big\"\n"
+      - id: config-cloud
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol04-${run.id}-e/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"glm:cloud\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-cloud-there
+        do: files.read
+        with: {"root": "state", "path": "ol04-${run.id}-e/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"glm:cloud\"\n"
+      - id: config-none
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol04-${run.id}-f/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-none-there
+        do: files.read
+        with: {"root": "state", "path": "ol04-${run.id}-f/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n"}}
+      - id: load-answer
+        do: anthropic.respond
+        as: load_answers
+        with:
+          route: ollama_load
+          answers:
+            - {"status": 500, "json": {"error": "model requires more system memory (40 GiB) than is available"}}
+        expect: {"equal": {"$.active": true}}
+        save: {"load_mark": "$.last_seq"}
+      - id: context
+        do: anthropic.respond
+        as: contexts
+        with:
+          route: ollama_ps
+          answers:
+            - {"json": {"models": []}}
+        expect: {"equal": {"$.active": true}}
+        save: {"ps_mark": "$.last_seq"}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: ollama_responses
+          answers:
+            - {"status": 401, "json": {"error": {"message": "unauthorized", "type": "authentication_error"}, "signin_url": "https://ollama.example/connect"}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: off
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol04-${run.id}-a"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "Ollama isn't running at 127.0.0.1:9: open the Ollama app or run `ollama serve`"
+      - id: gone
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol04-${run.id}-b"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "Ollama has no model gone:1b: get it with `ollama pull gone:1b`"}}
+      - id: talker
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol04-${run.id}-c"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "talker:1b: it can't use tools, which Zest needs"}}
+      - id: no-memory-left
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol04-${run.id}-d"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "model requires more system memory (40 GiB) than is available"}}
+      - id: signed-out
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol04-${run.id}-e"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "Ollama runs this model in its cloud and asks you to sign in: run `ollama signin`"
+      - id: no-model
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol04-${run.id}-f"}}
+        expect:
+          equal:
+            "$.exit_code": 2
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "no model is chosen, and Ollama has no default one: run plain zest to choose, or set model.id to a model that `ollama list` shows"
+      - id: load-asked
+        do: anthropic.received
+        with: {"after": "${load_mark}", "where": {"$.route": "ollama_load"}}
+        expect: {"equal": {"$.count": 1}}
+      - id: context-asked
+        do: anthropic.received
+        with: {"after": "${ps_mark}", "where": {"$.route": "ollama_ps"}}
+        expect: {"equal": {"$.count": 1}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: ol-05-no-key-and-config
+    name: "with Ollama, api_key_env and key_source are refused as useless, the key commands say no key is needed, OLLAMA_HOST gives the address without scheme or path, and a spending limit is said not to work at the start"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol05-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n\n[agent]\nmax_run_cost_usd = 1.0\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "ol05-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n\n[agent]\nmax_run_cost_usd = 1.0\n"
+      - id: config-env
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol05-${run.id}-env/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\napi_key_env = \"SOME_KEY\"\n\n[model]\nid = \"qwen:big\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-env-there
+        do: files.read
+        with: {"root": "state", "path": "ol05-${run.id}-env/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\napi_key_env = \"SOME_KEY\"\n\n[model]\nid = \"qwen:big\"\n"
+      - id: config-source
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol05-${run.id}-source/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\nkey_source = \"file\"\n\n[model]\nid = \"qwen:big\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-source-there
+        do: files.read
+        with: {"root": "state", "path": "ol05-${run.id}-source/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\nkey_source = \"file\"\n\n[model]\nid = \"qwen:big\"\n"
+      - id: config-plain
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol05-${run.id}-plain/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[model]\nid = \"qwen:big\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-plain-there
+        do: files.read
+        with: {"root": "state", "path": "ol05-${run.id}-plain/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[model]\nid = \"qwen:big\"\n"}}
+      - id: env
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol05-${run.id}-env"}}
+        expect:
+          equal:
+            "$.exit_code": 2
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "provider.ollama.api_key_env has no use, since ollama needs no API key; remove it"
+      - id: source
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol05-${run.id}-source"}}
+        expect:
+          equal:
+            "$.exit_code": 2
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "provider.ollama.key_source has no use, since ollama needs no API key; remove it"
+      - id: status
+        do: services.run
+        with: {"command": "home", "args": ["zest", "key", "status"], "env": {"ZEST_HOME": "${state}/ol05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Ollama needs no API key.\n"}}
+      - id: remove
+        do: services.run
+        with: {"command": "home", "args": ["zest", "key", "rm"], "env": {"ZEST_HOME": "${state}/ol05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": "Ollama needs no API key"}}
+      - id: check
+        do: services.run
+        with: {"command": "home", "args": ["zest", "config", "check"], "env": {"ZEST_HOME": "${state}/ol05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "config.toml is valid"}, "excludes": {"$.stdout_text": "model list"}}
+      - id: config-none
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol05-${run.id}-none/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-none-there
+        do: files.read
+        with: {"root": "state", "path": "ol05-${run.id}-none/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n"}}
+      - id: show
+        do: services.run
+        with: {"command": "home", "args": ["zest", "config", "show"], "env": {"ZEST_HOME": "${state}/ol05-${run.id}-none"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+          contains:
+            "$.stdout_text": ["model.id = (unset: ollama has no default model)", "provider.ollama.api_key_env = (unset: ollama needs no API key)", "provider.ollama.key_source = (unset: ollama needs no API key)", "API key: none, since Ollama needs none"]
+      - id: get
+        do: services.run
+        with: {"command": "home", "args": ["zest", "config", "get", "provider.ollama.key_source"], "env": {"ZEST_HOME": "${state}/ol05-${run.id}-none"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "ollama needs no API key"}}
+      - id: set
+        do: services.run
+        with: {"command": "home", "args": ["zest", "config", "set", "provider.ollama.key_source", "file"], "env": {"ZEST_HOME": "${state}/ol05-${run.id}-none"}}
+        expect:
+          equal:
+            "$.exit_code": 2
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "provider.ollama.key_source has no use, since ollama needs no API key; remove it"
+      - id: choose
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol05-${run.id}-none"}}
+        expect:
+          equal:
+            "$.exit_code": 2
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "no model is chosen, and Ollama has no default one: run plain zest to choose, or set model.id to a model that `ollama list` shows"
+      - id: host
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol05-${run.id}-plain", "OLLAMA_HOST": "0.0.0.0:9"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "Ollama isn't running at 127.0.0.1:9"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: ollama_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"No limit for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"No limit for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: limit
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol05-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_text": "No limit for ${run.id}.\n"
+          contains:
+            "$.stderr_text": "the spending limit can't stop a run with Ollama, which reports no cost"
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: ol-06-welcome
+    name: "the welcome screen offers Ollama, asks for no key, lists the installed models that can use tools, the ones on this computer first and chosen, says which run in Ollama's cloud, saves provider and model, and the session shows no cost"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ol06-${run.id}/config.toml", "schema_version = 1\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ol06-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n"}}
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/ol06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-nokey", "l06-${run.id}", "100", "30", "ol06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: providers
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Provider", "  › Anthropic\n", "    Ollama\n"]}}
+      - id: down
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "l06-${run.id}", "Down", "Down", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: found
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Ollama"]}}
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "l06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: models
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            "$.exit_code": 0
+          contains:
+            "$.stdout_text": ["not needed", "› 1 qwen:big", "glm:cloud   Runs in Ollama's cloud: prompts leave this computer", "qwen:big    Runs on this computer, 18.6 GB"]
+          excludes:
+            "$.stdout_text": "talker"
+      - id: choose
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "l06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: session
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: ollama_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Welcome from here for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Welcome from here for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: prompt
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "l06-${run.id}", "Hello ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "l06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: greeted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ Welcome from here for ${run.id}."]}, "excludes": {"$.stdout_text": "$0"}}
+      - id: config-saved
+        do: files.read
+        with: {"root": "state", "path": "keys/ol06-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["name = \"ollama\"", "id = \"qwen:big\""]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: ol-07-settings
+    name: "in /settings, Ollama is marked as needing no key; choosing it sets model.id to the first installed model that runs on this computer and says where it runs, /new uses it, and /model lists the installed ones"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ol07-${run.id}/config.toml", "schema_version = 1\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/ol07-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n"}}
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/ol07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/ol07-${run.id}/notes.txt", "Notes.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "ol07-${run.id}/notes.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "Notes.\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "l07-${run.id}", "120", "40", "ol07-${run.id}", "ol07-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: ask
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "l07-${run.id}", "/provider"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ask-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "l07-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  Ollama              needs no key\n"]}}
+      - id: pick
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "l07-${run.id}", "Down", "Down", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: switched
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            "$.exit_code": 0
+          contains:
+            "$.stdout_text": ["model.id is now qwen:big, the first installed one;", "/model changes it. Runs on this computer"]
+      - id: new
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "l07-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "l07-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-session
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider Ollama from this session"]}}
+      - id: models
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "l07-${run.id}", "/model"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: models-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "l07-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: installed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["qwen:big", "glm:cloud"]}}
+      - id: leave
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "l07-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: ollama_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Switched for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Switched for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: prompt
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "l07-${run.id}", "Hello ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "l07-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: greeted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["l07-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ Switched for ${run.id}."]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].body.model": "qwen:big"}}
+
+  - id: ol-08-compaction
+    name: "with Ollama, a conversation longer than the context is summarized without the tools, since Ollama ignores a request to call none, and goes on"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol08-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n\n[context]\ncompact_at_tokens = 50000\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "ol08-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"qwen:big\"\n\n[context]\ncompact_at_tokens = 50000\n"
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["search", "ol-${run.id}-08"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "ol-${run.id}-08/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "alpha\nbeta\ngamma\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: ollama_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":"{\"path\": \"src/main.txt\"}","status":"completed"}],"usage":{"input_tokens":49152,"output_tokens":100}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"SUMMARY of the work for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"SUMMARY of the work for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Done for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"qwen:big","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Done for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": ["ol-${run.id}-08/proj", "Read it for ${run.id}"], "env": {"ZEST_HOME": "${state}/ol08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-2].text": "Done for ${run.id}."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"equal": {"$.count": 3}, "absent": ["$.entries[1].body.tools"], "contains": {"$.entries[2].body.input[0].content": "SUMMARY of the work"}}

@@ -2706,7 +2706,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["g36-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Provider", "  › Anthropic\n    Google Gemini\n    OpenAI\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Provider", "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n"]}}
       - id: down
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "g36-${run.id}", "Down"]}

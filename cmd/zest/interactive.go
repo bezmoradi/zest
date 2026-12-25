@@ -70,7 +70,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if _, err := effortFlag(cfg, opts.effort); err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	cfg, welcomed, code, err := offerSetup(ctx, opts.config, cfg, in, out)
+	cfg, welcomed, code, err := offerSetup(ctx, opts.config, cfg, cfg.Model == "" && opts.model == "" && opts.resume == "" && !opts.cont, in, out)
 	if err != nil {
 		return code, err
 	}
@@ -206,8 +206,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if opts.isolate && len(cfg.MCPServers) > 0 {
 		notices = append(notices, mcpOffNotice)
 	}
-	if text, ok := endpointNotice(cfg, sanitizer); ok {
-		notices = append(notices, text)
+	notices = append(notices, providerNotices(cfg, sanitizer)...)
+	for _, text := range installedNotices(ctx, cfg) {
+		notices = append(notices, sanitizer.Sanitize(text))
 	}
 	for _, text := range hookNotices(cfg, root, opts.isolate) {
 		notices = append(notices, sanitizer.Sanitize(text))
@@ -252,6 +253,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Reload:        reload.reload,
 		SaveModel:     reload.saveModel,
 		Models:        uiModels(cfg),
+		FindModel:     sessions.findModel(cfg.Provider, provider),
 		ModelName:     modelDisplayName,
 		Settings:      sessions.settings(cfg.Provider),
 		EffortLevels:  providerWirings[cfg.Provider].efforts,
@@ -281,6 +283,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		MaxProjectFiles: read.MaxProjectFiles,
 
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
+		CostUnseen:         providerWirings[cfg.Provider].countless,
 	})
 	kills.onForce(ui.ForceQuit, ui.Done())
 	go func() {

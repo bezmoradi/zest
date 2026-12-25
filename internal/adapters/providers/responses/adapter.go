@@ -1,4 +1,4 @@
-package openai
+package responses
 
 import (
 	"context"
@@ -22,11 +22,14 @@ import (
 const (
 	requestTimeout = 60 * time.Minute
 	maxRetryAfter  = 60 * time.Second
+	responsesPath  = "/responses"
 	compactTask    = "Write a summary of the conversation so far, so the work can continue from the summary alone."
 	compactClosing = "Answer with the summary only, as text; call no tools."
 )
 
 type Config struct {
+	Service   *Service
+	Catalogue *Catalogue
 	BaseURL   string
 	Keys      keyports.KeyStore
 	Effort    string
@@ -38,9 +41,11 @@ type Config struct {
 }
 
 type Adapter struct {
+	service   *Service
+	catalogue *Catalogue
 	server    domain.Server
 	endpoint  string
-	models    string
+	base      string
 	keys      keyports.KeyStore
 	client    *http.Client
 	effort    atomic.Pointer[string]
@@ -51,37 +56,46 @@ type Adapter struct {
 	hideKeys  func(text string) string
 	custom    bool
 	refused   sync.Map
+	told      sync.Map
 }
 
 var _ ports.Provider = (*Adapter)(nil)
 
 func New(cfg Config) (*Adapter, error) {
+	if cfg.Service == nil {
+		return nil, errors.New("responses provider: no service")
+	}
+	if cfg.Service.ListsModels() && cfg.Catalogue == nil {
+		return nil, errors.New(cfg.Service.Name + " provider: no model catalogue")
+	}
 	if cfg.Keys == nil {
-		return nil, errors.New("openai provider: no key store")
+		return nil, errors.New(cfg.Service.Name + " provider: no key store")
 	}
 	if cfg.Sanitizer == nil {
-		return nil, errors.New("openai provider: no sanitizer")
+		return nil, errors.New(cfg.Service.Name + " provider: no sanitizer")
 	}
 	if cfg.HideKeys == nil {
-		return nil, errors.New("openai provider: no way to hide keys")
+		return nil, errors.New(cfg.Service.Name + " provider: no way to hide keys")
 	}
 	endpoint, server, err := responsesEndpoint(cfg.BaseURL)
 	if err != nil {
-		return nil, fmt.Errorf("openai provider: the base URL is not usable: %w", err)
+		return nil, fmt.Errorf("%s provider: the base URL is not usable: %w", cfg.Service.Name, err)
 	}
-	defaultEndpoint, _, err := responsesEndpoint(DefaultBaseURL)
+	defaultEndpoint, _, err := responsesEndpoint(cfg.Service.DefaultBaseURL)
 	if err != nil {
-		return nil, fmt.Errorf("openai provider: the default base URL is not usable: %w", err)
+		return nil, fmt.Errorf("%s provider: the default base URL is not usable: %w", cfg.Service.Name, err)
 	}
 	if cfg.Effort != "" {
-		if p := wire.EffortProblem(Efforts, cfg.Effort); p != "" {
-			return nil, fmt.Errorf("openai provider: effort %s, got %q", p, cfg.Effort)
+		if p := wire.EffortProblem(cfg.Service.Efforts, cfg.Effort); p != "" {
+			return nil, fmt.Errorf("%s provider: effort %s, got %q", cfg.Service.Name, p, cfg.Effort)
 		}
 	}
 	a := &Adapter{
+		service:   cfg.Service,
 		server:    server,
 		endpoint:  endpoint,
-		models:    strings.TrimSuffix(endpoint, "/responses") + "/models",
+		base:      strings.TrimSuffix(endpoint, responsesPath),
+		catalogue: cfg.Catalogue,
 		keys:      cfg.Keys,
 		client:    &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		logger:    cfg.Logger,
@@ -102,9 +116,8 @@ func New(cfg Config) (*Adapter, error) {
 
 func (a *Adapter) Retune(t wire.Tuning) error {
 	if err := t.Validate(1); err != nil {
-		return fmt.Errorf("openai provider: %w", err)
+		return fmt.Errorf("%s provider: %w", a.service.Name, err)
 	}
-	t.CompactAt = min(t.CompactAt, contextWindow-1)
 	a.tuning.Store(&t)
 	return nil
 }
@@ -114,7 +127,7 @@ func responsesEndpoint(base string) (string, domain.Server, error) {
 	if err != nil {
 		return "", domain.Server{}, err
 	}
-	return strings.TrimSuffix(u.String(), "/") + "/responses", domain.ServerOf(u), nil
+	return strings.TrimSuffix(u.String(), "/") + responsesPath, domain.ServerOf(u), nil
 }
 
 func (a *Adapter) Server() domain.Server {
@@ -122,7 +135,7 @@ func (a *Adapter) Server() domain.Server {
 }
 
 func (a *Adapter) Name() string {
-	return Name
+	return a.service.Name
 }
 
 func (a *Adapter) Effort() string {
@@ -131,7 +144,7 @@ func (a *Adapter) Effort() string {
 
 func (a *Adapter) SetEffort(level string) error {
 	if level != "" {
-		if p := wire.EffortProblem(Efforts, level); p != "" {
+		if p := wire.EffortProblem(a.service.Efforts, level); p != "" {
 			return errors.New("it " + p)
 		}
 	}
@@ -144,11 +157,10 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 	if err != nil {
 		return domain.Response{}, err
 	}
-	if !a.tuning.Load().AutoCompactOff {
-		resp.CompactAt = int64(a.tuning.Load().CompactAt)
-		if fits := contextWindow - int64(req.MaxOutputTokens); fits > 0 {
-			resp.CompactAt = min(resp.CompactAt, fits)
-		}
+	resp.CompactAt = a.CompactionTrigger(req.Model)
+	facts, _ := a.known(req.Model)
+	if fits := facts.window - int64(facts.longestAnswer(req.MaxOutputTokens)); fits > 0 {
+		resp.CompactAt = min(resp.CompactAt, fits)
 	}
 	return resp, nil
 }
@@ -168,7 +180,7 @@ func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string)
 	if err != nil {
 		return domain.Response{}, fmt.Errorf("encoding the compaction summary: %w", err)
 	}
-	resp.Message = domain.Message{Role: domain.RoleAssistant, Blocks: []domain.Block{{Kind: domain.BlockOpaque, Provider: domain.ProviderData{Provider: Name, Raw: raw}}}}
+	resp.Message = domain.Message{Role: domain.RoleAssistant, Blocks: []domain.Block{{Kind: domain.BlockOpaque, Provider: domain.ProviderData{Provider: a.service.Name, Model: req.Model, Raw: raw}}}}
 	resp.Stop = domain.StopReason{Kind: domain.StopCompacted, Raw: compactionMarker}
 	resp.Usage.Compactions = 1
 	resp.Summary = summary
@@ -195,7 +207,7 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, pro
 	for attempt := 1; ; attempt++ {
 		a.traceRequest(scope, attempt, body)
 		t := &timing{start: time.Now()}
-		r := a.attempt(ctx, reqCtx, req.Model, body, prompt, key, onText, t)
+		r := a.attempt(ctx, reqCtx, req, body, prompt, key, onText, t)
 		took := time.Since(t.start)
 		pe := r.err
 		if pe == nil {

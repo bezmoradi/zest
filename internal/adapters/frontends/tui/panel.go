@@ -909,10 +909,12 @@ func (m *model) switchProvider(to *ProviderSwitch) {
 	}
 	m.cfg.Provider = to.Name
 	m.cfg.Models = to.Models
+	m.cfg.FindModel = to.FindModel
 	m.cfg.Settings = to.Settings
 	m.cfg.EffortLevels = to.EffortLevels
 	m.cfg.Effort = to.Effort
 	m.cfg.Attach = to.Attach
+	m.cfg.CostUnseen = to.CostUnseen
 	m.providerNext = ""
 	delete(m.sessionOnly, settingModel)
 	delete(m.sessionOnly, settingEffort)

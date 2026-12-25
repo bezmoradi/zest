@@ -1,4 +1,4 @@
-package openai
+package responses
 
 import (
 	"bytes"
@@ -20,7 +20,28 @@ const (
 
 var features = []string{featureBreakpoint, featureAllowedTools, featureEffort}
 
+func (a *Adapter) ContextWindow(model string) int64 {
+	return a.window(model)
+}
+
+func (*Adapter) AwaitsServerTool([]domain.Message) bool {
+	return false
+}
+
+func (a *Adapter) CompactionTrigger(model string) int64 {
+	tuning := a.tuning.Load()
+	if tuning.AutoCompactOff {
+		return 0
+	}
+	at := int64(tuning.CompactAt)
+	if window := a.window(model); window > 0 {
+		return min(at, window-1)
+	}
+	return at
+}
+
 type bodyOptions struct {
+	facts     Model
 	effort    string
 	extra     []inputMessage
 	summarize bool
@@ -31,10 +52,10 @@ type bodyOptions struct {
 
 func (a *Adapter) usable(model string) map[string]bool {
 	usable := map[string]bool{}
-	if _, known := priceOf(model); !known {
+	if a.service.features == nil {
 		return usable
 	}
-	for _, feature := range features {
+	for _, feature := range a.service.features(model) {
 		_, refused := a.refused.Load(feature)
 		usable[feature] = !refused
 	}
@@ -42,14 +63,18 @@ func (a *Adapter) usable(model string) map[string]bool {
 }
 
 func (a *Adapter) exchange(ctx context.Context, req domain.Request, opts bodyOptions, onText domain.OnText) (domain.Response, error) {
-	opts.effort, opts.features = a.Effort(), a.usable(req.Model)
+	facts, pe := a.modelFor(ctx, req, opts.summarize)
+	if pe != nil {
+		return domain.Response{}, pe
+	}
+	opts.facts, opts.effort, opts.features = facts, a.Effort(), a.usable(req.Model)
 	var without []string
 	for {
-		body, err := buildBody(req, opts)
+		body, err := a.service.buildBody(req, opts)
 		if err != nil {
 			return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 		}
-		prompt, err := estimatePrompt(req, opts.extra, body)
+		prompt, err := a.service.estimatePrompt(req, opts, body)
 		if err != nil {
 			return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "estimating the request: " + err.Error()}
 		}
@@ -57,6 +82,9 @@ func (a *Adapter) exchange(ctx context.Context, req domain.Request, opts bodyOpt
 		if err == nil {
 			for _, feature := range without {
 				a.refused.Store(feature, true)
+			}
+			if _, told := a.told.LoadOrStore(facts.tight, true); facts.tight != "" && !told {
+				r.resp.Notice = facts.tight
 			}
 			r.resp.EffortResent = !opts.features[featureEffort] && req.Effort != (domain.Effort{}) && domain.EffortJustChanged(req.Messages)
 			return r.resp, nil

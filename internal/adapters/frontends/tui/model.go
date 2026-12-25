@@ -611,6 +611,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return m.onReviewDone(msg.end)
 	case updateProgressMsg:
 		return m.onUpdateProgress(msg)
+	case modelFoundMsg:
+		m.onModelFound(msg)
+		return nil
 	case updateDoneMsg:
 		m.onUpdateDone(msg)
 		return nil

@@ -318,6 +318,7 @@ func (s *Sink) usage(ev domain.Event) usageRecord {
 		RunCostUSD:         usd(ev.RunCostMicroUSD),
 		Estimated:          u.Estimated,
 		PriceAssumed:       u.PriceAssumed,
+		CostUnknown:        u.CostUnknown,
 		Compactions:        u.Compactions,
 		Purpose:            ev.UsagePurpose,
 	}

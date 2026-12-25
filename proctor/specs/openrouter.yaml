@@ -1,0 +1,1663 @@
+scenarios:
+  - id: or-01-tools-and-cost
+    name: "with provider.name \"openrouter\", Zest reads the model list once, streams from OpenRouter's Responses format with openai/gpt-6.2-sol, names the conversation only by a hash, sends nothing that names Zest as an app, runs the call it gets, sends the reasoning back whole, and counts what OpenRouter says the reply cost"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or01-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or01-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["search", "or-${run.id}-01"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "or-${run.id}-01/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "alpha\nbeta\ngamma\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"ENC_${run.id}","format":"openai-responses-v1","future":{"b":1,"a":2}},{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":"{\"path\": \"src/main.txt\"}","status":"completed"}],"usage":{"input_tokens":2000,"output_tokens":100,"input_tokens_details":{"cached_tokens":1200},"output_tokens_details":{"reasoning_tokens":60},"cost":0.0123}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Read it through OpenRouter for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Read it through OpenRouter for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":2300,"output_tokens":20,"cost":0.5,"is_byok":true,"cost_details":{"upstream_inference_cost":0.25}}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": ["or-${run.id}-01/proj", "Read the main file for ${run.id}"], "env": {"ZEST_HOME": "${state}/or01-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[-1].reason": "finished"
+            "$.stdout_json.records[0].provider": "openrouter"
+            "$.stdout_json.records[0].model": "openai/gpt-6.2-sol"
+            "$.stdout_json.records[?@.type=='action_result'].status": "completed"
+            "$.stdout_json.records[-2].text": "Read it through OpenRouter for ${run.id}."
+          any:
+            "$.stdout_json.records": [{"type": "usage", "input_tokens": 800, "cache_read_tokens": 1200, "output_tokens": 100, "cost_usd": 0.0123, "price_assumed": false}, {"type": "usage", "cost_usd": 0.75, "run_cost_usd": 0.7623}]
+        save: {"sid": "$.stdout_json.records[0].session_id"}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect:
+          equal:
+            "$.count": 2
+            "$.unmatched": 0
+            "$.entries[0].headers.authorization": ["[redacted]"]
+            "$.entries[0].body.model": "openai/gpt-6.2-sol"
+            "$.entries[0].body.stream": true
+            "$.entries[0].body.store": false
+            "$.entries[0].body.include": ["reasoning.encrypted_content"]
+            "$.entries[0].body.input[0].role": "developer"
+            "$.entries[0].body.input[0].content[0].prompt_cache_breakpoint": {"mode": "explicit"}
+            "$.entries[0].body.input[1]": {"role": "user", "content": "Read the main file for ${run.id}"}
+            "$.entries[1].body.input[2]": {"type": "reasoning", "id": "rs_1", "summary": [], "encrypted_content": "ENC_${run.id}", "format": "openai-responses-v1", "future": {"b": 1, "a": 2}}
+            "$.entries[1].body.input[3]": {"type": "function_call", "id": "fc_1", "call_id": "call_1", "name": "read", "arguments": "{\"path\": \"src/main.txt\"}", "status": "completed"}
+            "$.entries[1].body.input[4].type": "function_call_output"
+            "$.entries[1].body.input[4].call_id": "call_1"
+          matches:
+            "$.entries[0].body.session_id": "^[0-9a-f]{32}$"
+          length:
+            "$.entries[1].body.input": 5
+          absent: ["$.entries[0].headers.http-referer", "$.entries[0].headers.x-title", "$.entries[0].headers.x-openrouter-title", "$.entries[0].headers.x-openrouter-categories", "$.entries[0].body.cache_control", "$.entries[0].body.prompt_cache_key", "$.entries[0].body.reasoning", "$.entries[0].body.instructions"]
+          excludes:
+            "$.entries[0].body": ["proctor-dummy-key-not-a-secret", "${sid}"]
+        save: {"conversation": "$.entries[0].body.session_id"}
+      - id: same-conversation
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.entries[1].body.session_id": "${conversation}"}}
+      - id: list-once
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_models"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].headers.authorization": ["[redacted]"]}}
+
+  - id: or-02-claude
+    name: "with OpenRouter, a Claude model gets Anthropic's cache mark for the conversation and one behind the system prompt, --effort goes as reasoning.effort, and the answer limit follows the model's"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or02-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"anthropic/claude-opus-5.6\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or02-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"anthropic/claude-opus-5.6\"\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Claude through OpenRouter for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"anthropic/claude-opus-5.6","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Claude through OpenRouter for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10,"cost":0.001}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--effort", "xhigh", "Ask Claude for ${run.id}"], "env": {"ZEST_HOME": "${state}/or02-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Claude through OpenRouter for ${run.id}.\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect:
+          equal:
+            "$.count": 1
+            "$.unmatched": 0
+            "$.entries[0].body.model": "anthropic/claude-opus-5.6"
+            "$.entries[0].body.cache_control": {"type": "ephemeral"}
+            "$.entries[0].body.reasoning": {"effort": "xhigh"}
+            "$.entries[0].body.input[0].content[0].prompt_cache_breakpoint": {"mode": "explicit"}
+
+  - id: or-03-images
+    name: "with OpenRouter, a GIF for a Grok model is sent as a PNG, an image a tool read is left out with a note for a model that takes none, and an image in the prompt for such a model stops the run with a message and no request"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or03a-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"x-ai/grok-4.7\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or03a-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"x-ai/grok-4.7\"\n"
+      - id: config-b
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or03b-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/coder\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-b-there
+        do: files.read
+        with: {"root": "state", "path": "or03b-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/coder\"\n"
+      - id: images
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["files", "project/img-or03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: images-there
+        do: files.read
+        with: {"root": "project", "path": "img-or03-${run.id}/dot.gif"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Seen for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"x-ai/grok-4.7","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Seen for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"small/coder","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":"{\"path\": \"img-or03-${run.id}/dot.png\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Not seen for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"small/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Not seen for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: gif
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--image", "img-or03-${run.id}/dot.gif", "Describe for ${run.id}"], "env": {"ZEST_HOME": "${state}/or03a-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: tool-image
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Read the image for ${run.id}"], "env": {"ZEST_HOME": "${state}/or03b-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--image", "img-or03-${run.id}/dot.png", "Describe for ${run.id}"], "env": {"ZEST_HOME": "${state}/or03b-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "small/coder doesn't take images: choose another model, or send the prompt without the image"
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect:
+          equal:
+            "$.count": 3
+            "$.unmatched": 0
+            "$.entries[0].body.input[1].content[0].type": "input_image"
+            "$.entries[1].body.max_output_tokens": 8000
+            "$.entries[2].body.input[4].content[1].text": "From tool call call_1: an image, left out because this model doesn't take images"
+          matches:
+            "$.entries[0].body.input[1].content[0].image_url": "data:image/png;base64,iVBOR.*"
+          excludes:
+            "$.entries[2].body": "input_image"
+
+  - id: or-04-errors
+    name: "with OpenRouter, a refused key, no credit, too many requests, a conversation that is too long and an overloaded model in the middle of a stream are each reported as what they are, and a budget held by requests still running is waited out"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or04-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\nmax_retries = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or04-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\nmax_retries = 1\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - {"status": 401, "json": {"error": {"code": 401, "message": "User not found. proctor-dummy-key-not-a-secret"}}}
+            - {"status": 402, "json": {"error": {"code": 402, "message": "Insufficient credits for ${run.id}", "metadata": {"error_type": "payment_required"}}}}
+            - {"status": 400, "json": {"error": {"code": 400, "message": "Too many tokens for ${run.id}", "metadata": {"error_type": "context_length_exceeded"}}}}
+            - {"status": 402, "json": {"error": {"code": 402, "message": "Your budget is in use", "metadata": {"error_type": "payment_required", "limit_source": "openrouter_in_flight_budget"}}}, "headers": {"Retry-After": "1"}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"After the wait for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"After the wait for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.failed
+                data: {"type":"response.failed","error_type":"provider_overloaded","response":{"id":"resp_f","status":"failed","output":[],"error":{"code":"server_error","message":"Busy for ${run.id}"}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.failed
+                data: {"type":"response.failed","error_type":"provider_overloaded","response":{"id":"resp_f","status":"failed","output":[],"error":{"code":"server_error","message":"Busy for ${run.id}"}}}
+
+            - {"status": 429, "json": {"error": {"code": 429, "message": "Slow down, ${run.id}", "metadata": {"error_type": "rate_limit_exceeded"}}}, "headers": {"Retry-After": "1"}}
+            - {"status": 429, "json": {"error": {"code": 429, "message": "Slow down, ${run.id}", "metadata": {"error_type": "rate_limit_exceeded"}}}, "headers": {"Retry-After": "1"}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: refused-key
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "One ${run.id}"], "env": {"ZEST_HOME": "${state}/or04-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "the API refused the API key"
+          excludes:
+            "$.stderr_text": "proctor-dummy-key-not-a-secret"
+      - id: no-credit
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Two ${run.id}"], "env": {"ZEST_HOME": "${state}/or04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "Insufficient credits for ${run.id}"}}
+      - id: too-long
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Three ${run.id}"], "env": {"ZEST_HOME": "${state}/or04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 5, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "context_limit"}}
+      - id: waited
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Four ${run.id}"], "env": {"ZEST_HOME": "${state}/or04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "After the wait for ${run.id}.\n"}}
+      - id: overloaded
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Five ${run.id}"], "env": {"ZEST_HOME": "${state}/or04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "Busy for ${run.id}"}}
+      - id: limited
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Six ${run.id}"], "env": {"ZEST_HOME": "${state}/or04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "rate limit (HTTP 429): Slow down, ${run.id}"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 9, "$.unmatched": 0}}
+
+  - id: or-05-models-that-dont-fit
+    name: "with OpenRouter, a model it doesn't list, one that can't use tools and a model list that can't be read stop the run with a message that says which, and no request for an answer is sent"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config-a
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or05a-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"nobody/nothing\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-a-there
+        do: files.read
+        with: {"root": "state", "path": "or05a-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"nobody/nothing\"\n"
+      - id: config-b
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or05b-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/talker\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-b-there
+        do: files.read
+        with: {"root": "state", "path": "or05b-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/talker\"\n"
+      - id: config-c
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or05c-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/nowhere/v1\"\nmax_retries = 0\n\n[model]\nid = \"openai/gpt-6.2-sol\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-c-there
+        do: files.read
+        with: {"root": "state", "path": "or05c-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/nowhere/v1\"\nmax_retries = 0\n\n[model]\nid = \"openai/gpt-6.2-sol\"\n"
+      - id: mark
+        do: anthropic.received
+        with: {"text_contains": "${run.id}"}
+        expect: {"present": ["$.last_seq"]}
+        save: {"mark": "$.last_seq"}
+      - id: unlisted
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/or05a-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "OpenRouter has no model nobody/nothing"}}
+      - id: no-tools
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/or05b-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "small/talker: it can't use tools, which Zest needs"}}
+      - id: no-list
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/or05c-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          matches:
+            "$.stderr_text": "(?s).*\\nzest: [^\\n]*OpenRouter's model list can't be read, and without it Zest knows neither the model's context window nor its price: [^\\n]*status 404.*"
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 0}}
+
+  - id: or-06-cost-without-a-price
+    name: "with OpenRouter, a reply without a reported cost is counted at the list price, and one from a model without a price has cost_unknown and one notice that a spending limit can't stop it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config-a
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or06-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/coder\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-a-there
+        do: files.read
+        with: {"root": "state", "path": "or06-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/coder\"\n"
+      - id: config-b
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or06-${run.id}-auto/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"openrouter/auto\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-b-there
+        do: files.read
+        with: {"root": "state", "path": "or06-${run.id}-auto/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"openrouter/auto\"\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Counted for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"small/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Counted for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":500}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Unknown for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openrouter/auto","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Unknown for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":500}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: listed
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Count ${run.id}"], "env": {"ZEST_HOME": "${state}/or06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": {"type": "usage", "cost_usd": 0.002, "price_assumed": false}}}
+      - id: unknown
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Count more ${run.id}"], "env": {"ZEST_HOME": "${state}/or06-${run.id}-auto"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+          any:
+            "$.stdout_json.records": [{"type": "usage", "cost_usd": 0, "cost_unknown": true}]
+          contains:
+            "$.stderr_text": "zest: Zest doesn't know what the model \"openrouter/auto\" costs, so its cost isn't counted, and a spending limit can't stop it\n"
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: or-07-key-commands-and-check
+    name: "with OpenRouter, zest key status names OPENROUTER_API_KEY, zest key rm names its own key file, zest config check looks model.id up in the list, and neither these nor zest --help sends a request for an answer"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or07-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or07-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"
+      - id: config-b
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or07-${run.id}-gone/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"nobody/gone\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-b-there
+        do: files.read
+        with: {"root": "state", "path": "or07-${run.id}-gone/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"nobody/gone\"\n"
+      - id: mark
+        do: anthropic.received
+        with: {"text_contains": "${run.id}"}
+        expect: {"present": ["$.last_seq"]}
+        save: {"mark": "$.last_seq"}
+      - id: help
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--help"], "env": {"ZEST_HOME": "${state}/or07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "zest"}}
+      - id: help-reads-no-list
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_models"}}
+        expect: {"equal": {"$.count": 0}}
+      - id: status
+        do: services.run
+        with: {"command": "home", "args": ["zest", "key", "status"], "env": {"ZEST_HOME": "${state}/or07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "The API key comes from $OPENROUTER_API_KEY.\n"}}
+      - id: remove
+        do: services.run
+        with: {"command": "home", "args": ["zest", "key", "rm"], "env": {"ZEST_HOME": "${state}/or07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Nothing to remove", "or07-${run.id}/openrouter-api-key"]}}
+      - id: check
+        do: services.run
+        with: {"command": "home", "args": ["zest", "config", "check"], "env": {"ZEST_HOME": "${state}/or07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "config.toml is valid"}, "excludes": {"$.stdout_text": "model list"}}
+      - id: check-gone
+        do: services.run
+        with: {"command": "home", "args": ["zest", "config", "check"], "env": {"ZEST_HOME": "${state}/or07-${run.id}-gone"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "warning: model.id \"nobody/gone\" isn't in the provider's model list"}}
+      - id: lists
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_models"}}
+        expect: {"equal": {"$.count": 2}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 0}}
+
+  - id: or-08-web-search
+    name: "with OpenRouter and web access on, Zest offers OpenRouter's own web search, shows each search, and counts only the cost OpenRouter reports, the search included"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or08-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[web]\nenabled = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or08-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[web]\nenabled = true\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Found for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"openrouter:web_search","id":"ws_1","status":"completed","action":{"type":"search","query":"zest news ${run.id}"}},{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Found for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":50,"cost":0.02}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Search the web for ${run.id}"], "env": {"ZEST_HOME": "${state}/or08-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+          any:
+            "$.stdout_json.records": [{"type": "usage", "cost_usd": 0.02}, {"type": "web", "kind": "search"}]
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 1}, "any": {"$.entries[0].body.tools": {"type": "openrouter:web_search"}}, "none": {"$.entries[0].body.tools": {"type": "web_search"}}}
+
+  - id: or-09-effort-by-model
+    name: "with OpenRouter, an effort level the model lacks stops the run with a message naming the levels it has, and a model without levels says so, before any request for an answer"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config-a
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or09-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"x-ai/grok-4.7\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-a-there
+        do: files.read
+        with: {"root": "state", "path": "or09-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"x-ai/grok-4.7\"\n"
+      - id: config-b
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or09-${run.id}-none/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/coder\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-b-there
+        do: files.read
+        with: {"root": "state", "path": "or09-${run.id}-none/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/coder\"\n"
+      - id: mark
+        do: anthropic.received
+        with: {"text_contains": "${run.id}"}
+        expect: {"present": ["$.last_seq"]}
+        save: {"mark": "$.last_seq"}
+      - id: max
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--effort", "max", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/or09-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "x-ai/grok-4.7 has no effort level max; it takes low, medium, high or xhigh"}}
+      - id: none
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--effort", "high", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/or09-${run.id}-none"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "small/coder has no effort levels, so it can't take high"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 0}}
+
+  - id: or-10-commands-and-traces-see-no-key
+    name: "with OpenRouter, an approved command sees neither OPENROUTER_API_KEY nor another provider's key variable, and a trace doesn't hold the key"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or10-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[provider.anthropic]\napi_key_env = \"OTHER_PROVIDER_KEY\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or10-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[provider.anthropic]\napi_key_env = \"OTHER_PROVIDER_KEY\"\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"bash","arguments":"{\"command\": \"env > or10-${run.id}.out && echo dumped-${run.id}\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Dumped for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Dumped for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": ["or10-${run.id}", "--autopilot", "--trace", "Dump the environment for ${run.id}"], "env": {"ZEST_HOME": "${state}/or10-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-2].text": "Dumped for ${run.id}."}}
+        save: {"sid": "$.stdout_json.records[0].session_id"}
+      - id: child-env
+        do: files.read
+        with: {"root": "project", "path": "or10-${run.id}/or10-${run.id}.out"}
+        expect:
+          equal:
+            "$.exists": true
+          contains:
+            "$.text": "AGENT=zest"
+          excludes:
+            "$.text": ["OTHER_PROVIDER_KEY", "proctor-other-key-not-a-secret", "OPENROUTER_API_KEY", "proctor-dummy-key-not-a-secret"]
+      - id: traced
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/or10-${run.id}/logs/trace-${sid}.jsonl", "openrouter"]}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "^[1-9][0-9]*\\n$"}}
+      - id: key-kept-out
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/or10-${run.id}/logs/trace-${sid}.jsonl", "proctor-dummy-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "0\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/or10-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: or-11-explore
+    name: "with OpenRouter, the explore helper runs on the same model as a conversation of its own, with a session_id of its own, and the model list is read once for both"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or11-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or11-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["search", "or-${run.id}-11"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "or-${run.id}-11/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"explore","arguments":"{\"question\": \"Where is gamma for ${run.id}?\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"gamma is on line 3 for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"gamma is on line 3 for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Explored for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Explored for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": ["or-${run.id}-11/proj", "Explore for ${run.id}"], "env": {"ZEST_HOME": "${state}/or11-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-2].text": "Explored for ${run.id}."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 3, "$.entries[1].body.input[1].content": "Where is gamma for ${run.id}?"}, "matches": {"$.entries[1].body.session_id": "^[0-9a-f]{32}$"}}
+        save: {"main": "$.entries[0].body.session_id", "helper": "$.entries[1].body.session_id"}
+      - id: own-conversation
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.entries[2].body.session_id": "${main}"}, "excludes": {"$.entries[0].body": "${helper}"}}
+      - id: list-once
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_models"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: or-12-compaction
+    name: "with OpenRouter, a reply that passes context.compact_at_tokens makes Zest ask for a summary with tool_choice none, and the next request starts from it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or12-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[context]\ncompact_at_tokens = 50000\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or12-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[context]\ncompact_at_tokens = 50000\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"bash","arguments":"{\"command\": \"echo or12-${run.id}\"}","status":"completed"}],"usage":{"input_tokens":60000,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Summary for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Summary for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Went on for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Went on for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "--autopilot", "Compact for ${run.id}"], "env": {"ZEST_HOME": "${state}/or12-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-2].text": "Went on for ${run.id}."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 3, "$.entries[1].body.tool_choice": "none"}, "contains": {"$.entries[2].body.input[1].content": "Summary for ${run.id}."}}
+
+  - id: or-13-editor
+    name: "in an editor with OpenRouter, the model list is OpenRouter's five and a chosen one answers"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or13-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or13-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/or13-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or13-${run.id}/script.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}, \"as\": \"new\", \"save\": {\"sid\": \"result.sessionId\"}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/set_config_option\", \"params\": {\"sessionId\": \"{{sid}}\", \"configId\": \"model\", \"type\": \"id\", \"value\": \"anthropic/claude-opus-5.6\"}}},\n{\"wait\": {\"id\": 3}, \"as\": \"claude\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 4, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Ask ${run.id}\"}]}}},\n{\"wait\": {\"id\": 4}, \"as\": \"prompted\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle\"}\n]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-there
+        do: files.read
+        with: {"root": "state", "path": "or13-${run.id}/script.json"}
+        expect: {"contains": {"$.text": "proctor-${run.id}"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"In the editor for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"anthropic/claude-opus-5.6","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"In the editor for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: talk
+        do: services.run
+        with: {"command": "home", "args": ["zest-acp-client", "${state}/or13-${run.id}/script.json", "acp"], "env": {"ZEST_HOME": "${state}/or13-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.exit_code": 0
+            "$.stdout_json.got.new.result.configOptions[0].currentValue": "openai/gpt-6.2-sol"
+            "$.stdout_json.got.claude.result.configOptions[0].currentValue": "anthropic/claude-opus-5.6"
+          any:
+            "$.stdout_json.got.new.result.configOptions[0].options": [{"value": "anthropic/claude-sonnet-5.6"}, {"value": "openai/gpt-6.3-astra"}, {"value": "x-ai/grok-4.7"}]
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].body.model": "anthropic/claude-opus-5.6"}}
+
+  - id: or-14-typed-model-in-a-session
+    name: "in a session with OpenRouter, /model takes a listed model that isn't among the five, its reasoning isn't sent to the next model, and one OpenRouter doesn't list is refused"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/or14-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\napi_key_env = \"ANTHROPIC_API_KEY\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/or14-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\napi_key_env = \"ANTHROPIC_API_KEY\"\n"
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/or14-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/or14-${run.id}/notes.txt", "Notes.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "or14-${run.id}/notes.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "Notes.\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"reasoning","id":"rs_1","summary":[],"encrypted_content":"ENC_${run.id}","format":"openai-responses-v1","future":{"b":1,"a":2}},{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"First for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Second for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"small/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Second for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "o14-${run.id}", "160", "50", "or14-${run.id}", "or14-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: first
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "o14-${run.id}", "One ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "o14-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ First for ${run.id}.", "busy=no"]}}
+      - id: unlisted
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "o14-${run.id}", "/model nobody/nothing"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: unlisted-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "o14-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: unlisted-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["OpenRouter has no model nobody/nothing"]}}
+      - id: model
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "o14-${run.id}", "/model small/coder"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: model-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "o14-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: model-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Model small/coder", "  this session only"]}}
+      - id: model-choose
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "o14-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: model-chosen
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["small/coder"]}, "excludes": {"$.stdout_text": "  this session only"}}
+      - id: second
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "o14-${run.id}", "Two ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "o14-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o14-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ Second for ${run.id}."]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect:
+          equal:
+            "$.count": 2
+            "$.unmatched": 0
+            "$.entries[1].body.model": "small/coder"
+          excludes:
+            "$.entries[1].body": "ENC_"
+          contains:
+            "$.entries[1].body.input[2].content": "First for ${run.id}."
+
+  - id: or-15-welcome
+    name: "the welcome screen offers OpenRouter, checks its key with one request, lists its five models without prices, saves key and provider, and opens a session"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/or15-${run.id}/config.toml", "schema_version = 1\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/or15-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"}}
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/or15-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark
+        do: anthropic.received
+        with: {"text_contains": "${run.id}"}
+        expect: {"present": ["$.last_seq"]}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-nokey", "o15-${run.id}", "100", "30", "or15-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: providers
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o15-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Provider", "  › Anthropic\n", "    OpenRouter\n"]}}
+      - id: down
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "o15-${run.id}", "Down", "Down", "Down", "Down", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: found
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o15-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› OpenRouter"]}}
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "o15-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-step
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o15-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Paste your OpenRouter API key and press Enter; Ctrl+C quits without storing it."]}}
+      - id: wrong-key
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "o15-${run.id}", "proctor-wrong-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: wrong-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "o15-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o15-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["refused"]}}
+      - id: type-key
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "o15-${run.id}", "proctor-openrouter-key-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "o15-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: models
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o15-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal:
+            "$.exit_code": 0
+          contains:
+            "$.stdout_text": ["Claude Opus 5.6", "Claude Sonnet 5.6", "GPT-6.2 Sol", "GPT-6.3 Astra", "Grok 4.7", "OpenAI's, very capable"]
+          excludes:
+            "$.stdout_text": "$"
+      - id: choose
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "o15-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: session
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o15-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: key-file
+        do: files.read
+        with: {"root": "state", "path": "keys/or15-${run.id}/openrouter-api-key"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "proctor-openrouter-key-${run.id}"}}
+      - id: config-saved
+        do: files.read
+        with: {"root": "state", "path": "keys/or15-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "name = \"openrouter\""}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_key"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].headers.authorization": ["[redacted]"]}}
+
+  - id: or-16-telemetry
+    name: "with OpenRouter, each span names the provider openrouter with the tokens it reported"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or16-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or16-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/or16-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or16-${run.id}/openrouter-api-key", "proctor-openrouter-file-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-private
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/or16-${run.id}/openrouter-api-key", "0600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-there
+        do: files.read
+        with: {"root": "state", "path": "or16-${run.id}/openrouter-api-key"}
+        expect: {"equal": {"$.type": "file", "$.text": "proctor-openrouter-file-key-not-a-secret"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Spans for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Spans for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":300,"output_tokens":40,"input_tokens_details":{"cached_tokens":100}}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: telemetry.run
+        with: {"command": "otel-openai", "args": ["Check or16-${run.id}"], "env": {"ZEST_HOME": "${state}/or16-${run.id}", "OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Spans for ${run.id}."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 1}}
+      - id: chat-span
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "chat openai/gpt-6.2-sol"}
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal:
+            "$.count": 1
+            "$.spans[0].attributes['gen_ai.provider.name']": "openrouter"
+            "$.spans[0].attributes['gen_ai.usage.cache_read.input_tokens']": 100
+          absent: ["$.spans[0].attributes['openai.api.type']"]
+
+  - id: or-17-new-effort
+    name: "with OpenRouter, a Claude model gets a new effort level for the whole request and the person is told once that the prompt cache started over"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/or17-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\napi_key_env = \"ANTHROPIC_API_KEY\"\neffort = \"low\"\n\n[model]\nid = \"anthropic/claude-opus-5.6\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/or17-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\napi_key_env = \"ANTHROPIC_API_KEY\"\neffort = \"low\"\n\n[model]\nid = \"anthropic/claude-opus-5.6\"\n"
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/or17-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/or17-${run.id}/notes.txt", "Notes.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "or17-${run.id}/notes.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "Notes.\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"First for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"anthropic/claude-opus-5.6","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"First for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Second for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"anthropic/claude-opus-5.6","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Second for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "o17-${run.id}", "160", "50", "or17-${run.id}", "or17-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o17-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: first
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "o17-${run.id}", "One ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "o17-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o17-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ First for ${run.id}.", "busy=no"]}}
+      - id: effort
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "o17-${run.id}", "/effort high"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: effort-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "o17-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: effort-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o17-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Effort high", "  this session only"]}}
+      - id: effort-choose
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "o17-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: effort-chosen
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o17-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["(high)"]}}
+      - id: second
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "o17-${run.id}", "Two ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "o17-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o17-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ Second for ${run.id}.", "prompt cache"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect:
+          equal:
+            "$.count": 2
+            "$.entries[0].body.reasoning.effort": "low"
+            "$.entries[1].body.reasoning.effort": "high"
+          excludes:
+            "$.entries[1].body": "configuration_update"
+
+  - id: or-18-welcome-keeps-the-model
+    name: "the welcome screen keeps a configured model.id that isn't on its short list when the provider it was configured for is chosen again, and offers it as the chosen model"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/or18-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/coder\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/or18-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/coder\"\n"
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/or18-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-nokey", "o18-${run.id}", "100", "30", "or18-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: providers
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o18-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Provider", "› OpenRouter\n"]}}
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "o18-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-step
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o18-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Paste your OpenRouter API key"]}}
+      - id: type-key
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "o18-${run.id}", "proctor-openrouter-key-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "o18-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: models
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o18-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› 1 small/coder", "Set in the config file", "Claude Opus 5.6"]}}
+      - id: choose
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "o18-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: session
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o18-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: config-kept
+        do: files.read
+        with: {"root": "state", "path": "keys/or18-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["name = \"openrouter\"", "id = \"small/coder\""]}}
+
+  - id: or-19-prices-that-arent-numbers
+    name: "with OpenRouter, a listed price of NaN, Inf or 1e300 is no known price, and a reported cost of 1e300 dollars is not believed: the list price counts"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config-nan
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or19-${run.id}-nan/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"broken/nan\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-nan-there
+        do: files.read
+        with: {"root": "state", "path": "or19-${run.id}-nan/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"broken/nan\"\n"
+      - id: config-inf
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or19-${run.id}-inf/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"broken/inf\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-inf-there
+        do: files.read
+        with: {"root": "state", "path": "or19-${run.id}-inf/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"broken/inf\"\n"
+      - id: config-huge
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or19-${run.id}-huge/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"broken/huge\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-huge-there
+        do: files.read
+        with: {"root": "state", "path": "or19-${run.id}-huge/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"broken/huge\"\n"
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or19-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/coder\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or19-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n\n[model]\nid = \"small/coder\"\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Unknown for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"broken/nan","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Unknown for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":500}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Unknown for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"broken/inf","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Unknown for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":500}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Unknown for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"broken/huge","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Unknown for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":500}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Counted for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"small/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Counted for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":500,"cost":1e+300}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: nan
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Count nan ${run.id}"], "env": {"ZEST_HOME": "${state}/or19-${run.id}-nan"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_usd": 0, "cost_unknown": true}]}}
+      - id: inf
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Count inf ${run.id}"], "env": {"ZEST_HOME": "${state}/or19-${run.id}-inf"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_usd": 0, "cost_unknown": true}]}}
+      - id: huge
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Count huge ${run.id}"], "env": {"ZEST_HOME": "${state}/or19-${run.id}-huge"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_usd": 0, "cost_unknown": true}]}}
+      - id: reported
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Count the report ${run.id}"], "env": {"ZEST_HOME": "${state}/or19-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_usd": 0.002}]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
+
+  - id: or-20-earlier-images
+    name: "with OpenRouter, a conversation whose earlier prompt holds an image goes on with a model that takes none, the image left out with a note; only a new prompt with an image is refused, with what to do"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/or20-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "or20-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"
+      - id: images
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["files", "project/img-or20-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: images-there
+        do: files.read
+        with: {"root": "project", "path": "img-or20-${run.id}/dot.png"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Seen for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Seen for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Going on for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"small/coder","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Going on for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: seen
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--image", "img-or20-${run.id}/dot.png", "Describe for ${run.id}"], "env": {"ZEST_HOME": "${state}/or20-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: goes-on
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--continue", "--model", "small/coder", "Go on for ${run.id}"], "env": {"ZEST_HOME": "${state}/or20-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Going on for ${run.id}.\n"}}
+      - id: refused
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--continue", "--model", "small/coder", "--image", "img-or20-${run.id}/dot.png", "Describe again for ${run.id}"], "env": {"ZEST_HOME": "${state}/or20-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "small/coder doesn't take images: choose another model, or send the prompt without the image"
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "openrouter_responses"}}
+        expect:
+          equal:
+            "$.count": 2
+            "$.unmatched": 0
+            "$.entries[0].body.input[1].content[0].type": "input_image"
+            "$.entries[1].body.input[1].content[0]": {"type": "input_text", "text": "An image, left out because this model doesn't take images"}
+          excludes:
+            "$.entries[1].body": "input_image"

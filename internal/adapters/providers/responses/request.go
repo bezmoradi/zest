@@ -1,8 +1,10 @@
-package openai
+package responses
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -17,6 +20,7 @@ const (
 	summaryLead      = "Summary of the conversation so far, written when it was compacted:\n\n"
 	toolImagesLead   = "Images from the tool results above:"
 	toolImageLabel   = "From tool call %s:"
+	unseenImage      = "image, left out because this model doesn't take images"
 	toolErrorLead    = "The tool reported an error:\n"
 	compactionMarker = "compaction"
 )
@@ -66,6 +70,7 @@ type reasoning struct {
 
 type apiRequest struct {
 	Model           string     `json:"model"`
+	Instructions    string     `json:"instructions,omitzero"`
 	Input           []any      `json:"input"`
 	Tools           []any      `json:"tools,omitzero"`
 	ToolChoice      any        `json:"tool_choice,omitzero"`
@@ -74,6 +79,19 @@ type apiRequest struct {
 	Include         []string   `json:"include"`
 	Store           bool       `json:"store"`
 	Stream          bool       `json:"stream"`
+
+	cacheFields
+}
+
+type cacheFields struct {
+	SessionID      string        `json:"session_id,omitzero"`
+	PromptCacheKey string        `json:"prompt_cache_key,omitzero"`
+	Caching        string        `json:"caching,omitzero"`
+	CacheControl   *cacheControl `json:"cache_control,omitzero"`
+}
+
+type cacheControl struct {
+	Type string `json:"type"`
 }
 
 type functionName struct {
@@ -97,9 +115,15 @@ type compactionData struct {
 	Summary string `json:"summary"`
 }
 
-const webSearchName = "web_search"
+const (
+	webSearchName        = "web_search"
+	conversationKeyBytes = 16
+)
 
-func (*Adapter) WebTools() []string {
+func (a *Adapter) WebTools() []string {
+	if a.service.searchTool == "" {
+		return nil
+	}
 	return []string{webSearchName}
 }
 
@@ -107,7 +131,7 @@ type webSearchTool struct {
 	Type string `json:"type"`
 }
 
-func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
+func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	if req.Model == "" {
 		return nil, errors.New("no model given")
 	}
@@ -122,7 +146,14 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	default:
 		effort = domain.NamedEffort(domain.EffortNow(req.Messages, req.Effort.Start), "")
 	}
-	input, err := convert(req.System, req.Messages, opts)
+	if problem := domain.EffortProblem(req.Model, effort, opts.facts.efforts); problem != "" {
+		return nil, errors.New(problem)
+	}
+	system := req.System
+	if s.systemInstructions {
+		system = ""
+	}
+	input, err := s.convert(req.Model, system, req.Messages, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -132,14 +163,21 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	body := apiRequest{
 		Model:           req.Model,
 		Input:           input,
-		MaxOutputTokens: req.MaxOutputTokens,
+		MaxOutputTokens: opts.facts.longestAnswer(req.MaxOutputTokens),
 		Include:         []string{"reasoning.encrypted_content"},
 		Stream:          true,
+	}
+	if s.systemInstructions {
+		body.Instructions = req.System
+	}
+	if s.cacheFields != nil {
+		body.cacheFields = s.cacheFields(req.Model, conversationKey(req.Trace))
 	}
 	if effort != "" {
 		body.Reasoning = &reasoning{Effort: effort}
 	}
-	if len(req.Tools) > 0 {
+	noToolUse := req.NoToolUse || opts.summarize
+	if len(req.Tools) > 0 && (!noToolUse || !s.noToolChoice) {
 		body.Tools = make([]any, 0, len(req.Tools)+1)
 		for _, spec := range req.Tools {
 			schema := jsontext.Value(spec.InputSchema)
@@ -149,17 +187,25 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 			body.Tools = append(body.Tools, apiTool{Type: "function", Name: spec.Name, Description: spec.Description, Parameters: schema})
 		}
 		restricts := opts.features[featureAllowedTools]
-		if req.WebNow() || (restricts && req.WebAtStart()) {
-			body.Tools = append(body.Tools, webSearchTool{Type: webSearchName})
+		if s.searchTool != "" && opts.facts.search && (req.WebNow() || (restricts && req.WebAtStart())) {
+			body.Tools = append(body.Tools, webSearchTool{Type: s.searchTool})
 		}
 		switch {
-		case req.NoToolUse || opts.summarize:
+		case noToolUse:
 			body.ToolChoice = "none"
 		case restricts && req.WebAtStart() && !req.WebNow():
 			body.ToolChoice = withoutWeb(req.Tools)
 		}
 	}
 	return json.Marshal(body)
+}
+
+func conversationKey(trace domain.TraceScope) string {
+	if trace.SessionID == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(trace.SessionID + " " + trace.ParentCallID))
+	return hex.EncodeToString(sum[:conversationKeyBytes])
 }
 
 func withoutWeb(tools []domain.ToolSpec) allowedTools {
@@ -170,18 +216,18 @@ func withoutWeb(tools []domain.ToolSpec) allowedTools {
 	return allowed
 }
 
-func lastSummary(messages []domain.Message) (int, string) {
+func (s *Service) lastSummary(messages []domain.Message) (int, string) {
 	for i, m := range slices.Backward(messages) {
-		if summary, ok := summaryOf(m); ok {
+		if summary, ok := s.summaryOf(m); ok {
 			return i, summary
 		}
 	}
 	return -1, ""
 }
 
-func summaryOf(m domain.Message) (string, bool) {
+func (s *Service) summaryOf(m domain.Message) (string, bool) {
 	for _, b := range m.Blocks {
-		if b.Kind != domain.BlockOpaque || b.Provider.Provider != Name || !bytes.Contains(b.Provider.Raw, []byte(compactionMarker)) {
+		if b.Kind != domain.BlockOpaque || b.Provider.Provider != s.Name || !bytes.Contains(b.Provider.Raw, []byte(compactionMarker)) {
 			continue
 		}
 		var c compactionData
@@ -199,8 +245,8 @@ func systemContent(system string, opts bodyOptions) any {
 	return []contentPart{{Type: "input_text", Text: system, PromptCacheBreakpoint: &cacheBreakpoint{Mode: "explicit"}}}
 }
 
-func convert(system string, messages []domain.Message, opts bodyOptions) ([]any, error) {
-	start, summary := lastSummary(messages)
+func (s *Service) convert(model, system string, messages []domain.Message, opts bodyOptions) ([]any, error) {
+	start, summary := s.lastSummary(messages)
 	messages = messages[start+1:]
 	out := make([]any, 0, len(messages)+2+len(opts.extra))
 	if system != "" {
@@ -212,7 +258,7 @@ func convert(system string, messages []domain.Message, opts bodyOptions) ([]any,
 	for i, m := range messages {
 		switch m.Role {
 		case domain.RoleUser:
-			converted, err := userMessages(m)
+			converted, err := userMessages(m, opts.facts)
 			if err != nil {
 				return nil, err
 			}
@@ -221,7 +267,7 @@ func convert(system string, messages []domain.Message, opts bodyOptions) ([]any,
 			}
 			out = append(out, converted...)
 		case domain.RoleAssistant:
-			out = appendAssistant(out, m)
+			out = s.appendAssistant(out, model, m)
 		default:
 			return nil, fmt.Errorf("a message has an unknown role %d", m.Role)
 		}
@@ -229,7 +275,7 @@ func convert(system string, messages []domain.Message, opts bodyOptions) ([]any,
 	return out, nil
 }
 
-func userMessages(m domain.Message) ([]any, error) {
+func userMessages(m domain.Message, facts Model) ([]any, error) {
 	var out []any
 	var parts []contentPart
 	var toolImages []contentPart
@@ -238,7 +284,15 @@ func userMessages(m domain.Message) ([]any, error) {
 		case domain.BlockText:
 			parts = append(parts, contentPart{Type: "input_text", Text: b.Text})
 		case domain.BlockImage:
-			parts = append(parts, imagePart(b.Image))
+			if !facts.vision {
+				parts = append(parts, contentPart{Type: "input_text", Text: "An " + unseenImage})
+				continue
+			}
+			part, err := imagePart(b.Image, facts.noGIF)
+			if err != nil {
+				return nil, err
+			}
+			parts = append(parts, part)
 		case domain.BlockToolResult:
 			content := b.ToolResult.Content
 			if b.ToolResult.IsError {
@@ -246,7 +300,17 @@ func userMessages(m domain.Message) ([]any, error) {
 			}
 			out = append(out, functionOutput{Type: "function_call_output", CallID: b.ToolResult.CallID, Output: content})
 			for _, img := range b.ToolResult.Images {
-				toolImages = append(toolImages, contentPart{Type: "input_text", Text: fmt.Sprintf(toolImageLabel, b.ToolResult.CallID)}, imagePart(img))
+				label := contentPart{Type: "input_text", Text: fmt.Sprintf(toolImageLabel, b.ToolResult.CallID)}
+				if !facts.vision {
+					label.Text += " an " + unseenImage
+					toolImages = append(toolImages, label)
+					continue
+				}
+				part, err := imagePart(img, facts.noGIF)
+				if err != nil {
+					return nil, err
+				}
+				toolImages = append(toolImages, label, part)
 			}
 		case domain.BlockOpaque:
 		default:
@@ -269,8 +333,15 @@ func userContent(parts []contentPart) any {
 	return parts
 }
 
-func imagePart(img domain.Image) contentPart {
-	return contentPart{Type: "input_image", Detail: "auto", ImageURL: "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)}
+func imagePart(img domain.Image, noGIF bool) (contentPart, error) {
+	if noGIF && img.MediaType == domain.MediaGIF {
+		still, err := wire.GIFAsPNG(img.Name, img.Data)
+		if err != nil {
+			return contentPart{}, err
+		}
+		img.MediaType, img.Data = domain.MediaPNG, still
+	}
+	return contentPart{Type: "input_image", Detail: "auto", ImageURL: "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)}, nil
 }
 
 func saysNothing(b domain.Block) bool {
@@ -281,13 +352,13 @@ func saysNothing(b domain.Block) bool {
 	return json.Unmarshal(b.Provider.Raw, &item) == nil && (item.Type == reasoningItem || item.Type == messageItem)
 }
 
-func appendAssistant(out []any, m domain.Message) []any {
+func (s *Service) appendAssistant(out []any, model string, m domain.Message) []any {
 	blocks := m.Blocks
 	for len(blocks) > 0 && saysNothing(blocks[len(blocks)-1]) {
 		blocks = blocks[:len(blocks)-1]
 	}
 	for _, b := range blocks {
-		if b.Provider.Provider == Name && len(b.Provider.Raw) > 0 {
+		if b.Provider.Provider == s.Name && b.Provider.Model == model && len(b.Provider.Raw) > 0 {
 			out = append(out, jsontext.Value(b.Provider.Raw))
 			continue
 		}

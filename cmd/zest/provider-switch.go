@@ -65,17 +65,21 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 		return nil, err
 	}
 	wiring := providerWirings[cfg.Provider]
+	listing := installedNotices(ctx, cfg)
 	change := &providerChange{cfg: cfg, provider: provider, view: &tui.ProviderSwitch{
 		Name:         cfg.Provider,
 		Models:       uiModels(cfg),
+		FindModel:    s.findModel(cfg.Provider, provider),
 		Settings:     s.settings(cfg.Provider),
 		EffortLevels: wiring.efforts,
 		Effort:       effortSwitch(provider),
 		Attach:       attach,
+		CostUnseen:   wiring.countless,
 	}}
 	change.notices = append(change.notices, "provider "+wiring.label+" from this session, as provider.name says")
-	if text, ok := endpointNotice(cfg, s.sanitizer); ok {
-		change.notices = append(change.notices, text)
+	change.notices = append(change.notices, providerNotices(cfg, s.sanitizer)...)
+	for _, text := range listing {
+		change.notices = append(change.notices, s.sanitizer.Sanitize(text))
 	}
 	for line := range strings.SplitSeq(strings.TrimSpace(notes.String()), "\n") {
 		if line = strings.TrimPrefix(line, "zest: "); line != "" {
@@ -91,6 +95,15 @@ func (s *uiSessions) adoptProvider(change *providerChange) {
 	s.providerTables[s.cfg.Provider] = s.cfg.User.Providers[s.cfg.Provider]
 	s.nextProvider = ""
 	s.mu.Unlock()
+}
+
+func (s *uiSessions) findModel(name string, provider wiredProvider) tui.FindModel {
+	if !providerWirings[name].anyListed {
+		return nil
+	}
+	return func(ctx context.Context, id string) (bool, error) {
+		return provider.ListsModel(ctx, id)
+	}
 }
 
 func (s *uiSessions) currentProvider() wiredProvider {

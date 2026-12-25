@@ -65,13 +65,15 @@ func newSetupCommand(exitCode *int, load configLoader, sources func() configs.So
 	}
 }
 
-func offerSetup(ctx context.Context, configFile string, cfg configs.Config, in, out *os.File) (configs.Config, *tui.Welcomed, int, error) {
+func offerSetup(ctx context.Context, configFile string, cfg configs.Config, modelMissing bool, in, out *os.File) (configs.Config, *tui.Welcomed, int, error) {
 	sources := newKeySources(cfg)
-	if _, err := keyservices.Writer(sources.configured, sources.writers()); err != nil {
-		return cfg, nil, agentdomain.ExitSuccess, nil
-	}
-	if _, err := sources.selectStore(ctx, cfg); !errors.Is(err, keydomain.ErrKeyMissing) {
-		return cfg, nil, agentdomain.ExitSuccess, nil
+	if !modelMissing {
+		if _, err := sources.writer(); err != nil {
+			return cfg, nil, agentdomain.ExitSuccess, nil
+		}
+		if _, err := sources.selectStore(ctx, cfg); !errors.Is(err, keydomain.ErrKeyMissing) {
+			return cfg, nil, agentdomain.ExitSuccess, nil
+		}
 	}
 	welcomed, code, err := runWelcome(ctx, cfg, configSources(configFile), in, out, setupSettings)
 	if err != nil {
@@ -135,16 +137,27 @@ func welcomeProviders(ctx context.Context, cfg configs.Config, src configs.Sourc
 			}
 			var err error
 			if pc, err = other.WithProvider(src, choice.Name); err != nil {
-				return nil, err
+				providers = append(providers, tui.WelcomeProvider{Name: choice.Name, Label: choice.Label, LoadModels: func(context.Context) ([]tui.ModelChoice, error) { return nil, err }})
+				continue
+			}
+		}
+		var load func(ctx context.Context) ([]tui.ModelChoice, error)
+		if installed := providerWirings[choice.Name].installed; installed != nil {
+			load = func(ctx context.Context) ([]tui.ModelChoice, error) {
+				if err := installed(ctx, pc); err != nil {
+					return nil, err
+				}
+				return welcomeModels(pc), nil
 			}
 		}
 		providers = append(providers, tui.WelcomeProvider{
-			Name:     choice.Name,
-			Label:    choice.Label,
-			Key:      welcomeKey(ctx, pc),
-			Models:   uiModels(pc),
-			Model:    pc.Model,
-			Defaults: welcomeDefaults(pc),
+			LoadModels: load,
+			Name:       choice.Name,
+			Label:      choice.Label,
+			Key:        welcomeKey(ctx, pc),
+			Models:     welcomeModels(pc),
+			Model:      pc.Model,
+			Defaults:   welcomeDefaults(pc),
 		})
 	}
 	slices.SortStableFunc(providers, func(a, b tui.WelcomeProvider) int {
@@ -153,9 +166,24 @@ func welcomeProviders(ctx context.Context, cfg configs.Config, src configs.Sourc
 	return providers, nil
 }
 
+func welcomeModels(cfg configs.Config) []tui.ModelChoice {
+	models := uiModels(cfg)
+	if cfg.Model == "" || slices.ContainsFunc(models, func(c tui.ModelChoice) bool { return c.ID == cfg.Model }) {
+		return models
+	}
+	return append([]tui.ModelChoice{{ID: cfg.Model, Name: cfg.Model, About: "Set in the config file"}}, models...)
+}
+
 func saveWelcomeProvider(ctx context.Context, src configs.Sources, name string) error {
+	before, err := configs.Load(src)
+	if err != nil {
+		return err
+	}
 	if _, err := configs.SetValue(ctx, src, providerKey, name); err != nil {
 		return err
+	}
+	if before.Provider == name {
+		return nil
 	}
 	cfg, err := configs.Load(src)
 	if err != nil {
@@ -170,11 +198,14 @@ func saveWelcomeProvider(ctx context.Context, src configs.Sources, name string) 
 
 func welcomeKey(ctx context.Context, cfg configs.Config) tui.ProviderKey {
 	sources := newKeySources(cfg)
+	if !sources.needed {
+		return tui.ProviderKey{}
+	}
 	var key tui.ProviderKey
 	if store, err := sources.selectStore(ctx, cfg); err == nil {
 		key.From = store.Describe()
 	}
-	writer, err := keyservices.Writer(sources.configured, sources.writers())
+	writer, err := sources.writer()
 	if err != nil {
 		key.Problem = err.Error()
 		return key
@@ -210,7 +241,7 @@ func typedProviderKey(writer keyports.KeyWriter, config func() (configs.Config, 
 			return err
 		}
 		sources := newKeySources(cfg)
-		writer, err := keyservices.Writer(sources.configured, sources.writers())
+		writer, err := sources.writer()
 		if err != nil {
 			return err
 		}
@@ -241,7 +272,10 @@ func checkTypedKey(ctx context.Context, cfg configs.Config, value string) (err e
 	err = provider.ChecksKey(ctx)
 	switch {
 	case errors.Is(err, conversation.ErrKeyRejected):
-		return fmt.Errorf("%w: %w", tui.ErrKeyRejected, err)
+		if why, said := strings.CutPrefix(err.Error(), conversation.ErrKeyRejected.Error()+": "); said {
+			return fmt.Errorf("%w: %s", tui.ErrKeyRejected, why)
+		}
+		return tui.ErrKeyRejected
 	case errors.Is(err, context.DeadlineExceeded):
 		return errors.New("the model list request timed out")
 	}
@@ -273,9 +307,11 @@ func uiModels(cfg configs.Config) []tui.ModelChoice {
 	for _, c := range wiring.models() {
 		models = append(models, tui.ModelChoice{ID: c.id, Name: c.name, About: c.strength})
 	}
-	slices.SortStableFunc(models, func(a, b tui.ModelChoice) int {
-		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
-	})
+	if wiring.installed == nil {
+		slices.SortStableFunc(models, func(a, b tui.ModelChoice) int {
+			return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+		})
+	}
 	return models
 }
 
@@ -537,7 +573,12 @@ func (s uiSettings) KeyMarks(ctx context.Context) (map[string]string, error) {
 	for name := range providerWirings {
 		next, err := cfg.WithProvider(s.src, name)
 		if err != nil {
-			return nil, err
+			marks[name] = "not usable"
+			continue
+		}
+		if !providerWirings[name].needsKey() {
+			marks[name] = "needs no key"
+			continue
 		}
 		if next.KeySource == keychainSource {
 			continue
@@ -563,10 +604,22 @@ func (s uiSettings) SaveProvider(ctx context.Context, name string) (tui.Provider
 	if err != nil || key != nil {
 		return tui.ProviderSaved{Key: key, KeyProblem: problem}, err
 	}
+	if installed := providerWirings[name].installed; installed != nil {
+		if err := installed(ctx, next); err != nil {
+			return tui.ProviderSaved{}, fmt.Errorf("%w; nothing was written", err)
+		}
+	}
 	if _, err := configs.SetValue(ctx, s.src, providerKey, name); err != nil {
 		return tui.ProviderSaved{}, err
 	}
 	s.sessions.markProvider(name)
+	if next.Model == "" || (next.Provider != now.Provider && providerWirings[name].installed != nil && !modelOfProvider(name, next.Model)) {
+		first := uiModels(next)[0]
+		if _, err := configs.SetValue(ctx, s.src, modelKey, first.ID); err != nil {
+			return tui.ProviderSaved{Named: true}, fmt.Errorf("provider.name is now %s, but model.id can't be set to %s: %w", name, first.ID, err)
+		}
+		return tui.ProviderSaved{Named: true, FirstModel: first}, nil
+	}
 	saved := tui.ProviderSaved{Named: true}
 	if name == now.Provider || now.User.Model == "" || modelOfProvider(name, now.User.Model) {
 		return saved, nil
@@ -588,7 +641,7 @@ func (s uiSettings) keyToAsk(ctx context.Context, name string, next configs.Conf
 	case !missing && !errors.Is(err, keydomain.ErrKeyRefused) && !errors.Is(err, keydomain.ErrKeyInvalid):
 		return nil, "", fmt.Errorf("%w; nothing was written", err)
 	}
-	writer, noWriter := keyservices.Writer(sources.configured, sources.writers())
+	writer, noWriter := sources.writer()
 	switch {
 	case noWriter != nil && missing:
 		return nil, "", fmt.Errorf("%s's API key comes only from $%s: set it and start Zest again", providerLabel(name), next.APIKeyEnv)

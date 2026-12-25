@@ -60,7 +60,7 @@ type rememberedKeys struct {
 
 func (k rememberedKeys) Load(ctx context.Context) (keydomain.Key, error) {
 	key, err := k.KeyStore.Load(ctx)
-	if err == nil {
+	if err == nil && key != (keydomain.Key{}) {
 		keysRead.add(key.Reveal())
 	}
 	return key, err

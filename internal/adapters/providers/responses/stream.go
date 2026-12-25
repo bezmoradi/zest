@@ -1,13 +1,15 @@
-package openai
+package responses
 
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -17,21 +19,13 @@ import (
 )
 
 const (
-	maxLineBytes  = 16 << 20
-	maxErrorBytes = 64 << 10
-	dataPrefix    = "data:"
-	doneMarker    = "[DONE]"
+	maxLineBytes = 16 << 20
+	dataPrefix   = "data:"
+	doneMarker   = "[DONE]"
 
-	contextLengthExceeded = "context_length_exceeded"
-	stringAboveMaxLength  = "string_above_max_length"
-	stringTooLong         = "string too long"
-	insufficientQuota     = "insufficient_quota"
-	modelNotFound         = "model_not_found"
-	modelParam            = "model"
-	webSearchMicroUSD     = 10_000
-	webSearchItem         = "web_search_call"
-	messageItem           = "message"
-	reasoningItem         = "reasoning"
+	webSearchItem = "web_search_call"
+	messageItem   = "message"
+	reasoningItem = "reasoning"
 )
 
 type streamEvent struct {
@@ -40,7 +34,7 @@ type streamEvent struct {
 	Item     outputItem   `json:"item"`
 	Response *apiResponse `json:"response"`
 	Message  string       `json:"message"`
-	Code     string       `json:"code"`
+	Code     errorCode    `json:"code"`
 }
 
 type apiResponse struct {
@@ -48,6 +42,7 @@ type apiResponse struct {
 	Model             string           `json:"model"`
 	Output            []jsontext.Value `json:"output"`
 	Error             *apiError        `json:"error"`
+	ErrorType         string           `json:"error_type"`
 	Usage             *apiUsage        `json:"usage"`
 	IncompleteDetails struct {
 		Reason string `json:"reason"`
@@ -82,17 +77,20 @@ type apiUsage struct {
 	OutputTokensDetails struct {
 		ReasoningTokens int64 `json:"reasoning_tokens"`
 	} `json:"output_tokens_details"`
-}
-
-type apiError struct {
-	Message string `json:"message"`
-	Type    string `json:"type"`
-	Code    string `json:"code"`
-	Param   any    `json:"param"`
+	CostTicks   *float64 `json:"cost_in_usd_ticks"`
+	Cost        *float64 `json:"cost"`
+	IsBYOK      bool     `json:"is_byok"`
+	CostDetails struct {
+		UpstreamInferenceCost float64 `json:"upstream_inference_cost"`
+	} `json:"cost_details"`
 }
 
 type assembled struct {
+	service    *Service
+	facts      func(answered, asked string) Model
+	asked      string
 	model      string
+	asksFor    int
 	prompt     domain.Usage
 	clean      func(id string) string
 	terminal   string
@@ -111,22 +109,24 @@ type attemptResult struct {
 
 var errRequestTimeout = errors.New("the request ran past its time limit")
 
-func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte, prompt domain.Usage, key apiKey, onText domain.OnText, t *timing) attemptResult {
+func (a *Adapter) attempt(ctx, reqCtx context.Context, req domain.Request, body []byte, prompt domain.Usage, key apiKey, onText domain.OnText, t *timing) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
 	defer cancelAttempt(nil)
-	silence := wire.WatchSilence(cancelAttempt)
+	silence := wire.WatchSilence(a.service.silence, cancelAttempt)
 	defer silence.Stop()
 	httpReq, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, a.endpoint, bytes.NewReader(body))
 	if err != nil {
 		return attemptResult{err: &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "creating the HTTP request: " + err.Error()}}
 	}
-	httpReq.Header.Set("authorization", "Bearer "+key.Reveal())
+	if a.service.NeedsKey() {
+		httpReq.Header.Set("authorization", "Bearer "+key.Reveal())
+	}
 	httpReq.Header.Set("content-type", "application/json")
 	httpReq.Header.Set("accept", "text/event-stream")
 	res, err := a.client.Do(httpReq)
 	t.firstByte = time.Since(t.start)
 	if err != nil {
-		pe := interrupted(ctx, reqCtx, silence.Silent(), err)
+		pe := interrupted(ctx, reqCtx, silence, err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
 	}
 	hidden := a.keysBeside(key)
@@ -137,9 +137,9 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 		}
 	}()
 	if res.StatusCode != http.StatusOK {
-		return a.statusError(res, model, requestID, hidden)
+		return a.statusError(res, req.Model, requestID, hidden)
 	}
-	asm := &assembled{model: model, prompt: prompt, clean: hidden.ServerID}
+	asm := &assembled{service: a.service, facts: a.factsOf, asked: req.Model, model: req.Model, asksFor: req.MaxOutputTokens, prompt: prompt, clean: hidden.ServerID}
 	fail := func(pe *domain.ProviderError) attemptResult {
 		pe.RequestID = requestID
 		pe.StreamStarted = true
@@ -185,7 +185,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	case errors.Is(err, wire.ErrReplyTooLarge):
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	case err != nil:
-		return fail(interrupted(ctx, reqCtx, silence.Silent(), err))
+		return fail(interrupted(ctx, reqCtx, silence, err))
 	case asm.terminal == "" && sawDone:
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: "the stream ended with " + doneMarker + " before its response.completed event"})
 	case asm.terminal == "":
@@ -254,10 +254,7 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 		if event.Item.Type != messageItem && onText != nil {
 			onText(domain.TextDelta{Apart: true})
 		}
-		if event.Item.Type != webSearchItem {
-			break
-		}
-		if call, ok := webCall(event.Item); ok {
+		if call, ok := s.webCall(event.Item); ok {
 			s.forwardWeb(call, onText)
 		}
 	case "response.function_call_arguments.delta", "response.refusal.delta":
@@ -269,84 +266,21 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 		s.terminal, s.result = event.Type, event.Response
 		if event.Type == "response.failed" {
 			if e := s.result.Error; e != nil {
-				return streamFailure(e.Code, e.Message)
+				e.Type = cmp.Or(s.result.ErrorType, e.Type)
+				return s.service.streamFailure(*e)
 			}
-			return streamFailure("", "the response failed")
+			return s.service.streamFailure(apiError{Message: "the response failed"})
 		}
 	case "error":
-		return streamFailure(event.Code, event.Message)
+		return s.service.streamFailure(apiError{Code: event.Code, Message: event.Message})
 	}
 	return nil
 }
 
-var kindsByCode = map[string]domain.ErrorKind{
-	contextLengthExceeded:            domain.ErrorContextOverflow,
-	stringAboveMaxLength:             domain.ErrorTooLarge,
-	insufficientQuota:                domain.ErrorBilling,
-	"billing_hard_limit_reached":     domain.ErrorBilling,
-	"rate_limit_exceeded":            domain.ErrorRateLimit,
-	"invalid_api_key":                domain.ErrorAuthentication,
-	modelNotFound:                    domain.ErrorModelUnavailable,
-	"invalid_prompt":                 domain.ErrorInvalidRequest,
-	"invalid_image":                  domain.ErrorInvalidRequest,
-	"invalid_image_format":           domain.ErrorInvalidRequest,
-	"invalid_base64_image":           domain.ErrorInvalidRequest,
-	"invalid_image_mode":             domain.ErrorInvalidRequest,
-	"image_too_large":                domain.ErrorInvalidRequest,
-	"image_too_small":                domain.ErrorInvalidRequest,
-	"image_file_too_large":           domain.ErrorInvalidRequest,
-	"image_parse_error":              domain.ErrorInvalidRequest,
-	"image_content_policy_violation": domain.ErrorInvalidRequest,
-	"unsupported_image_media_type":   domain.ErrorInvalidRequest,
-	"empty_image_file":               domain.ErrorInvalidRequest,
-}
-
-func streamFailure(code string, message string) *domain.ProviderError {
-	kind, named := kindsByCode[code]
-	switch {
-	case named:
-	case tooLong(code, message):
-		kind = domain.ErrorTooLarge
-	default:
-		kind = domain.ErrorServer
-	}
-	reason := strings.TrimSpace(message)
-	switch {
-	case reason == "" && code == "":
-		reason = "no reason given"
-	case reason == "":
-		reason = code
-	case code != "":
-		reason = code + ": " + reason
-	}
-	said := "the stream reported an error: " + reason
-	if kind == domain.ErrorBilling {
-		said = wire.BillingProblem(said)
-	}
-	return &domain.ProviderError{Kind: kind, Message: said}
-}
-
-func cannotPay(status int, e apiError) bool {
-	return status == http.StatusPaymentRequired || e.Type == insufficientQuota || kindsByCode[e.Code] == domain.ErrorBilling
-}
-
-func missingModel(status int, e apiError, model string) bool {
-	switch {
-	case e.Code == modelNotFound:
-		return true
-	case status != http.StatusNotFound:
-		return false
-	case e.Param != nil:
-		return e.Param == modelParam
-	}
-	return wire.NamesModel(e.Message, model)
-}
-
-func tooLong(code, message string) bool {
-	return code == stringAboveMaxLength || strings.Contains(message, stringTooLong)
-}
-
 func (s *assembled) response(requestID string) (domain.Response, error) {
+	if s.cutAtLimit() {
+		s.terminal, s.result.IncompleteDetails.Reason = "response.incomplete", "max_output_tokens"
+	}
 	msg := domain.Message{Role: domain.RoleAssistant}
 	var refusal strings.Builder
 	hasCalls := false
@@ -356,13 +290,13 @@ func (s *assembled) response(requestID string) (domain.Response, error) {
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return domain.Response{}, fmt.Errorf("decoding a response item: %w", err)
 		}
-		provider := domain.ProviderData{Provider: Name, Raw: raw}
+		provider := domain.ProviderData{Provider: s.service.Name, Model: s.asked, Raw: raw}
 		switch item.Type {
 		case reasoningItem:
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
-		case webSearchItem:
+		case webSearchItem, s.service.searchTool:
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
-			if call, ok := webCall(item); ok {
+			if call, ok := s.webCall(item); ok {
 				web = append(web, call)
 			}
 		case messageItem:
@@ -413,15 +347,25 @@ func (s *assembled) response(requestID string) (domain.Response, error) {
 	} else if refusal.Len() > 0 {
 		stop.Kind, stop.Detail = domain.StopRefused, refusal.String()
 	}
-	usage := s.usage()
-	for _, call := range web {
-		usage.CostMicroUSD += call.CostMicroUSD
+	usage, searchesIncluded := s.cost()
+	for i := range web {
+		if searchesIncluded {
+			web[i].CostMicroUSD = 0
+		}
+		usage.CostMicroUSD += web[i].CostMicroUSD
 	}
 	return domain.Response{Message: msg, Stop: stop, Usage: usage, ID: s.clean(s.result.ID), RequestID: requestID, Model: s.model, Web: web}, nil
 }
 
-func webCall(item outputItem) (domain.WebCall, bool) {
-	if item.Action.Type != "search" {
+func (s *assembled) cutAtLimit() bool {
+	if !s.service.countsCuts || s.terminal != "response.completed" || s.result.Usage == nil {
+		return false
+	}
+	return s.result.Usage.OutputTokens >= int64(s.facts(s.asked, s.asked).longestAnswer(s.asksFor))
+}
+
+func (s *assembled) webCall(item outputItem) (domain.WebCall, bool) {
+	if (item.Type != webSearchItem && item.Type != s.service.searchTool) || item.Action.Type != "search" {
 		return domain.WebCall{}, false
 	}
 	call := domain.WebCall{ID: item.ID, Kind: domain.WebSearch, Target: item.Action.Query}
@@ -429,23 +373,35 @@ func webCall(item outputItem) (domain.WebCall, bool) {
 		call.Error = item.Status
 		return call, true
 	}
-	call.CostMicroUSD = webSearchMicroUSD
+	call.CostMicroUSD = s.facts(s.model, s.asked).pricing.searchMicroUSD
 	return call, true
 }
 
 func (s *assembled) usage() domain.Usage {
-	if s.result == nil || s.result.Usage == nil {
-		return priced(s.model, s.estimatedUsage())
-	}
-	return s.result.Usage.priced(s.model)
+	usage, _ := s.cost()
+	return usage
 }
 
-func (u *apiUsage) priced(model string) domain.Usage {
+func (s *assembled) cost() (usage domain.Usage, reported bool) {
+	pricing := s.facts(s.model, s.asked).pricing
+	if s.result == nil || s.result.Usage == nil {
+		return pricing.of(s.model, s.estimatedUsage()), false
+	}
+	counted := s.result.Usage.counted()
+	if s.service.reported != nil {
+		if usd, ok := s.service.reported(s.result.Usage); ok && amongPrices(usd, dearestAnswerUSD) {
+			counted.CostMicroUSD = wholeMicroUSD(math.Round(usd * microUSDPerUSD))
+			return counted, true
+		}
+	}
+	return pricing.of(s.model, counted), false
+}
+
+func (u *apiUsage) counted() domain.Usage {
 	input := max(u.InputTokens, 0)
 	cached := min(max(u.InputTokensDetails.CachedTokens, 0), input)
 	written := min(max(u.InputTokensDetails.CacheWriteTokens, 0), input-cached)
-	usage := domain.Usage{InputTokens: input - cached - written, CacheReadTokens: cached, CacheWrite5mTokens: written, OutputTokens: u.OutputTokens, ReasoningTokens: min(max(u.OutputTokensDetails.ReasoningTokens, 0), max(u.OutputTokens, 0))}
-	return priced(model, usage)
+	return domain.Usage{InputTokens: input - cached - written, CacheReadTokens: cached, CacheWrite5mTokens: written, OutputTokens: u.OutputTokens, ReasoningTokens: min(max(u.OutputTokensDetails.ReasoningTokens, 0), max(u.OutputTokens, 0))}
 }
 
 func (s *assembled) estimatedUsage() domain.Usage {
@@ -454,11 +410,11 @@ func (s *assembled) estimatedUsage() domain.Usage {
 	return u
 }
 
-func interrupted(ctx, reqCtx context.Context, idle bool, cause error) *domain.ProviderError {
+func interrupted(ctx, reqCtx context.Context, silence *wire.SilenceWatch, cause error) *domain.ProviderError {
 	pe := &domain.ProviderError{Kind: domain.ErrorTransport, Message: wire.ConnectionFailure(cause)}
 	switch {
-	case idle:
-		pe.Message = wire.Silence{}.Problem(cause)
+	case silence.Silent():
+		pe.Message = silence.Problem(cause)
 	case ctx.Err() != nil:
 		pe.Kind, pe.Message = domain.ErrorCancelled, "the request was cancelled"
 	case errors.Is(context.Cause(reqCtx), errRequestTimeout):
@@ -474,60 +430,4 @@ type apiKey interface {
 
 func (a *Adapter) keysBeside(key apiKey) wire.KeyHider {
 	return wire.NewKeyHider(a.hideKeys, key.String())
-}
-
-func (a *Adapter) statusError(res *http.Response, model, requestID string, hidden wire.KeyHider) attemptResult {
-	raw, readErr := wire.ReadBody(res.Body, maxErrorBytes)
-	var body struct {
-		Error apiError `json:"error"`
-	}
-	status := res.StatusCode
-	message := http.StatusText(status)
-	switch {
-	case readErr != nil:
-		message += fmt.Sprintf(" (reading the error body failed: %v)", readErr)
-	case json.Unmarshal(raw, &body) == nil && body.Error.Message != "":
-		message = body.Error.Message
-	case len(raw) > 0:
-		message += wire.ForeignBodyNote(raw, hidden, a.sanitizer.Sanitize)
-	}
-	pe := &domain.ProviderError{Status: status, RequestID: requestID, Message: message, CustomEndpoint: a.custom}
-	retry := false
-	switch {
-	case status < 400:
-		pe.Kind, pe.Message = domain.ErrorMalformedStream, wire.UnexpectedStatus(res, hidden, a.sanitizer.Sanitize)
-	case status == http.StatusUnauthorized:
-		pe.Kind, pe.Message = domain.ErrorAuthentication, "the API refused the API key"
-	case (status == http.StatusBadRequest || cannotPay(status, body.Error)) && wire.SaysCreditTooLow(body.Error.Message):
-		pe.Kind, pe.Message = domain.ErrorBilling, wire.CreditTooLow
-	case cannotPay(status, body.Error):
-		pe.Kind, pe.Message = domain.ErrorBilling, wire.BillingProblem(message)
-	case missingModel(status, body.Error, model):
-		pe.Kind = domain.ErrorModelUnavailable
-	case status == http.StatusForbidden:
-		pe.Kind = domain.ErrorPermission
-	case status == http.StatusNotFound:
-		pe.Kind = domain.ErrorNotFound
-	case status == http.StatusRequestEntityTooLarge:
-		pe.Kind = domain.ErrorTooLarge
-	case body.Error.Code == contextLengthExceeded:
-		pe.Kind = domain.ErrorContextOverflow
-	case status == http.StatusBadRequest && tooLong(body.Error.Code, body.Error.Message):
-		pe.Kind = domain.ErrorTooLarge
-	case status == http.StatusTooManyRequests:
-		pe.Kind, retry = domain.ErrorRateLimit, true
-	case status == http.StatusConflict:
-		pe.Kind, retry = domain.ErrorConflict, true
-	case status == http.StatusRequestTimeout || status >= 500:
-		pe.Kind, retry = domain.ErrorServer, true
-	default:
-		pe.Kind = domain.ErrorInvalidRequest
-	}
-	switch res.Header.Get("x-should-retry") {
-	case "true":
-		retry = true
-	case "false":
-		retry = false
-	}
-	return attemptResult{err: pe, retry: retry, wait: wire.RetryAfter(res.Header)}
 }

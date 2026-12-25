@@ -54,7 +54,7 @@ func startableAfter(changed string, wasLoadable bool, cfg configs.Config) (still
 }
 
 func exploreModelProblem(cfg configs.Config) (what, detail string) {
-	if cfg.ExploreModel == "" {
+	if cfg.ExploreModel == "" || providerWirings[cfg.Provider].anyListed {
 		return "", ""
 	}
 	var ids []string

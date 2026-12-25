@@ -9,8 +9,12 @@ The model can search the web with Anthropic and OpenAI, and read a web page with
 | Anthropic | `web_search` (`web_search_20250305`) | `web_fetch` (`web_fetch_20250910`) |
 | OpenAI | the Responses API's `web_search` | none |
 | Google Gemini | none | none |
+| Grok (xAI) | the Responses API's `web_search` | none |
+| Ollama | none | none |
+| OpenRouter | OpenRouter's `openrouter:web_search` | none |
+| Vercel AI Gateway | `web_search`, for models whose list entry has it with a price | none |
 
-With Google Gemini, `web.enabled` has no effect, and the Web search row of `/settings` says `not with Google Gemini`; the setting you save there counts for the other providers.
+With Google Gemini and Ollama, `web.enabled` has no effect, and the Web search row of `/settings` says so, such as `not with Google Gemini`; the setting you save there counts for the other providers.
 
 Zest offers the basic versions of Anthropic's tools, not the later ones whose dynamic filtering runs code on Anthropic's side. Anthropic's fetch tool reads only a URL that already appeared in the conversation: in your messages or in an earlier search or fetch result. Zest also tells it not to take URLs from the results of Zest's own tools (`bash`, `read` and the others), so a command that prints a URL the model wrote, with data in it, can't make that URL readable. Anthropic refuses private addresses and URLs that look like they carry a credential.
 

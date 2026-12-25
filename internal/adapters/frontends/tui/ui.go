@@ -67,10 +67,12 @@ type Session struct {
 type ProviderSwitch struct {
 	Name         string
 	Models       []ModelChoice
+	FindModel    FindModel
 	Settings     Settings
 	EffortLevels func(model string) []string
 	Effort       agentports.EffortSwitch
 	Attach       Attacher
+	CostUnseen   bool
 }
 
 type Sessions interface {
@@ -109,6 +111,7 @@ type Config struct {
 	Reload        func() (Reloaded, error)
 	SaveModel     func(ctx context.Context, id string) error
 	Models        []ModelChoice
+	FindModel     FindModel
 	ModelName     func(id string) string
 	Settings      Settings
 	EffortLevels  func(model string) []string
@@ -136,6 +139,7 @@ type Config struct {
 	PromptHistory int
 
 	MaxRunCostMicroUSD int64
+	CostUnseen         bool
 }
 
 type UI struct {

@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -16,7 +18,6 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
-	keyservices "github.com/bezmoradi/zest/internal/core/keys/services"
 )
 
 const (
@@ -30,7 +31,7 @@ func newKeyCommand(stdout, stderr io.Writer, exitCode *int, load configLoader) *
 	cmd := &cobra.Command{
 		Use:   "key",
 		Short: "Store, check or remove the API key",
-		Long:  "Zest reads the API key from the provider's own key file, a private plain-text\nfile in Zest's config folder, if that file exists, else from the provider's\nvariable:\n\n  provider   key file         variable\n  anthropic  api-key          ANTHROPIC_API_KEY\n  gemini     gemini-api-key   GEMINI_API_KEY\n  openai     openai-api-key   OPENAI_API_KEY\n\nkey_source in the config file makes it use only the source it names: \"file\",\n\"env\", or \"keychain\", the system keychain (the macOS Keychain, or a Secret\nService such as GNOME Keyring on Linux), which Zest uses only when named.\nzest key set and zest key rm work on the current provider's key file, or on its\nkeychain entry with key_source = \"keychain\".\nAny program running as you can read the key file, the keychain entry, and Zest's\nown environment, including a command you approve or one that autopilot runs.",
+		Long:  "Zest reads the API key from the provider's own key file, a private plain-text\nfile in Zest's config folder, if that file exists, else from the provider's\nvariable:\n\n" + keyTable() + "\n\nkey_source in the config file makes it use only the source it names: \"file\",\n\"env\", or \"keychain\", the system keychain (the macOS Keychain, or a Secret\nService such as GNOME Keyring on Linux), which Zest uses only when named.\nzest key set and zest key rm work on the current provider's key file, or on its\nkeychain entry with key_source = \"keychain\".\nAny program running as you can read the key file, the keychain entry, and Zest's\nown environment, including a command you approve or one that autopilot runs.",
 		Args:  subcommandArgs("zest key takes set, status or rm"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
@@ -69,7 +70,7 @@ func setKey(ctx context.Context, stdout, stderr io.Writer, exitCode *int, load c
 		return err
 	}
 	sources := newKeySources(cfg)
-	writer, err := keyservices.Writer(sources.configured, sources.writers())
+	writer, err := sources.writer()
 	if err != nil {
 		return usageError{err.Error()}
 	}
@@ -192,6 +193,10 @@ func keyStatus(ctx context.Context, stdout io.Writer, exitCode *int, load config
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}
+	if !providerWirings[cfg.Provider].needsKey() {
+		_, err = fmt.Fprintf(stdout, "%s needs no API key.\n", providerLabel(cfg.Provider))
+		return err
+	}
 	_, err = fmt.Fprintf(stdout, "The API key comes from %s.\n", store.Describe())
 	return err
 }
@@ -202,7 +207,7 @@ func removeKey(ctx context.Context, stdout io.Writer, exitCode *int, load config
 		return err
 	}
 	sources := newKeySources(cfg)
-	writer, err := keyservices.Writer(sources.configured, sources.writers())
+	writer, err := sources.writer()
 	if err != nil {
 		return usageError{err.Error()}
 	}
@@ -237,4 +242,25 @@ func removeKeyLeftovers(stdout io.Writer, exitCode *int, sources keySources) err
 		return err
 	}
 	return nil
+}
+
+func keyTable() string {
+	rows := [][3]string{{"provider", "key file", "variable"}}
+	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
+		wiring := providerWirings[name]
+		if !wiring.needsKey() {
+			rows = append(rows, [3]string{name, "none", "none"})
+			continue
+		}
+		rows = append(rows, [3]string{name, wiring.keyFile, wiring.keyEnv})
+	}
+	var names, files int
+	for _, row := range rows {
+		names, files = max(names, len(row[0])), max(files, len(row[1]))
+	}
+	lines := make([]string, 0, len(rows))
+	for _, row := range rows {
+		lines = append(lines, fmt.Sprintf("  %-*s  %-*s  %s", names, row[0], files, row[1], row[2]))
+	}
+	return strings.Join(lines, "\n")
 }

@@ -37,6 +37,7 @@ type ProviderSaved struct {
 	KeyProblem   string
 	Named        bool
 	ModelDropped bool
+	FirstModel   ModelChoice
 }
 
 type keyField struct {
@@ -105,6 +106,9 @@ func (f *keyField) passed(msg keyCheckedMsg) bool {
 	f.checking = false
 	if errors.Is(msg.err, ErrKeyRejected) {
 		f.problem = fmt.Sprintf(keyFieldRefused, f.label)
+		if why, said := strings.CutPrefix(msg.err.Error(), ErrKeyRejected.Error()+": "); said {
+			f.problem += ": " + f.clean.Sanitize(why)
+		}
 		return false
 	}
 	return true
@@ -247,6 +251,9 @@ func (m *model) providerSaved(name string, saved ProviderSaved) {
 }
 
 func (m *model) modelDropped(name string, saved ProviderSaved) string {
+	if saved.FirstModel.ID != "" {
+		return "; model.id is now " + m.reveal(saved.FirstModel.ID) + ", the first installed one; /model changes it. " + m.reveal(saved.FirstModel.About)
+	}
 	if !saved.ModelDropped {
 		return ""
 	}

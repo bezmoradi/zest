@@ -18,6 +18,7 @@ type Usage struct {
 	CostMicroUSD       int64
 	PriceAssumed       bool
 	UnpricedModel      string
+	CostUnknown        bool
 	Estimated          bool
 	Compactions        int64
 	ContextTokens      int64
@@ -39,6 +40,7 @@ func (u Usage) Add(o Usage) Usage {
 		CostMicroUSD:       u.CostMicroUSD + o.CostMicroUSD,
 		PriceAssumed:       u.PriceAssumed || o.PriceAssumed,
 		UnpricedModel:      cmp.Or(u.UnpricedModel, o.UnpricedModel),
+		CostUnknown:        u.CostUnknown || o.CostUnknown,
 		Estimated:          u.Estimated || o.Estimated,
 		Compactions:        u.Compactions + o.Compactions,
 

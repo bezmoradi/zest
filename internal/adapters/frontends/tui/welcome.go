@@ -19,6 +19,7 @@ import (
 const (
 	welcomeTitle   = "Welcome to Zest"
 	welcomeSaving  = "saving in the config file"
+	welcomeLoading = "listing the installed models"
 	welcomeKeyHint = "Paste your %s API key and press Enter; Ctrl+C quits without storing it."
 	welcomeLabel   = 8
 	blankTopRow    = "\r\n"
@@ -41,6 +42,8 @@ type WelcomeProvider struct {
 	Models   []ModelChoice
 	Model    string
 	Defaults string
+
+	LoadModels func(ctx context.Context) ([]ModelChoice, error)
 }
 
 type WelcomeConfig struct {
@@ -82,6 +85,7 @@ type welcome struct {
 	providerLine  string
 	field         *keyField
 	saving        bool
+	working       string
 	behind        []tea.Msg
 	keyLine       string
 	keyNote       string
@@ -181,6 +185,9 @@ func (w *welcome) currentModel() int {
 
 func (w *welcome) keptKey() string {
 	key := w.provider().Key
+	if key.From == "" && key.Problem == "" {
+		return "not needed"
+	}
 	if key.From == "" {
 		return "none stored: " + w.cfg.Sanitizer.Sanitize(key.Problem)
 	}
@@ -286,7 +293,7 @@ func (w *welcome) providerKey(k tea.KeyPressMsg) tea.Cmd {
 }
 
 func (w *welcome) save(work func(ctx context.Context) error, then func() tea.Cmd) tea.Cmd {
-	w.saving, w.problem = true, ""
+	w.saving, w.problem, w.working = true, "", welcomeSaving
 	ctx := w.checks
 	return func() tea.Msg { return welcomeSavedMsg{then: then, err: work(ctx)} }
 }
@@ -309,13 +316,25 @@ func (w *welcome) saved(msg welcomeSavedMsg) tea.Cmd {
 
 func (w *welcome) listHint() string {
 	if w.saving {
-		return w.th.muted.Render(welcomeSaving)
+		return w.th.muted.Render(w.working)
 	}
 	return w.th.muted.Render(firstFitting(welcomeListKeys, w.width-welcomeLabel-3))
 }
 
 func (w *welcome) chooseProvider() tea.Cmd {
-	picked := w.cfg.Providers[w.pick]
+	picked, at := w.cfg.Providers[w.pick], w.pick
+	if picked.LoadModels != nil {
+		var models []ModelChoice
+		load := w.save(func(ctx context.Context) (err error) {
+			models, err = picked.LoadModels(ctx)
+			return err
+		}, func() tea.Cmd {
+			w.cfg.Providers[at].Models, w.cfg.Providers[at].LoadModels = models, nil
+			return w.chooseProvider()
+		})
+		w.working = welcomeLoading
+		return load
+	}
 	if picked.Name == w.savedProvider {
 		return w.providerChosen(w.reveal(picked.Label) + " (kept)")
 	}

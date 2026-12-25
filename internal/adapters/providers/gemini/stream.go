@@ -45,7 +45,7 @@ type attemptResult struct {
 func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte, key apiKey, onText domain.OnText, t *timing) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
 	defer cancelAttempt(nil)
-	silence := wire.WatchSilence(cancelAttempt)
+	silence := wire.WatchSilence(wire.SilenceLimit, cancelAttempt)
 	defer silence.Stop()
 	httpReq, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, a.at.interactions, bytes.NewReader(body))
 	if err != nil {
@@ -58,7 +58,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	res, err := a.client.Do(httpReq)
 	t.firstByte = time.Since(t.start)
 	if err != nil {
-		pe := interrupted(ctx, reqCtx, silence.Silent(), err)
+		pe := interrupted(ctx, reqCtx, silence, err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
 	}
 	defer func() {
@@ -117,7 +117,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	case errors.Is(err, wire.ErrReplyTooLarge):
 		return malformed(err.Error())
 	case err != nil:
-		return fail(interrupted(ctx, reqCtx, silence.Silent(), err))
+		return fail(interrupted(ctx, reqCtx, silence, err))
 	case !ans.ended() && sawDone:
 		return malformed("the stream ended with " + doneMarker + " before its interaction.completed event")
 	case !ans.ended():
@@ -152,11 +152,11 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	return attemptResult{resp: domain.Response{Message: msg, Stop: stop, Usage: ans.spent(body, time.Now()), ID: ans.id, Model: ans.model}}
 }
 
-func interrupted(ctx, reqCtx context.Context, idle bool, cause error) *domain.ProviderError {
+func interrupted(ctx, reqCtx context.Context, silence *wire.SilenceWatch, cause error) *domain.ProviderError {
 	pe := &domain.ProviderError{Kind: domain.ErrorTransport, Message: wire.ConnectionFailure(cause)}
 	switch {
-	case idle:
-		pe.Message = wire.Silence{}.Problem(cause)
+	case silence.Silent():
+		pe.Message = silence.Problem(cause)
 	case ctx.Err() != nil:
 		pe.Kind, pe.Message = domain.ErrorCancelled, "the request was cancelled"
 	case errors.Is(context.Cause(reqCtx), errRequestTimeout):

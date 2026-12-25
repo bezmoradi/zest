@@ -131,7 +131,7 @@ type timing struct {
 func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []byte, betas string, key apiKey, req domain.Request, onText domain.OnText) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
 	defer cancelAttempt(nil)
-	silence := wire.WatchSilence(cancelAttempt)
+	silence := wire.WatchSilence(wire.SilenceLimit, cancelAttempt)
 	defer silence.Stop()
 
 	httpReq, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, a.endpoint, bytes.NewReader(body))
@@ -147,7 +147,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 	res, err := a.client.Do(httpReq)
 	t.firstByte = time.Since(t.start)
 	if err != nil {
-		pe := interrupted(ctx, reqCtx, silence.Silent(), err)
+		pe := interrupted(ctx, reqCtx, silence, err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
 	}
 	hidden := a.keysBeside(key)
@@ -179,7 +179,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 			err = asm.handle(ev)
 		}
 		if err != nil {
-			return attemptResult{err: a.streamFailure(ctx, reqCtx, silence.Silent(), asm, req.Model, requestID, onText, err)}
+			return attemptResult{err: a.streamFailure(ctx, reqCtx, silence, asm, req.Model, requestID, onText, err)}
 		}
 	}
 	if *asm.stopReason == "stop_sequence" {
@@ -207,11 +207,11 @@ func pricingModel(asm *assembler, requested string) string {
 	return requested
 }
 
-func interrupted(ctx, reqCtx context.Context, idle bool, cause error) *domain.ProviderError {
+func interrupted(ctx, reqCtx context.Context, silence *wire.SilenceWatch, cause error) *domain.ProviderError {
 	pe := &domain.ProviderError{Kind: domain.ErrorTransport, Message: wire.ConnectionFailure(cause)}
 	switch {
-	case idle:
-		pe.Message = wire.Silence{}.Problem(cause)
+	case silence.Silent():
+		pe.Message = silence.Problem(cause)
 	case ctx.Err() != nil:
 		pe.Kind, pe.Message = domain.ErrorCancelled, "the request was cancelled"
 	case errors.Is(context.Cause(reqCtx), errRequestTimeout):
@@ -220,7 +220,7 @@ func interrupted(ctx, reqCtx context.Context, idle bool, cause error) *domain.Pr
 	return pe
 }
 
-func (a *Adapter) streamFailure(ctx, reqCtx context.Context, idle bool, asm *assembler, model, requestID string, onText domain.OnText, cause error) *domain.ProviderError {
+func (a *Adapter) streamFailure(ctx, reqCtx context.Context, silence *wire.SilenceWatch, asm *assembler, model, requestID string, onText domain.OnText, cause error) *domain.ProviderError {
 	var pe *domain.ProviderError
 	var bad *malformedError
 	var event *streamErrorEvent
@@ -240,7 +240,7 @@ func (a *Adapter) streamFailure(ctx, reqCtx context.Context, idle bool, asm *ass
 	case errors.Is(cause, io.EOF), errors.Is(cause, io.ErrUnexpectedEOF):
 		pe = &domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"}
 	default:
-		pe = interrupted(ctx, reqCtx, idle, cause)
+		pe = interrupted(ctx, reqCtx, silence, cause)
 	}
 	pe.RequestID = requestID
 	pe.StreamStarted = true

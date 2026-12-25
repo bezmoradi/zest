@@ -518,7 +518,7 @@ func (m *model) contextFlag() (span, bool) {
 }
 
 func (m *model) costItem() string {
-	if m.opening != nil {
+	if m.opening != nil || m.cfg.CostUnseen {
 		return ""
 	}
 	limit := m.cfg.MaxRunCostMicroUSD
