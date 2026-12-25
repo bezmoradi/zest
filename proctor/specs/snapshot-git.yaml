@@ -702,7 +702,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Written.", "cursor-row=› Describe a task\n"]}, "excludes": {"$.stdout_text": ["taking the first undo snapshot"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Written.", "cursor-row=› Describe a task or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["taking the first undo snapshot"]}}
       - id: file-written
         do: files.read
         with: {"root": "project", "path": "sg08-${run.id}/b.txt"}

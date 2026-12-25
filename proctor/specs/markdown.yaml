@@ -192,7 +192,7 @@ tables:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something.*' }
+          matches: { $.stdout_text: '(?s).*D(?:\x1b\[[0-9;:]*m)*escribe a task.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -906,7 +906,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something.*' }
+          matches: { $.stdout_text: '(?s).*D(?:\x1b\[[0-9;:]*m)*escribe a task.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -957,7 +957,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something.*' }
+          matches: { $.stdout_text: '(?s).*D(?:\x1b\[[0-9;:]*m)*escribe a task.*' }
       - id: prompt
         do: zest.stdin
         on: zest

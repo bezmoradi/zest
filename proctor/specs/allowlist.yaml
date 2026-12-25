@@ -882,7 +882,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something.*' }
+          matches: { $.stdout_text: '(?s).*D(?:\x1b\[[0-9;:]*m)*escribe a task.*' }
       - id: not-offered-again
         do: zest.output
         on: again
@@ -937,7 +937,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*A(?:\x1b\[[0-9;:]*m)*sk Zest to do something.*' }
+          matches: { $.stdout_text: '(?s).*D(?:\x1b\[[0-9;:]*m)*escribe a task.*' }
       - id: offer
         do: zest.stdin
         on: zest

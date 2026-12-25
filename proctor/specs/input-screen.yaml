@@ -78,6 +78,18 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*\n› Describe a task or hit / for commands\n─{40}\n +Opus 5\.6 · ~/ins01 · \$0\.00\n.*' }
+          excludes: { $.stdout_text: "autopilot off" }
+      - id: shorter
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "39", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shortened
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› Describe a task\n─{39}\n +Opus 5\.6 · ~/ins01 · \$0\.00\n.*' }
           excludes: { $.stdout_text: ["for commands", "autopilot off"] }
 
   - id: r6n-03-folder-names-stay-whole

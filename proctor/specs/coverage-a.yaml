@@ -1931,7 +1931,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: "20s", every: "200ms" }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task\n" }, excludes: { $.stdout_text: proctor-ta-key } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }, excludes: { $.stdout_text: proctor-ta-key } }
       - id: ask
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Hello ta31"] }
@@ -3024,7 +3024,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
 
   - id: ta-43-file-list-goes-round
-    name: "in the @ list Up on the first file selects the last one, Down goes back to the first, Tab fills in the selected path, and a search without a match changes nothing in the input"
+    name: "in the @ list Up on the first entry selects the last one, Down goes back to the first, which is the folder, Tab fills in the selected path, and a search without a match changes nothing in the input"
     steps:
       - id: state
         do: zest.run
@@ -3121,7 +3121,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: "20s", every: "200ms" }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› @zz-ta43/a.txt" } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› @zz-ta43/\n" } }
       - id: clear-again
         do: zest.run
         wait: "300ms"
