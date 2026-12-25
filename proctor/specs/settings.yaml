@@ -1975,6 +1975,18 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "st9-${run.id}", Down, Down, Down, Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: connect
+        do: zest.run
+        with: { command: tmux-screen, args: ["st9-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Continue with ChatGPT", "› Use an API key", "Set, from"] }
+      - id: by-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "st9-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: switched
         do: zest.run
         with: { command: tmux-screen, args: ["st9-${run.id}"] }
@@ -3828,6 +3840,18 @@ scenarios:
       - id: pick-again
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: connect
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Continue with ChatGPT", "› Use an API key", "Set, from"] }
+      - id: by-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: switched
         do: zest.run
