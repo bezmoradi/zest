@@ -155,7 +155,11 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 		if i == m.menuSel {
 			lead, keyStyle, aboutStyle = span{indent + glyphSelected + " ", th.accentRegular}, th.accentRegular, th.plain
 		}
-		line := m.menuItemLine(lead, span{c.shown(), keyStyle}, span{c.about, aboutStyle}, keyWidth)
+		about := c.about
+		if c.skill {
+			about = skillAbout(about, m.width-cellWidth(lead.text)-max(keyWidth, cellWidth(c.shown()))-reportGap)
+		}
+		line := m.menuItemLine(lead, span{c.shown(), keyStyle}, span{about, aboutStyle}, keyWidth)
 		if !titled || room < 2 || i > 0 && items[i-1].skill == c.skill {
 			return []string{line}
 		}
@@ -163,7 +167,7 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 		if c.skill {
 			heading = "Skills"
 		}
-		return []string{m.groupHeading(heading), line}
+		return m.underHeading(heading, line, i > 0 && room >= spacedRows)
 	})
 	shown, top := rows.steady(m.menuSel, m.menuTop, room)
 	m.menuTop = top

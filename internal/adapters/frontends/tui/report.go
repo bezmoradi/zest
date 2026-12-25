@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -27,6 +28,7 @@ type report struct {
 	closing string
 	last    string
 	oneLine bool
+	alignTo []reportRow
 }
 
 func (m *model) commitReport(reports ...report) {
@@ -45,7 +47,7 @@ func (m *model) reportLines(r report) []string {
 	for _, line := range wrapSpans([]span{{r.heading, th.strong}}, m.width-len(reportLead)) {
 		out = append(out, reportLead+line)
 	}
-	widths := columnWidths(r.groups)
+	widths := columnWidths(slices.Concat(r.groups, [][]reportRow{r.alignTo}))
 	first := true
 	for i, group := range r.groups {
 		if len(group) == 0 {

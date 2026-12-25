@@ -533,7 +533,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: quit
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-d] }

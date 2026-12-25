@@ -1041,7 +1041,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
       - id: first
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "First r4u16 ${run.id}"] }
@@ -1057,7 +1057,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["First answer r4u16 ${run.id}.", "cursor-row=› Ask Zest to do something\n", "busy=no\n"] }
+          contains: { $.stdout_text: ["First answer r4u16 ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n", "busy=no\n"] }
       - id: compact
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/compact"] }
@@ -1073,7 +1073,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ conversation compacted", "cursor-row=› Ask Zest to do something\n", "busy=no\n"] }
+          contains: { $.stdout_text: ["✓ conversation compacted", "cursor-row=› Ask Zest to do something or hit / for commands\n", "busy=no\n"] }
       - id: second
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Second r4u16 ${run.id}"] }
@@ -1089,7 +1089,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Second answer r4u16 ${run.id}.", "cursor-row=› Ask Zest to do something\n", "busy=no\n"] }
+          contains: { $.stdout_text: ["Second answer r4u16 ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n", "busy=no\n"] }
       - id: third
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Third r4u16 ${run.id}"] }
@@ -1127,7 +1127,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Third answer r4u16 ${run.id}.", "cursor-row=› Ask Zest to do something\n", "busy=no\n"] }
+          contains: { $.stdout_text: ["Third answer r4u16 ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n", "busy=no\n"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

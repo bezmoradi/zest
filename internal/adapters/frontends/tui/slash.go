@@ -281,8 +281,8 @@ func (m *model) commitHelp() {
 		keys = append(keys, m.helpRow(k[0], k[1]))
 	}
 	m.commitReport(
-		report{heading: "Commands", groups: [][]reportRow{commands}},
-		report{heading: "Keys", groups: [][]reportRow{keys}},
+		report{heading: "Commands", groups: [][]reportRow{commands}, alignTo: keys},
+		report{heading: "Keys", groups: [][]reportRow{keys}, alignTo: commands},
 	)
 }
 

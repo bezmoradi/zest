@@ -840,7 +840,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: open
         do: zest.run
         with: { command: tmux, args: [type, "bm03-${run.id}", /settings] }
@@ -916,7 +916,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: first-prompt
         do: zest.run
         with: { command: tmux, args: [type, "bm03-${run.id}", "First prompt ${run.id}"] }
@@ -931,7 +931,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n⚒ build First builder task bm03\n.*First prompt done ${run.id}\..*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\n⚒ build First builder task bm03\n.*First prompt done ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
       - id: off-open-idle
         do: zest.run
         with: { command: tmux-screen, args: ["bm03-${run.id}"] }
@@ -1000,7 +1000,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
           matches: { $.stdout_text: '(?s).*\n✓ builder off from the next prompt, this session only\n.*' }
       - id: second-prompt
         do: zest.run
@@ -1016,7 +1016,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Second prompt done ${run.id}\..*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Second prompt done ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
       - id: on-open-idle
         do: zest.run
         with: { command: tmux-screen, args: ["bm03-${run.id}"] }
@@ -1085,7 +1085,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
           matches: { $.stdout_text: '(?s).*\n✓ builder on from the next prompt, this session only\n.*' }
       - id: third-prompt
         do: zest.run
@@ -1101,7 +1101,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Third prompt done ${run.id}\..*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Third prompt done ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1166,7 +1166,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "bm06-${run.id}", "Change it for ${run.id}"] }
@@ -1181,7 +1181,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n⚒ build Change keep\.txt for bm06\n✎ keep\.txt\n⚒ build_report\n  ↳ recorded\n⚒ the builder finished after 1 tool call · [0-9]+s · \$[0-9]+\.[0-9]{2}\n  report complete\n  \[1\] done: keep\.txt says new\n\n◆ Changed for ${run.id}\..*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*\n⚒ build Change keep\.txt for bm06\n✎ keep\.txt\n⚒ build_report\n  ↳ recorded\n⚒ the builder finished after 1 tool call · [0-9]+s · \$[0-9]+\.[0-9]{2}\n  report complete\n  \[1\] done: keep\.txt says new\n\n◆ Changed for ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
           excludes: { $.stdout_text: "Changed keep.txt bm06." }
       - id: changed
         do: files.read
@@ -1296,7 +1296,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: first
         do: zest.run
         with: { command: tmux, args: [type, "bm24a-${run.id}", "First change ${run.id}"] }
@@ -1447,7 +1447,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: third
         do: zest.run
         with: { command: tmux, args: [type, "bm24b-${run.id}", "Third check ${run.id}"] }
@@ -1520,7 +1520,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "bm25a-${run.id}", "Make the report ${run.id}"] }
@@ -1568,7 +1568,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: up
         do: zest.run
         with: { command: tmux, args: [keys, "bm25b-${run.id}", Up] }
@@ -1713,7 +1713,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "bm11-${run.id}", "Do the slow thing ${run.id}"] }
@@ -1876,7 +1876,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "bm22-${run.id}", "Write it for ${run.id}"] }
@@ -2195,7 +2195,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: type
         do: zest.run
         with: { command: tmux, args: [type, "bm15-${run.id}", "/review"] }
@@ -2211,7 +2211,7 @@ scenarios:
         eventually: { within: 60s, every: 300ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["✓ review finished", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
       - id: one-reviewer
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
@@ -2426,7 +2426,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "bm27-${run.id}", "Build slowly for ${run.id}"] }
@@ -2937,7 +2937,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["Ask Zest to do something or hit / for commands\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Diff ${run.id}"] }
@@ -3296,7 +3296,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
       - id: ask
         do: zest.run
         with: { command: tmux, args: ["type", "r4u04-${run.id}", "Build for ${run.id}"] }
@@ -3378,7 +3378,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
       - id: ask
         do: zest.run
         with: { command: tmux, args: ["type", "r4u09-${run.id}", "Build for ${run.id}"] }
@@ -3433,7 +3433,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Leave the blue line r4u09\n  sent to the model mid-run\n", "Done for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["› Leave the blue line r4u09\n  sent to the model mid-run\n", "Done for ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
       - id: requests
         do: anthropic.received
@@ -3505,7 +3505,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
       - id: ask
         do: zest.run
         with: { command: tmux, args: ["type", "r4u10-${run.id}", "Build for ${run.id}"] }
@@ -3618,7 +3618,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
       - id: ask
         do: zest.run
         with: { command: tmux, args: ["type", "r4u11-${run.id}", "Build for ${run.id}"] }
@@ -3666,7 +3666,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Now the red line r4u11\n  sent to the model mid-run\n", "Done for ${run.id}.", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["› Now the red line r4u11\n  sent to the model mid-run\n", "Done for ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
           excludes: { $.stdout_text: ["Ctrl+C to stop"] }
       - id: requests
         do: anthropic.received
@@ -3789,7 +3789,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
       - id: ask
         do: zest.run
         with: { command: tmux, args: ["type", "r4u13-${run.id}", "Build for ${run.id}"] }
@@ -3830,7 +3830,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
       - id: redrawn
         do: zest.run
         with: { command: tmux-screen, args: ["r-r4u13-${run.id}"] }

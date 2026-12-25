@@ -568,7 +568,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo12-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something or hit / for commands\n"}}
       - id: one
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo12-${run.id}", "First"]}
@@ -582,7 +582,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo12-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: changed
         do: zest.run
         with: {"command": "fixture", "args": ["write", "zest-home/keys/apo12-${run.id}/config.toml", "schema_version = 1\n\n[[tools]]\nname = \"other\"\ndescription = \"New.\"\ncommand = [\"/bin/sh\", \"-c\", \"true\"]\n"]}
@@ -611,7 +611,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo12-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["config reloaded", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["config reloaded", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: two
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo12-${run.id}", "Second"]}
@@ -625,7 +625,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo12-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -670,7 +670,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo13-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something or hit / for commands\n"}}
       - id: one
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo13-${run.id}", "First"]}
@@ -684,7 +684,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo13-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: toggle
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "apo13-${run.id}", "BTab"]}
@@ -707,7 +707,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo13-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -752,7 +752,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo14-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something or hit / for commands\n"}}
       - id: one
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo14-${run.id}", "First"]}
@@ -766,7 +766,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo14-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: undo-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo14-${run.id}"] }
@@ -787,7 +787,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo14-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["undo", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["undo", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: two
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo14-${run.id}", "Second"]}
@@ -801,7 +801,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo14-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -846,7 +846,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo15-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something or hit / for commands\n"}}
       - id: one
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo15-${run.id}", "First"]}
@@ -860,7 +860,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo15-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: new-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo15-${run.id}"] }
@@ -881,7 +881,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo15-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something or hit / for commands\n"}}
       - id: resume
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo15-${run.id}", "/resume"]}
@@ -900,7 +900,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo15-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: two
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo15-${run.id}", "Second"]}
@@ -914,7 +914,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo15-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -959,7 +959,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo16-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something or hit / for commands\n"}}
       - id: zero
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo16-${run.id}", "Start"]}
@@ -973,7 +973,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo16-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer zero ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer zero ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: one
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo16-${run.id}", "First"]}
@@ -987,7 +987,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo16-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: fork-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo16-${run.id}"] }
@@ -1022,7 +1022,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo16-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -1067,7 +1067,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo17-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something or hit / for commands\n"}}
       - id: one
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo17-${run.id}", "First"]}
@@ -1081,7 +1081,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo17-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: compact-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo17-${run.id}"] }
@@ -1102,7 +1102,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo17-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["compacted", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["compacted", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: two
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo17-${run.id}", "Second"]}
@@ -1116,7 +1116,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo17-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -1161,7 +1161,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo18-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something\n"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "cursor-row=› Ask Zest to do something or hit / for commands\n"}}
       - id: one
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo18-${run.id}", "First"]}
@@ -1175,7 +1175,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo18-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: compact-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo18-${run.id}"] }
@@ -1196,7 +1196,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo18-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["compacted", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["compacted", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: two
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo18-${run.id}", "Second"]}
@@ -1210,7 +1210,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo18-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -1307,7 +1307,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo20-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: block
         do: zest.run
         with: {"command": "fixture", "args": ["mode", "zest-home/keys/apo20-${run.id}/sessions", "500"]}
@@ -1325,7 +1325,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo20-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ error: ", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ error: ", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: unblock
         do: zest.run
         with: {"command": "fixture", "args": ["mode", "zest-home/keys/apo20-${run.id}/sessions", "700"]}
@@ -1343,7 +1343,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo20-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -1383,7 +1383,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo21-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: one
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo21-${run.id}", "First"]}
@@ -1397,7 +1397,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo21-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: compact-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo21-${run.id}"] }
@@ -1418,7 +1418,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo21-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["compacted", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["compacted", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: off-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo21-${run.id}"] }
@@ -1447,7 +1447,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo21-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only: off", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only: off", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: two
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo21-${run.id}", "Second"]}
@@ -1461,7 +1461,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo21-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: three
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo21-${run.id}", "Third"]}
@@ -1475,7 +1475,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo21-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer three ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer three ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: kept
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -1816,7 +1816,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo28-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› <read-only-mode>", "Pasted text one.", "› <builder-mode>", "Pasted text two.", "Two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› <read-only-mode>", "Pasted text one.", "› <builder-mode>", "Pasted text two.", "Two ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: fork
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo28-${run.id}", "/fork"]}
@@ -1997,7 +1997,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo32-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: one
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo32-${run.id}", "First"]}
@@ -2011,7 +2011,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo32-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Waiting ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Waiting ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: on-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo32-${run.id}"] }
@@ -2030,7 +2030,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo32-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only: on", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only: on", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: go
         do: zest.run
         with: {"command": "fixture", "args": ["write", "project/apo32-${run.id}/go", "go"]}
@@ -2039,7 +2039,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo32-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["It failed ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["It failed ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: kept
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -2184,7 +2184,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo35-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: one
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo35-${run.id}", "First"]}
@@ -2198,7 +2198,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo35-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: off-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo35-${run.id}"] }
@@ -2227,7 +2227,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo35-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only: off", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only: off", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: two
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo35-${run.id}", "Second"]}
@@ -2241,7 +2241,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo35-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: compact-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo35-${run.id}"] }
@@ -2262,7 +2262,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo35-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["left out the newest 2 messages", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["left out the newest 2 messages", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: three
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo35-${run.id}", "Third"]}
@@ -2276,7 +2276,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo35-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer three ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer three ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: four
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo35-${run.id}", "Fourth"]}
@@ -2290,7 +2290,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo35-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer four ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer four ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: said
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -2363,7 +2363,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo36-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: compact
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo36-${run.id}", "/compact"]}
@@ -2377,7 +2377,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo36-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["left out the newest 2 messages", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["left out the newest 2 messages", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: exit-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo36-${run.id}"] }
@@ -2446,7 +2446,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo37-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: one
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo37-${run.id}", "First"]}
@@ -2460,7 +2460,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo37-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: two
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo37-${run.id}", "Second"]}
@@ -2474,7 +2474,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo37-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: compact-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo37-${run.id}"] }
@@ -2495,7 +2495,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo37-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["left out the newest message", "conversation compacted", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["left out the newest message", "conversation compacted", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -2556,7 +2556,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo38-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: leave
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo38-${run.id}", "/read-only off"]}
@@ -2580,7 +2580,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo38-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only: off", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only: off", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: three
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo38-${run.id}", "Third"]}
@@ -2594,7 +2594,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo38-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer three ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer three ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: four
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo38-${run.id}", "Fourth"]}
@@ -2608,7 +2608,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo38-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer four ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer four ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: said
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -2661,7 +2661,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo39-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: whole
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo39-${run.id}"]}
@@ -2696,7 +2696,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo39-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: fork
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo39-${run.id}", "/fork"]}
@@ -2720,7 +2720,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo39-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: export-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo39-${run.id}"] }
@@ -2741,7 +2741,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo39-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exported the conversation to", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exported the conversation to", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: exported
         do: files.read
         with: {"root": "project", "path": "apo39-${run.id}/talk.md"}
@@ -2814,7 +2814,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo40-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: opened
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo40-${run.id}"]}
@@ -2848,7 +2848,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo40-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: export-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo40-${run.id}"] }
@@ -2869,7 +2869,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo40-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exported the conversation to", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exported the conversation to", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: exported
         do: files.read
         with: {"root": "project", "path": "apo40-${run.id}/talk.md"}
@@ -2894,7 +2894,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo40-${run.id}"]}
         eventually: { within: 60s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Saved to ", "✓ review finished", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Saved to ", "✓ review finished", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: reviewer
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "reviewer_adversarial_read_only"}}
@@ -2949,7 +2949,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo41-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: export
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo41-${run.id}", "/export talk.md"]}
@@ -2963,7 +2963,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo41-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exported the conversation to", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exported the conversation to", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: exported
         do: files.read
         with: {"root": "project", "path": "apo41-${run.id}/talk.md"}
@@ -3028,7 +3028,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo43-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: one
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo43-${run.id}", "First"]}
@@ -3042,7 +3042,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo43-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: compact-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo43-${run.id}"] }
@@ -3063,7 +3063,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo43-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the compaction request failed", "the conversation is unchanged", "sending it again fails the same way; start a new session (/new)", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the compaction request failed", "the conversation is unchanged", "sending it again fails the same way; start a new session (/new)", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -3103,7 +3103,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo44-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: one
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo44-${run.id}", "First"]}
@@ -3117,7 +3117,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo44-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: exit-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo44-${run.id}"] }
@@ -3147,7 +3147,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo44-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: leave
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo44-${run.id}", "/exit"]}
@@ -3175,7 +3175,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo44-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: compact
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo44-${run.id}", "/compact"]}
@@ -3189,7 +3189,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo44-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["recording the session journal: ", "thinking_dropped", "zest --resume ${sid}", "cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": ["the compaction request failed", "writing output"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["recording the session journal: ", "thinking_dropped", "zest --resume ${sid}", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}, "excludes": {"$.stdout_text": ["the compaction request failed", "writing output"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -3230,7 +3230,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo45-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: leave
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo45-${run.id}", "/read-only off"]}
@@ -3254,7 +3254,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo45-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only: off", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["read-only: off", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: three
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo45-${run.id}", "Third"]}
@@ -3268,7 +3268,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo45-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer three ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer three ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: four
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo45-${run.id}", "Fourth"]}
@@ -3282,7 +3282,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo45-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer four ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer four ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: said
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -3335,7 +3335,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo46-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: compact
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo46-${run.id}", "/compact"]}
@@ -3349,7 +3349,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo46-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the compaction request failed", "this endpoint may not support web access switched in the middle of a conversation; start a new session (/new), or, if web access is off, turn it back on with zest config set web.enabled true and open this session again", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["the compaction request failed", "this endpoint may not support web access switched in the middle of a conversation; start a new session (/new), or, if web access is off, turn it back on with zest config set web.enabled true and open this session again", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -3411,7 +3411,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo47-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: one
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo47-${run.id}", "After midnight"]}
@@ -3425,7 +3425,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo47-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer one ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: typed-only
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo47-${run.id}"]}
@@ -3444,7 +3444,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo47-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer two ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: compact-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo47-${run.id}"] }
@@ -3465,7 +3465,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo47-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["conversation compacted", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["conversation compacted", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: three
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo47-${run.id}", "Compacted"]}
@@ -3479,7 +3479,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo47-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer three ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answer three ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: said
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -3533,7 +3533,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo48-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: compact
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo48-${run.id}", "/compact"]}
@@ -3547,7 +3547,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo48-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["conversation compacted", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["conversation compacted", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: third
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo48-${run.id}", "Third"]}
@@ -3561,7 +3561,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo48-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Three ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Three ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: exit-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo48-${run.id}"] }
@@ -3700,7 +3700,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo50-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: third
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo50-${run.id}", "Third"]}
@@ -3714,7 +3714,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo50-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Three ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Three ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: compact-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo50-${run.id}"] }
@@ -3735,7 +3735,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo50-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["conversation compacted", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["conversation compacted", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: fourth
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo50-${run.id}", "Fourth"]}
@@ -3749,7 +3749,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo50-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Four ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Four ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: fork-idle
         do: zest.run
         with: { command: tmux-screen, args: ["apo50-${run.id}"] }
@@ -3780,7 +3780,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo50-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Forked ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Forked ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -3970,7 +3970,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo54-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: second
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo54-${run.id}", "Second"]}
@@ -3984,7 +3984,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo54-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["invalid beta flag", "this endpoint may not support web access switched in the middle of a conversation; start a new session (/new), or, if web access is off, turn it back on with zest config set web.enabled true and open this session again", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["invalid beta flag", "this endpoint may not support web access switched in the middle of a conversation; start a new session (/new), or, if web access is off, turn it back on with zest config set web.enabled true and open this session again", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: third
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo54-${run.id}", "Third"]}
@@ -3998,7 +3998,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo54-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Three ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Three ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -4057,7 +4057,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo55-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: fork
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo55-${run.id}", "/fork 1"]}
@@ -4081,7 +4081,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo55-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Forked ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Forked ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
@@ -4140,7 +4140,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo56-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: retry
         do: zest.run
         with: {"command": "tmux", "args": ["type", "apo56-${run.id}", "/retry"]}
@@ -4154,7 +4154,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo56-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Retried ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Retried ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: not-shown
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo56-${run.id}"]}
@@ -4172,7 +4172,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["apo56-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Later ${run.id}.", "cursor-row=› Ask Zest to do something\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Later ${run.id}.", "cursor-row=› Ask Zest to do something or hit / for commands\n"]}}
       - id: sent
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}

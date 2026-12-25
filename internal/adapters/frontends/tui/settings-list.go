@@ -17,9 +17,12 @@ const (
 	filterMax        = 32
 	settingLabel     = 26
 	settingLabelSlim = 22
+	settingValue     = 27
+	describedWindow  = 115
 	slimWindow       = 60
 	shortWindow      = 20
 	roomyRows        = 8
+	spacedRows       = 16
 	fewestRows       = 3
 	groupIndent      = "  "
 )
@@ -219,7 +222,7 @@ func (m *model) settingsLines() []string {
 		return append(append(head, th.muted.Render(groupIndent+panelNoMatch)), problems...)
 	}
 	at := p.row(rows)
-	about := m.settingAbout(rows[at])
+	about := m.settingAbout(rows, at)
 	closing := wrapSpans([]span{{"Saved in " + shortPath(m.reveal(m.cfg.Settings.File()), m.home) + separator + panelElsewhere, th.muted}}, m.width-len(groupIndent))
 	room := m.settingsRoom() - len(head) - len(problems)
 	roomy := room-len(about)-len(closing)-2 >= min(roomyRows, len(rows)+1)
@@ -264,16 +267,33 @@ func (m *model) settingDraw(rows []settingRow, at, room int) func(int) []string 
 		if i == at {
 			lead, style = span{groupIndent + glyphUser + " ", th.accentRegular}, th.accentRegular
 		}
-		line := fit(spans(lead, span{r.name + strings.Repeat(" ", m.settingLabel()-cellWidth(r.name)), style}, span{r.value, th.plain}), m.width)
+		cells := []span{lead, {r.name + strings.Repeat(" ", m.settingLabel()-cellWidth(r.name)), style}, {r.value, th.plain}}
+		if m.describesRows() {
+			value := cellTruncate(r.value, settingValue-reportGap, ellipsis)
+			cells[2].text = value + strings.Repeat(" ", settingValue-cellWidth(value))
+			cells = append(cells, span{r.about, th.muted})
+		}
+		line := fit(spans(cells...), m.width)
 		if room < 2 || i > 0 && rows[i-1].heading == r.heading {
 			return []string{line}
 		}
-		return []string{m.groupHeading(r.heading), line}
+		return m.underHeading(r.heading, line, i > 0 && room >= spacedRows)
 	}
+}
+
+func (m *model) underHeading(heading, line string, spaced bool) []string {
+	if spaced {
+		return []string{"", m.groupHeading(heading), line}
+	}
+	return []string{m.groupHeading(heading), line}
 }
 
 func (m *model) groupHeading(text string) string {
 	return fit(spans(span{groupIndent, m.th.plain}, span{text, m.th.strong}), m.width)
+}
+
+func (m *model) describesRows() bool {
+	return m.width >= describedWindow
 }
 
 func (m *model) settingLabel() int {
@@ -283,11 +303,18 @@ func (m *model) settingLabel() int {
 	return settingLabel
 }
 
-func (m *model) settingAbout(r settingRow) []string {
+func (m *model) settingAbout(rows []settingRow, at int) []string {
+	r := rows[at]
 	width := max(m.width-len(groupIndent), 1)
-	text := r.about
-	if len(groupIndent)*2+m.settingLabel()+cellWidth(r.value) > m.width {
-		text += " Now: " + r.value
+	text, room := r.about, m.width-len(groupIndent)*2-m.settingLabel()
+	if m.describesRows() {
+		text, room = "", settingValue-reportGap
+		if !slices.ContainsFunc(rows, func(r settingRow) bool { return cellWidth(r.value) > room }) {
+			return nil
+		}
+	}
+	if cellWidth(r.value) > room {
+		text = strings.TrimSpace(text + " Now: " + r.value)
 	}
 	lines := wrapLines(text, width)
 	height := 0

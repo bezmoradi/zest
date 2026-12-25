@@ -21,6 +21,9 @@ func (m *model) refreshPlaceholder() {
 		return
 	}
 	m.input.Placeholder = placeholder
+	if hinted := placeholder + commandsHint; cellWidth(glyphUser+" "+hinted) < m.width {
+		m.input.Placeholder = hinted
+	}
 }
 
 func (m *model) takeSuggestion() bool {

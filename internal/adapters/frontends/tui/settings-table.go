@@ -33,7 +33,7 @@ const currentProvider = "provider.*."
 
 var settingsTable = []setting{
 	{key: "provider.*.base_url", heading: headingModel, name: "API address", about: "Where Zest reaches the provider's API."},
-	{key: "provider.*.key_source", heading: headingModel, name: "API key source", about: "Where Zest looks for the API key: its key file, the variable or the keychain.", empty: "the key file, else the variable"},
+	{key: "provider.*.key_source", heading: headingModel, name: "API key source", about: "Where the key comes from: file, variable or keychain.", empty: "key file, else variable"},
 	{key: "provider.*.api_key_env", heading: headingModel, name: "API key variable", about: "The environment variable that can hold the API key."},
 	{key: "provider.*.effort", heading: headingModel, name: "Effort", about: "How much work the model puts into each answer.", kind: settingEffort, reserved: true},
 	{key: exploreModelKey, heading: headingModel, name: "Explore model", about: "The model of the helpers that search the project.", empty: "the session's model"},
@@ -43,7 +43,7 @@ var settingsTable = []setting{
 	{key: "provider.*.max_retries", heading: headingModel, name: "Retries", about: "How often Zest sends a failed request again.", unit: unitNumber, zero: "none"},
 
 	{key: autopilotKey, heading: headingWorking, name: "Autopilot", about: "Run most commands and edits without asking.", kind: settingAutopilot, reserved: true},
-	{key: builderKey, heading: headingWorking, name: "Builder", about: "The main model plans and reviews, and a builder makes the changes.", kind: settingBuilder},
+	{key: builderKey, heading: headingWorking, name: "Builder", about: "The model plans and reviews; a builder makes the changes.", kind: settingBuilder},
 	{key: readOnlyKey, heading: headingWorking, name: "Read-only", about: "Offer only the tools that can't change anything.", kind: settingReadOnly, reserved: true},
 	{key: webKey, heading: headingWorking, name: "Web search", about: "Let the model search the web and read pages.", kind: settingWeb},
 
@@ -54,33 +54,33 @@ var settingsTable = []setting{
 	{key: "shell.max_output_bytes", heading: headingCommands, name: "Command output limit", about: "How much of a command's output the model sees.", unit: unitBytes},
 	{key: "shell.timeout_seconds", heading: headingCommands, name: "Command timeout", about: "Stop a command that runs longer than this.", unit: unitSeconds},
 	{key: "isolate.image", heading: headingCommands, name: "Container image", about: "The image commands run in when they run in a container."},
-	{key: "shell.watch_notice_seconds", heading: headingCommands, name: "Quiet shell notice", about: "Tell the model when a watched shell has printed nothing for this long.", unit: unitSeconds},
-	{key: "shell.watch_repeat_seconds", heading: headingCommands, name: "Quiet shell reminder", about: "Tell the model again each time a watched shell stays quiet this long.", unit: unitSeconds},
-	{key: "shell.runner", heading: headingCommands, name: "Run commands in", about: "local: on this computer; container: in a container, without asking."},
+	{key: "shell.watch_notice_seconds", heading: headingCommands, name: "Quiet shell notice", about: "Tell the model when a watched shell is silent this long.", unit: unitSeconds},
+	{key: "shell.watch_repeat_seconds", heading: headingCommands, name: "Quiet shell reminder", about: "Tell it again each time the shell stays silent this long.", unit: unitSeconds},
+	{key: "shell.runner", heading: headingCommands, name: "Run commands in", about: "This computer (local), or a container, which never asks."},
 	{key: "shell.executable", heading: headingCommands, name: "Shell", about: "The bash that runs the model's commands."},
 
 	{key: "read.max_line_chars", heading: headingReading, name: "Characters per line", about: "Where a long line is cut when the model reads a file.", unit: unitNumber},
 	{key: "read.max_lines", heading: headingReading, name: "Lines per read", about: "The most lines the model gets from one read of a file.", unit: unitNumber},
 
-	{key: "context.compaction", heading: headingContext, name: "Automatic compaction", about: "Summarize a long conversation before it fills the context window."},
+	{key: "context.compaction", heading: headingContext, name: "Automatic compaction", about: "Summarize a long conversation before the window is full."},
 	{key: "context.compact_at_tokens", heading: headingContext, name: "Compact at", about: "The size at which automatic compaction starts.", unit: unitTokens},
 	{key: "sessions.retention_days", heading: headingContext, name: "Keep sessions for", about: "Delete saved sessions that are older than this.", unit: unitDays, empty: "until you delete them"},
 
 	{key: "ui.highlight_code", heading: headingScreen, name: "Code colors", about: "Color keywords, strings and comments in the model's code."},
 	{key: "ui.context_usage", heading: headingScreen, name: "Context meter", about: "When the status line shows how full the context window is."},
 	{key: "ui.notify", heading: headingScreen, name: "Notifications", about: "How Zest tells you that it waits for you or is done.", kind: settingNotify},
-	{key: "ui.paste_chip_chars", heading: headingScreen, name: "Paste chip characters", about: "Show a paste of more characters than this as one short label.", unit: unitNumber},
+	{key: "ui.paste_chip_chars", heading: headingScreen, name: "Paste chip characters", about: "Show a paste longer than this as one short label.", unit: unitNumber},
 	{key: "ui.paste_chip_lines", heading: headingScreen, name: "Paste chip lines", about: "Show a paste of more lines than this as one short label.", unit: unitNumber},
 	{key: promptHistoryKey, heading: headingScreen, name: "Prompt history", about: "How many earlier prompts Up brings back.", unit: unitNumber, zero: "off"},
 	{key: "ui.resumed_messages", heading: headingScreen, name: "Resumed messages", about: "How many of its last messages a resumed session shows.", unit: unitNumber, zero: "none"},
-	{key: "ui.settings_scope", heading: headingScreen, name: "Save changes", about: "Ask, keep a change for this session, or save it for new ones."},
-	{key: "ui.suggestions", heading: headingScreen, name: "Suggestions", about: "Suggest continue in the empty input after a run that stopped early."},
+	{key: "ui.settings_scope", heading: headingScreen, name: "Save changes", about: "Ask, keep for this session, or save for new ones."},
+	{key: "ui.suggestions", heading: headingScreen, name: "Suggestions", about: "Suggest continue after a run that stopped early."},
 	{key: "ui.theme", heading: headingScreen, name: "Theme", about: "The colors Zest draws with.", kind: settingTheme, reserved: true},
 	{key: "ui.verbosity", heading: headingScreen, name: "Verbosity", about: "How much of each tool call the conversation shows.", kind: settingVerbosity, reserved: true},
 
-	{key: "telemetry.endpoint", heading: headingTelemetry, name: "Telemetry address", about: "The OpenTelemetry collector Zest sends traces and metrics to.", empty: notSet},
+	{key: "telemetry.endpoint", heading: headingTelemetry, name: "Telemetry address", about: "The OpenTelemetry collector that gets traces and metrics.", empty: notSet},
 	{key: "telemetry.include_content", heading: headingTelemetry, name: "Telemetry content", about: "Send prompts, answers and tool output with the telemetry."},
-	{key: telemetryHeadersKey, heading: headingTelemetry, name: "Telemetry headers", about: "The secret headers sent with telemetry; only their names show here.", empty: notSet},
+	{key: telemetryHeadersKey, heading: headingTelemetry, name: "Telemetry headers", about: "Secret headers sent along; only their names show here.", empty: notSet},
 	{key: "updates.check", heading: headingTelemetry, name: "Update check", about: "Look for a newer release of Zest."},
 }
 

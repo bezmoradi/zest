@@ -31,7 +31,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Export prompt ${run.id}"] }
@@ -58,7 +58,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*red-${run.id} here.*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*red-${run.id} here.*\n› Ask Zest to do something or hit / for commands.*' }
       - id: export-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -166,7 +166,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: export
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/export empty-${run.id}.md"] }
@@ -215,7 +215,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Export prompt e3 ${run.id}"] }
@@ -242,7 +242,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Answer e3 for ${run.id}.*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Answer e3 for ${run.id}.*\n› Ask Zest to do something or hit / for commands.*' }
       - id: bare-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -370,7 +370,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Export prompt e4 ${run.id}"] }
@@ -397,7 +397,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Answer e4 for ${run.id}.*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Answer e4 for ${run.id}.*\n› Ask Zest to do something or hit / for commands.*' }
       - id: nested-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -517,7 +517,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Export prompt e5 ${run.id}"] }
@@ -544,7 +544,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Answer e5 for ${run.id}.*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Answer e5 for ${run.id}.*\n› Ask Zest to do something or hit / for commands.*' }
       - id: denied-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -681,7 +681,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "e6-${run.id}", "Run two for ${run.id}"] }
@@ -696,7 +696,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Summary exp06 ${run.id}\..*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Summary exp06 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -762,7 +762,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: ["type", "exp7-${run.id}", "Ask ${run.id}"] }
@@ -777,7 +777,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Answer for exp7-${run.id}", "› Ask Zest to do something"] }
+          contains: { $.stdout_text: ["Answer for exp7-${run.id}", "› Ask Zest to do something or hit / for commands"] }
           excludes: { $.stdout_text: "Ctrl+C to stop" }
       - id: type-export
         do: zest.run
@@ -841,7 +841,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: ["type", "exp8-${run.id}", "Ask ${run.id}"] }
@@ -856,7 +856,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Answer for exp8-${run.id}", "› Ask Zest to do something"] }
+          contains: { $.stdout_text: ["Answer for exp8-${run.id}", "› Ask Zest to do something or hit / for commands"] }
           excludes: { $.stdout_text: "Ctrl+C to stop" }
       - id: type-plain
         do: zest.run
@@ -935,7 +935,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Export prompt ${run.id}"] }
@@ -962,7 +962,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Made ${run.id} here.*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Made ${run.id} here.*\n› Ask Zest to do something or hit / for commands.*' }
       - id: export-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -1022,7 +1022,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Export prompt ${run.id}"] }
@@ -1049,7 +1049,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Made ${run.id} here.*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Made ${run.id} here.*\n› Ask Zest to do something or hit / for commands.*' }
       - id: export-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -1110,7 +1110,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "exp-${run.id}", "Look around for ${run.id}"] }

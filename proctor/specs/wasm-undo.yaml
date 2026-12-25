@@ -39,7 +39,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "u163-${run.id}", "Write for ${run.id}"] }
@@ -66,7 +66,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Wrote e163 ${run.id}\..*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Wrote e163 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
       - id: changed
         do: files.read
         with: { root: project, path: "e163-${run.id}/kept.txt" }
@@ -169,7 +169,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "u164-${run.id}", "Read for ${run.id}"] }
@@ -184,7 +184,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Read e164 ${run.id}\..*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Read e164 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
       - id: made
         do: files.read
         with: { root: project, path: "e164-${run.id}/made.txt" }
@@ -283,7 +283,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: [type, "u165-${run.id}", "Check for ${run.id}"] }
@@ -314,7 +314,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Checked e165 ${run.id}\..*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Checked e165 ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

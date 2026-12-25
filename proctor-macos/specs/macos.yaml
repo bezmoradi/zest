@@ -295,7 +295,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: ["type", "up12-${run.id}", "Rename for ${run.id}"] }
@@ -310,7 +310,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Renamed for up12-${run.id}.", "› Ask Zest to do something"] }
+          contains: { $.stdout_text: ["Renamed for up12-${run.id}.", "› Ask Zest to do something or hit / for commands"] }
           excludes: { $.stdout_text: "Ctrl+C to stop" }
       - id: edit-readme
         do: zest.run
@@ -407,7 +407,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: ["type", "up13-${run.id}", "Rename for ${run.id}"] }
@@ -422,7 +422,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Renamed for up13-${run.id}.", "› Ask Zest to do something"] }
+          contains: { $.stdout_text: ["Renamed for up13-${run.id}.", "› Ask Zest to do something or hit / for commands"] }
           excludes: { $.stdout_text: "Ctrl+C to stop" }
       - id: edit-readme
         do: zest.run
@@ -515,7 +515,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: ["type", "up14-${run.id}", "Delete for ${run.id}"] }
@@ -530,7 +530,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Deleted for up14-${run.id}.", "› Ask Zest to do something"] }
+          contains: { $.stdout_text: ["Deleted for up14-${run.id}.", "› Ask Zest to do something or hit / for commands"] }
           excludes: { $.stdout_text: "Ctrl+C to stop" }
       - id: make-again
         do: zest.run
@@ -619,7 +619,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: ["type", "up15-${run.id}", "Rename for ${run.id}"] }
@@ -634,7 +634,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Renamed for up15-${run.id}.", "› Ask Zest to do something"] }
+          contains: { $.stdout_text: ["Renamed for up15-${run.id}.", "› Ask Zest to do something or hit / for commands"] }
           excludes: { $.stdout_text: "Ctrl+C to stop" }
       - id: edit-readme
         do: zest.run
@@ -703,7 +703,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: ["type", "up16-${run.id}", "Delete for ${run.id}"] }
@@ -718,7 +718,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Deleted for up16-${run.id}.", "› Ask Zest to do something"] }
+          contains: { $.stdout_text: ["Deleted for up16-${run.id}.", "› Ask Zest to do something or hit / for commands"] }
           excludes: { $.stdout_text: "Ctrl+C to stop" }
       - id: type-second
         do: zest.run
@@ -734,7 +734,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Started for up16-${run.id}.", "› Ask Zest to do something"] }
+          contains: { $.stdout_text: ["Started for up16-${run.id}.", "› Ask Zest to do something or hit / for commands"] }
           excludes: { $.stdout_text: "Ctrl+C to stop" }
       - id: command-wrote
         do: files.read
@@ -807,7 +807,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: ["type", "up19-${run.id}", "Rename for ${run.id}"] }
@@ -822,7 +822,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Renamed for up19-${run.id}.", "› Ask Zest to do something"] }
+          contains: { $.stdout_text: ["Renamed for up19-${run.id}.", "› Ask Zest to do something or hit / for commands"] }
           excludes: { $.stdout_text: "Ctrl+C to stop" }
       - id: type-undo
         do: zest.run
@@ -920,7 +920,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: type-rename
         do: zest.run
         with: { command: tmux, args: ["type", "us14-${run.id}", "Rename for ${run.id}"] }
@@ -935,7 +935,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Renamed for us14-${run.id}.", "› Ask Zest to do something"] }
+          contains: { $.stdout_text: ["Renamed for us14-${run.id}.", "› Ask Zest to do something or hit / for commands"] }
           excludes: { $.stdout_text: "Ctrl+C to stop" }
       - id: edit-m
         do: zest.run

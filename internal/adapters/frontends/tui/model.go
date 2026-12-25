@@ -35,6 +35,7 @@ const (
 	inputMaxHeight  = 8
 	inputMaxLines   = 10_000
 	placeholder     = "Ask Zest to do something"
+	commandsHint    = " or hit / for commands"
 )
 
 type (

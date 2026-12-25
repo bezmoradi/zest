@@ -24,3 +24,17 @@ func labelFor(root, home string) string {
 	}
 	return ellipsis + "/" + strings.Join(parts[len(parts)-shownFolders:], "/")
 }
+
+func folderWithin(label string, room int) string {
+	if cellWidth(label) <= room {
+		return label
+	}
+	_, rest, nested := strings.Cut(strings.TrimPrefix(label, ellipsis+"/"), "/")
+	for nested {
+		if short := ellipsis + "/" + rest; cellWidth(short) <= room {
+			return short
+		}
+		_, rest, nested = strings.Cut(rest, "/")
+	}
+	return ""
+}

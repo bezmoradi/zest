@@ -204,7 +204,7 @@ func (m *model) bottomLines() ([]string, int) {
 	} else {
 		lines = append(lines, m.noFileLines()...)
 	}
-	lines = append(lines, rule, m.statusLine(m.input.Value() == "" || m.run != nil))
+	lines = append(lines, rule, m.statusLine(m.run != nil))
 	return lines, inputAt
 }
 
@@ -321,7 +321,6 @@ func runLabelText(label string) string {
 }
 
 const (
-	commandsHint     = "/ for commands"
 	autopilotOnText  = "autopilot on"
 	autopilotOffText = "autopilot off"
 	autopilotOffKey  = " (Shift+Tab to turn off)"
@@ -330,10 +329,10 @@ const (
 )
 
 type statusLeft struct {
-	commands, autopilot, key bool
+	runKeys, autopilot, key bool
 }
 
-func (m *model) statusLine(empty bool) string {
+func (m *model) statusLine(runKeys bool) string {
 	th := m.th
 	info := m.session.Info
 	sep := span{separator, th.rule}
@@ -359,7 +358,7 @@ func (m *model) statusLine(empty bool) string {
 	if shells != "" {
 		right += cellWidth(separator) + cellWidth(shells)
 	}
-	left := m.statusLeft(empty, right, cellWidth(root))
+	left := m.statusLeft(runKeys, right, cellWidth(root))
 	if m.picking && m.approval == nil {
 		left = []span{{firstFitting(reviewPickKeys, m.width-1), th.accentRegular}}
 	}
@@ -374,13 +373,7 @@ func (m *model) statusLine(empty bool) string {
 		leftSpans = append(leftSpans, item)
 	}
 	room := m.width - leftWidth(left)
-	folder := span{root, th.muted}
-	if free := room - right; free < cellWidth(root) {
-		folder.text = ""
-		if free >= minFolderWidth {
-			folder.text = cellTruncateLeft(root, cellWidth(root)-free+1, ellipsis)
-		}
-	}
+	folder := span{folderWithin(root, room-right), th.muted}
 	items := []span{{name, th.model}, {effort, th.model}, folder, fill, {shells, th.plain}, {cost, th.muted}}
 	for _, drop := range []int{statusShells, statusFill, statusCost, statusEffort, statusModel} {
 		if statusWidth(items) > room {
@@ -434,19 +427,17 @@ func statusWidth(items []span) int {
 	return width
 }
 
-const minFolderWidth = 4
-
 const shortFolderWidth = 12
 
-func (m *model) statusLeft(empty bool, right, root int) []span {
+func (m *model) statusLeft(runKeys bool, right, root int) []span {
 	last := statusLeft{autopilot: m.autopilotOn}
 	choices := []statusLeft{
-		{commands: empty, autopilot: true, key: true},
-		{commands: empty, autopilot: true},
+		{runKeys: runKeys, autopilot: true, key: true},
+		{runKeys: runKeys, autopilot: true},
 		{autopilot: true},
 	}
 	if m.run != nil {
-		steer := statusLeft{commands: true, autopilot: m.autopilotOn}
+		steer := statusLeft{runKeys: true, autopilot: m.autopilotOn}
 		choices = []statusLeft{choices[0], choices[1], steer}
 		if items, ok := m.firstFit(choices, right+root); ok {
 			return items
@@ -474,11 +465,8 @@ func (m *model) firstFit(choices []statusLeft, rest int) ([]span, bool) {
 func (m *model) statusLeftItems(c statusLeft) []span {
 	th := m.th
 	var items []span
-	if c.commands {
-		hint := commandsHint
-		if m.run != nil {
-			hint = queueKeysHint
-		}
+	if c.runKeys {
+		hint := queueKeysHint
 		if m.steerable() {
 			hint = steerKeysHint
 		}

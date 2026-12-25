@@ -96,7 +96,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n", "✓ API key  works, stored in the key file\n", "✓ Model    Claude Haiku 5.5", "Change these later with /settings."] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n", "✓ API key  works, stored in the key file\n", "✓ Model    Claude Haiku 5.5", "Change these later with /settings."] }
           excludes: { $.stdout_text: [proctor-welcome-key, "? Model"] }
       - id: prompt
         do: zest.run
@@ -140,7 +140,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Welcome answer for ${run.id}\..*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Welcome answer for ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
       - id: exit-idle
         do: zest.run
         with: { command: tmux-screen, args: ["w1-${run.id}"] }
@@ -173,7 +173,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
           excludes: { $.stdout_text: ["Welcome to Zest", "? API key"] }
       - id: again-quit
         do: zest.run
@@ -928,7 +928,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n", "✓ Provider OpenAI\n✓ API key  works, stored in the key file\n✓ Model    GPT-6.3 Astra\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n", "✓ Provider OpenAI\n✓ API key  works, stored in the key file\n✓ Model    GPT-6.3 Astra\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "w11-${run.id}", "Hello OpenAI ${run.id}"] }
@@ -1212,7 +1212,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "› Ask Zest to do something or hit / for commands\n"] }
       - id: narrower
         do: zest.run
         with: { command: tmux, args: ["resize", "w14-${run.id}", "70", "40"] }
@@ -1303,7 +1303,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "› Ask Zest to do something or hit / for commands\n" }
       - id: one-copy
         do: zest.run
         wait: 500ms
@@ -1487,4 +1487,4 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  Spending limit $0.50 per run · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  Spending limit $0.50 per run · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "› Ask Zest to do something or hit / for commands\n"] }

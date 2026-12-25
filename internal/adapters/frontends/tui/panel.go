@@ -1124,6 +1124,9 @@ func (l rowList) window(pick, top, room int) ([]string, int) {
 
 func (l rowList) steady(pick, top, room int) ([]string, int) {
 	shown, first := l.window(pick, top, room)
+	if len(shown) > 0 && shown[0] == "" {
+		shown = shown[1:]
+	}
 	for !l.endsWithin(room, 0) && len(shown) < room {
 		shown = append(shown, "")
 	}

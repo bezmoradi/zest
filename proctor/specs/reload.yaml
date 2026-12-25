@@ -632,7 +632,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Ask Zest to do something\n" }
+          contains: { $.stdout_text: "Ask Zest to do something or hit / for commands\n" }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Before ${run.id}"] }
@@ -664,7 +664,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Before done ${run.id}\..*\n / for commands.*' }
+          matches: { $.stdout_text: '(?s).*Before done ${run.id}\..*\n› Ask Zest to do something or hit / for commands.*' }
       - id: reload-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -725,7 +725,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: theme
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/theme calm"] }
@@ -752,7 +752,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["theme calm now, this session only", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["theme calm now, this session only", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
       - id: config
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/keys/rl08-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"high-contrast\"\n"] }
@@ -805,7 +805,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
       - id: config-openai
         do: zest.run
         with: { command: fixture, args: ["write", "zest-home/keys/rl11-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\nmax_retries = 4\n"] }
@@ -941,7 +941,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: shell-inside
         do: zest.run
         with: { command: fixture, args: ["write", "zest-home/keys/rl30-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\"]]\n\n[shell]\nexecutable = \"./rl30-${run.id}/bash\"\n"] }
@@ -1036,7 +1036,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ new session", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["✓ new session", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
           excludes: { $.stdout_text: "couldn't start" }
       - id: good
         do: zest.run
@@ -1090,7 +1090,7 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something or hit / for commands\n" }
       - id: switched
         do: zest.run
         with: { command: fixture, args: ["write", "zest-home/keys/rl31-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"${row.explore}\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
@@ -1154,7 +1154,7 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["provider OpenAI from this session, as provider.name says\n", "cursor-row=› Ask Zest to do something\n"] }
+          contains: { $.stdout_text: ["provider OpenAI from this session, as provider.name says\n", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
           excludes: { $.stdout_text: "couldn't start" }
       - id: ask
         do: zest.run
