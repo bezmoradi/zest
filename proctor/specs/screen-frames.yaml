@@ -307,7 +307,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["› Ask Zest to do something\n"] }
-          excludes: { $.stdout_text: ["Settings · saved in "] }
+          excludes: { $.stdout_text: ["Settings · type to filter"] }
 
   - id: scr-054-approval-leaves-no-copy
     name: at 80 by 12, a command too tall for the window opens an approval prompt as tall as the screen allows, and approving it leaves no copy of the prompt in the scrollback
