@@ -1212,6 +1212,9 @@
           "type": "number",
           "minimum": 0
         },
+        "cost_unknown": {
+          "const": true
+        },
         "duration_ms": {
           "type": "integer",
           "minimum": 0

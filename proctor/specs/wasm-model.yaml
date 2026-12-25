@@ -166,3 +166,39 @@ scenarios:
         do: anthropic.received
         with: {"after": "${ollama_mark}", "where": {"$.route": "ollama_responses"}}
         expect: {"equal": {"$.count": 3}}
+
+  - id: ext-251-model-door-with-an-unknown-cost
+    name: "with a cloud model of Ollama, whose cost nothing names, the record of an extension's side request to the model says cost_unknown, in JSON Lines and in the journal, instead of only a cost of 0"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "wx-cfg", "args": ["ext-251-${run.id}", "x", "wasm:door-tool-model", "pin", "grants = [\"model\"]\ntool = {}\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"glm:cloud\""]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/wx/ext-251-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "ollama_responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"glm:cloud\", \"output\": [{\"type\": \"function_call\", \"id\": \"fc_1\", \"call_id\": \"call_1\", \"name\": \"x_x__run\", \"arguments\": \"{\\\"lines\\\": \\\"model {\\\\\\\"messages\\\\\\\":[{\\\\\\\"role\\\\\\\":\\\\\\\"user\\\\\\\",\\\\\\\"text\\\\\\\":\\\\\\\"why ${run.id}\\\\\\\"}],\\\\\\\"max_tokens\\\\\\\":64}\\\\n\\\"}\", \"status\": \"completed\"}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 10}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"glm:cloud\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"flaky\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 812, \"output_tokens\": 9}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"id\": \"resp_1\", \"status\": \"completed\", \"model\": \"glm:cloud\", \"output\": [{\"type\": \"message\", \"id\": \"msg_1\", \"role\": \"assistant\", \"status\": \"completed\", \"content\": [{\"type\": \"output_text\", \"text\": \"Classified ${run.id}.\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 10}}}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "wx-jsonl", "args": ["ext-251-${run.id}", "project", "Classify for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "extension_io", "door": "model", "input_tokens": 812, "output_tokens": 9, "cost_usd": 0, "cost_unknown": true}]}}
+        save: {"sid": "$.stdout_json.records[0].session_id"}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"equal": {"$.count": 3}}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "wx/ext-251-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"equal": {"$.type": "file"}, "matches": {"$.text": "(?s).*\"door\":\"model\"[^\\n]*\"input_tokens\":812,\"output_tokens\":9,\"cost_unknown\":true.*"}}

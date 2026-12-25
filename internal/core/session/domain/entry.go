@@ -411,6 +411,7 @@ type DoorModel struct {
 	InputTokens  int64
 	OutputTokens int64
 	CostMicroUSD int64
+	CostUnknown  bool
 }
 
 type DoorNet struct {

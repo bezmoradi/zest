@@ -148,6 +148,7 @@ type DoorModelResult struct {
 	InputTokens  int64
 	OutputTokens int64
 	CostMicroUSD int64
+	CostUnknown  bool
 	Refused      *DoorError
 }
 
@@ -300,6 +301,7 @@ type DoorModelUse struct {
 	InputTokens  int64
 	OutputTokens int64
 	CostMicroUSD int64
+	CostUnknown  bool
 }
 
 type DoorNet struct {

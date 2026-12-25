@@ -239,7 +239,7 @@ For a call allowed or denied together with others of the same reply, `detail` is
 | `files.read`, `files.write` | `path` for a refused change or open; for a run's use, `files` with the paths it `read`, `created`, `changed`, `renamed` (`<from> → <to>`) and `deleted` (at most 1,000 in all) and `more` |
 | `net.connect`, `net.listen` | `op`, `protocol`, `host`, `port`, `local`, `remote`, `tls_version`, `server_name`, `sent_bytes`, `received_bytes`, `datagrams_sent`, `datagrams_received`, `connections` and `ended` |
 | `state` | Only the error, `nospc` with `storage full (256 MiB)` |
-| `model` | `input_tokens`, `output_tokens` and `cost_micro_usd` |
+| `model` | `input_tokens`, `output_tokens`, `cost_micro_usd`, and `cost_unknown` when Zest doesn't know the cost |
 | `user` | `op` (`show` or `ask`), `text` (the text shown or the question) and, for an answered question, `answer` |
 
 A refused or failed use has `error` and `message`. `error` is `bad_request`, `too_large`, `timed_out`, `cancelled`, `denied`, `read_only`, `limit`, `failed`, `no_user` or, for `state`, `nospc`.

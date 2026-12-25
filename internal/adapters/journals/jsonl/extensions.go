@@ -81,6 +81,7 @@ type wireModel struct {
 	InputTokens  int64 `json:"input_tokens,omitzero"`
 	OutputTokens int64 `json:"output_tokens,omitzero"`
 	CostMicroUSD int64 `json:"cost_micro_usd,omitzero"`
+	CostUnknown  bool  `json:"cost_unknown,omitzero"`
 }
 
 type wireNet struct {

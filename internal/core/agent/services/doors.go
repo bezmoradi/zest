@@ -222,7 +222,7 @@ func (k *doorKeeper) Model(ctx context.Context, scope domain.DoorScope, m domain
 	if waitErr != nil {
 		return domain.DoorModelResult{}, &outputFailure{waitErr}
 	}
-	result := domain.DoorModelResult{InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens, CostMicroUSD: max(usage.CostMicroUSD, 0)}
+	result := domain.DoorModelResult{InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens, CostMicroUSD: max(usage.CostMicroUSD, 0), CostUnknown: usage.CostUnknown}
 	if err != nil {
 		result.Refused = &domain.DoorError{Code: domain.DoorFailed, Message: err.Error()}
 		return result, nil

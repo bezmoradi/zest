@@ -228,7 +228,7 @@ One use of a door by an extension's run ([what the doors give](extensions.md#wha
 | `path` | string, optional | for a refused `files` change or open, the path the extension asked for |
 | `files` | object, optional | for a `files` door, the run's files: `read`, `created`, `changed`, `renamed` (each `<from> → <to>`) and `deleted`, each an array of paths after links are followed, at most 1,000 paths in all, and `more`, how many more there were |
 | `op`, `text`, `answer` | strings, optional | for `user`, `show` or `ask`, the text shown or the question asked, and for an answered question the answer, the chosen choice or the text typed |
-| `input_tokens`, `output_tokens`, `cost_usd` | integer, integer, number, optional | for `model`, the side request's tokens and cost |
+| `input_tokens`, `output_tokens`, `cost_usd`, `cost_unknown` | integer, integer, number, boolean, optional | for `model`, the side request's tokens and cost; `cost_unknown` (`true`) as in the [usage record](#usage) |
 | `duration_ms` | integer | how long the use took |
 
 ```json

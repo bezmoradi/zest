@@ -37,7 +37,7 @@ func (d *doorCall) model(ctx context.Context, data []byte) doorAnswer {
 	d.modelCalls++
 	started := time.Now()
 	res, err := d.keeper.Model(ctx, d.scope, m)
-	use := domain.DoorUse{Door: permission.DoorModel, Duration: time.Since(started), Model: domain.DoorModelUse{InputTokens: res.InputTokens, OutputTokens: res.OutputTokens, CostMicroUSD: res.CostMicroUSD}}
+	use := domain.DoorUse{Door: permission.DoorModel, Duration: time.Since(started), Model: domain.DoorModelUse{InputTokens: res.InputTokens, OutputTokens: res.OutputTokens, CostMicroUSD: res.CostMicroUSD, CostUnknown: res.CostUnknown}}
 	if err != nil {
 		d.keepFatal(err)
 		return refused(domain.DoorFailed, "the model call couldn't be recorded")

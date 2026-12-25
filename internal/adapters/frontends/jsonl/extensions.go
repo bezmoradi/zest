@@ -65,6 +65,7 @@ type extensionIORecord struct {
 	InputTokens  int64    `json:"input_tokens,omitzero"`
 	OutputTokens int64    `json:"output_tokens,omitzero"`
 	CostUSD      *float64 `json:"cost_usd,omitempty"`
+	CostUnknown  bool     `json:"cost_unknown,omitzero"`
 }
 
 type netRecord struct {
@@ -115,7 +116,7 @@ func (s *Sink) extensionIO(ev domain.Event) error {
 	rec.Host, rec.ServerName = s.exact(u.Net.Host), s.exact(u.Net.ServerName)
 	if u.Door == permission.DoorModel {
 		cost := usd(u.Model.CostMicroUSD)
-		rec.InputTokens, rec.OutputTokens, rec.CostUSD = u.Model.InputTokens, u.Model.OutputTokens, &cost
+		rec.InputTokens, rec.OutputTokens, rec.CostUSD, rec.CostUnknown = u.Model.InputTokens, u.Model.OutputTokens, &cost, u.Model.CostUnknown
 	}
 	if u.Door == permission.DoorUser {
 		rec.Op, rec.Text = u.User.Op, s.exact(u.User.Text)
