@@ -253,10 +253,10 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Reload:        reload.reload,
 		SaveModel:     reload.saveModel,
 		Models:        uiModels(cfg),
-		FindModel:     sessions.findModel(cfg.Provider, provider),
+		FindModel:     findModel(wiringOf(cfg), provider),
 		ModelName:     modelDisplayName,
 		Settings:      sessions.settings(cfg.Provider),
-		EffortLevels:  providerWirings[cfg.Provider].efforts,
+		EffortLevels:  wiringOf(cfg).efforts,
 		Effort:        effortSwitch(provider),
 		Update: func(ctx context.Context, notify, progress func(string) error) (tui.UpdateOutcome, error) {
 			return updateZest(ctx, os.Getenv, notify, progress)
@@ -283,7 +283,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		MaxProjectFiles: read.MaxProjectFiles,
 
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
-		CostUnseen:         providerWirings[cfg.Provider].countless,
+		CostUnseen:         wiringOf(cfg).countless,
+		Plan:               wiringOf(cfg).plan,
 	})
 	kills.onForce(ui.ForceQuit, ui.Done())
 	go func() {

@@ -96,10 +96,15 @@ func (f *fake) authorize(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	q := r.URL.Query()
 	client := q.Get("client_id")
-	f.note("authorize", map[string]string{
+	facts := map[string]string{
 		"client_id": client, "agent_name_hint": q.Get("agent_name_hint"), "host": q.Get("ext_agent_host_id"), "id_token_hint": yes(q.Has("id_token_hint")),
 		"login_hint": q.Get("login_hint"), "method": q.Get("code_challenge_method"), "nonce": yes(q.Get("nonce") != ""), "resource": strings.TrimPrefix(q.Get("resource"), f.origin), "scope": q.Get("scope"), "type": q.Get("response_type"),
-	})
+	}
+	if q.Has("prompt") {
+		facts["prompt"] = q.Get("prompt")
+	}
+	f.note("authorize", facts)
+	f.allowed = f.allowed || q.Get("prompt") == "consent"
 	callback, state := q.Get("redirect_uri"), q.Get("state")
 	if f.failing("denied") {
 		back(w, r, callback, url.Values{"error": {"access_denied"}, "state": {state}})
@@ -118,7 +123,7 @@ func (f *fake) authorize(w http.ResponseWriter, r *http.Request) {
 		values.Del("client_id")
 	case f.failing("wrong-state"):
 		values.Set("state", "another")
-	case f.failing("other-client-id"):
+	case f.failing("other-client-id") && q.Get("login_hint") != "":
 		values.Set("client_id", "oaiapp_other")
 	}
 	if f.failing("other-account") && q.Get("login_hint") != "" {
@@ -147,7 +152,7 @@ func (f *fake) token(w http.ResponseWriter, r *http.Request) {
 		facts["scope"] = yes(r.PostForm.Has("scope"))
 		facts["token"] = r.PostForm.Get("refresh_token")
 		f.note("refresh", facts)
-		f.renew(w, r.PostForm)
+		f.renew(w, r)
 		return
 	}
 	known, found := f.codes[r.PostForm.Get("code")]
@@ -155,6 +160,9 @@ func (f *fake) token(w http.ResponseWriter, r *http.Request) {
 	ok := found && r.PostForm.Get("grant_type") == "authorization_code" && known.client == r.PostForm.Get("client_id") && known.redirect == r.PostForm.Get("redirect_uri") && proven(known.challenge, r.PostForm.Get("code_verifier"))
 	facts["proven"] = yes(ok)
 	f.note("exchange", facts)
+	if f.silent("exchange-silent", r) {
+		return
+	}
 	if !ok || f.failing("exchange-refused") {
 		refuse(w, "invalid_grant")
 		return
@@ -163,7 +171,11 @@ func (f *fake) token(w http.ResponseWriter, r *http.Request) {
 	f.issue(w)
 }
 
-func (f *fake) renew(w http.ResponseWriter, form url.Values) {
+func (f *fake) renew(w http.ResponseWriter, r *http.Request) {
+	form := r.PostForm
+	if f.silent("refresh-silent", r) {
+		return
+	}
 	time.Sleep(f.refreshPause)
 	for _, kind := range f.fails {
 		if code, named := strings.CutPrefix(kind, "refresh:"); named {
@@ -188,7 +200,7 @@ func (f *fake) issue(w http.ResponseWriter) {
 	f.access, f.refresh = fmt.Sprintf("%s%d", accessStart, f.issued), fmt.Sprintf("%s%d", refreshStart, f.issued)
 	f.expires = time.Now().Add(f.tokenLife)
 	scope := "openid profile email offline_access resource.invoke " + planScope
-	if f.failing("short-scope") {
+	if f.failing("short-scope") || f.failing("declined") && !f.allowed {
 		scope = "openid profile email offline_access"
 	}
 	id, err := f.idToken()
@@ -247,6 +259,9 @@ func (f *fake) revoke(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.note("revoke", map[string]string{"client_id": r.PostForm.Get("client_id"), "hint": r.PostForm.Get("token_type_hint"), "token": r.PostForm.Get("token")})
+	if f.silent("revoke-silent", r) {
+		return
+	}
 	if f.failing("revoke-down") {
 		answer(w, http.StatusServiceUnavailable, map[string]any{"error": "temporarily_unavailable"})
 		return
@@ -278,6 +293,10 @@ func (f *fake) models(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !f.admits(w, r) {
+		return
+	}
+	if f.failing("models-refused") {
+		planRefused(w, http.StatusForbidden, "subscription_sharing_user_not_eligible", "")
 		return
 	}
 	models := []any{
@@ -343,6 +362,10 @@ func (f *fake) responses(w http.ResponseWriter, r *http.Request) {
 	data, err := io.ReadAll(io.LimitReader(r.Body, maxBody))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if f.failing("no-search") && bytes.Contains(data, []byte(`{"type":"web_search"}`)) {
+		planRefused(w, http.StatusBadRequest, "subscription_sharing_unsupported_capability", "tools")
 		return
 	}
 	if param := planProblem(data); param != "" {

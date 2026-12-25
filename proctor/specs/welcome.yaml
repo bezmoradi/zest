@@ -890,6 +890,18 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "w11-${run.id}", Down, Down, Down, Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: connect
+        do: zest.run
+        with: { command: tmux-screen, args: ["w11-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["? Connect", "How do you want to connect to OpenAI?", "› Continue with ChatGPT", "  Use an API key"] }
+      - id: by-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "w11-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: key-step
         do: zest.run
         with: { command: tmux-screen, args: ["w11-${run.id}"] }
@@ -1019,18 +1031,42 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "w12-${run.id}", Down, Down, Down, Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: connect
+        do: zest.run
+        with: { command: tmux-screen, args: ["w12-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["? Connect", "How do you want to connect to OpenAI?", "› Continue with ChatGPT", "  Use an API key"] }
+      - id: by-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "w12-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: openai-key
         do: zest.run
         with: { command: tmux-screen, args: ["w12-${run.id}"] }
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ Provider OpenAI\n? API key", "Paste your OpenAI API key"] }
+          contains: { $.stdout_text: ["✓ Provider OpenAI\n", "\n? API key", "Paste your OpenAI API key"] }
       - id: openai-saved
         do: files.read
         with: { root: state, path: "keys/wl12-${run.id}/config.toml" }
         expect: { equal: { $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n" } }
       - id: back
+        do: zest.run
+        with: { command: tmux, args: [keys, "w12-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ways-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["w12-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["? Connect", "› Use an API key"] }
+          excludes: { $.stdout_text: "? API key" }
+      - id: back-to-providers
         do: zest.run
         with: { command: tmux, args: [keys, "w12-${run.id}", Escape] }
         expect: { equal: { $.exit_code: 0 } }

@@ -1740,6 +1740,18 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "st7-${run.id}", Down, Down, Down, Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: connect
+        do: zest.run
+        with: { command: tmux-screen, args: ["st7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter to choose · Esc to go back\n", "› Continue with ChatGPT", "  Use an API key"] }
+      - id: by-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "st7-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: key-asked
         do: zest.run
         with: { command: tmux-screen, args: ["st7-${run.id}"] }
@@ -1766,7 +1778,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  Anthropic\n  Google Gemini       no API key\n  Grok (xAI)          no API key\n  Ollama              needs no key\n› OpenAI" }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter to choose · Esc to go back\n", "› Use an API key"] }
       - id: key-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st7-${run.id}", Enter] }
@@ -2255,13 +2267,25 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "st12-${run.id}", Down, Down, Down, Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: connect
+        do: zest.run
+        with: { command: tmux-screen, args: ["st12-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter\nto choose · Esc to go back\n› Continue with ChatGPT\n"] }
+      - id: by-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "st12-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: refused
         do: zest.run
         with: { command: tmux-screen, args: ["st12-${run.id}"] }
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  Anthropic\n  Google Gemini       no API key\n  Grok (xAI)          no API key\n  Ollama              needs no key\n› OpenAI              no API key\n  OpenRouter          no API key\n  Vercel AI Gateway   no API key\na new provider takes effect from the\nnext /new\nprovider.name · Whose models Zest uses\n✗ OpenAI's API key comes only from\n  $ST12_NO_KEY: set it and start Zest\n  again\n" }
+          contains: { $.stdout_text: "Connect to OpenAI · ↑↓ to move · Enter\nto choose · Esc to go back\n  Continue with ChatGPT\n    Use your Plus or Pro plan; opens the\n    browser\n› Use an API key\n    Pay per use\nanother way to connect takes effect from\nthe next /new\n✗ OpenAI's API key comes only from\n  $ST12_NO_KEY: set it and start Zest\n  again\n" }
       - id: nothing-written
         do: files.read
         with: { root: state, path: "keys/st12-${run.id}/config.toml" }
@@ -4161,6 +4185,18 @@ scenarios:
         wait: 300ms
         with: { command: tmux, args: ["keys", "r5k02-${run.id}", "Down", "Down", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: connect
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k02-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter to choose · Esc to go back\n", "› Continue with ChatGPT", "  Use an API key"] }
+      - id: by-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "r5k02-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: field
         do: zest.run
         with: { command: tmux-screen, args: ["r5k02-${run.id}"] }
@@ -4568,6 +4604,18 @@ scenarios:
         wait: 300ms
         with: { command: tmux, args: ["keys", "r5k04-${run.id}", "Down", "Down", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: connect
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k04-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter to choose · Esc to go back\n", "› Continue with ChatGPT", "  Use an API key"] }
+      - id: by-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "r5k04-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: field
         do: zest.run
         with: { command: tmux-screen, args: ["r5k04-${run.id}"] }
@@ -4738,6 +4786,18 @@ scenarios:
         wait: 300ms
         with: { command: tmux, args: ["keys", "r5k05-${run.id}", "Down", "Down", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: connect
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k05-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter to choose · Esc to go back\n", "› Continue with ChatGPT", "  Use an API key"] }
+      - id: by-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "r5k05-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: field
         do: zest.run
         with: { command: tmux-screen, args: ["r5k05-${run.id}"] }
@@ -4768,7 +4828,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Anthropic\n  Google Gemini       no API key\n  Grok (xAI)          no API key\n  Ollama              needs no key\n› OpenAI              no API key\n"] }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter to choose · Esc to go back\n", "› Use an API key"] }
           excludes: { $.stdout_text: ["Paste your"] }
       - id: again
         do: zest.run
@@ -4877,7 +4937,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› OpenAI              no API key\n"] }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter to choose · Esc to go back\n", "› Use an API key"] }
 
   - id: r5k-06-key-only-from-the-variable
     name: "with key_source = \"env\" for a provider whose variable isn't set, choosing it in /settings opens no key field, and one sentence names the variable and says to start Zest again"
@@ -4941,13 +5001,25 @@ scenarios:
         wait: 300ms
         with: { command: tmux, args: ["keys", "r5k06-${run.id}", "Down", "Down", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: connect
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k06-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter to choose · Esc to go back\n", "› Continue with ChatGPT", "  Use an API key"] }
+      - id: by-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "r5k06-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: told
         do: zest.run
         with: { command: tmux-screen, args: ["r5k06-${run.id}"] }
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› OpenAI              no API key\n", "✗ OpenAI's API key comes only from $R5K06_NO_KEY: set it and start Zest again\n"] }
+          contains: { $.stdout_text: ["› Use an API key", "✗ OpenAI's API key comes only from $R5K06_NO_KEY: set it and start Zest again\n"] }
           excludes: { $.stdout_text: ["Paste your", "then zest key set"] }
       - id: config-kept
         do: files.read
@@ -5021,6 +5093,18 @@ scenarios:
         do: zest.run
         wait: 300ms
         with: { command: tmux, args: ["keys", "r5k07-${run.id}", "Down", "Down", "Down", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: connect
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k07-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter to choose · Esc to go back\n", "› Continue with ChatGPT", "  Use an API key"] }
+      - id: by-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "r5k07-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: field
         do: zest.run
@@ -5122,6 +5206,18 @@ scenarios:
         do: zest.run
         wait: 300ms
         with: { command: tmux, args: ["keys", "r5k08-${run.id}", "Down", "Down", "Down", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: connect
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k08-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter to choose · Esc to go back\n", "› Continue with ChatGPT", "  Use an API key"] }
+      - id: by-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "r5k08-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: field
         do: zest.run
@@ -5264,6 +5360,18 @@ scenarios:
         do: zest.run
         wait: 300ms
         with: { command: tmux, args: ["keys", "r5k09-${run.id}", "Down", "Down", "Down", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: connect
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5k09-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter to choose · Esc to go back\n", "› Continue with ChatGPT", "  Use an API key"] }
+      - id: by-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "r5k09-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: field
         do: zest.run
@@ -6558,6 +6666,18 @@ scenarios:
         wait: 300ms
         with: { command: tmux, args: ["keys", "r5n10-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: connect
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n10-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter to choose · Esc to go back\n", "› Continue with ChatGPT", "  Use an API key"] }
+      - id: by-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "r5n10-${run.id}", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: asked
         do: zest.run
         with: { command: tmux-screen, args: ["r5n10-${run.id}"] }
@@ -6567,6 +6687,19 @@ scenarios:
           contains: { $.stdout_text: ["Provider · Paste your OpenAI API key and press Enter · Esc to go back\n›"] }
           excludes: { $.stdout_text: ["✗"] }
       - id: esc
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n10-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ways
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n10-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter to choose · Esc to go back\n", "› Use an API key"] }
+          excludes: { $.stdout_text: ["Paste your"] }
+      - id: esc-ways
         do: zest.run
         wait: 300ms
         with: { command: tmux, args: ["keys", "r5n10-${run.id}", "Escape"] }
@@ -6612,6 +6745,18 @@ scenarios:
         do: zest.run
         wait: 300ms
         with: { command: tmux, args: ["keys", "r5n10-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: connect-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n10-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter to choose · Esc to go back\n", "› Continue with ChatGPT", "  Use an API key"] }
+      - id: by-key-again
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "r5n10-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: asked-again
         do: zest.run

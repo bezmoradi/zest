@@ -59,6 +59,7 @@ type fake struct {
 	codes    map[string]grant
 	issued   int
 	accounts int
+	allowed  bool
 	refresh  string
 	access   string
 	expires  time.Time
@@ -106,6 +107,16 @@ func (f *fake) failing(kind string) bool {
 func (f *fake) failingFirst(kind string) bool {
 	f.counts[kind]++
 	return f.failing(kind) && f.counts[kind] == 1
+}
+
+func (f *fake) silent(kind string, r *http.Request) bool {
+	if !f.failing(kind) {
+		return false
+	}
+	f.mu.Unlock()
+	<-r.Context().Done()
+	f.mu.Lock()
+	return true
 }
 
 func (f *fake) note(what string, facts map[string]string) {
@@ -188,6 +199,9 @@ func (f *fake) keyExchange(w http.ResponseWriter, r *http.Request) {
 	delete(f.codes, body.Code)
 	ok := err == nil && found && body.Method == "S256" && proven(known.challenge, body.Verifier)
 	f.note("key exchange", map[string]string{"proven": yes(ok)})
+	if f.silent("exchange-silent", r) {
+		return
+	}
 	switch {
 	case !ok || f.failing("exchange-refused"):
 		answer(w, http.StatusForbidden, map[string]any{"error": map[string]any{"code": 403, "message": "Invalid code or code_verifier"}})

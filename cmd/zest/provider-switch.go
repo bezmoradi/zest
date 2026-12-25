@@ -17,12 +17,8 @@ type providerChange struct {
 	notices  []string
 }
 
-func modelOfProvider(provider, model string) bool {
-	wiring, ok := providerWirings[provider]
-	if !ok || wiring.models == nil {
-		return false
-	}
-	return slices.ContainsFunc(wiring.models(), func(c modelChoice) bool { return c.id == model })
+func (w providerWiring) has(model string) bool {
+	return w.models != nil && slices.ContainsFunc(w.models(), func(c modelChoice) bool { return c.id == model })
 }
 
 func (s *uiSessions) markProvider(name string) {
@@ -31,18 +27,28 @@ func (s *uiSessions) markProvider(name string) {
 	s.mu.Unlock()
 }
 
+func differentWay(a, b configs.Config) bool {
+	return a.Provider != b.Provider || onPlan(a) != onPlan(b)
+}
+
+func (s *uiSessions) wayDiffers(next configs.Config) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return differentWay(s.cfg, next)
+}
+
 func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, error) {
 	s.mu.Lock()
 	pending, current := s.nextProvider, s.cfg
 	s.mu.Unlock()
-	if pending == "" || pending == current.Provider {
+	if pending == "" {
 		return nil, nil
 	}
 	fresh, err := loadConfig(s.configFile)
 	if err != nil {
 		return nil, err
 	}
-	if fresh.Provider == current.Provider {
+	if !differentWay(current, fresh) {
 		return nil, nil
 	}
 	cfg := current
@@ -64,19 +70,20 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 	if err != nil {
 		return nil, err
 	}
-	wiring := providerWirings[cfg.Provider]
+	wiring := wiringOf(cfg)
 	listing := installedNotices(ctx, cfg)
 	change := &providerChange{cfg: cfg, provider: provider, view: &tui.ProviderSwitch{
 		Name:         cfg.Provider,
 		Models:       uiModels(cfg),
-		FindModel:    s.findModel(cfg.Provider, provider),
+		FindModel:    findModel(wiring, provider),
 		Settings:     s.settings(cfg.Provider),
 		EffortLevels: wiring.efforts,
 		Effort:       effortSwitch(provider),
 		Attach:       attach,
 		CostUnseen:   wiring.countless,
+		Plan:         wiring.plan,
 	}}
-	change.notices = append(change.notices, "provider "+wiring.label+" from this session, as provider.name says")
+	change.notices = append(change.notices, "provider "+wiring.label+wiring.plan.With()+" from this session, as provider.name says")
 	change.notices = append(change.notices, providerNotices(cfg, s.sanitizer)...)
 	for _, text := range listing {
 		change.notices = append(change.notices, s.sanitizer.Sanitize(text))
@@ -97,8 +104,8 @@ func (s *uiSessions) adoptProvider(change *providerChange) {
 	s.mu.Unlock()
 }
 
-func (s *uiSessions) findModel(name string, provider wiredProvider) tui.FindModel {
-	if !providerWirings[name].anyListed {
+func findModel(wiring providerWiring, provider wiredProvider) tui.FindModel {
+	if !wiring.anyListed {
 		return nil
 	}
 	return func(ctx context.Context, id string) (bool, error) {

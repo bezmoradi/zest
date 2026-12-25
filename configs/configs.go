@@ -154,7 +154,7 @@ type Sources struct {
 	Getenv     func(string) string
 	File       string
 	Providers  map[string]ProviderDecoder
-	KeySources []string
+	KeySources func(provider string) []string
 	OwnTools   []string
 	Startable  func(changed string, wasLoadable bool, cfg Config) (stillWrong, refused error)
 }
@@ -364,16 +364,16 @@ func checkKeySourceKind(path, provider string, table map[string]any, src Sources
 	source, isString := raw.(string)
 	switch {
 	case !isString:
-		return userError(path, "provider.%s.key_source %s", provider, notText(raw, src.KeySources))
+		return userError(path, "provider.%s.key_source %s", provider, notText(raw, src.KeySources(provider)))
 	case source == "":
-		return userError(path, "provider.%s.key_source must be %s, got %q", provider, orList(src.KeySources), source)
+		return userError(path, "provider.%s.key_source must be %s, got %q", provider, orList(src.KeySources(provider)), source)
 	}
 	return nil
 }
 
 func checkKeySource(path, provider string, facts ProviderFacts, src Sources) error {
-	if facts.KeySource != "" && src.KeySources != nil && !slices.Contains(src.KeySources, facts.KeySource) {
-		return userError(path, "provider.%s.key_source must be %s, got %q", provider, orList(src.KeySources), facts.KeySource)
+	if facts.KeySource != "" && src.KeySources != nil && !slices.Contains(src.KeySources(provider), facts.KeySource) {
+		return userError(path, "provider.%s.key_source must be %s, got %q", provider, orList(src.KeySources(provider)), facts.KeySource)
 	}
 	return nil
 }

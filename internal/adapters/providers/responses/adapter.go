@@ -200,7 +200,7 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, pro
 		if ctx.Err() != nil {
 			return attemptResult{}, &domain.ProviderError{Kind: domain.ErrorCancelled, Message: "cancelled while loading the API key"}
 		}
-		return attemptResult{}, &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: "loading the API key from " + a.keys.Source() + ": " + err.Error()}
+		return attemptResult{}, &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: a.keyFailure(err).Error()}
 	}
 	reqCtx, cancel := context.WithTimeoutCause(ctx, requestTimeout, errRequestTimeout)
 	defer cancel()

@@ -46,6 +46,7 @@ type Settings interface {
 	SaveNotify(ctx context.Context, setting string) error
 	SaveVerbosity(ctx context.Context, level string) error
 	KeyMarks(ctx context.Context) (map[string]string, error)
+	Connection(ctx context.Context, name string) (way *SignIn, key string, err error)
 	SaveProvider(ctx context.Context, name string) (ProviderSaved, error)
 	Web() (bool, error)
 	SaveWeb(ctx context.Context, on bool) error
@@ -160,6 +161,8 @@ type settingsPanel struct {
 	rules      []ruleEntry
 	ext        *extensionFlow
 	entry      *providerKeyEntry
+	connect    *connection
+	signedIn   *SignedIn
 }
 
 type scopeQuestion struct {
@@ -452,6 +455,9 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 	if p.entry != nil {
 		return m.providerKeyKey(k)
 	}
+	if p.connect != nil {
+		return m.connectKey(k)
+	}
 	if p.scope != nil {
 		m.scopeKey(stroke)
 		return nil
@@ -550,7 +556,7 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 		m.panelDone()
 		return nil
 	case settingProvider:
-		m.saveProvider(value)
+		m.chooseConnection(value)
 		return nil
 	}
 	if err := m.chooseSetting(kind, value); err != nil {
@@ -737,7 +743,7 @@ func (m *model) panelDone() {
 		m.panel = nil
 		return
 	}
-	m.panel.editing, m.panel.problem = false, ""
+	m.panel.editing, m.panel.problem, m.panel.connect, m.panel.signedIn = false, "", nil, nil
 	if err := m.readSettings(m.panel); err != nil {
 		m.panel = nil
 		m.commitFailure(err, "")
@@ -900,6 +906,12 @@ func (m *model) providerRow() string {
 	if m.providerNext != "" && m.providerNext != m.cfg.Provider {
 		return m.providerLabel(m.providerNext) + ", " + fromNextNew
 	}
+	if m.wayNext {
+		return m.providerLabel(m.cfg.Provider) + ", another way to connect " + fromNextNew
+	}
+	if m.cfg.Plan.Name != "" {
+		return m.providerLabel(m.cfg.Provider) + separator + m.cfg.Plan.Name
+	}
 	return m.providerLabel(m.cfg.Provider)
 }
 
@@ -914,8 +926,8 @@ func (m *model) switchProvider(to *ProviderSwitch) {
 	m.cfg.EffortLevels = to.EffortLevels
 	m.cfg.Effort = to.Effort
 	m.cfg.Attach = to.Attach
-	m.cfg.CostUnseen = to.CostUnseen
-	m.providerNext = ""
+	m.cfg.CostUnseen, m.cfg.Plan = to.CostUnseen, to.Plan
+	m.providerNext, m.wayNext = "", false
 	delete(m.sessionOnly, settingModel)
 	delete(m.sessionOnly, settingEffort)
 }
@@ -1015,6 +1027,9 @@ func (m *model) panelLines() []string {
 	}
 	if p.entry != nil {
 		return m.providerKeyLines()
+	}
+	if m.panel.connect != nil {
+		return m.connectLines()
 	}
 	if !p.editing {
 		return m.settingsLines()

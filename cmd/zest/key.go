@@ -27,7 +27,7 @@ const (
 
 var errKeyInterrupted = errors.New("interrupted; nothing was stored")
 
-func newKeyCommand(stdout, stderr io.Writer, exitCode *int, load configLoader) *cobra.Command {
+func newKeyCommand(stdout, stderr io.Writer, exitCode *int, load configLoader, sources func() configs.Sources) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "key",
 		Short: "Store, check or remove the API key",
@@ -45,21 +45,24 @@ func newKeyCommand(stdout, stderr io.Writer, exitCode *int, load configLoader) *
 			return setKey(cmd.Context(), stdout, stderr, exitCode, load)
 		},
 	})
-	cmd.AddCommand(&cobra.Command{
+	var another bool
+	login := &cobra.Command{
 		Use:   "login",
 		Short: "Sign in with your browser instead of typing an API key",
-		Long:  "zest key login signs in to the current provider with your browser and stores\nwhat Zest gets there. OpenRouter has such a sign-in: it gives Zest an API key\nof its own, stored like one that zest key set stores. Over SSH, OpenRouter shows\na code to paste here.",
+		Long:  "zest key login signs in to the current provider with your browser and stores\nwhat Zest gets there.\n\nWith OpenAI, you sign in to ChatGPT, and Zest uses your ChatGPT plan instead of\nan API key until you change provider.openai.key_source. That needs a browser on\nthis computer.\n\nWith OpenRouter, Zest gets an API key of its own, stored like one that\nzest key set stores. Over SSH, OpenRouter shows a code to paste here.",
 		Args:  exactArgs(0, "zest key login takes no arguments: it signs in to the provider that provider.name names"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return loginKey(cmd.Context(), stdout, stderr, exitCode, load)
+			return loginKey(cmd.Context(), stdout, stderr, exitCode, load, sources(), another)
 		},
-	})
+	}
+	login.Flags().BoolVar(&another, "another-account", false, "sign in with another ChatGPT account and replace the saved one")
+	cmd.AddCommand(login)
 	cmd.AddCommand(&cobra.Command{
 		Use:   "logout",
 		Short: "Sign out of the account zest key login signed in to",
 		Args:  exactArgs(0, "zest key logout takes no arguments"),
-		RunE: func(*cobra.Command, []string) error {
-			return logoutKey(load)
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return logoutKey(cmd.Context(), stdout, exitCode, load, sources())
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -125,7 +128,7 @@ func setKey(ctx context.Context, stdout, stderr io.Writer, exitCode *int, load c
 		*exitCode = agentdomain.ExitError
 		return err
 	}
-	if _, err := fmt.Fprintf(stdout, "Stored the API key in %s.\n", writer.Describe()); err != nil {
+	if _, err := fmt.Fprintf(stdout, "Stored the API key in %s.\n%s", writer.Describe(), planReminder(cfg)); err != nil {
 		return err
 	}
 	if !agentdomain.ShortKey(value) {
@@ -214,8 +217,18 @@ func keyStatus(ctx context.Context, stdout io.Writer, exitCode *int, load config
 		_, err = fmt.Fprintf(stdout, "%s needs no API key.\n", providerLabel(cfg.Provider))
 		return err
 	}
+	if onPlan(cfg) {
+		return planStatus(stdout, cfg)
+	}
 	_, err = fmt.Fprintf(stdout, "The API key comes from %s.\n", store.Describe())
 	return err
+}
+
+func planReminder(cfg configs.Config) string {
+	if !onPlan(cfg) {
+		return ""
+	}
+	return stillOnPlan + ".\n"
 }
 
 func removeKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
@@ -237,7 +250,7 @@ func removeKey(ctx context.Context, stdout io.Writer, exitCode *int, load config
 		*exitCode = agentdomain.ExitError
 		return err
 	}
-	if _, err := io.WriteString(stdout, msg); err != nil {
+	if _, err := io.WriteString(stdout, msg+planReminder(cfg)); err != nil {
 		return err
 	}
 	return removeKeyLeftovers(stdout, exitCode, sources)

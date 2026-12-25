@@ -166,15 +166,25 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	wiring := providerWirings[cfg.Provider]
+	wiring := wiringOf(cfg)
 	lifecycle := newSessionLifecycle(ctx, store, opts.isolateOptions, cfg, logger)
 	if err := applyRetention(ctx, lifecycle, cfg, "", logger, stderr); err != nil {
 		return agentdomain.ExitError, err
 	}
 	var start []string
 	start = append(start, providerNotices(cfg, sanitizer)...)
-	for _, text := range installedNotices(ctx, cfg) {
+	unlisted := installedNotices(ctx, cfg)
+	for _, text := range unlisted {
 		start = append(start, sanitizer.Sanitize(text))
+	}
+	if onPlan(cfg) && len(unlisted) == 0 {
+		notice, err := firstPlanNotice(cfg)
+		if err != nil {
+			return agentdomain.ExitError, err
+		}
+		if notice != "" {
+			start = append(start, notice)
+		}
 	}
 	tel, err := startTelemetry(ctx, cfg, stderr, sanitizer, logger)
 	if err != nil {
@@ -210,6 +220,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		Images:       acpImages{limits: wiring.images(), check: attach.Check},
 		Sanitizer:    sanitizer,
 		HiddenKeys:   hiddenKeys(ctx, cfg),
+		SignIn:       signInOffer(cfg),
 		Logger:       logger,
 		Version:      zestVersion,
 		Models:       models,
@@ -279,7 +290,7 @@ func (h *acpHost) Key(ctx context.Context) acp.KeyState {
 	if err != nil {
 		return acp.KeyState{Problem: err.Error()}
 	}
-	return acp.KeyState{Present: true, Source: store.Describe()}
+	return acp.KeyState{Present: true, Source: store.Describe(), Plan: wiringOf(h.cfg).plan.Name}
 }
 
 func (h *acpHost) List() ([]session.Summary, error) {

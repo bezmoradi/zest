@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/loggers/otel"
 	"github.com/bezmoradi/zest/internal/adapters/providers/anthropic"
 	"github.com/bezmoradi/zest/internal/adapters/providers/gemini"
@@ -36,6 +37,8 @@ type keyHider func(text string) string
 
 type providerBuilder func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, personPauses bool) (wiredProvider, error)
 
+const openAIKeyFile = "openai-api-key"
+
 type providerWiring struct {
 	label   string
 	decode  configs.ProviderDecoder
@@ -50,6 +53,7 @@ type providerWiring struct {
 
 	anyListed bool
 	countless bool
+	plan      tui.Plan
 	installed func(ctx context.Context, cfg configs.Config) error
 }
 
@@ -65,12 +69,21 @@ type modelChoice struct {
 
 var providerWirings = map[string]providerWiring{
 	anthropic.Name:            {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, configs.DefaultModel), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: sameEfforts(anthropic.Efforts), models: anthropicModels, images: anthropic.ImageLimits},
-	responses.OpenAI.Name:     serviceWiring(responses.OpenAI, "openai-api-key"),
+	responses.OpenAI.Name:     serviceWiring(responses.OpenAI, openAIKeyFile),
 	responses.OpenRouter.Name: serviceWiring(responses.OpenRouter, "openrouter-api-key"),
 	responses.Vercel.Name:     serviceWiring(responses.Vercel, "vercel-api-key"),
 	responses.Grok.Name:       serviceWiring(responses.Grok, "grok-api-key"),
 	responses.Ollama.Name:     ollamaWiring(),
 	gemini.Name:               {label: "Google Gemini", decode: providerFacts(gemini.DecodeSettings, gemini.DefaultModel), build: newGemini, keyEnv: gemini.APIKeyEnv, keyFile: "gemini-api-key", baseURL: gemini.DefaultBaseURL, efforts: gemini.EffortsOf, longest: gemini.MaxOutputTokens, models: geminiModels, images: gemini.ImageLimits},
+}
+
+var chatGPTWiring = newChatGPTWiring()
+
+func wiringOf(cfg configs.Config) providerWiring {
+	if onPlan(cfg) {
+		return chatGPTWiring
+	}
+	return providerWirings[cfg.Provider]
 }
 
 func sameEfforts(levels []string) func(string) []string {
@@ -86,7 +99,10 @@ func geminiModels() []modelChoice {
 }
 
 func serviceWiring(service *responses.Service, keyFile string) providerWiring {
-	catalogue := responses.NewCatalogue()
+	return catalogueWiring(service, responses.NewCatalogue(), keyFile)
+}
+
+func catalogueWiring(service *responses.Service, catalogue *responses.Catalogue, keyFile string) providerWiring {
 	return providerWiring{
 		label:     service.Label,
 		decode:    providerFacts(service.DecodeSettings, service.DefaultModel),
@@ -106,7 +122,7 @@ func ollamaWiring() providerWiring {
 	w := serviceWiring(service, "")
 	w.models, w.countless = installed.choices, true
 	w.installed = func(ctx context.Context, cfg configs.Config) error {
-		adapter, err := responses.New(responses.Config{Service: service, Catalogue: responses.NewCatalogue(), BaseURL: cfg.BaseURL, Keys: noKey{}, Tuning: tuningOf(cfg), Sanitizer: newSanitizer(), HideKeys: func(text string) string { return text }})
+		adapter, err := listingAdapter(service, responses.NewCatalogue(), cfg, noKey{})
 		if err != nil {
 			return err
 		}
@@ -118,6 +134,16 @@ func ollamaWiring() providerWiring {
 		return nil
 	}
 	return w
+}
+
+func listingAdapter(service *responses.Service, catalogue *responses.Catalogue, cfg configs.Config, keys keyports.KeyStore) (*responses.Adapter, error) {
+	return responses.New(responses.Config{Service: service, Catalogue: catalogue, BaseURL: cfg.BaseURL, Keys: keys, Tuning: tuningOf(cfg), Sanitizer: newSanitizer(), HideKeys: hideReadKeys()})
+}
+
+func hideReadKeys() keyHider {
+	inAPIText := func(text string) string { return agentdomain.HideKeysInAPIText(text, keysRead.inProse()) }
+	sanitize := newSanitizer().Sanitize
+	return func(text string) string { return agentdomain.HideAsShown(text, inAPIText, sanitize) }
 }
 
 type installedModels struct {
@@ -146,14 +172,21 @@ func choicesOf(models []responses.ModelChoice) []modelChoice {
 }
 
 func installedNotices(ctx context.Context, cfg configs.Config) []string {
-	wiring := providerWirings[cfg.Provider]
+	wiring := wiringOf(cfg)
 	if wiring.installed == nil {
 		return nil
 	}
 	if err := wiring.installed(ctx, cfg); err != nil {
-		return []string{"the installed models can't be listed: " + err.Error()}
+		return []string{wiring.listed() + " can't be listed: " + err.Error()}
 	}
 	return nil
+}
+
+func (w providerWiring) listed() string {
+	if w.plan.Name != "" {
+		return "the models of your " + w.plan.Name
+	}
+	return "the installed models"
 }
 
 func modelsOf(service *responses.Service) func() []modelChoice {
@@ -266,8 +299,8 @@ func effortFlag(cfg configs.Config, level string) (configs.Config, error) {
 	if level == "" {
 		return cfg, nil
 	}
-	if wiring, ok := providerWirings[cfg.Provider]; ok {
-		if problem := wire.EffortProblem(wiring.efforts(anyModel), level); problem != "" {
+	if _, ok := providerWirings[cfg.Provider]; ok {
+		if problem := wire.EffortProblem(wiringOf(cfg).efforts(anyModel), level); problem != "" {
 			return cfg, usageError{"--effort " + problem}
 		}
 	}
@@ -322,17 +355,13 @@ func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Lo
 }
 
 func buildProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, personPauses bool) (wiredProvider, error) {
-	wiring, ok := providerWirings[cfg.Provider]
-	if !ok {
+	if _, ok := providerWirings[cfg.Provider]; !ok {
 		return nil, fmt.Errorf("unknown provider %q; registered providers: %s", cfg.Provider, strings.Join(slices.Sorted(maps.Keys(providerWirings)), ", "))
 	}
 	if err := cmp.Or(noModel(cfg), checkModelSettings(cfg)); err != nil {
 		return nil, err
 	}
-	inAPIText := func(text string) string { return agentdomain.HideKeysInAPIText(text, keysRead.inProse()) }
-	sanitize := newSanitizer().Sanitize
-	hideKeys := func(text string) string { return agentdomain.HideAsShown(text, inAPIText, sanitize) }
-	return wiring.build(cfg, rememberedKeys{KeyStore: keys}, logger, tracer, hideKeys, personPauses)
+	return wiringOf(cfg).build(cfg, rememberedKeys{KeyStore: keys}, logger, tracer, hideReadKeys(), personPauses)
 }
 
 func noModel(cfg configs.Config) error {
@@ -348,8 +377,12 @@ func providerNotices(cfg configs.Config, sanitizer contracts.Sanitizer) []string
 	if text, ok := endpointNotice(cfg, sanitizer); ok {
 		notices = append(notices, text)
 	}
-	if providerWirings[cfg.Provider].countless && cfg.MaxRunCostMicroUSD > 0 {
-		notices = append(notices, fmt.Sprintf("the spending limit can't stop a run with %s, which reports no cost", providerLabel(cfg.Provider)))
+	if wiring := wiringOf(cfg); wiring.countless && cfg.MaxRunCostMicroUSD > 0 {
+		from := providerLabel(cfg.Provider)
+		if wiring.plan.Name != "" {
+			from = "your " + wiring.plan.Name
+		}
+		notices = append(notices, fmt.Sprintf("the spending limit can't stop a run with %s, which reports no cost", from))
 	}
 	return notices
 }

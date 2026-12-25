@@ -73,6 +73,7 @@ type ProviderSwitch struct {
 	Effort       agentports.EffortSwitch
 	Attach       Attacher
 	CostUnseen   bool
+	Plan         Plan
 }
 
 type Sessions interface {
@@ -140,6 +141,7 @@ type Config struct {
 
 	MaxRunCostMicroUSD int64
 	CostUnseen         bool
+	Plan               Plan
 }
 
 type UI struct {

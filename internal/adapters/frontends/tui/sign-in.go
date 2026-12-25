@@ -29,9 +29,24 @@ type SignIn struct {
 	About    string
 	KeyAbout string
 	Account  string
+	InUse    bool
 	Run      func(ctx context.Context, screen SignInScreen) (SignedIn, error)
-	UseKey   func(ctx context.Context) error
+	Another  func(ctx context.Context, screen SignInScreen) (SignedIn, error)
+	Key      *ProviderKey
+	UseKey   func(ctx context.Context) (*ProviderKey, error)
 	SignOut  func(ctx context.Context) (string, error)
+}
+
+type Plan struct {
+	Name  string
+	Usage string
+}
+
+func (p Plan) With() string {
+	if p.Name == "" {
+		return ""
+	}
+	return " with your " + p.Name
 }
 
 type SignInScreen struct {
@@ -75,9 +90,9 @@ type (
 	}
 )
 
-func startSignIn(parent context.Context, way *SignIn, clean contracts.Sanitizer) (*signInRun, tea.Cmd) {
+func startSignIn(parent context.Context, service string, run func(ctx context.Context, screen SignInScreen) (SignedIn, error), clean contracts.Sanitizer) (*signInRun, tea.Cmd) {
 	ctx, stop := context.WithCancel(parent)
-	r := &signInRun{service: way.Service, clean: clean, stop: stop, events: make(chan any, signInEvents), codes: make(chan string, 1)}
+	r := &signInRun{service: service, clean: clean, stop: stop, events: make(chan any, signInEvents), codes: make(chan string, 1)}
 	screen := SignInScreen{
 		Show: func(address string) { r.events <- signInAddress(address) },
 		Note: func(text string) { r.events <- signInNote(text) },
@@ -92,7 +107,7 @@ func startSignIn(parent context.Context, way *SignIn, clean contracts.Sanitizer)
 		},
 	}
 	work := func() tea.Msg {
-		result, err := way.Run(ctx, screen)
+		result, err := run(ctx, screen)
 		stop()
 		r.events <- signInDone{result: result, err: err}
 		return nil

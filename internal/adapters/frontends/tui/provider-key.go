@@ -34,8 +34,10 @@ type ProviderKey struct {
 
 type ProviderSaved struct {
 	Key          *ProviderKey
-	KeyProblem   string
+	Connect      bool
 	Named        bool
+	WayChanged   bool
+	Plan         Plan
 	ModelDropped bool
 	FirstModel   ModelChoice
 }
@@ -143,14 +145,30 @@ func (m *model) saveProvider(name string) {
 		return err
 	}, func() {
 		if saved.Key != nil {
-			p.typed = false
-			p.entry = &providerKeyEntry{keyField: newKeyField(m.providerLabel(name), *saved.Key, m.cfg.Sanitizer), provider: name}
-			p.entry.problem = m.sanitize(saved.KeyProblem)
+			m.askProviderKey(name, *saved.Key)
 			return
 		}
+		if saved.Connect {
+			m.chooseConnection(name)
+			return
+		}
+		signedIn := p.signedIn
 		m.panelLeft(p)
+		m.sayAccount(signedIn)
 		m.providerSaved(name, saved)
 	})
+}
+
+func (m *model) askProviderKey(name string, key ProviderKey) {
+	m.panel.typed = false
+	m.panel.entry = &providerKeyEntry{keyField: newKeyField(m.providerLabel(name), key, m.cfg.Sanitizer), provider: name}
+	m.panel.entry.problem = m.sanitize(key.Problem)
+}
+
+func (m *model) checkProviderKey(value string) tea.Cmd {
+	ctx, stop := context.WithCancel(m.parent)
+	m.panel.entry.stop = stop
+	return m.panel.entry.check(ctx, value)
 }
 
 func (m *model) providerKeyKey(k tea.KeyPressMsg) tea.Cmd {
@@ -162,6 +180,9 @@ func (m *model) providerKeyKey(k tea.KeyPressMsg) tea.Cmd {
 		e.keyField = newKeyField(e.label, e.key, m.cfg.Sanitizer)
 	case stroke == "esc" || stroke == "ctrl+c":
 		p.entry = nil
+		if m.runAsks() {
+			p.connect = nil
+		}
 	case stroke == "enter" && !e.checking:
 		ctx, stop := context.WithCancel(m.parent)
 		e.stop = stop
@@ -212,7 +233,7 @@ func (m *model) onKeyChecked(msg keyCheckedMsg) {
 
 func (m *model) providerKeySaved(e *providerKeyEntry, saved ProviderSaved, unchecked error) {
 	tail := "; " + e.label + " starts with the next /new"
-	if e.provider == m.cfg.Provider {
+	if e.provider == m.cfg.Provider && !saved.WayChanged {
 		tail = "; this session uses " + e.label + " already"
 	}
 	m.noteProvider(e.provider)
@@ -225,7 +246,7 @@ func (m *model) providerKeySaved(e *providerKeyEntry, saved ProviderSaved, unche
 
 func (m *model) providerKeyStored(p *settingsPanel, saved ProviderSaved, err error) {
 	e := p.entry
-	p.entry = nil
+	p.entry, p.connect = nil, nil
 	if saved.Named {
 		m.noteProvider(e.provider)
 	}
@@ -246,15 +267,32 @@ func (m *model) noteProvider(name string) {
 func (m *model) providerSaved(name string, saved ProviderSaved) {
 	label := m.providerLabel(name)
 	m.noteProvider(name)
+	if saved.WayChanged && name == m.cfg.Provider {
+		m.wayNext = true
+		m.commitDone([]span{{"provider " + label + wayWith(saved.Plan), m.th.plain}, {" " + fromNextNew + ", and " + savedForNew + m.modelDropped(name, saved), m.th.muted}})
+		m.noteFileProblem()
+		return
+	}
 	if name == m.cfg.Provider {
+		m.wayNext = false
 		m.commitInfo([]span{{"provider ", m.th.muted}, {label, m.th.plain}, {savedLine(alreadyInUse), m.th.muted}})
 		return
 	}
-	m.commitDone([]span{{"provider " + label, m.th.plain}, {" " + fromNextNew + ", and " + savedForNew + m.modelDropped(name, saved), m.th.muted}})
+	m.commitDone([]span{{"provider " + label + saved.Plan.With(), m.th.plain}, {" " + fromNextNew + ", and " + savedForNew + m.modelDropped(name, saved), m.th.muted}})
 	m.noteFileProblem()
 }
 
+func wayWith(plan Plan) string {
+	if plan.Name == "" {
+		return " with an API key"
+	}
+	return plan.With()
+}
+
 func (m *model) modelDropped(name string, saved ProviderSaved) string {
+	if saved.FirstModel.ID != "" && saved.Plan.Name != "" {
+		return "; model.id is now " + m.reveal(saved.FirstModel.ID) + ", a model of the plan; /model changes it"
+	}
 	if saved.FirstModel.ID != "" {
 		return "; model.id is now " + m.reveal(saved.FirstModel.ID) + ", the first installed one; /model changes it. " + m.reveal(saved.FirstModel.About)
 	}
@@ -286,5 +324,5 @@ func (m *model) providerKeyLines() []string {
 }
 
 func (m *model) keyFieldOpen() bool {
-	return m.panel != nil && m.panel.entry != nil
+	return m.panel != nil && (m.panel.entry != nil || m.panel.connect != nil)
 }

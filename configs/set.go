@@ -72,8 +72,10 @@ func KeyChoices(src Sources, key string) []string {
 	if key == providerNameKey {
 		return sortedKeys(src.Providers)
 	}
-	if rest, ok := strings.CutPrefix(key, providerPrefix); ok && strings.HasSuffix(rest, ".key_source") {
-		return slices.Clone(src.KeySources)
+	if rest, ok := strings.CutPrefix(key, providerPrefix); ok && src.KeySources != nil {
+		if provider, ok := strings.CutSuffix(rest, ".key_source"); ok {
+			return src.KeySources(provider)
+		}
 	}
 	return slices.Clone(keyChoices[key])
 }

@@ -385,6 +385,9 @@ func (m *model) contextFill() (string, bool) {
 
 func (m *model) costAndLimit() string {
 	cost := agentdomain.FormatRoundedDollars(m.usage.CostMicroUSD) + " this session"
+	if m.cfg.Plan.Name != "" {
+		return m.cfg.Plan.Name + separator + "usage: " + m.cfg.Plan.Usage
+	}
 	if m.cfg.CostUnseen {
 		cost = m.providerLabel(m.cfg.Provider) + " reports no cost"
 	}

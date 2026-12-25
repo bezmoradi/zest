@@ -64,7 +64,7 @@ func (m *model) onSaved(msg savedMsg) {
 }
 
 func (m *model) onSlowSave(msg slowSaveMsg) {
-	if slices.Contains(m.saves, msg.job) {
+	if slices.Contains(m.saves, msg.job) && (m.panel == nil || m.panel.note != connectLeave) {
 		m.commitInfo([]span{{slowSaveNotice, m.th.muted}})
 	}
 }

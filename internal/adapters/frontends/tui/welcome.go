@@ -91,6 +91,8 @@ type welcome struct {
 	way           int
 	signing       *signInRun
 	account       string
+	models        []ModelChoice
+	model         string
 	saving        bool
 	working       string
 	behind        []tea.Msg
@@ -181,9 +183,8 @@ func (w *welcome) keySaved() bool {
 }
 
 func (w *welcome) currentModel() int {
-	p := w.provider()
-	for i, c := range p.Models {
-		if c.ID == p.Model {
+	for i, c := range w.models {
+		if c.ID == w.model {
 			return i
 		}
 	}
@@ -365,10 +366,10 @@ func (w *welcome) providerChosen(line string) tea.Cmd {
 	w.chosen, w.problem = w.pick, ""
 	w.keyLine, w.keyNote, w.account = "", "", ""
 	w.field = newKeyField(w.provider().Label, w.provider().Key, w.cfg.Sanitizer)
-	w.choice = w.currentModel()
+	w.keyModels()
 	if way := w.provider().SignIn; way != nil {
 		w.step, w.way = stepWay, 0
-		if way.Account == "" && w.provider().Key.From != "" {
+		if !way.InUse && w.provider().Key.From != "" {
 			w.way = 1
 		}
 		return nil
@@ -376,7 +377,14 @@ func (w *welcome) providerChosen(line string) tea.Cmd {
 	return w.toKey()
 }
 
+func (w *welcome) keyModels() {
+	w.models, w.model = w.provider().Models, w.provider().Model
+	w.choice = w.currentModel()
+}
+
 func (w *welcome) toKey() tea.Cmd {
+	w.account, w.keyNote = "", ""
+	w.keyModels()
 	if !w.keySaved() {
 		w.keyLine = w.keptKey()
 		return w.toModels()
@@ -397,12 +405,8 @@ func (w *welcome) wayKey(k tea.KeyPressMsg) tea.Cmd {
 		w.step, w.problem = stepProvider, ""
 	case "enter":
 		w.problem = ""
-		way := w.provider().SignIn
 		if w.way == 1 {
-			if way.UseKey == nil || !w.keySaved() {
-				return w.toKey()
-			}
-			return w.save(way.UseKey, w.toKey)
+			return w.toKey()
 		}
 		return w.signIn()
 	}
@@ -411,7 +415,7 @@ func (w *welcome) wayKey(k tea.KeyPressMsg) tea.Cmd {
 
 func (w *welcome) signIn() tea.Cmd {
 	var start tea.Cmd
-	w.signing, start = startSignIn(w.checks, w.provider().SignIn, w.cfg.Sanitizer)
+	w.signing, start = startSignIn(w.checks, w.provider().SignIn.Service, w.provider().SignIn.Run, w.cfg.Sanitizer)
 	w.step = stepSignIn
 	return start
 }
@@ -442,9 +446,9 @@ func (w *welcome) signInEvent(msg signInEventMsg) tea.Cmd {
 		w.step = stepKey
 		return w.field.check(w.checks, done.result.Key)
 	}
-	p := &w.cfg.Providers[w.chosen]
-	p.SignIn.Account = done.result.Account
-	p.Models, p.Model = done.result.Models, done.result.Model
+	way := w.provider().SignIn
+	way.Account, way.InUse = done.result.Account, true
+	w.models, w.model = done.result.Models, done.result.Model
 	w.account, w.keyNote = done.result.Account, w.cfg.Sanitizer.Sanitize(done.result.Note)
 	w.choice, w.switched = w.currentModel(), true
 	return w.toModels()
@@ -465,6 +469,12 @@ func (w *welcome) keyKey(k tea.KeyPressMsg) tea.Cmd {
 		w.keyLine, w.keyNote = w.keptKey(), ""
 		w.field.line.set("")
 		w.field.problem = ""
+		if way := w.provider().SignIn; way != nil {
+			return w.save(func(ctx context.Context) error {
+				_, err := way.UseKey(ctx)
+				return err
+			}, w.toModels)
+		}
 		return w.toModels()
 	default:
 		return w.field.submit(w.checks)
@@ -491,7 +501,7 @@ func (w *welcome) checked(msg keyCheckedMsg) tea.Cmd {
 }
 
 func (w *welcome) toModels() tea.Cmd {
-	if len(w.provider().Models) == 0 {
+	if len(w.models) == 0 {
 		return w.finish()
 	}
 	w.step = stepModel
@@ -499,12 +509,11 @@ func (w *welcome) toModels() tea.Cmd {
 }
 
 func (w *welcome) modelKey(k tea.KeyPressMsg) tea.Cmd {
-	p := w.provider()
 	switch k.Keystroke() {
 	case "up":
-		w.choice = (w.choice + len(p.Models) - 1) % len(p.Models)
+		w.choice = (w.choice + len(w.models) - 1) % len(w.models)
 	case "down":
-		w.choice = (w.choice + 1) % len(p.Models)
+		w.choice = (w.choice + 1) % len(w.models)
 	case "esc":
 		w.step, w.problem = stepProvider, ""
 		switch {
@@ -514,8 +523,8 @@ func (w *welcome) modelKey(k tea.KeyPressMsg) tea.Cmd {
 			w.step = stepKey
 		}
 	case "enter":
-		picked := p.Models[w.choice]
-		if picked.ID == p.Model && !w.switched {
+		picked := w.models[w.choice]
+		if picked.ID == w.model && !w.switched {
 			w.modelLine = w.reveal(picked.Name) + " (kept)"
 			return w.finish()
 		}
@@ -524,7 +533,7 @@ func (w *welcome) modelKey(k tea.KeyPressMsg) tea.Cmd {
 			return w.finish()
 		})
 	default:
-		if s := k.Keystroke(); len(s) == 1 && s[0] >= '1' && int(s[0]-'1') < len(p.Models) {
+		if s := k.Keystroke(); len(s) == 1 && s[0] >= '1' && int(s[0]-'1') < len(w.models) {
 			w.choice = int(s[0] - '1')
 		}
 	}
@@ -654,9 +663,8 @@ func (w *welcome) providerRows() []string {
 }
 
 func (w *welcome) modelRows() []string {
-	models := w.provider().Models
-	choices := make([]settingChoice, 0, len(models))
-	for i, c := range models {
+	choices := make([]settingChoice, 0, len(w.models))
+	for i, c := range w.models {
 		choices = append(choices, settingChoice{value: c.ID, cols: []string{strconv.Itoa(i+1) + " " + w.reveal(c.Name), w.reveal(c.About)}})
 	}
 	return w.indentedChoices(choices, w.choice)

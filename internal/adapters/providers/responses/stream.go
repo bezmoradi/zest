@@ -290,7 +290,7 @@ func (s *assembled) response(requestID string) (domain.Response, error) {
 		if err := json.Unmarshal(raw, &item); err != nil {
 			return domain.Response{}, fmt.Errorf("decoding a response item: %w", err)
 		}
-		provider := domain.ProviderData{Provider: s.service.Name, Model: s.asked, Raw: raw}
+		provider := domain.ProviderData{Provider: s.service.blockOrigin(), Model: s.asked, Raw: raw}
 		switch item.Type {
 		case reasoningItem:
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})

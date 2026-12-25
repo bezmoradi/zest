@@ -95,10 +95,41 @@ func (a *Adapter) modelList(ctx context.Context) ([]byte, error) {
 	return a.fetch(ctx, modelsPath, "model list")
 }
 
+func (a *Adapter) explained(res *http.Response, what string) error {
+	failed := fmt.Errorf("the %s request failed with status %d", what, res.StatusCode)
+	raw, err := wire.ReadBody(res.Body, maxErrorBytes)
+	if err != nil {
+		return errors.Join(failed, err)
+	}
+	refusal, read := readFailure(raw)
+	if !read {
+		return failed
+	}
+	if kind, message, known := a.service.explain(refusal); known {
+		return &domain.ProviderError{Kind: kind, Status: res.StatusCode, Message: message}
+	}
+	return failed
+}
+
+type keyError struct {
+	source string
+	err    error
+}
+
+func (e *keyError) Error() string {
+	return "loading the API key from " + e.source + ": " + e.err.Error()
+}
+
+func (e *keyError) Unwrap() error { return e.err }
+
+func (a *Adapter) keyFailure(err error) error {
+	return &keyError{source: a.keys.Source(), err: err}
+}
+
 func (a *Adapter) fetch(ctx context.Context, path, what string) (_ []byte, err error) {
 	key, err := a.keys.Load(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("loading the API key from %s: %w", a.keys.Source(), err)
+		return nil, a.keyFailure(err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.base+path, nil)
 	if err != nil {
@@ -124,6 +155,8 @@ func (a *Adapter) fetch(ctx context.Context, path, what string) (_ []byte, err e
 		return nil, fmt.Errorf("%w (status %d)", domain.ErrKeyRejected, res.StatusCode)
 	case a.service.keyRefusal != nil && a.service.keyRefusal(res.StatusCode, nil) != "":
 		return nil, fmt.Errorf("%w: %s", domain.ErrKeyRejected, a.service.keyRefusal(res.StatusCode, nil))
+	case res.StatusCode != http.StatusOK && a.service.explain != nil:
+		return nil, a.explained(res, what)
 	case res.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("the %s request failed with status %d", what, res.StatusCode)
 	}

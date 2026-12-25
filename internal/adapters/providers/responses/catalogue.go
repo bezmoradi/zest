@@ -106,6 +106,10 @@ func (a *Adapter) loadModels(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	return a.keepModels(list)
+}
+
+func (a *Adapter) keepModels(list []byte) error {
 	models, err := a.service.readModels(list)
 	if err != nil {
 		return fmt.Errorf("%w: %w", errModelList, err)
@@ -130,6 +134,12 @@ func (a *Adapter) listed(ctx context.Context, req domain.Request) (Model, *domai
 		}
 		if errors.Is(err, domain.ErrKeyRejected) {
 			return Model{}, &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: refusedKey}
+		}
+		if refused, ok := errors.AsType[*domain.ProviderError](err); ok && !refused.Unavailable() {
+			return Model{}, refused
+		}
+		if noKey, ok := errors.AsType[*keyError](err); ok {
+			return Model{}, &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: noKey.Error()}
 		}
 		if failures > a.tuning.Load().MaxRetries {
 			return Model{}, &domain.ProviderError{Kind: domain.ErrorTransport, Message: fmt.Sprintf("%s's model list can't be read, and without it Zest knows neither the model's context window nor its price: %v", a.service.Label, err)}

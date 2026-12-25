@@ -178,7 +178,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	root.AddCommand(newUpdateCommand(stdout, stderr, exitCode))
 	root.AddCommand(newSessionsCommand(stdout, stderr, exitCode, load))
 	sources := func() configs.Sources { return configSources(opts.config) }
-	root.AddCommand(newKeyCommand(stdout, stderr, exitCode, load))
+	root.AddCommand(newKeyCommand(stdout, stderr, exitCode, load, sources))
 	root.AddCommand(newConfigCommand(stdout, stderr, exitCode, load, locate, sources))
 	root.AddCommand(newPermissionsCommand(stdout, stderr, exitCode, sources))
 	root.AddCommand(newMCPCommand(stdin, stdout, stderr, exitCode, kills, load))

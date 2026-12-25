@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 const (
@@ -21,6 +22,7 @@ const (
 	maxReasonRunes  = 300
 	formType        = "application/x-www-form-urlencoded"
 	jsonType        = "application/json"
+	requestTimeout  = 30 * time.Second
 )
 
 type Proof struct {
@@ -69,6 +71,8 @@ func (c *Client) PostJSON(ctx context.Context, address string, body any) (Answer
 }
 
 func (c *Client) send(ctx context.Context, method, address, contentType string, body []byte) (_ Answer, err error) {
+	ctx, stop := context.WithTimeout(ctx, requestTimeout)
+	defer stop()
 	req, err := http.NewRequestWithContext(ctx, method, address, bytes.NewReader(body))
 	if err != nil {
 		return Answer{}, fmt.Errorf("the address of %s's sign-in can't be used: %w", c.service, err)
@@ -79,7 +83,7 @@ func (c *Client) send(ctx context.Context, method, address, contentType string, 
 	req.Header.Set("Accept", jsonType)
 	res, err := c.http.Do(req)
 	if err != nil {
-		return Answer{}, fmt.Errorf("can't reach %s's sign-in: %w", c.service, withoutAddress(err))
+		return Answer{}, c.failure("can't reach %s's sign-in: %w", err)
 	}
 	defer func() {
 		if cerr := res.Body.Close(); cerr != nil {
@@ -88,12 +92,22 @@ func (c *Client) send(ctx context.Context, method, address, contentType string, 
 	}()
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxAnswerBytes+1))
 	if err != nil {
-		return Answer{}, fmt.Errorf("reading the answer of %s's sign-in: %w", c.service, err)
+		return Answer{}, c.failure("reading the answer of %s's sign-in: %w", err)
 	}
 	if len(data) > maxAnswerBytes {
 		return Answer{}, fmt.Errorf("the answer of %s's sign-in is larger than 1 MiB", c.service)
 	}
 	return Answer{Status: res.StatusCode, Body: data}, nil
+}
+
+func (c *Client) failure(format string, err error) error {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return fmt.Errorf("stopped before %s's sign-in answered", c.service)
+	case errors.Is(err, context.DeadlineExceeded):
+		return fmt.Errorf("%s's sign-in didn't answer in time", c.service)
+	}
+	return fmt.Errorf(format, c.service, withoutAddress(err))
 }
 
 func withoutAddress(err error) error {
