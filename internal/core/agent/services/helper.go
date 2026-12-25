@@ -63,6 +63,7 @@ func (rn *run) helper(h helperRun) *Runner {
 		Hooks:                 domain.BeforeToolHooks(rn.cfg.Hooks),
 		ResendInterruptedOnce: rn.cfg.ResendInterruptedOnce,
 		ParentCallID:          h.parentCallID,
+		ParentRunID:           rn.id,
 		NeverAsks:             h.neverAsks,
 		HiddenKeys:            rn.cfg.HiddenKeys,
 		WaysOn:                rn.cfg.WaysOn.ForHelper(h.model != ""),
@@ -90,10 +91,10 @@ func (rn *run) helper(h helperRun) *Runner {
 	return helper
 }
 
-func (r *Runner) nestUnder(callID string) {
+func (r *Runner) nestUnder(runID, callID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.cfg.ParentCallID = callID
+	r.cfg.ParentRunID, r.cfg.ParentCallID = runID, callID
 	if j, ok := r.deps.Journal.(*toolJournal); ok {
 		j.parentCall = callID
 	}

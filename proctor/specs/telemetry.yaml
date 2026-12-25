@@ -2159,6 +2159,137 @@ scenarios:
         with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
         expect: {"equal": {"$.count": 1}}
 
+  - id: otel-71-review-runs
+    name: "the runs of a /review name the review and its agent on their spans, which a prompt's run doesn't, and two adjudicators that run at once with the same call ID keep a span each"
+    steps:
+      - id: init
+        do: zest.run
+        with: {"command": "git-repo", "args": ["init", "otel71-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: commit-base
+        do: zest.run
+        with: {"command": "git-repo", "args": ["commit", "otel71-${run.id}", "base"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: main
+        do: zest.run
+        with: {"command": "git-repo", "args": ["rename", "otel71-${run.id}", "main"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: branch
+        do: zest.run
+        with: {"command": "git-repo", "args": ["branch", "otel71-${run.id}", "feature"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: change
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/otel71-${run.id}/notes.txt", "Plain notes ${run.id}.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: repo-there
+        do: files.read
+        with: {"root": "project", "path": "otel71-${run.id}/notes.txt"}
+        expect: {"equal": {"$.exists": true}}
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/otel71-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/otel71-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"sleep\"] }]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "otel71-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[permissions]\nallow = [{ prefix = [\"sleep\"] }]\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "reviewer_adversarial", "answers": [{"anthropic": {"text": "Report.", "tool_use": {"name": "report_findings", "input": {"findings": [{"title": "Notes leak", "severity": "High", "location": "notes.txt:1", "evidence": "The notes name a secret.", "fix": "", "tested": "untested", "group": "fix now", "claim": "notes.txt line 1 leaks a secret"}, {"title": "Notes lie", "severity": "High", "location": "notes.txt:1", "evidence": "The notes name a secret.", "fix": "", "tested": "untested", "group": "fix now", "claim": "notes.txt line 1 is untrue"}], "risks": []}}}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: adjudicators
+        do: anthropic.respond
+        as: adjudicators
+        with: {"route": "review_adjudicator", "answers": [{"anthropic": {"tool_use": {"id": "toolu_same_${run.id}", "name": "bash", "input": {"command": "sleep 2"}}}}, {"anthropic": {"tool_use": {"id": "toolu_same_${run.id}", "name": "bash", "input": {"command": "sleep 2"}}}}, {"anthropic": {"text": "HOLDS\n\nFix: untested\n"}}, {"anthropic": {"text": "HOLDS\n\nFix: untested\n"}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark2": "$.last_seq"}
+      - id: prompt-answer
+        do: anthropic.respond
+        as: prompt_answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Prompted ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark3": "$.last_seq"}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/otel71-${run.id}/script.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"/review\"}]}}},\n{\"wait\": {\"id\": 3}},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle\", \"within_ms\": 30000},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 4, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Go on ${run.id}\"}]}}},\n{\"wait\": {\"id\": 4}},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle2\", \"within_ms\": 30000, \"after\": \"idle\"}\n]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-there
+        do: files.read
+        with: {"root": "state", "path": "otel71-${run.id}/script.json"}
+        expect: {"contains": {"$.text": "Go on ${run.id}"}}
+      - id: talk
+        do: telemetry.run
+        with: {"command": "acp-otel", "args": ["zest-home/otel71-${run.id}/script.json", "acp"], "env": {"ZEST_HOME": "${state}/otel71-${run.id}", "OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0, "$.stdout_json.got.idle2.params.update.stopReason": "end_turn"}, "absent": ["$.stdout_json.error"]}
+      - id: reviewer
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "invoke_agent zest", "attributes": {"zest.run.parent_call_id": "review-1"}}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1}, "present": ["$.spans[0].attributes['zest.run.parent_id']"]}
+        save: {"review": "$.spans[0].attributes['zest.run.parent_id']"}
+      - id: adjudicator-2
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "invoke_agent zest", "attributes": {"zest.run.parent_call_id": "review-2"}}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['zest.run.parent_id']": "${review}"}}
+        save: {"adj2": "$.spans[0].span_id"}
+      - id: adjudicator-3
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "invoke_agent zest", "attributes": {"zest.run.parent_call_id": "review-3"}}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['zest.run.parent_id']": "${review}"}}
+        save: {"adj3": "$.spans[0].span_id"}
+      - id: all-runs
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "invoke_agent zest"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 4}}
+      - id: review-runs
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "invoke_agent zest", "attributes": {"zest.run.parent_id": "${review}"}}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 3}}
+      - id: tools
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "execute_tool bash"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"equal": {"$.count": 2, "$.spans[0].attributes['zest.tool.outcome']": "completed", "$.spans[1].attributes['zest.tool.outcome']": "completed"}, "count": {"$.spans": {"where": {"parent_span_id": "${adj2}"}, "is": 1}}}
+      - id: tools-of-the-other
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "execute_tool bash"}
+        eventually: { within: 10s, every: 250ms }
+        expect: {"count": {"$.spans": {"where": {"parent_span_id": "${adj3}"}, "is": 1}}}
+      - id: reviewed
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "reviewer_adversarial"}}
+        expect: {"equal": {"$.count": 1}}
+      - id: adjudicated
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "review_adjudicator"}}
+        expect: {"equal": {"$.count": 4}}
+      - id: prompted
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/otel71-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
   - id: otel-73-images
     name: "with telemetry.include_content = true, an image in a tool's result is a part of its own in the span, with its media type and without its data"
     steps:

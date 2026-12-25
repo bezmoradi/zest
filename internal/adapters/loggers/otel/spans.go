@@ -2,6 +2,7 @@ package otel
 
 import (
 	"context"
+	"maps"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -21,12 +22,16 @@ const (
 	toolTypeFunction  = "function"
 	statusCompleted   = "completed"
 	outcomeDenied     = "denied"
+	outcomeUnknown    = "outcome_unknown"
+	errorExited       = "zest_exited"
 	endReasonFinished = "finished"
 	unfinishedNote    = "Zest exited before this finished"
 
 	millisecondsPerSecond = 1000
 
 	keyRunID          = attribute.Key("zest.run.id")
+	keyParentRunID    = attribute.Key("zest.run.parent_id")
+	keyParentCallID   = attribute.Key("zest.run.parent_call_id")
 	keyRunEndReason   = attribute.Key("zest.run.end_reason")
 	keyRunExitCode    = attribute.Key("zest.run.exit_code")
 	keyPurpose        = attribute.Key("zest.request.purpose")
@@ -121,7 +126,7 @@ func (e *Exporter) parent(f fields) context.Context {
 
 func (e *Exporter) runOrigin(f fields) (context.Context, trace.SpanStartOption) {
 	ctx := context.Background()
-	if t, ok := e.tools[f.text("parent_call_id")]; ok {
+	if t, ok := e.tools[callKey{run: f.text("parent_run_id"), call: f.text("parent_call_id")}]; ok {
 		return trace.ContextWithSpan(ctx, t.span), trace.WithLinks()
 	}
 	id := f.text("session_id")
@@ -137,18 +142,19 @@ func (e *Exporter) runOrigin(f fields) (context.Context, trace.SpanStartOption) 
 
 func (e *Exporter) runStart(f fields) {
 	ctx, link := e.runOrigin(f)
-	_, span := e.tracer.Start(ctx, "invoke_agent "+agentName,
-		link,
-		trace.WithSpanKind(trace.SpanKindInternal),
-		trace.WithAttributes(
-			semconv.GenAIOperationNameInvokeAgent,
-			semconv.GenAIAgentName(agentName),
-			semconv.GenAIAgentVersion(e.settings.ServiceVersion),
-			semconv.GenAIProviderNameKey.String(providerName(f)),
-			semconv.GenAIRequestModel(f.text("model")),
-			semconv.GenAIConversationID(f.text("session_id")),
-			keyRunID.String(f.text("run_id")),
-		))
+	attrs := []attribute.KeyValue{
+		semconv.GenAIOperationNameInvokeAgent,
+		semconv.GenAIAgentName(agentName),
+		semconv.GenAIAgentVersion(e.settings.ServiceVersion),
+		semconv.GenAIProviderNameKey.String(providerName(f)),
+		semconv.GenAIRequestModel(f.text("model")),
+		semconv.GenAIConversationID(f.text("session_id")),
+		keyRunID.String(f.text("run_id")),
+	}
+	if parent := f.text("parent_run_id"); parent != "" {
+		attrs = append(attrs, keyParentRunID.String(parent), keyParentCallID.String(f.text("parent_call_id")))
+	}
+	_, span := e.tracer.Start(ctx, "invoke_agent "+agentName, link, trace.WithSpanKind(trace.SpanKindInternal), trace.WithAttributes(attrs...))
 	e.runs[f.text("run_id")] = runSpan{span: span, conversation: f.text("session_id"), tools: map[string]string{}, usage: &runUsage{}}
 }
 
@@ -163,11 +169,7 @@ func (e *Exporter) runEnd(f fields) {
 	delete(e.doors, id)
 	delete(e.extensionChats, id)
 	delete(e.endedTools, id)
-	for call, a := range e.approvals {
-		if a.run == id {
-			delete(e.approvals, call)
-		}
-	}
+	maps.DeleteFunc(e.approvals, func(key callKey, _ string) bool { return key.run == id })
 	reason := f.text("reason")
 	span.SetAttributes(append(r.usage.attributes(), keyRunEndReason.String(reason), keyRunExitCode.Int64(f.number("exit_code")))...)
 	if reason != endReasonFinished {
@@ -287,14 +289,18 @@ func (e *Exporter) countUsage(f fields, usage runUsage, metricAttrs []attribute.
 	e.inst.cost.Add(ctx, f.costUSD(), metric.WithAttributes(attrs...))
 }
 
+func (f fields) call() callKey {
+	return callKey{run: f.text("run_id"), call: f.text("call_id")}
+}
+
 func (f fields) costUSD() float64 {
 	return float64(f.number("cost_micro_usd")) / microUSDPerUSD
 }
 
 func (e *Exporter) approval(f fields, now time.Time) {
-	call, source := f.text("call_id"), f.text("source")
+	source := f.text("source")
 	if !f.flag("denied") {
-		e.approvals[call] = approval{run: f.text("run_id"), source: source}
+		e.approvals[f.call()] = source
 		return
 	}
 	tool := f.text("tool")
@@ -308,21 +314,21 @@ func (e *Exporter) approval(f fields, now time.Time) {
 }
 
 func (e *Exporter) toolStart(f fields) {
-	e.tools[f.text("call_id")] = e.startTool(f)
+	e.tools[f.call()] = e.startTool(f)
 }
 
 func (e *Exporter) startTool(f fields) toolSpan {
-	call := f.text("call_id")
-	a := e.approvals[call]
+	call, tool := f.call(), f.text("tool")
+	source := e.approvals[call]
 	delete(e.approvals, call)
-	_, span := e.tracer.Start(e.parent(f), "execute_tool "+f.text("tool"),
+	_, span := e.tracer.Start(e.parent(f), "execute_tool "+tool,
 		trace.WithSpanKind(trace.SpanKindInternal),
-		trace.WithAttributes(append(e.toolAttributes(f), keyApprovalSource.String(a.source))...))
-	return toolSpan{span: span, source: a.source}
+		trace.WithAttributes(append(e.toolAttributes(f), keyApprovalSource.String(source))...))
+	return toolSpan{span: span, tool: tool, source: source}
 }
 
 func (e *Exporter) toolEnd(f fields) {
-	call := f.text("call_id")
+	call := f.call()
 	t, ok := e.tools[call]
 	if ok {
 		delete(e.tools, call)
@@ -345,7 +351,7 @@ func (e *Exporter) toolEnd(f fields) {
 }
 
 func (e *Exporter) buildReport(f fields) {
-	t, ok := e.tools[f.text("call_id")]
+	t, ok := e.tools[f.call()]
 	if !ok {
 		return
 	}
@@ -381,7 +387,8 @@ func (e *Exporter) learnTools(run string, input any) {
 	}
 }
 
-func unfinished(span trace.Span) {
+func unfinished(span trace.Span, attrs ...attribute.KeyValue) {
+	span.SetAttributes(attrs...)
 	span.SetStatus(codes.Error, unfinishedNote)
 	span.End()
 }

@@ -108,6 +108,7 @@ type Config struct {
 	ContextFrom           int
 	Effort                conversation.Effort
 	ParentCallID          string
+	ParentRunID           string
 	NeverAsks             string
 	PendingReview         string
 	PendingUndo           string
@@ -343,7 +344,7 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 func (r *Runner) runClaimed(rn *run, body func(*run) domain.RunEnd) domain.RunEnd {
 	defer r.endActiveRun()
 	started := time.Now()
-	rn.trace("run_start", "session_id", rn.cfg.SessionID, "provider", rn.deps.Provider.Name(), "model", rn.cfg.Model)
+	rn.traceStart()
 	end := rn.endRun(rn.finishTask(rn.summarize(body(rn))))
 	rn.trace("run_end", "reason", end.Reason.String(), "exit_code", end.ExitCode, "duration_ms", since(started))
 	return end

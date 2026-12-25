@@ -50,8 +50,8 @@ type Exporter struct {
 	mu             sync.Mutex
 	sessions       map[string]trace.Span
 	runs           map[string]runSpan
-	tools          map[string]toolSpan
-	approvals      map[string]approval
+	tools          map[callKey]toolSpan
+	approvals      map[callKey]string
 	doors          map[string]map[extensionRunKey][]doorEvent
 	extensionChats map[string][]trace.SpanContext
 	endedTools     map[string]map[string]trace.SpanContext
@@ -68,14 +68,13 @@ type runUsage struct {
 	input, output, cacheRead, cacheWrite int64
 }
 
-type toolSpan struct {
-	span   trace.Span
-	source string
+type callKey struct {
+	run, call string
 }
 
-type approval struct {
-	run    string
-	source string
+type toolSpan struct {
+	span         trace.Span
+	tool, source string
 }
 
 var _ contracts.Tracer = (*Exporter)(nil)
@@ -85,7 +84,7 @@ func New(ctx context.Context, s Settings) (*Exporter, error) {
 	if err != nil || !p.on() {
 		return nil, err
 	}
-	e := &Exporter{settings: s, plan: p, sessions: map[string]trace.Span{}, runs: map[string]runSpan{}, tools: map[string]toolSpan{}, approvals: map[string]approval{}, doors: map[string]map[extensionRunKey][]doorEvent{}, extensionChats: map[string][]trace.SpanContext{}, endedTools: map[string]map[string]trace.SpanContext{}}
+	e := &Exporter{settings: s, plan: p, sessions: map[string]trace.Span{}, runs: map[string]runSpan{}, tools: map[callKey]toolSpan{}, approvals: map[callKey]string{}, doors: map[string]map[extensionRunKey][]doorEvent{}, extensionChats: map[string][]trace.SpanContext{}, endedTools: map[string]map[string]trace.SpanContext{}}
 	otelapi.SetLogger(logr.Discard())
 	otelapi.SetErrorHandler(otelapi.ErrorHandlerFunc(func(err error) { e.failed(p.destinations(), err) }))
 	res, err := resource.New(ctx,
@@ -247,12 +246,13 @@ func (e *Exporter) sentThroughProxy(err error) bool {
 func (e *Exporter) Shutdown(ctx context.Context) {
 	e.mu.Lock()
 	e.exiting.Store(true)
-	for id, t := range e.tools {
-		unfinished(t.span)
-		delete(e.tools, id)
+	for key, t := range e.tools {
+		unfinished(t.span, keyToolOutcome.String(outcomeUnknown), semconv.ErrorTypeKey.String(outcomeUnknown))
+		e.countToolCall(t.tool, t.source, outcomeUnknown)
+		delete(e.tools, key)
 	}
 	for id, r := range e.runs {
-		unfinished(r.span)
+		unfinished(r.span, append(r.usage.attributes(), semconv.ErrorTypeKey.String(errorExited))...)
 		delete(e.runs, id)
 	}
 	for id, span := range e.sessions {

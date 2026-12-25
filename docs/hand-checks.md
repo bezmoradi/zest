@@ -328,6 +328,13 @@ The terminal UI hands Ctrl+Z to Bubble Tea from a goroutine that runs until the 
 - Steps: on a Mac, build Zest with `xcodeSelect` in `cmd/zest/trusted-git.go` pointing at a script that runs `exec sleep 30` while a file such as `/tmp/slow` exists and otherwise `/usr/bin/xcode-select "$@"`. With a dummy key, a simulator, a fresh `ZEST_HOME` and `/usr/bin` first in `PATH`, make `/tmp/slow`, start `zest --autopilot` in a project with a file `a`, and have the model run `echo y > a; rm /tmp/slow` in one task and `echo z > a` in the next. Then type `/undo yes`.
 - Expected: before the first task's command, Zest says that it couldn't take a snapshot, since xcode-select didn't say within 5s where Apple's developer tools are, and that this task can't be undone; the command runs at most about 10 seconds after the prompt, 5 for the session's first snapshot and 5 for the task's own, also when the script runs `sleep 30` without `exec`; `/undo yes` takes back the second task. With `/tmp/slow` still there, Ctrl+C at the first task ends the wait at once.
 
+### HC-442: Spans still open when Zest exits
+
+Zest closes a run's spans before it exits in every way a scenario can end it.
+
+- Steps: in a scratch copy of the repository, write a program that makes an exporter with `otel.New`, with the endpoint at `proctor-sim otel --addr 127.0.0.1:4318`, traces `run_start`, a `model_call` with 100 input and 5 output tokens and a `tool_start` with a `run_id`, a `call_id` and `tool` `bash`, then calls `Shutdown`. Read the spans from the receiver as in HC-267.
+- Expected: `execute_tool bash` has `zest.tool.outcome` and `error.type` `outcome_unknown`; `invoke_agent zest` has `error.type` `zest_exited`, 100 input and 5 output tokens; both have status error.
+
 ## A real terminal
 
 How a terminal draws, blinks or sounds is up to the terminal, so these need a person to look.
@@ -1214,3 +1221,4 @@ It needs an editor with a remote project; [acp.md](reference/acp.md) tells how a
 | HC-380 | 1e0ab99c with the fix for it | macOS 27.3, arm64 | 2026-12-24 | Pass: 0.03 s and 24 MiB in the second and third run; the first took 1.5 s with 0.02 s of processor time. A build of 1e0ab99c took 0.90 to 1.11 s and 199 to 215 MiB. | coding agent |
 | HC-440 | a0ee84fa with the change for it | macOS 27.3, arm64 | 2026-12-25 | Pass: $0.006 in the first run, $0.012 with `zest.request.price_assumed` in the second, $0.01006 in the third with two counts each of input and output tokens, and no `zest.model.cost` in the fourth. | coding agent |
 | HC-441 | a0ee84fa with the change for it | macOS 27.3, arm64 | 2026-12-25 | Pass: `certificate signed by unknown authority`, then `certificate required`; the third and fourth sent both signals over TLS, and the proxy got both for the made-up host. | coding agent |
+| HC-442 | a0ee84fa with the change for it | macOS 27.3, arm64 | 2026-12-25 | Pass, with the program added by `go build -overlay`. | coding agent |

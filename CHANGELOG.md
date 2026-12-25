@@ -125,6 +125,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - In a `--trace` file, the system prompt with Google Gemini, Grok and Ollama is written once and each request names it by its hash, as with Anthropic; before, every request held it in full ([trace.md](docs/reference/trace.md)).
 - Where Zest knows no cost, as with a ChatGPT plan, Ollama or a model without a listed price, the lines that end an explore helper, a build or a [`/review`](docs/reference/review.md), and the line about an extension's request to the model, no longer say `$0.00`. With a ChatGPT plan or Ollama, the table of a running review has no cost column.
 - [Telemetry](docs/reference/telemetry.md) counts the tokens and the cost of requests that failed or were cancelled after the answer began, and names the output limit really sent.
+- In [telemetry](docs/reference/telemetry.md), tool calls of runs that work side by side stay apart, and what is still open when Zest exits is marked. The runs of a `/review` share `zest.run.parent_id`, so you can group them.
 - An API key inside a tool call's ID is hidden in the spans and the trace file.
 - With `telemetry.include_content = true`, images in tool results are named too, and an image is a part of type `image`; before, it was a `blob` without the content that the OpenTelemetry format asks for.
 

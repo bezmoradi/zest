@@ -41,6 +41,14 @@ func (rn *run) withoutKeys(fields []any) []any {
 	return hidden
 }
 
+func (rn *run) traceStart() {
+	fields := []any{"session_id", rn.cfg.SessionID, "provider", rn.deps.Provider.Name(), "model", rn.cfg.Model}
+	if rn.cfg.ParentRunID != "" {
+		fields = append(fields, "parent_run_id", rn.cfg.ParentRunID)
+	}
+	rn.trace("run_start", fields...)
+}
+
 func (rn *run) callModel(purpose string, req conversation.Request, call func() (conversation.Response, error)) (conversation.Response, error) {
 	started := time.Now()
 	resp, err := call()
