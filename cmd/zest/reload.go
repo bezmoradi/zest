@@ -120,11 +120,11 @@ var reloadKeys = map[string]reloadKey{
 	"MaxOutputTokens":    {"model.max_output_tokens", fromNextRequest},
 	"MaxTurns":           {"agent.max_turns", fromNextRequest},
 	"MaxToolCalls":       {"agent.max_tool_calls", fromNextRequest},
-	"MaxRunCostMicroUSD": {"agent.max_run_cost_usd", fromNextRequest},
+	"MaxRunCostMicroUSD": {configs.RunCostKey, fromNextRequest},
 	"Shell":              {"shell.executable", fromNextSession},
 	"ShellTimeout":       {"shell.timeout_seconds", fromNextSession},
 	"MaxOutputBytes":     {"shell.max_output_bytes", fromNextSession},
-	"Provider":           {"provider.name", afterRestart},
+	"Provider":           {configs.ProviderNameKey, afterRestart},
 	"APIKeyEnv":          {providerKeyPrefix + "api_key_env", afterRestart},
 	"BaseURL":            {providerKeyPrefix + "base_url", afterRestart},
 	"CompactAtTokens":    {"context.compact_at_tokens", afterRestart},
@@ -241,8 +241,8 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 		if slices.Contains(out.Restart, exploreModelKey) {
 			out.NextSession = append([]string{exploreModelKey}, out.NextSession...)
 		}
-		out.Restart = slices.DeleteFunc(out.Restart, func(key string) bool { return key == providerKey || key == exploreModelKey })
-		out.NextSession = append([]string{providerKey}, out.NextSession...)
+		out.Restart = slices.DeleteFunc(out.Restart, func(key string) bool { return key == configs.ProviderNameKey || key == exploreModelKey })
+		out.NextSession = append([]string{configs.ProviderNameKey}, out.NextSession...)
 	} else {
 		s.nextProvider = ""
 	}

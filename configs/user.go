@@ -518,11 +518,11 @@ func dollarAmount(v any) float64 {
 
 func runCostMicroUSD(usd float64, shown string) (int64, string) {
 	if math.IsNaN(usd) || usd < 0 || usd > MaxRunCostUSD {
-		return 0, fmt.Sprintf("%s must be a number of dollars from 0 (no limit) to %d, got %s", runCostKey, MaxRunCostUSD, shown)
+		return 0, fmt.Sprintf("%s must be a number of dollars from 0 (no limit) to %d, got %s", RunCostKey, MaxRunCostUSD, shown)
 	}
 	micro := int64(math.Round(usd * microUSDPerUSD))
 	if usd > 0 && micro == 0 {
-		return 0, fmt.Sprintf("%s must be 0 (no limit) or at least 0.000001, got %s", runCostKey, shown)
+		return 0, fmt.Sprintf("%s must be 0 (no limit) or at least 0.000001, got %s", RunCostKey, shown)
 	}
 	return micro, ""
 }

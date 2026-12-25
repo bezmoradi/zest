@@ -21,7 +21,7 @@ func (c Config) Settings() []Setting {
 		modelSetting(c),
 		{Key: "model.max_output_tokens", Value: strconv.Itoa(c.MaxOutputTokens)},
 		exploreModelSetting(c),
-		{Key: "provider.name", Value: Quote(c.Provider)},
+		{Key: ProviderNameKey, Value: Quote(c.Provider)},
 		keyEnvSetting(provider, c),
 		keySourceSetting(provider, c),
 		baseURLSetting(provider, c),
@@ -138,7 +138,7 @@ func seconds(d time.Duration) string {
 }
 
 func costSetting(c Config) Setting {
-	s := Setting{Key: runCostKey, Value: FormatUSD(c.MaxRunCostMicroUSD)}
+	s := Setting{Key: RunCostKey, Value: FormatUSD(c.MaxRunCostMicroUSD)}
 	if c.MaxRunCostMicroUSD == 0 {
 		s.Note = "off: no spending limit per run"
 	}

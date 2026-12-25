@@ -16,6 +16,7 @@ import (
 	"github.com/pelletier/go-toml/v2/unstable"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 type valueKind int
@@ -31,7 +32,7 @@ var valueKinds = map[string]valueKind{
 	"model.max_output_tokens":    kindWhole,
 	"agent.max_turns":            kindWhole,
 	"agent.max_tool_calls":       kindWhole,
-	runCostKey:                   kindDollars,
+	RunCostKey:                   kindDollars,
 	BuilderKey:                   kindBool,
 	AutopilotKey:                 kindBool,
 	ReadOnlyKey:                  kindBool,
@@ -69,7 +70,7 @@ func KeyChoices(src Sources, key string) []string {
 	if kindOf(key) == kindBool {
 		return []string{"true", "false"}
 	}
-	if key == providerNameKey {
+	if key == ProviderNameKey {
 		return sortedKeys(src.Providers)
 	}
 	if rest, ok := strings.CutPrefix(key, providerPrefix); ok && src.KeySources != nil {
@@ -92,10 +93,10 @@ const (
 	allowKey      = "permissions.allow"
 	denyKey       = "permissions.deny"
 	askKey        = "permissions.ask"
-	allowMCPKey   = "permissions.allow_mcp_tools"
-	allowExtKey   = "permissions.allow_extension_tools"
+	allowMCPKey   = permission.MCPAllowKey
+	allowExtKey   = permission.ExtensionAllowKey
 	mcpServersKey = "mcp.servers"
-	runCostKey    = "agent.max_run_cost_usd"
+	RunCostKey    = "agent.max_run_cost_usd"
 	BuilderKey    = "agent.builder"
 	AutopilotKey  = "agent.autopilot"
 	ReadOnlyKey   = "agent.read_only"
@@ -151,7 +152,7 @@ func SettableKeys(src Sources) []string {
 
 const (
 	providerPrefix  = "provider."
-	providerNameKey = "provider.name"
+	ProviderNameKey = "provider.name"
 )
 
 func lastProviderKey(keys []string) int {
@@ -170,7 +171,7 @@ func ValidRunCost(dollars string) bool {
 }
 
 func ParseRunCost(dollars string) (int64, error) {
-	literal, want, err := parseValue(runCostKey, dollars)
+	literal, want, err := parseValue(RunCostKey, dollars)
 	if err != nil {
 		return 0, err
 	}
@@ -304,7 +305,7 @@ func unknownKeyError(src Sources, key, command string) error {
 func sameLastPart(src Sources, key string, keys []string) (string, bool) {
 	var same []string
 	for _, k := range keys {
-		if k != providerNameKey && lastPart(k) == lastPart(key) {
+		if k != ProviderNameKey && lastPart(k) == lastPart(key) {
 			same = append(same, k)
 		}
 	}
@@ -482,7 +483,7 @@ func alone(src Sources, paths Paths, path string, doc map[string]any, parts []st
 	if version, ok := doc[schemaKey]; ok {
 		only[schemaKey] = version
 	}
-	provider := strings.Split(providerNameKey, ".")
+	provider := strings.Split(ProviderNameKey, ".")
 	if name, ok := lookup(doc, provider); ok {
 		if text, isText := name.(string); isText && src.Providers[text] != nil {
 			place(only, provider, name)

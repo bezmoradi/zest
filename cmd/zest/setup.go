@@ -24,12 +24,11 @@ import (
 
 const (
 	modelKey        = "model.id"
-	costKey         = "agent.max_run_cost_usd"
 	themeKey        = "ui.theme"
+	verbosityKey    = "ui.verbosity"
 	shellKey        = "shell.executable"
 	exploreModelKey = "explore.model"
 	notifyKey       = "ui.notify"
-	providerKey     = "provider.name"
 	webKey          = "web.enabled"
 	setupDone       = "Setup is done."
 	setupSettings   = "Change these later with /settings."
@@ -184,7 +183,7 @@ func saveWelcomeProvider(ctx context.Context, src configs.Sources, name string) 
 	if err != nil {
 		return err
 	}
-	if _, err := configs.SetValue(ctx, src, providerKey, name); err != nil {
+	if _, err := configs.SetValue(ctx, src, configs.ProviderNameKey, name); err != nil {
 		return err
 	}
 	if before.Provider == name {
@@ -377,7 +376,7 @@ func (s uiSettings) Limit() (string, error) {
 }
 
 func (s uiSettings) SaveLimit(ctx context.Context, dollars string) error {
-	change, err := configs.SetValue(ctx, s.src, costKey, dollars)
+	change, err := configs.SetValue(ctx, s.src, configs.RunCostKey, dollars)
 	if err != nil {
 		return err
 	}
@@ -418,7 +417,7 @@ func (s uiSettings) SaveTheme(ctx context.Context, name string) error {
 }
 
 func (s uiSettings) SaveVerbosity(ctx context.Context, level string) error {
-	_, err := configs.SetValue(ctx, s.src, "ui.verbosity", level)
+	_, err := configs.SetValue(ctx, s.src, verbosityKey, level)
 	return err
 }
 
@@ -485,7 +484,7 @@ func (s uiSettings) ConfigKeys() ([]tui.ConfigKey, error) {
 	var keys []tui.ConfigKey
 	add := func(from configs.Config, providersOwn bool) {
 		for _, setting := range from.Settings() {
-			if setting.Key != providerKey && strings.HasPrefix(setting.Key, "provider.") != providersOwn || !slices.Contains(settable, setting.Key) {
+			if setting.Key != configs.ProviderNameKey && strings.HasPrefix(setting.Key, "provider.") != providersOwn || !slices.Contains(settable, setting.Key) {
 				continue
 			}
 			keys = append(keys, tui.ConfigKey{Key: setting.Key, Value: editableValue(setting.Value), Note: setting.Note})
@@ -565,7 +564,7 @@ func (s uiSettings) withProvider(name string) (now, next configs.Config, err err
 	if err != nil || name == now.Provider {
 		return now, next, err
 	}
-	if err := cmp.Or(startableAfter(providerKey, true, next)); err != nil {
+	if err := cmp.Or(startableAfter(configs.ProviderNameKey, true, next)); err != nil {
 		return now, next, fmt.Errorf("%w; nothing was written", err)
 	}
 	return now, next, nil
@@ -623,7 +622,7 @@ func (s uiSettings) SaveProvider(ctx context.Context, name string) (tui.Provider
 			return tui.ProviderSaved{}, fmt.Errorf("%w; nothing was written", err)
 		}
 	}
-	if _, err := configs.SetValue(ctx, s.src, providerKey, name); err != nil {
+	if _, err := configs.SetValue(ctx, s.src, configs.ProviderNameKey, name); err != nil {
 		return tui.ProviderSaved{}, err
 	}
 	s.sessions.markProvider(name)
