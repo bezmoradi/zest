@@ -155,7 +155,7 @@ Opens the [welcome screen](#the-welcome-screen) on the terminal, for an editor's
     - A key the provider refuses (status 401) shows `✗ Anthropic refused this key`, empties the field and stores nothing. A key with a space or a control character is refused too.
     - When the check can't finish, such as with no network, no answer within 10 seconds, another error status, or a gateway with no model list, the key is stored anyway, with `! API key  stored in the key file, not checked` and the reason.
     - When a key is already set, Enter on an empty field keeps it, without a check. When `key_source` is `env`, this step is skipped and the key is left to you.
-3. **Default model** (`model.id`): the provider's models with a word on each. Claude Opus 5.6 is preselected for Anthropic and GPT-6.2 Sol for OpenAI. Choosing the model already set writes nothing, unless the provider changed on this screen.
+3. **Default model** (`model.id`): the provider's models in alphabetical order, with a word on each. Claude Opus 5.6 is preselected for Anthropic and GPT-6.2 Sol for OpenAI. Choosing the model already set writes nothing, unless the provider changed on this screen.
 
 It ends with what it set, the spending limit, effort and theme in use, and that `/settings` changes them. Ctrl+C stops it with exit code 130: what it already wrote stays, and nothing more is written.
 
