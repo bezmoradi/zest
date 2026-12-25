@@ -93,7 +93,7 @@ zest
 
 With no API key yet, Zest first opens the welcome screen, then the session. At the top of the session, Zest shows these notices, each only when it applies:
 
-- once per state folder, a notice on what Zest can do with your permissions (see [The security model](../security.md)); `zest --print` writes it on stderr instead;
+- once per state folder, a notice that Zest isn't a sandbox (see [The security model](../security.md)); `zest --print` writes it on stderr instead;
 - once per state folder, when the key comes from `ANTHROPIC_API_KEY` rather than the key file, that it uses the variable, and that `zest key set` stores the key in the key file;
 - when `ANTHROPIC_BASE_URL` or `base_url` in the config file sends requests to an endpoint other than the provider's own, that endpoint, on every start;
 - once per state folder, an offer of three commands for the allowlist, `ls`, `pwd` and `git status --porcelain`, which `/allowlist-defaults` shows and asks before adding.
