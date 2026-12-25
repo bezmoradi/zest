@@ -3,6 +3,7 @@ package responses
 import (
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -59,7 +60,7 @@ func planList(list []byte) ([]planModel, error) {
 		return nil, err
 	}
 	if answer.Models == nil {
-		return nil, fmt.Errorf("it isn't a JSON object with a models list")
+		return nil, errors.New("it isn't a JSON object with a models list")
 	}
 	return slices.DeleteFunc(answer.Models, func(m planModel) bool { return domain.ModelProblem(m.Slug) != "" }), nil
 }
@@ -103,7 +104,7 @@ func planInstalled(ctx context.Context, a *Adapter) ([]ModelChoice, error) {
 		choices = append(choices, choice)
 	}
 	if len(choices) == 0 {
-		return nil, fmt.Errorf("your ChatGPT plan offers no model to Zest")
+		return nil, errors.New("your ChatGPT plan offers no model to Zest")
 	}
 	return choices, nil
 }
