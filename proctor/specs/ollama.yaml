@@ -372,7 +372,7 @@ scenarios:
             "$.exit_code": 2
             "$.stdout_text": ""
           contains:
-            "$.stderr_text": "no model is chosen, and Ollama has no default one: run plain zest to choose, or set model.id to a model that `ollama list` shows"
+            "$.stderr_text": "no model is chosen, and Ollama has no default one: run plain zest to choose, or set model.id to a model that `ollama list` shows; `ollama pull <model>` installs one"
       - id: load-asked
         do: anthropic.received
         with: {"after": "${load_mark}", "where": {"$.route": "ollama_load"}}
@@ -502,7 +502,7 @@ scenarios:
             "$.exit_code": 2
             "$.stdout_text": ""
           contains:
-            "$.stderr_text": "no model is chosen, and Ollama has no default one: run plain zest to choose, or set model.id to a model that `ollama list` shows"
+            "$.stderr_text": "no model is chosen, and Ollama has no default one: run plain zest to choose, or set model.id to a model that `ollama list` shows; `ollama pull <model>` installs one"
       - id: host
         do: services.run
         with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol05-${run.id}-plain", "OLLAMA_HOST": "0.0.0.0:9"}}

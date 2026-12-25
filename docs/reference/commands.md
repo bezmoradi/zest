@@ -320,7 +320,7 @@ Before the first response, and after a compaction until the next one, the total 
 `/permissions` shows, in this order:
 
 1. whether [autopilot](#autopilot) is on, and whether commands run in a container (`--isolate`);
-2. the allow, deny and ask lists, each entry as you type it, such as `npm *`, with the config file's path, or `built-in` for the ask entries Zest always has (`sudo`, `su`, `doas`, `git push`, `git send-pack`, `git subtree push`, `git lfs push`, `zest extension`);
+2. the allow, deny and ask lists, each entry as you type it, such as `npm *`, with the config file's path, or `built-in` for the ask entries Zest always has (`sudo`, `su`, `doas`, `pkexec`, `run0`, `sudoedit`, `git push`, `git send-pack`, `git subtree push`, `git lfs push`, `zest extension`);
 3. each MCP tool in `permissions.allow_mcp_tools`, marked `ok`, `changed, will ask again` or `no running server offers it now`, and each extension tool in `permissions.allow_extension_tools`, marked `ok`, `changed, will ask again` or `no extension in this session offers it`;
 4. the commands allowed for this session with `s` at a prompt, under `session`;
 5. one `autopilot` row with the address of [the list of what autopilot still asks for](#what-autopilot-still-asks-for).
@@ -625,7 +625,7 @@ A question that takes a typed answer keeps what you type after the pause as its 
 
 These can only be run once or denied at their prompt. It offers no `a` or `s`, and they never join the calls `b` shows together:
 
-- `sudo`, `su`, `doas`, `git push`, `git send-pack`, `git subtree push`, `git lfs push` and any [`zest extension`](extensions.md#managing-extensions) command;
+- `sudo`, `su`, `doas`, `pkexec`, `run0`, `sudoedit`, `git push`, `git send-pack`, `git subtree push`, `git lfs push` and any [`zest extension`](extensions.md#managing-extensions) command;
 - a `zest` command that [changes Zest or its rules](#zest-commands-that-change-zests-rules);
 - a command on your [`permissions.ask`](config.md#the-ask-list) list;
 - a command that names a filtered call's [saved original](extensions.md#output_filter), by its path or by a pattern that could match it.
@@ -811,7 +811,7 @@ Each entry's link leads to what asks and what runs, command by command.
 - **[Writing to your settings](autopilot.md#writing-to-your-settings):** a file or folder in your home folder whose name starts with a dot, such as `~/.zshrc`, `~/.ssh` or `~/.config`, by a command or an edit.
 - **Changing Zest itself:** a write to its config or state folders, and [a `zest` command](#zest-commands-that-change-zests-rules) that changes its config or permissions, updates it, deletes a key or a session, signs in or out of an account or an MCP server, or manages an [extension](extensions.md#managing-extensions).
 - **Reading what a filter took out:** a command that names a filtered call's [saved original](extensions.md#output_filter), which Zest keeps for you, not for the model.
-- **Running as another user:** `sudo`, `su` and `doas`.
+- **Running as another user:** `sudo`, `su`, `doas`, `pkexec`, `run0` and `sudoedit`.
 - **[Downloads and programs Zest can't see](autopilot.md#downloads-and-programs-zest-cant-see):** `curl … | sh`, `curl … | python3 -`, `bash $X`.
 - **Publishing:** `npm`, `pnpm` and `yarn publish`, `cargo publish`, `docker push` and `gh release create`.
 - **[Changing or deleting in the cloud and on GitHub](autopilot.md#cloud-tools-and-github):** `terraform apply`, `kubectl` and `gh` commands that change something, and `aws`, `gcloud` and `az` commands that delete. What those three create or change runs.
@@ -836,9 +836,10 @@ Autopilot watches files, git and the commands above. These run without asking:
 - **credentials and sending files away:** `gh auth token`, `aws configure export-credentials`, `scp`, `rsync` to a host;
 - **a secret file read or written by a command,** such as `cat .env`;
 - **what a script does,** including a `cd` or a variable in one the command sources (`. ./env.sh; rm -rf out`);
+- **what a program written in the command does** in another language: `python3 -c '…'`, `perl -e`, `node -e`, `osascript -e` and an `awk` program can write or delete any file, outside the project too;
 - **a download saved to a file and then run** (`curl -o x.py …; python3 x.py`), or fetched into a `$(…)` by a program other than `curl` or `wget`;
 - **a command run through a program Zest doesn't follow:** `ssh`, `tmux`, `screen`, `parallel`, `gdb` or macOS's `arch -arm64`;
-- **what another program's own code or commands do:** a program or a file that `sqlite3` runs or reads with `.shell`, `.system`, `.read`, `-init` or a `|` before its name, `awk`'s `system()`, or a `:!` in `vim`;
+- **what another program's own code or commands do:** a program or a file that `sqlite3` runs or reads with `.shell`, `.system`, `.read`, `-init` or a `|` before its name, or a `:!` in `vim`;
 - **a program git runs because of a variable** such as `GIT_PAGER`, `GIT_EXTERNAL_DIFF` or `GIT_SSH_COMMAND`, or because of the settings or hooks that `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_GLOBAL` or `GIT_TEMPLATE_DIR` brings in;
 - **a change of who may use a file** (`chmod`, `setfacl`), and a write by an editor's own code (`emacs --eval`);
 - **some links:** a hard link that was there before the command, one the command makes whose name or target Zest can't read, one inside a folder the command moves or copies, and one that leads to `/dev/stdin`;

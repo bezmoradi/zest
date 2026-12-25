@@ -771,7 +771,7 @@ scenarios:
           equal: { $.count: 4, $.unmatched: 0 }
 
   - id: dn-12-wrappers-and-paths
-    name: without a terminal, a command behind leading wrappers (sudo, doas, env, command, exec, nohup, nice, time, timeout, xargs, with their options, repeated and nested), run by find -exec, or written as a path is refused by the deny entry its program matches, an unknown wrapper option counts both ways, and zest exits 0 because nothing needed approval
+    name: without a terminal, a command behind leading wrappers (sudo, doas, pkexec, run0, env, command, exec, nohup, nice, time, timeout, xargs, with their options, repeated and nested), run by find -exec, or written as a path is refused by the deny entry its program matches, an unknown wrapper option counts both ways, and zest exits 0 because nothing needed approval
     steps:
       - id: state
         do: zest.run
@@ -800,6 +800,8 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "echo dn12-${run.id} | xargs -0 -n 1 rm -f" } } }
                   - { tool_use: { name: bash, input: { command: "find . -name dn12-${run.id} -exec rm {} \\;" } } }
                   - { tool_use: { name: bash, input: { command: "sudo -Z dn12-${run.id} rm dn12-${run.id}-file" } } }
+                  - { tool_use: { name: bash, input: { command: "pkexec --user root git push" } } }
+                  - { tool_use: { name: bash, input: { command: "run0 -u root --chdir=/tmp git push" } } }
             - { anthropic: { text: "Wrapped commands checked for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -845,6 +847,8 @@ scenarios:
               - '"call_id":"toolu_sim_${first}_7","allowed":false,"source":"deny-rule","detail":"rm *"}'
               - '"call_id":"toolu_sim_${first}_8","allowed":false,"source":"deny-rule","detail":"rm *"}'
               - '"call_id":"toolu_sim_${first}_9","allowed":false,"source":"deny-rule","detail":"rm *"}'
+              - '"call_id":"toolu_sim_${first}_10","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_11","allowed":false,"source":"deny-rule","detail":"git push *"}'
 
   - id: dn-13-shell-strings
     name: without a terminal, a denied command inside a bash -c, sh -c, zsh -c or dash -c string, with other options before -c, behind a wrapper, nested in another shell string, run by find -exec, or given to eval or env -S as literal words, is refused by the entry it matches, and zest exits 0

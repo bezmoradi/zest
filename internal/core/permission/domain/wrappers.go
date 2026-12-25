@@ -112,6 +112,20 @@ var commandWrappers = map[string]wrapper{
 		account: true,
 	},
 	"doas": {short: table(map[option][]byte{optFlag: []byte("Lns"), optValue: []byte("Cu")}), account: true},
+	"pkexec": {
+		short:   table(map[option][]byte{optValue: []byte("u")}),
+		long:    table(map[option][]string{optFlag: {"disable-internal-agent", "help", "keep-cwd", "version"}, optValue: {"user"}}),
+		account: true,
+	},
+	"run0": {
+		short: table(map[option][]byte{optFlag: []byte("Vh"), optFolder: []byte("D"), optValue: []byte("gu")}),
+		long: table(map[option][]string{
+			optFlag:   {"help", "no-ask-password", "pipe", "pty", "slice-inherit", "version", "via-shell"},
+			optFolder: {"chdir"},
+			optValue:  {"background", "description", "group", "machine", "nice", "property", "setenv", "shell-prompt-prefix", "slice", "unit", "user"},
+		}),
+		account: true,
+	},
 	"env": {
 		short: table(map[option][]byte{optFlag: []byte("0v"), optClear: []byte("i"), optValue: []byte("P"), optUnset: []byte("u"), optFolder: []byte("C"), optSplit: []byte("S")}),
 		long: table(map[option][]string{

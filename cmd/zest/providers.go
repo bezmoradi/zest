@@ -333,7 +333,7 @@ func noModel(cfg configs.Config) error {
 		return nil
 	}
 	label := providerLabel(cfg.Provider)
-	return fmt.Errorf("no model is chosen, and %s has no default one: run plain zest to choose, or set %s to a model that `%s list` shows", label, modelKey, cfg.Provider)
+	return fmt.Errorf("no model is chosen, and %s has no default one: run plain zest to choose, or set %s to a model that `%s list` shows; `%s pull <model>` installs one", label, modelKey, cfg.Provider, cfg.Provider)
 }
 
 func providerNotices(cfg configs.Config, sanitizer contracts.Sanitizer) []string {

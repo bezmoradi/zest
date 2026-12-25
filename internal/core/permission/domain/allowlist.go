@@ -130,11 +130,16 @@ func quoteWord(w string) string {
 	return b.String()
 }
 
-func AllowEntryWarning(e Entry, ask Asklist) string {
+func (e Entry) SkipsAsking(ask Asklist) string {
 	covered := e.alwaysAskCovered(ask)
 	if covered == "" && AlwaysAsksWhy(Reach(nil, Call{Words: e.Words}).Words(), ask) != "" {
 		covered = shown(e.Words)
 	}
+	return covered
+}
+
+func AllowEntryWarning(e Entry, ask Asklist) string {
+	covered := e.SkipsAsking(ask)
 	if covered == "" {
 		return ""
 	}

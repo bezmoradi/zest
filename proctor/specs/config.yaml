@@ -452,6 +452,34 @@ scenarios:
               - "warning: permissions.allow entry 4, plutil *: it lets every such command run without asking, whatever file it deletes, writes or sends, outside the project too; add the words you mean to allow, such as a file\n"
           excludes: { $.stdout_text: ["entry 5,"] }
 
+  - id: r14-07-check-warns-about-programs-that-run-another
+    name: "zest config check warns about an allowlist prefix that lets any command run behind a program that runs another, such as stdbuf *, or that covers a command that always asks, not about one that names the command"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/r1407-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"stdbuf\"] },\n  { prefix = [\"tmux\", \"new\"] },\n  { prefix = [\"pkexec\"] },\n  { prefix = [\"stdbuf\", \"-o0\", \"cat\"] },\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/r1407-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "prefix = [\"stdbuf\"]" } }
+      - id: check
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/r1407-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "warning: permissions.allow entry 1, stdbuf *: it lets any command run without asking, under autopilot too\n"
+              - "warning: permissions.allow entry 2, tmux new *: it lets any command run without asking, under autopilot too\n"
+              - "warning: permissions.allow entry 3, pkexec *: it lets any command run without asking, under autopilot too\n"
+          excludes: { $.stdout_text: ["entry 4,"] }
+
   - id: r4p-04-check-warns-about-open-prefixes
     name: "zest config check warns about each allowlist prefix that leaves a program that deletes, writes or sends files with nothing but its options, not about one that names more, an exact entry or a program that only reads, and such an entry still lets its commands run without asking"
     steps:

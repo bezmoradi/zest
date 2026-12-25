@@ -267,7 +267,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: al-15-other-users-ask
-    name: under --autopilot sudo, su and doas ask and don't run, while the same words given to echo run
+    name: under --autopilot sudo, su, doas, pkexec, run0 and sudoedit ask and don't run, while the same words given to echo run
     steps:
       - id: answer
         do: anthropic.respond
@@ -280,6 +280,9 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "touch al04-${run.id}-sudo && sudo -n true" } } }
                   - { tool_use: { name: bash, input: { command: "touch al04-${run.id}-su && su -c true" } } }
                   - { tool_use: { name: bash, input: { command: "touch al04-${run.id}-doas && doas true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch al04-${run.id}-pkexec && env pkexec --user root true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch al04-${run.id}-run0 && run0 true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch al04-${run.id}-sudoedit && sudoedit x" } } }
                   - { tool_use: { name: bash, input: { command: "echo sudo su doas > al04-${run.id}-echo" } } }
             - { anthropic: { text: "Users for ${run.id}." } }
         expect: { equal: { $.active: true } }
@@ -289,7 +292,7 @@ scenarios:
         with: { command: print-auto, args: ["Users for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Users for ${run.id}.\n" }
-          contains: { $.stderr_text: ["autopilot asks: sudo always asks", "autopilot asks: su always asks", "autopilot asks: doas always asks"] }
+          contains: { $.stderr_text: ["autopilot asks: sudo always asks", "autopilot asks: su always asks", "autopilot asks: doas always asks", "autopilot asks: pkexec always asks", "autopilot asks: run0 always asks", "autopilot asks: sudoedit always asks"] }
       - id: sudo-marker
         do: files.read
         with: { root: project, path: "al04-${run.id}-sudo" }
@@ -301,6 +304,18 @@ scenarios:
       - id: doas-marker
         do: files.read
         with: { root: project, path: "al04-${run.id}-doas" }
+        expect: { equal: { $.exists: false } }
+      - id: pkexec-marker
+        do: files.read
+        with: { root: project, path: "al04-${run.id}-pkexec" }
+        expect: { equal: { $.exists: false } }
+      - id: run0-marker
+        do: files.read
+        with: { root: project, path: "al04-${run.id}-run0" }
+        expect: { equal: { $.exists: false } }
+      - id: sudoedit-marker
+        do: files.read
+        with: { root: project, path: "al04-${run.id}-sudoedit" }
         expect: { equal: { $.exists: false } }
       - id: echo-ran
         do: files.read
