@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -22,6 +23,7 @@ var OpenRouter = &Service{
 	Images:         gatewayImages,
 	Models:         gatewayModels("x-ai/grok-4.7"),
 	keyPath:        "/key",
+	silence:        wire.SilenceLimit,
 	searchTool:     "openrouter:web_search",
 	readModels:     openRouterModels,
 	features:       openRouterFeatures,

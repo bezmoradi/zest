@@ -3837,6 +3837,7 @@ drivers:
           step_env: [ZEST_HOME]
           fixed_env:
             OPENROUTER_API_KEY: proctor-dummy-key-not-a-secret
+            XAI_API_KEY: proctor-dummy-key-not-a-secret
             AI_GATEWAY_API_KEY: proctor-dummy-key-not-a-secret
             OTHER_PROVIDER_KEY: proctor-other-key-not-a-secret
             HOME: "${instance.dir}/run/home"
@@ -3852,6 +3853,7 @@ drivers:
           step_env: [ZEST_HOME]
           fixed_env:
             OPENROUTER_API_KEY: proctor-dummy-key-not-a-secret
+            XAI_API_KEY: proctor-dummy-key-not-a-secret
             AI_GATEWAY_API_KEY: proctor-dummy-key-not-a-secret
             OTHER_PROVIDER_KEY: proctor-other-key-not-a-secret
             HOME: "${instance.dir}/run/home"

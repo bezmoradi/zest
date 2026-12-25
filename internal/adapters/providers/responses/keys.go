@@ -36,8 +36,14 @@ func (a *Adapter) ChecksKey(ctx context.Context) error {
 		_, err := a.modelIDs(ctx)
 		return err
 	}
-	_, err := a.fetch(ctx, a.service.keyPath, "key check")
-	return err
+	answer, err := a.fetch(ctx, a.service.keyPath, "key check")
+	if err != nil || a.service.keyRefusal == nil {
+		return err
+	}
+	if why := a.service.keyRefusal(http.StatusOK, answer); why != "" {
+		return fmt.Errorf("%w: %s", domain.ErrKeyRejected, why)
+	}
+	return nil
 }
 
 func (a *Adapter) ListsModel(ctx context.Context, id string) (bool, error) {
@@ -100,6 +106,8 @@ func (a *Adapter) fetch(ctx context.Context, path, what string) (_ []byte, err e
 	switch {
 	case res.StatusCode == http.StatusUnauthorized:
 		return nil, fmt.Errorf("%w (status %d)", domain.ErrKeyRejected, res.StatusCode)
+	case a.service.keyRefusal != nil && a.service.keyRefusal(res.StatusCode, nil) != "":
+		return nil, fmt.Errorf("%w: %s", domain.ErrKeyRejected, a.service.keyRefusal(res.StatusCode, nil))
 	case res.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("the %s request failed with status %d", what, res.StatusCode)
 	}

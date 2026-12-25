@@ -77,6 +77,7 @@ type apiUsage struct {
 	OutputTokensDetails struct {
 		ReasoningTokens int64 `json:"reasoning_tokens"`
 	} `json:"output_tokens_details"`
+	CostTicks   *float64 `json:"cost_in_usd_ticks"`
 	Cost        *float64 `json:"cost"`
 	IsBYOK      bool     `json:"is_byok"`
 	CostDetails struct {
@@ -110,7 +111,7 @@ var errRequestTimeout = errors.New("the request ran past its time limit")
 func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte, prompt domain.Usage, key apiKey, onText domain.OnText, t *timing) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
 	defer cancelAttempt(nil)
-	silence := wire.WatchSilence(cancelAttempt)
+	silence := wire.WatchSilence(a.service.silence, cancelAttempt)
 	defer silence.Stop()
 	httpReq, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, a.endpoint, bytes.NewReader(body))
 	if err != nil {
@@ -122,7 +123,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	res, err := a.client.Do(httpReq)
 	t.firstByte = time.Since(t.start)
 	if err != nil {
-		pe := interrupted(ctx, reqCtx, silence.Silent(), err)
+		pe := interrupted(ctx, reqCtx, silence, err)
 		return attemptResult{err: pe, retry: pe.Kind == domain.ErrorTransport}
 	}
 	hidden := a.keysBeside(key)
@@ -181,7 +182,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	case errors.Is(err, wire.ErrReplyTooLarge):
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	case err != nil:
-		return fail(interrupted(ctx, reqCtx, silence.Silent(), err))
+		return fail(interrupted(ctx, reqCtx, silence, err))
 	case asm.terminal == "" && sawDone:
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: "the stream ended with " + doneMarker + " before its response.completed event"})
 	case asm.terminal == "":
@@ -340,9 +341,12 @@ func (s *assembled) response(requestID string) (domain.Response, error) {
 	} else if refusal.Len() > 0 {
 		stop.Kind, stop.Detail = domain.StopRefused, refusal.String()
 	}
-	usage := s.usage()
-	for _, call := range web {
-		usage.CostMicroUSD += call.CostMicroUSD
+	usage, searchesIncluded := s.cost()
+	for i := range web {
+		if searchesIncluded {
+			web[i].CostMicroUSD = 0
+		}
+		usage.CostMicroUSD += web[i].CostMicroUSD
 	}
 	return domain.Response{Message: msg, Stop: stop, Usage: usage, ID: s.clean(s.result.ID), RequestID: requestID, Model: s.model, Web: web}, nil
 }
@@ -361,18 +365,23 @@ func (s *assembled) webCall(item outputItem) (domain.WebCall, bool) {
 }
 
 func (s *assembled) usage() domain.Usage {
+	usage, _ := s.cost()
+	return usage
+}
+
+func (s *assembled) cost() (usage domain.Usage, reported bool) {
 	pricing := s.facts(s.model, s.asked).pricing
 	if s.result == nil || s.result.Usage == nil {
-		return pricing.of(s.model, s.estimatedUsage())
+		return pricing.of(s.model, s.estimatedUsage()), false
 	}
 	counted := s.result.Usage.counted()
 	if s.service.reported != nil {
 		if usd, ok := s.service.reported(s.result.Usage); ok && amongPrices(usd, dearestAnswerUSD) {
 			counted.CostMicroUSD = wholeMicroUSD(math.Round(usd * microUSDPerUSD))
-			return counted
+			return counted, true
 		}
 	}
-	return pricing.of(s.model, counted)
+	return pricing.of(s.model, counted), false
 }
 
 func (u *apiUsage) counted() domain.Usage {
@@ -388,11 +397,11 @@ func (s *assembled) estimatedUsage() domain.Usage {
 	return u
 }
 
-func interrupted(ctx, reqCtx context.Context, idle bool, cause error) *domain.ProviderError {
+func interrupted(ctx, reqCtx context.Context, silence *wire.SilenceWatch, cause error) *domain.ProviderError {
 	pe := &domain.ProviderError{Kind: domain.ErrorTransport, Message: wire.ConnectionFailure(cause)}
 	switch {
-	case idle:
-		pe.Message = wire.Silence{}.Problem(cause)
+	case silence.Silent():
+		pe.Message = silence.Problem(cause)
 	case ctx.Err() != nil:
 		pe.Kind, pe.Message = domain.ErrorCancelled, "the request was cancelled"
 	case errors.Is(context.Cause(reqCtx), errRequestTimeout):

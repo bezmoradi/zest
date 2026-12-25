@@ -182,6 +182,8 @@ func (a *Adapter) statusError(res *http.Response, model, requestID string, hidde
 		pe.Kind, pe.Message = domain.ErrorMalformedStream, wire.UnexpectedStatus(res, hidden, a.sanitizer.Sanitize)
 	case status == http.StatusUnauthorized:
 		pe.Kind, pe.Message = domain.ErrorAuthentication, refusedKey
+	case named && kind == domain.ErrorAuthentication:
+		pe.Kind, pe.Message = kind, refusedKey
 	case named && kind != domain.ErrorBilling:
 		pe.Kind = kind
 		retry = pe.Unavailable()

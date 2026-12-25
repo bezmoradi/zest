@@ -3,6 +3,7 @@ package responses
 import (
 	"time"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -31,6 +32,7 @@ var OpenAI = &Service{
 		{ID: "gpt-6-luna", Name: "GPT-6 Luna", Strength: "The cheapest, for small tasks"},
 	},
 	keyPath:    modelsPath,
+	silence:    wire.SilenceLimit,
 	searchTool: webSearchName,
 	facts:      openAIFacts,
 	features:   openAIFeatures,

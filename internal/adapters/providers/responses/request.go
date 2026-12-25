@@ -70,6 +70,7 @@ type reasoning struct {
 
 type apiRequest struct {
 	Model           string     `json:"model"`
+	Instructions    string     `json:"instructions,omitzero"`
 	Input           []any      `json:"input"`
 	Tools           []any      `json:"tools,omitzero"`
 	ToolChoice      any        `json:"tool_choice,omitzero"`
@@ -148,7 +149,11 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 	if problem := domain.EffortProblem(req.Model, effort, opts.facts.efforts); problem != "" {
 		return nil, errors.New(problem)
 	}
-	input, err := s.convert(req.Model, req.System, req.Messages, opts)
+	system := req.System
+	if s.systemInstructions {
+		system = ""
+	}
+	input, err := s.convert(req.Model, system, req.Messages, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +166,9 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 		MaxOutputTokens: req.MaxOutputTokens,
 		Include:         []string{"reasoning.encrypted_content"},
 		Stream:          true,
+	}
+	if s.systemInstructions {
+		body.Instructions = req.System
 	}
 	if opts.facts.longest > 0 {
 		body.MaxOutputTokens = int(min(int64(req.MaxOutputTokens), opts.facts.longest))

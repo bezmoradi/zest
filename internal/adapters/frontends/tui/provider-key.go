@@ -105,6 +105,9 @@ func (f *keyField) passed(msg keyCheckedMsg) bool {
 	f.checking = false
 	if errors.Is(msg.err, ErrKeyRejected) {
 		f.problem = fmt.Sprintf(keyFieldRefused, f.label)
+		if why, said := strings.CutPrefix(msg.err.Error(), ErrKeyRejected.Error()+": "); said {
+			f.problem += ": " + f.clean.Sanitize(why)
+		}
 		return false
 	}
 	return true

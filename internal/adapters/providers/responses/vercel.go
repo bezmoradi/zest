@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -21,6 +22,7 @@ var Vercel = &Service{
 	Images:         gatewayImages,
 	Models:         gatewayModels("spacexai/grok-4.7"),
 	keyPath:        "/credits",
+	silence:        wire.SilenceLimit,
 	searchTool:     webSearchName,
 	readModels:     vercelModels,
 	features:       vercelFeatures,

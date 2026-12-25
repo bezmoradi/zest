@@ -1,0 +1,150 @@
+package responses
+
+import (
+	"encoding/json/v2"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+const (
+	grokSearchMicroUSD = 5_000
+	ticksPerUSD        = 10_000_000_000
+	grokPriceUnit      = 100
+	grokSilence        = 10 * time.Minute
+)
+
+var grokEfforts = []string{"low", "medium", "high", "xhigh"}
+
+var Grok = &Service{
+	Name:           "grok",
+	Label:          "Grok (xAI)",
+	DefaultBaseURL: "https://api.grok.com/v1",
+	DefaultModel:   "grok-4.7",
+	APIKeyEnv:      "XAI_API_KEY",
+	Efforts:        grokEfforts,
+	Images:         OpenAI.Images,
+	Models: []ModelChoice{
+		{ID: "grok-4.7", Name: "Grok 4.7", Strength: "The most capable"},
+		{ID: "grok-4.6", Name: "Grok 4.6", Strength: "Very capable"},
+		{ID: "grok-4.5", Name: "Grok 4.5", Strength: "Capable"},
+		{ID: "grok-4.3", Name: "Grok 4.3", Strength: "The cheapest, for small tasks"},
+	},
+	keyPath:            "/api-key",
+	searchTool:         webSearchName,
+	systemInstructions: true,
+	silence:            grokSilence,
+	readModels:         grokModels,
+	cacheFields:        grokCache,
+	reported:           grokCost,
+	failureKind:        grokFailure,
+	keyRefusal:         grokKeyRefusal,
+}
+
+func grokCache(_, conversation string) cacheFields {
+	return cacheFields{PromptCacheKey: conversation}
+}
+
+func grokCost(u *apiUsage) (float64, bool) {
+	if u.CostTicks == nil {
+		return 0, false
+	}
+	return *u.CostTicks / ticksPerUSD, true
+}
+
+func grokFailure(e apiError) (domain.ErrorKind, bool) {
+	if strings.Contains(strings.ToLower(e.Message), "incorrect api key") {
+		return domain.ErrorAuthentication, true
+	}
+	return domain.ErrorRateLimit, e.Code == "slow_down"
+}
+
+func grokKeyRefusal(status int, answer []byte) string {
+	if status == http.StatusBadRequest {
+		return "xAI doesn't know it"
+	}
+	if status != http.StatusOK {
+		return ""
+	}
+	var key struct {
+		TeamBlocked bool `json:"team_blocked"`
+		Blocked     bool `json:"api_key_blocked"`
+		Disabled    bool `json:"api_key_disabled"`
+	}
+	if json.Unmarshal(answer, &key) != nil {
+		return ""
+	}
+	switch {
+	case key.TeamBlocked:
+		return "xAI has blocked the team it belongs to"
+	case key.Blocked:
+		return "xAI has blocked it"
+	case key.Disabled:
+		return "it is disabled in xAI's console"
+	}
+	return ""
+}
+
+type grokModel struct {
+	ID        string   `json:"id"`
+	Aliases   []string `json:"aliases"`
+	Context   int64    `json:"context_length"`
+	LongFrom  int64    `json:"long_context_threshold"`
+	Input     *int64   `json:"prompt_text_token_price"`
+	CacheRead *int64   `json:"cached_prompt_text_token_price"`
+	Output    *int64   `json:"completion_text_token_price"`
+	Can       struct {
+		Efforts []string `json:"reasoning_effort"`
+	} `json:"capabilities"`
+}
+
+func grokPrice(m grokModel) (price, bool) {
+	cached := m.Input
+	if m.CacheRead != nil {
+		cached = m.CacheRead
+	}
+	for _, listed := range []*int64{m.Input, m.Output, cached} {
+		if *listed < 0 || *listed > dearestTokenUSD*microUSDPerUSD*tokensPerPrice/grokPriceUnit {
+			return price{}, false
+		}
+	}
+	return price{input: *m.Input * grokPriceUnit, written: *m.Input * grokPriceUnit, cached: *cached * grokPriceUnit, output: *m.Output * grokPriceUnit}, true
+}
+
+func grokModels(list []byte) ([]Model, error) {
+	var answer struct {
+		Data []grokModel `json:"data"`
+	}
+	if err := json.Unmarshal(list, &answer); err != nil {
+		return nil, err
+	}
+	if answer.Data == nil {
+		return nil, errNoDataList
+	}
+	var models []Model
+	for _, m := range answer.Data {
+		if m.Input == nil || m.Output == nil {
+			continue
+		}
+		p, known := grokPrice(m)
+		window := m.Context
+		if m.LongFrom > 0 {
+			window = min(window, m.LongFrom-1)
+		}
+		for _, id := range append([]string{m.ID}, m.Aliases...) {
+			models = append(models, Model{
+				ID:      id,
+				window:  window,
+				efforts: effortsAmong(grokEfforts, m.Can.Efforts),
+				tools:   true,
+				vision:  true,
+				search:  true,
+				noGIF:   true,
+				pricing: pricing{known: known, price: p, searchMicroUSD: grokSearchMicroUSD},
+			})
+		}
+	}
+	return models, nil
+}

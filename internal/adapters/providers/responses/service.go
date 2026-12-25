@@ -1,6 +1,8 @@
 package responses
 
 import (
+	"time"
+
 	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -18,12 +20,16 @@ type Service struct {
 
 	keyPath     string
 	searchTool  string
+	silence     time.Duration
 	facts       func(model string) Model
 	readModels  func(list []byte) ([]Model, error)
 	features    func(model string) []string
 	cacheFields func(model, session string) cacheFields
 	reported    func(u *apiUsage) (usd float64, ok bool)
 	failureKind func(e apiError) (domain.ErrorKind, bool)
+	keyRefusal  func(status int, answer []byte) string
+
+	systemInstructions bool
 }
 
 type ModelChoice struct {

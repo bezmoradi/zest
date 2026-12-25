@@ -60,6 +60,7 @@ var providerWirings = map[string]providerWiring{
 	responses.OpenAI.Name:     serviceWiring(responses.OpenAI, "openai-api-key"),
 	responses.OpenRouter.Name: serviceWiring(responses.OpenRouter, "openrouter-api-key"),
 	responses.Vercel.Name:     serviceWiring(responses.Vercel, "vercel-api-key"),
+	responses.Grok.Name:       serviceWiring(responses.Grok, "grok-api-key"),
 	gemini.Name:               {label: "Google Gemini", decode: providerFacts(gemini.DecodeSettings, gemini.DefaultModel), build: newGemini, keyEnv: gemini.APIKeyEnv, keyFile: "gemini-api-key", baseURL: gemini.DefaultBaseURL, efforts: gemini.EffortsOf, longest: gemini.MaxOutputTokens, models: geminiModels, images: gemini.ImageLimits},
 }
 

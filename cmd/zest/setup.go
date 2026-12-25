@@ -256,7 +256,10 @@ func checkTypedKey(ctx context.Context, cfg configs.Config, value string) (err e
 	err = provider.ChecksKey(ctx)
 	switch {
 	case errors.Is(err, conversation.ErrKeyRejected):
-		return fmt.Errorf("%w: %w", tui.ErrKeyRejected, err)
+		if why, said := strings.CutPrefix(err.Error(), conversation.ErrKeyRejected.Error()+": "); said {
+			return fmt.Errorf("%w: %s", tui.ErrKeyRejected, why)
+		}
+		return tui.ErrKeyRejected
 	case errors.Is(err, context.DeadlineExceeded):
 		return errors.New("the model list request timed out")
 	}

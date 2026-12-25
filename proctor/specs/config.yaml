@@ -339,7 +339,7 @@ scenarios:
         expect:
           equal:
             $.exit_code: 0
-            $.stdout_text: "config file:           ${state}/cfg/c07-${run.id}/other.toml\nconfig folder:         ${state}/cfg/c07-${run.id}\nkey file (anthropic):  ${state}/cfg/c07-${run.id}/api-key\nkey file (gemini):     ${state}/cfg/c07-${run.id}/gemini-api-key\nkey file (openai):     ${state}/cfg/c07-${run.id}/openai-api-key\nkey file (openrouter): ${state}/cfg/c07-${run.id}/openrouter-api-key\nkey file (vercel):     ${state}/cfg/c07-${run.id}/vercel-api-key\nthemes:                ${state}/cfg/c07-${run.id}/themes\nstate folder:          ${state}/cfg/c07-${run.id}\nsessions:              ${state}/cfg/c07-${run.id}/sessions\nlogs:                  ${state}/cfg/c07-${run.id}/logs\n"
+            $.stdout_text: "config file:           ${state}/cfg/c07-${run.id}/other.toml\nconfig folder:         ${state}/cfg/c07-${run.id}\nkey file (anthropic):  ${state}/cfg/c07-${run.id}/api-key\nkey file (gemini):     ${state}/cfg/c07-${run.id}/gemini-api-key\nkey file (grok):       ${state}/cfg/c07-${run.id}/grok-api-key\nkey file (openai):     ${state}/cfg/c07-${run.id}/openai-api-key\nkey file (openrouter): ${state}/cfg/c07-${run.id}/openrouter-api-key\nkey file (vercel):     ${state}/cfg/c07-${run.id}/vercel-api-key\nthemes:                ${state}/cfg/c07-${run.id}/themes\nstate folder:          ${state}/cfg/c07-${run.id}\nsessions:              ${state}/cfg/c07-${run.id}/sessions\nlogs:                  ${state}/cfg/c07-${run.id}/logs\n"
       - id: mark-missing
         do: anthropic.received
         with: { text_contains: "${run.id}" }
