@@ -20,94 +20,75 @@ import (
 	"time"
 )
 
+type repoCheck struct {
+	name     string
+	operands string
+	count    int
+	run      func(operands []string) ([]string, error)
+}
+
+var repoChecks = []repoCheck{
+	{"comments", "<root> < file-list", 1, func(operands []string) ([]string, error) { return checkComments(operands[0], os.Stdin) }},
+	{"tags", "<dir>", 1, onPath(checkTags)},
+	{"pins", "<root>", 1, onPath(checkPins)},
+	{"required", "<root>", 1, onPath(checkRequired)},
+	{"timing", "<root>", 1, onPath(checkTiming)},
+	{"changelog", "<root>", 1, onPath(checkChangelog)},
+	{"instructions", "<root> <max-bytes>", 2, instructionsWithin},
+	{"settings", "<root>", 1, onPath(checkSettings)},
+	{"schemas", "<root>", 1, onPath(checkSchemas)},
+	{"wasm", "<dir>", 1, onPath(checkWasm)},
+}
+
+func onPath(check func(path string) ([]string, error)) func([]string) ([]string, error) {
+	return func(operands []string) ([]string, error) { return check(operands[0]) }
+}
+
+func instructionsWithin(operands []string) ([]string, error) {
+	limit, err := strconv.Atoi(operands[1])
+	if err != nil || limit <= 0 {
+		return nil, fmt.Errorf("instructions: max-bytes %q isn't a positive whole number", operands[1])
+	}
+	return checkInstructions(operands[0], limit)
+}
+
+func (c repoCheck) usage() string {
+	return "repocheck " + c.name + " " + c.operands
+}
+
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Fprintln(os.Stderr, "usage: repocheck comments <root> < file-list | repocheck tags <dir> | repocheck pins <root> | repocheck required <root> | repocheck timing <root> | repocheck changelog <root> | repocheck instructions <root> <max-bytes> | repocheck settings <root> | repocheck schemas <root> | repocheck wasm <dir>")
-		os.Exit(2)
+		var usages []string
+		for _, c := range repoChecks {
+			usages = append(usages, c.usage())
+		}
+		refuse("usage: " + strings.Join(usages, " | "))
 	}
-	var problems []string
-	var err error
-	switch os.Args[1] {
-	case "comments":
-		if len(os.Args) != 3 {
-			fmt.Fprintln(os.Stderr, "usage: repocheck comments <root> < file-list")
-			os.Exit(2)
-		}
-		problems, err = checkComments(os.Args[2], os.Stdin)
-	case "tags":
-		if len(os.Args) != 3 {
-			fmt.Fprintln(os.Stderr, "usage: repocheck tags <dir>")
-			os.Exit(2)
-		}
-		problems, err = checkTags(os.Args[2])
-	case "pins":
-		if len(os.Args) != 3 {
-			fmt.Fprintln(os.Stderr, "usage: repocheck pins <root>")
-			os.Exit(2)
-		}
-		problems, err = checkPins(os.Args[2])
-	case "required":
-		if len(os.Args) != 3 {
-			fmt.Fprintln(os.Stderr, "usage: repocheck required <root>")
-			os.Exit(2)
-		}
-		problems, err = checkRequired(os.Args[2])
-	case "timing":
-		if len(os.Args) != 3 {
-			fmt.Fprintln(os.Stderr, "usage: repocheck timing <root>")
-			os.Exit(2)
-		}
-		problems, err = checkTiming(os.Args[2])
-	case "changelog":
-		if len(os.Args) != 3 {
-			fmt.Fprintln(os.Stderr, "usage: repocheck changelog <root>")
-			os.Exit(2)
-		}
-		problems, err = checkChangelog(os.Args[2])
-	case "settings":
-		if len(os.Args) != 3 {
-			fmt.Fprintln(os.Stderr, "usage: repocheck settings <root>")
-			os.Exit(2)
-		}
-		problems, err = checkSettings(os.Args[2])
-	case "schemas":
-		if len(os.Args) != 3 {
-			fmt.Fprintln(os.Stderr, "usage: repocheck schemas <root>")
-			os.Exit(2)
-		}
-		problems, err = checkSchemas(os.Args[2])
-	case "wasm":
-		if len(os.Args) != 3 {
-			fmt.Fprintln(os.Stderr, "usage: repocheck wasm <dir>")
-			os.Exit(2)
-		}
-		problems, err = checkWasm(os.Args[2])
-	case "instructions":
-		if len(os.Args) != 4 {
-			fmt.Fprintln(os.Stderr, "usage: repocheck instructions <root> <max-bytes>")
-			os.Exit(2)
-		}
-		max, convErr := strconv.Atoi(os.Args[3])
-		if convErr != nil || max <= 0 {
-			fmt.Fprintf(os.Stderr, "repocheck instructions: max-bytes %q isn't a positive whole number\n", os.Args[3])
-			os.Exit(2)
-		}
-		problems, err = checkInstructions(os.Args[2], max)
-	default:
-		fmt.Fprintf(os.Stderr, "repocheck: unknown check %q\n", os.Args[1])
-		os.Exit(2)
+	name, operands := os.Args[1], os.Args[2:]
+	at := slices.IndexFunc(repoChecks, func(c repoCheck) bool { return c.name == name })
+	if at < 0 {
+		refuse(fmt.Sprintf("repocheck: unknown check %q", name))
 	}
+	check := repoChecks[at]
+	if len(operands) != check.count {
+		refuse("usage: " + check.usage())
+	}
+	problems, err := check.run(operands)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "repocheck: %v\n", err)
-		os.Exit(2)
+		refuse(fmt.Sprintf("repocheck: %v", err))
 	}
 	for _, p := range problems {
 		fmt.Println(p)
 	}
 	if len(problems) > 0 {
-		fmt.Fprintf(os.Stderr, "repocheck %s: %d problem(s)\n", os.Args[1], len(problems))
+		fmt.Fprintf(os.Stderr, "repocheck %s: %d problem(s)\n", name, len(problems))
 		os.Exit(1)
 	}
+}
+
+func refuse(message string) {
+	fmt.Fprintln(os.Stderr, message)
+	os.Exit(2)
 }
 
 func checkComments(root string, list io.Reader) ([]string, error) {

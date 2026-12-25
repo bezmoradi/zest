@@ -67,9 +67,8 @@ func (a *ChatGPT) Describe() string {
 }
 
 type ChatGPTStatus struct {
-	Email      string
-	SignedIn   bool
-	Registered bool
+	Email    string
+	SignedIn bool
 }
 
 func (a *ChatGPT) Status() (ChatGPTStatus, error) {
@@ -77,8 +76,7 @@ func (a *ChatGPT) Status() (ChatGPTStatus, error) {
 	if err != nil {
 		return ChatGPTStatus{}, err
 	}
-	known := l.registered(a.issuer)
-	return ChatGPTStatus{Email: l.Email, SignedIn: known && l.signedIn(), Registered: known}, nil
+	return ChatGPTStatus{Email: l.Email, SignedIn: l.registered(a.issuer) && l.signedIn()}, nil
 }
 
 func (a *ChatGPT) Tokens() ([]string, error) {

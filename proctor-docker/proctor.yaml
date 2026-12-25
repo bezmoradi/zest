@@ -429,7 +429,6 @@ drivers:
             ZEST_TTY: "${instance.dir}/run/bin/zest-tty"
             ZEST_BIN_DIR: "${instance.dir}/bin"
   anthropic: { official: fake, policy: { mode: http, file: environments/sims/anthropic.yaml } }
-  github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }
 relations:
   - act: { driver: zest, target: model }

@@ -98,8 +98,6 @@ func answer() envelope {
 	switch variant {
 	case "unknown-kind":
 		d.Kinds = map[string]any{"prompt_check": map[string]any{"x": 1}, "command_check": empty}
-	case "all-kinds":
-		d.Kinds = map[string]any{"output_filter": sources{Sources: []string{"command"}}, "command_check": empty, "edit_check": empty, "tool": toolList(1, 10, 10)}
 	case "min99":
 		d.MinRevision = 99
 	case "built-missing":
