@@ -23,7 +23,7 @@ func estimatePrompt(req domain.Request, extra []inputMessage, body []byte) (doma
 	cached, from, size := int64(0), start+1, len(body)
 	if m := req.Measured; m.Model == req.Model && m.Tokens >= cacheMinTokens && time.Since(m.At) < cacheLifetime && m.Messages >= from && m.Messages <= len(req.Messages) {
 		cached, from = m.Tokens, m.Messages
-		items, err := convert("", req.Messages[from:], len(extra))
+		items, err := convert("", req.Messages[from:], bodyOptions{extra: extra})
 		if err != nil {
 			return domain.Usage{}, err
 		}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -49,6 +50,7 @@ type Adapter struct {
 	sanitizer contracts.Sanitizer
 	hideKeys  func(text string) string
 	custom    bool
+	refused   sync.Map
 }
 
 var _ ports.Provider = (*Adapter)(nil)
@@ -138,19 +140,10 @@ func (a *Adapter) SetEffort(level string) error {
 }
 
 func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.OnText) (domain.Response, error) {
-	body, err := buildBody(req, a.Effort(), nil, false)
-	if err != nil {
-		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
-	}
-	prompt, err := estimatePrompt(req, nil, body)
-	if err != nil {
-		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "estimating the request: " + err.Error()}
-	}
-	r, err := a.send(ctx, req, body, prompt, onText)
+	resp, err := a.exchange(ctx, req, bodyOptions{}, onText)
 	if err != nil {
 		return domain.Response{}, err
 	}
-	resp := r.resp
 	if !a.tuning.Load().AutoCompactOff {
 		resp.CompactAt = int64(a.tuning.Load().CompactAt)
 		if fits := contextWindow - int64(req.MaxOutputTokens); fits > 0 {
@@ -162,19 +155,10 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 
 func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string) (domain.Response, error) {
 	extra := []inputMessage{{Role: "user", Content: wire.SummaryInstructions(compactTask, focus, compactClosing)}}
-	body, err := buildBody(req, a.Effort(), extra, true)
-	if err != nil {
-		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the compaction request: " + err.Error()}
-	}
-	prompt, err := estimatePrompt(req, extra, body)
-	if err != nil {
-		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "estimating the compaction request: " + err.Error()}
-	}
-	r, err := a.send(ctx, req, body, prompt, nil)
+	resp, err := a.exchange(ctx, req, bodyOptions{extra: extra, summarize: true}, nil)
 	if err != nil {
 		return domain.Response{}, err
 	}
-	resp := r.resp
 	summary := strings.TrimSpace(resp.Message.Text())
 	if resp.Stop.Kind != domain.StopFinished || summary == "" {
 		resp.Stop = domain.StopReason{Kind: domain.StopCompactionFailed, Raw: resp.Stop.Raw, Detail: "the model wrote no summary"}

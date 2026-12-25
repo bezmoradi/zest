@@ -1,0 +1,79 @@
+package openai
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+const (
+	featureBreakpoint = "prompt_cache_breakpoint"
+)
+
+var features = []string{featureBreakpoint}
+
+type bodyOptions struct {
+	effort    string
+	extra     []inputMessage
+	summarize bool
+	features  map[string]bool
+}
+
+func (a *Adapter) usable(model string) map[string]bool {
+	usable := map[string]bool{}
+	if _, known := priceOf(model); !known {
+		return usable
+	}
+	for _, feature := range features {
+		_, refused := a.refused.Load(feature)
+		usable[feature] = !refused
+	}
+	return usable
+}
+
+func (a *Adapter) exchange(ctx context.Context, req domain.Request, opts bodyOptions, onText domain.OnText) (domain.Response, error) {
+	opts.effort, opts.features = a.Effort(), a.usable(req.Model)
+	var without []string
+	for {
+		body, err := buildBody(req, opts)
+		if err != nil {
+			return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
+		}
+		prompt, err := estimatePrompt(req, opts.extra, body)
+		if err != nil {
+			return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "estimating the request: " + err.Error()}
+		}
+		r, err := a.send(ctx, req, body, prompt, onText)
+		if err == nil {
+			for _, feature := range without {
+				a.refused.Store(feature, true)
+			}
+			return r.resp, nil
+		}
+		feature, pe := refusedFeature(err, body)
+		if feature == "" {
+			return domain.Response{}, err
+		}
+		opts.features[feature] = false
+		without = append(without, feature)
+		a.trace(req.Trace, "decision", "decision", "send again without "+feature, "reason", "the API endpoint refused it", "status", pe.Status)
+		a.logger.Warn(ctx, "the API endpoint refused a request feature; sending the request again without", "feature", feature, "status", pe.Status, "request_id", pe.RequestID)
+	}
+}
+
+func refusedFeature(err error, body []byte) (string, *domain.ProviderError) {
+	var pe *domain.ProviderError
+	if !errors.As(err, &pe) || pe.Status != http.StatusBadRequest || pe.Kind != domain.ErrorInvalidRequest {
+		return "", nil
+	}
+	for _, feature := range features {
+		if strings.Contains(strings.ToLower(pe.Message), feature) && bytes.Contains(body, []byte(`"`+feature+`"`)) {
+			return feature, pe
+		}
+	}
+	return "", nil
+}

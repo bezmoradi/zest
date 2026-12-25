@@ -31,6 +31,12 @@ type contentPart struct {
 	Text     string `json:"text,omitzero"`
 	ImageURL string `json:"image_url,omitzero"`
 	Detail   string `json:"detail,omitzero"`
+
+	PromptCacheBreakpoint *cacheBreakpoint `json:"prompt_cache_breakpoint,omitzero"`
+}
+
+type cacheBreakpoint struct {
+	Mode string `json:"mode"`
 }
 
 type functionCall struct {
@@ -85,18 +91,18 @@ type webSearchTool struct {
 	Type string `json:"type"`
 }
 
-func buildBody(req domain.Request, effort string, extra []inputMessage, summarize bool) ([]byte, error) {
+func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	if req.Model == "" {
 		return nil, errors.New("no model given")
 	}
 	if req.MaxOutputTokens <= 0 {
 		return nil, errors.New("the output token limit must be positive")
 	}
-	input, err := convert(req.System, req.Messages, len(extra))
+	input, err := convert(req.System, req.Messages, opts)
 	if err != nil {
 		return nil, err
 	}
-	for _, message := range extra {
+	for _, message := range opts.extra {
 		input = append(input, message)
 	}
 	body := apiRequest{
@@ -106,8 +112,8 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, summariz
 		Include:         []string{"reasoning.encrypted_content"},
 		Stream:          true,
 	}
-	if effort != "" {
-		body.Reasoning = &reasoning{Effort: effort}
+	if opts.effort != "" {
+		body.Reasoning = &reasoning{Effort: opts.effort}
 	}
 	if len(req.Tools) > 0 {
 		body.Tools = make([]any, 0, len(req.Tools)+1)
@@ -121,7 +127,7 @@ func buildBody(req domain.Request, effort string, extra []inputMessage, summariz
 		if req.WebNow() {
 			body.Tools = append(body.Tools, webSearchTool{Type: webSearchName})
 		}
-		if req.NoToolUse || summarize {
+		if req.NoToolUse || opts.summarize {
 			body.ToolChoice = "none"
 		}
 	}
@@ -150,12 +156,19 @@ func summaryOf(m domain.Message) (string, bool) {
 	return "", false
 }
 
-func convert(system string, messages []domain.Message, extra int) ([]any, error) {
+func systemContent(system string, opts bodyOptions) any {
+	if !opts.features[featureBreakpoint] {
+		return system
+	}
+	return []contentPart{{Type: "input_text", Text: system, PromptCacheBreakpoint: &cacheBreakpoint{Mode: "explicit"}}}
+}
+
+func convert(system string, messages []domain.Message, opts bodyOptions) ([]any, error) {
 	start, summary := lastSummary(messages)
 	messages = messages[start+1:]
-	out := make([]any, 0, len(messages)+2+extra)
+	out := make([]any, 0, len(messages)+2+len(opts.extra))
 	if system != "" {
-		out = append(out, inputMessage{Role: "developer", Content: system})
+		out = append(out, inputMessage{Role: "developer", Content: systemContent(system, opts)})
 	}
 	if start >= 0 {
 		out = append(out, inputMessage{Role: "user", Content: summaryLead + summary})
