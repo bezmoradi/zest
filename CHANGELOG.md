@@ -185,6 +185,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - [`/undo`](docs/reference/commands.md#undo) no longer forgets a task when you look while its changes are away, as after `git stash` or on another branch: once they are back, it offers the task again. While they are away, it says so; before, it said that it can't take the task back.
 - The `Continue:` line that Zest prints when it ends holds the `--config` you started it with; before, resuming with it used the standard config file, without your other file's deny rules.
 - Turning web search on in a session that started without it no longer says that it applies from the next prompt: only that it is saved, and that this session goes on without it.
+- Under autopilot, a `mv` that asks, such as a rename in a loop, says that it moves the path; before, the prompt said that it deletes it ([autopilot.md](docs/reference/autopilot.md#deleting-outside-the-project)).
 - A session that starts in [read-only mode](docs/reference/commands.md#read-only-mode) says that your `before_tool` guards are off, as `/read-only on` does.
 - A [hook](docs/reference/hooks.md#before-a-hook-runs) whose `tools` hold a pattern, such as `Bash|Write`, gets a warning at the start and in `zest config check`, since it never matches; before, such a guard did nothing without a word.
 - A notice about [telemetry](docs/reference/telemetry.md) that got no answer says `nothing answered in time`, or that the collector closed the connection; before, it blamed HTTP 429, 502, 503 or 504, which nobody had sent.

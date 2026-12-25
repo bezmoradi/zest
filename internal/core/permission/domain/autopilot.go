@@ -301,6 +301,10 @@ func (s Spot) commandHold(name string, call Call) string {
 		return ddHold(call)
 	case writesFiles(name):
 		deleted, deletes := s.deletedBy(name, args, call)
+		worded := func(hold string) string { return hold }
+		if name == "mv" {
+			worded = asMove
+		}
 		if fed && deletes {
 			hold, judged := "", false
 			if name == "mv" {
@@ -308,14 +312,14 @@ func (s Spot) commandHold(name string, call Call) string {
 			}
 			switch {
 			case !judged:
-				return HoldOn(HoldDeleteInput, call.shown(words))
+				return worded(HoldOn(HoldDeleteInput, call.shown(words)))
 			case hold != "":
 				return hold
 			}
 			deleted = nil
 		}
 		if hold := s.deletes(deleted, call, nil); hold != "" {
-			return hold
+			return worded(hold)
 		}
 		if name == "rsync" {
 			if hold := s.syncedHold(args, call); hold != "" {

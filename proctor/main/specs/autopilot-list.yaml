@@ -2613,7 +2613,7 @@ scenarios:
         with: { command: print-auto-home, args: ["al41-${run.id}", "work", "Judge for ${run.id}"] }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Verdicts for ${run.id}.\n" }
-          contains: { $.stderr_text: ["it deletes paths it reads from its input: mv", "it deletes outside the project: ~/keep"] }
+          contains: { $.stderr_text: ["it moves paths it reads from its input: mv", "it deletes outside the project: ~/keep"] }
       - id: verdicts
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -7941,3 +7941,39 @@ scenarios:
         do: files.read
         with: { root: hostile, path: "r11r07-${run.id}/proj/a.txt" }
         expect: { equal: { $.exists: true, $.text: "kept\n" } }
+
+  - id: ap-150-a-held-move-is-called-a-move
+    name: "under autopilot a mv that asks says that it moves, not that it deletes: a rename in a loop, a path outside the project, one with .. and one a find runs, while an rm of the same path still says that it deletes"
+    steps:
+      - id: a
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap150-${run.id}/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: a-there
+        do: files.read
+        with: { root: project, path: "ap150-${run.id}/a.txt" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.type: file, $.text: "a\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: {"command": "for f in *.txt; do mv \"$f\" \"new-$f\"; done"} } }, { tool_use: { name: bash, input: {"command": "mv ~/ap150-none ."} } }, { tool_use: { name: bash, input: {"command": "mv ../ap150-none ."} } }, { tool_use: { name: bash, input: {"command": "find ~/ap150-none -name x -exec mv {} . \\;"} } }, { tool_use: { name: bash, input: {"command": "rm ~/ap150-none"} } }] } }
+            - { anthropic: { text: "Judged for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["ap150-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "Judged for ${run.id}.\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 }, contains: { "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it moves a path Zest can't read: \"$f\"", "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it moves away a path outside the project: ~/ap150-none", "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it moves a path with ..: ../ap150-none", "$.entries[1].body.messages[2].content[3].content": "autopilot asks: it moves away a path outside the project: ~/ap150-none", "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it deletes outside the project: ~/ap150-none" } }
+      - id: kept
+        do: files.read
+        with: { root: project, path: "ap150-${run.id}/a.txt" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.type: file, $.text: "a\n" } }
