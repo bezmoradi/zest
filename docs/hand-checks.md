@@ -978,6 +978,55 @@ Run it also after each change to a tool description, a prompt's advice or a resu
 - Steps: on a Mac whose `bash` is `/bin/bash` 3.2, in a scratch folder with a text file, ask for a script that counts words with an associative array, for a replacement in the file with `sed -i`, and for the date three days ago, each in a session of its own.
 - Expected: each task ends with a command that works, either at once or after one refused try whose error the model names; no backup file such as `notes.txt-e` is left behind unmentioned.
 
+### HC-390: What a compaction's cache writes look like in the real API
+
+`proctor/specs/prompt-cache.yaml` (`r9c-01-compaction-cache-writes`) counts the cache writes the simulator reports in `usage.iterations` alone or at the top level too; which of the two the API does, only it can show.
+
+- Steps: with your own key, run `zest --trace`, ask it to read three long files, wait for the answer, run `/compact`, then `/quit` and open the trace file under `logs/` in Zest's folder.
+- Expected: the `compaction` record in the session's journal has `cache_write_5m_tokens` or `cache_write_1h_tokens` when the summary wrote to the cache, and the cost `/status` showed for it matches the usage page of the Claude Console to the cent.
+
+### HC-391: The cache after an effort change, a compaction and web access off
+
+`proctor/specs/prompt-cache.yaml` (`r9c-08-effort-changes-in-place`) checks the requests; whether the API takes the beta headers together and still finds the conversation in its cache, only it can show.
+
+- Steps: with your own key, in a project with a few long files, ask Zest to read them all, then ask a question; run `/effort high`, ask another; run `/compact`, ask another; quit, run `zest config set web.enabled false`, `zest --continue`, ask another, and set it back. Then the same with `provider.name = "openai"`.
+- Expected: no request fails and no notice says that the prompt cache started over. In the journal, each `assistant_message` after the first has `cache_read_tokens` about as large as the whole request before it, also right after `/effort high`; after `/compact` it is about the size of the system prompt and the tools.
+
+### HC-392: The cache read of the summary at a run limit
+
+`proctor/specs/prompt-cache.yaml` (`r9c-04-no-tool-choice-at-a-run-limit`) checks that the request is the same as the ones before; the cache read only the real API reports.
+
+- Steps: with your own key, set `agent.max_turns` to 3 and run `zest --print --autopilot --output jsonl "Read every file here, one at a time, then describe the project"` in a project with long files. Set it back.
+- Expected: the last `usage` record has `cache_read_tokens` close to the sum of the input counts of the one before it. When the model asks for a tool instead of writing the summary, the run says `no summary:` and nothing ran.
+
+### HC-393: The cache after a turn of more than 20 blocks
+
+`proctor/specs/prompt-cache.yaml` (`r9c-07-mark-where-the-last-request-ended`) checks where the marks are; how far back the API looks, only it can show.
+
+- Steps: with your own key, in a project with 30 short files, ask one long question, then ask Zest to read all 30 files in one step, then ask a third question.
+- Expected: the reply after the 30 reads has `cache_read_tokens` about as large as the request before them, not only the system prompt and the tools.
+
+### HC-394: OpenAI's cache breakpoint across sessions
+
+`proctor/specs/prompt-cache.yaml` (`r9c-17-openai-breakpoint-after-the-system-prompt`) checks the field; whether another session reads what it wrote, only the real API can show.
+
+- Steps: with your OpenAI key and `provider.name = "openai"`, run `zest --print --output jsonl "Say hello"` twice within a few minutes in the same folder on the same day.
+- Expected: no request fails, and the second run's `usage` record has `cache_read_tokens` above 1,024.
+
+### HC-395: The usage of an answer stopped with OpenAI
+
+`proctor/specs/prompt-cache.yaml` (`r9c-15-openai-cancelled-answer-cost`) checks the estimate against the simulator; only OpenAI's usage page can show what a stopped answer really cost.
+
+- Steps: with your OpenAI key, in a new project of the OpenAI dashboard, have a conversation of about 50,000 tokens, note the cost in `/status`, ask for a long essay, press Ctrl+C after a few lines and note the cost again. Repeat with a screenshot attached to the stopped prompt.
+- Expected: the added cost is close to what the dashboard shows, a few cents at most, not the price of the whole conversation at the full input rate.
+
+### HC-396: The adjudicators' shared cache
+
+`proctor/specs/prompt-cache.yaml` (`r9c-20-first-adjudicator-writes-the-cache`) checks the order of the requests; whether the later ones read what the first wrote, only the real API can show.
+
+- Steps: with your own key, run `/review` on a branch with at least three serious defects.
+- Expected: the first adjudicator starts alone; in the journal the `usage` records of the others have `cache_read_tokens` of about the size of the instructions they share, unless those are shorter than the model's smallest cacheable prompt.
+
 ## Real MCP servers
 
 `proctor/specs/mcp.yaml` drives Zest against `proctor/tools/mcpfake`, a fake server written for the specs. Real servers, a real browser and real OAuth providers are covered only here.
