@@ -1835,6 +1835,146 @@ scenarios:
         with: { root: state, path: "keys/cs106-${run.id}/config.toml" }
         expect: { contains: { $.text: ["max_turns = 5", "name = \"openai\""] }, excludes: { $.text: "haiku" } }
 
+  - id: cs-107-a-model-of-another-provider-is-named
+    name: "zest config set provider.name, zest config unset provider.name and zest config set model.id write only the key they name, and warn when model.id is a built-in model of another provider, naming that provider and the command that corrects it, as zest config check then does; with Ollama, which has no default model, the command sets one; a name no built-in list holds, or one that a provider with an open list can have, brings no warning"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/wx/cs107-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"claude-opus-5-6\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: provider
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "openai"], env: { ZEST_HOME: "${state}/wx/cs107-${run.id}" } }
+        expect:
+          contains: { $.stdout_text: "Set provider.name = \"openai\" in " }
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: model.id is \"claude-opus-5-6\", a model of Anthropic, but the provider is OpenAI; run zest config unset model.id to use OpenAI's default model\n" }
+      - id: only-the-named-key
+        do: files.read
+        with: { root: state, path: "wx/cs107-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[model]\nid = \"claude-opus-5-6\"\n\n[provider]\nname = \"openai\"\n" }
+      - id: check
+        do: zest.run
+        with: { command: wx-check, args: ["cs107-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["config.toml is valid.\n", "warning: model.id is \"claude-opus-5-6\", a model of Anthropic, but the provider is OpenAI; run zest config unset model.id to use OpenAI's default model\n"] }
+      - id: as-told
+        do: zest.run
+        with: { command: config-unset, args: ["model.id"], env: { ZEST_HOME: "${state}/wx/cs107-${run.id}" } }
+        expect:
+          contains: { $.stdout_text: "Removed model.id from " }
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: other-key
+        do: zest.run
+        with: { command: config-set, args: ["ui.verbosity", "normal"], env: { ZEST_HOME: "${state}/wx/cs107-${run.id}" } }
+        expect:
+          contains: { $.stdout_text: "Set ui.verbosity = \"normal\" in " }
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: own-model
+        do: zest.run
+        with: { command: config-set, args: ["model.id", "gpt-6.2-sol"], env: { ZEST_HOME: "${state}/wx/cs107-${run.id}" } }
+        expect:
+          contains: { $.stdout_text: "Set model.id = \"gpt-6.2-sol\" in " }
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: provider-unset
+        do: zest.run
+        with: { command: config-unset, args: ["provider.name"], env: { ZEST_HOME: "${state}/wx/cs107-${run.id}" } }
+        expect:
+          contains: { $.stdout_text: "Removed provider.name from " }
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: model.id is \"gpt-6.2-sol\", a model of OpenAI, but the provider is Anthropic; run zest config unset model.id to use Anthropic's default model\n" }
+      - id: model-of-another
+        do: zest.run
+        with: { command: config-set, args: ["model.id", "gemini-helium"], env: { ZEST_HOME: "${state}/wx/cs107-${run.id}" } }
+        expect:
+          contains: { $.stdout_text: "Set model.id = \"gemini-helium\" in " }
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: model.id is \"gemini-helium\", a model of Google Gemini, but the provider is Anthropic; run zest config unset model.id to use Anthropic's default model\n" }
+      - id: ollama
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "ollama"], env: { ZEST_HOME: "${state}/wx/cs107-${run.id}" } }
+        expect:
+          contains: { $.stdout_text: "Set provider.name = \"ollama\" in " }
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: model.id is \"gemini-helium\", a model of Google Gemini, but the provider is Ollama; run zest config set model.id <model> with a model that `ollama list` shows\n" }
+      - id: ollama-as-told
+        do: zest.run
+        with: { command: config-set, args: ["model.id", "qwen3:8b"], env: { ZEST_HOME: "${state}/wx/cs107-${run.id}" } }
+        expect:
+          contains: { $.stdout_text: "Set model.id = \"qwen3:8b\" in " }
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: gateway
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "openrouter"], env: { ZEST_HOME: "${state}/wx/cs107-${run.id}" } }
+        expect:
+          contains: { $.stdout_text: "Set provider.name = \"openrouter\" in " }
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: gateway-model
+        do: zest.run
+        with: { command: config-set, args: ["model.id", "anthropic/claude-opus-5.6"], env: { ZEST_HOME: "${state}/wx/cs107-${run.id}" } }
+        expect:
+          contains: { $.stdout_text: "Set model.id = \"anthropic/claude-opus-5.6\" in " }
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: other-gateway
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "vercel"], env: { ZEST_HOME: "${state}/wx/cs107-${run.id}" } }
+        expect:
+          contains: { $.stdout_text: "Set provider.name = \"vercel\" in " }
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: gateway-model-elsewhere
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "anthropic"], env: { ZEST_HOME: "${state}/wx/cs107-${run.id}" } }
+        expect:
+          contains: { $.stdout_text: "Set provider.name = \"anthropic\" in " }
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: model.id is \"anthropic/claude-opus-5.6\", a model of OpenRouter and Vercel AI Gateway, but the provider is Anthropic; run zest config unset model.id to use Anthropic's default model\n" }
+      - id: unlisted
+        do: zest.run
+        with: { command: config-set, args: ["model.id", "claude-made-up"], env: { ZEST_HOME: "${state}/wx/cs107-${run.id}" } }
+        expect:
+          contains: { $.stdout_text: "Set model.id = \"claude-made-up\" in " }
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: last
+        do: files.read
+        with: { root: state, path: "wx/cs107-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["id = \"claude-made-up\"", "name = \"anthropic\""] }
+
+  - id: cs-108-a-list-changed-beside-a-wrong-key
+    name: "zest config add and remove warn that something else in the config file is still wrong, as zest config set does, when explore.model isn't a model of the provider"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs108-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: add
+        do: zest.run
+        with: { command: config-add, args: ["permissions.allow", "npm test"], env: { ZEST_HOME: "${state}/keys/cs108-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Added npm test to permissions.allow in ", $.stderr_text: "zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: explore.model \"gpt-6.2-sol\" isn't a model of the anthropic provider; its models are " }
+      - id: remove
+        do: zest.run
+        with: { command: config-remove, args: ["permissions.allow", "npm test"], env: { ZEST_HOME: "${state}/keys/cs108-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Removed npm test from permissions.allow in ", $.stderr_text: "zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: explore.model \"gpt-6.2-sol\" isn't a model of the anthropic provider; its models are " }
+      - id: kept
+        do: files.read
+        with: { root: state, path: "keys/cs108-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "model = \"gpt-6.2-sol\"" }
+          excludes: { $.text: "npm test" }
+
 tables:
   - id: cs-03-set-refuses-invalid-values
     name: zest config set refuses a value the loader would refuse, or one that isn't of the key's type, with exit 2 and the loader's message, and leaves the file as it was

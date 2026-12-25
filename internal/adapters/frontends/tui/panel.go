@@ -36,7 +36,7 @@ const (
 
 type Settings interface {
 	File() string
-	Problem() error
+	Warnings(key string) (wrong, foreign string)
 	Limit() (string, error)
 	SaveLimit(ctx context.Context, dollars string) error
 	ValidLimit(dollars string) bool
@@ -947,10 +947,14 @@ func (m *model) switchProvider(to *ProviderSwitch) {
 	delete(m.sessionOnly, settingEffort)
 }
 
-func (m *model) noteFileProblem() {
-	if err := m.cfg.Settings.Problem(); err != nil {
-		m.commitWarning("something else in the config file is still wrong, and Zest doesn't start until you correct it: " + m.sanitize(err.Error()))
+func (m *model) noteSaved(key string) (fileWrong bool) {
+	wrong, foreign := m.cfg.Settings.Warnings(key)
+	for _, text := range []string{wrong, foreign} {
+		if text != "" {
+			m.commitWarning(m.sanitize(text))
+		}
 	}
+	return wrong != ""
 }
 
 func (m *model) panelLeft(p *settingsPanel) {

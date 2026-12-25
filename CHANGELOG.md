@@ -151,6 +151,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 - When Zest can't save the session just as a command starts, as on a full disk, the error starts with `recording the session journal`, without the internal words `bash tool: launch hook`.
 - [`/review`](docs/reference/review.md) of uncommitted work tells its reviewer to compare with `HEAD` throughout; before, its instructions also spoke of the main branch, so it could have reviewed the branch's commits too.
 - The `/` list starts with a group `Most used`: up to three commands, settings or skills you ran at least three times in the last 30 days, the most used first and already selected, so `/` and Enter run it. Zest saves only their names and the times, in `command-uses.json` in its state folder ([commands.md](docs/reference/commands.md#the-list-of-commands)).
+- `zest config set` and `zest config unset` warn when `model.id` is a model of another provider than the one in use, such as `claude-opus-5-6` after `zest config set provider.name openai`, and name the command that corrects it; `zest config check` and `/provider` say it too. Before, they said nothing and the first request failed ([config.md](docs/reference/config.md#a-model-of-another-provider)).
+- A setting typed by its name, such as `/command-timeout 60`, or a rule added in `/permissions` while something else in the config file is wrong, brings the same warning as `zest config set`: what is wrong, and that Zest doesn't start until you correct it. Before, the terminal UI showed an error, at times with `nothing changed` although the setting was saved. `zest config add`, `zest config remove`, `zest key login` and `zest acp setup` now give this warning too.
 
 ## 0.5.1 (2026-12-24)
 

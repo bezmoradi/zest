@@ -188,7 +188,10 @@ func loginKey(ctx context.Context, stdout, stderr io.Writer, exitCode *int, load
 	}
 	if result.Account != nil {
 		*exitCode = agentdomain.ExitSuccess
-		return printPlanLogin(stdout, way.Service, result)
+		if err := printPlanLogin(stdout, way.Service, result); err != nil {
+			return err
+		}
+		return printSavedWarnings(stderr, newSanitizer(), src, modelKey)
 	}
 	key, err := keydomain.NewKey(result.Key)
 	if err != nil {

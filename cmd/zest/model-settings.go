@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -12,7 +11,10 @@ import (
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const longestAnswerKey = "model.max_output_tokens"
+const (
+	longestAnswerKey = "model.max_output_tokens"
+	stillWrong       = "something else in the config file is still wrong, and Zest doesn't start until you correct it: "
+)
 
 type modelCheck struct {
 	keys    []string
@@ -38,20 +40,45 @@ func checkModelSettings(cfg configs.Config) error {
 	return nil
 }
 
-func startableAfter(changed string, wasLoadable bool, cfg configs.Config) (stillWrong, refused error) {
+func savedWarnings(src configs.Sources, key string) (wrong, foreign string) {
+	cfg, err := configs.Load(src)
+	if err != nil {
+		return stillWrong + err.Error(), ""
+	}
+	if err := checkModelSettings(cfg); err != nil {
+		wrong = stillWrong + err.Error()
+	}
+	if key == modelKey || key == configs.ProviderNameKey {
+		foreign = foreignModel(cfg)
+	}
+	return wrong, foreign
+}
+
+func foreignModel(cfg configs.Config) string {
+	owner := builtInOwner(cfg, cfg.User.Model)
+	if owner == "" {
+		return ""
+	}
+	wiring := wiringOf(cfg)
+	advice := fmt.Sprintf("run %s %s to use %s's default model", configCommand(cfg, "unset"), modelKey, wiring.label)
+	if wiring.onlyInstalled() {
+		advice = fmt.Sprintf("run %s %s <model> with a model that `%s list` shows", configCommand(cfg, "set"), modelKey, cfg.Provider)
+	}
+	return fmt.Sprintf("%s is %s, a model of %s, but the provider is %s; %s", modelKey, configs.Quote(cfg.User.Model), owner, wiring.label, advice)
+}
+
+func startableAfter(changed string, wasLoadable bool, cfg configs.Config) error {
 	for _, check := range modelChecks(cfg.Provider) {
 		what, detail := check.problem(cfg)
 		switch {
 		case what == "":
 		case slices.Contains(check.keys, changed):
-			return nil, errors.New(what + detail)
-		case changed != configs.ProviderNameKey || !wasLoadable:
-			stillWrong = cmp.Or(stillWrong, errors.New(what+detail))
-		default:
-			return nil, fmt.Errorf("%s, so %s first", what, check.first)
+			return errors.New(what + detail)
+		case changed == configs.ProviderNameKey && wasLoadable:
+			return fmt.Errorf("%s, so %s first", what, check.first)
 		}
 	}
-	return stillWrong, nil
+	return nil
 }
 
 func exploreModelProblem(cfg configs.Config) (what, detail string) {
@@ -60,7 +87,7 @@ func exploreModelProblem(cfg configs.Config) (what, detail string) {
 	}
 	isNot := fmt.Sprintf("%s %q isn't a model of the %s provider", exploreModelKey, cfg.ExploreModel, cfg.Provider)
 	if wiringOf(cfg).anyListed {
-		if owner := builtInOwner(cfg); owner != "" {
+		if owner := builtInOwner(cfg, cfg.ExploreModel); owner != "" {
 			return isNot, "; it is a model of " + owner
 		}
 		return "", ""
@@ -75,16 +102,18 @@ func exploreModelProblem(cfg configs.Config) (what, detail string) {
 	return isNot, "; its models are " + strings.Join(ids, ", ")
 }
 
-func builtInOwner(cfg configs.Config) string {
-	if wiringOf(cfg).has(cfg.ExploreModel) {
+func builtInOwner(cfg configs.Config, model string) string {
+	wiring := wiringOf(cfg)
+	if wiring.has(model) {
 		return ""
 	}
+	var owners []string
 	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
-		if w := providerWirings[name]; name != cfg.Provider && !w.anyListed && w.has(cfg.ExploreModel) {
-			return w.label
+		if w := providerWirings[name]; name != cfg.Provider && (!w.anyListed || !wiring.anyListed) && w.has(model) {
+			owners = append(owners, w.label)
 		}
 	}
-	return ""
+	return conversation.JoinAnd(owners)
 }
 
 func longestAnswerProblem(cfg configs.Config) (what, detail string) {

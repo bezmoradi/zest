@@ -2,7 +2,6 @@ package configs
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -124,8 +123,6 @@ type Change struct {
 	Path    string
 	Literal string
 	Wrote   bool
-
-	StillWrong error
 }
 
 func SettableKeys(src Sources) []string {
@@ -401,7 +398,7 @@ func edit(ctx context.Context, src Sources, key string, literal *string, want an
 	}
 	_, broken := loadable(src, paths, path, data)
 	wasLoadable := broken == nil
-	if change.StillWrong, err = holds(src, paths, path, updated, parts, want, wasLoadable); err != nil {
+	if err := holds(src, paths, path, updated, parts, want, wasLoadable); err != nil {
 		return Change{}, fmt.Errorf("%w; nothing was written", err)
 	}
 	if bytes.Equal(updated, data) {
@@ -415,7 +412,7 @@ func edit(ctx context.Context, src Sources, key string, literal *string, want an
 	if err != nil {
 		return Change{}, fmt.Errorf("reading %s again: %w", path, err)
 	}
-	if change.StillWrong, err = holds(src, paths, path, written, parts, want, wasLoadable); err != nil {
+	if err := holds(src, paths, path, written, parts, want, wasLoadable); err != nil {
 		return Change{}, fmt.Errorf("%s changed after it was written: %w", path, err)
 	}
 	return change, nil
@@ -448,35 +445,33 @@ func loadable(src Sources, paths Paths, path string, data []byte) (Config, error
 	return settle(src, paths, user)
 }
 
-func holds(src Sources, paths Paths, path string, data []byte, parts []string, want any, wasLoadable bool) (stillWrong, err error) {
+func holds(src Sources, paths Paths, path string, data []byte, parts []string, want any, wasLoadable bool) error {
 	doc, err := decodeDoc(path, data)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	cfg, problem := loadable(src, paths, path, data)
 	if problem != nil {
 		if wasLoadable {
-			return nil, problem
+			return problem
 		}
 		if cfg, err = alone(src, paths, path, doc, parts); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if src.Startable != nil {
-		unfit, refused := src.Startable(strings.Join(parts, "."), wasLoadable, cfg)
-		if refused != nil {
-			return nil, &ValueError{Problem: refused.Error()}
+		if refused := src.Startable(strings.Join(parts, "."), wasLoadable, cfg); refused != nil {
+			return &ValueError{Problem: refused.Error()}
 		}
-		problem = cmp.Or(problem, unfit)
 	}
 	got, ok := lookup(doc, parts)
 	if want == nil && !ok {
-		return problem, nil
+		return nil
 	}
 	if want == nil || !ok || got != want {
-		return nil, fmt.Errorf("the file wouldn't hold exactly the new value of %s", strings.Join(parts, "."))
+		return fmt.Errorf("the file wouldn't hold exactly the new value of %s", strings.Join(parts, "."))
 	}
-	return problem, nil
+	return nil
 }
 
 func alone(src Sources, paths Paths, path string, doc map[string]any, parts []string) (Config, error) {

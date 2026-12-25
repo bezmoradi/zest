@@ -194,7 +194,7 @@ A valid file exits 0, with a `warning:` line for each of these:
 - **An MCP server that can't start as written:** a `command` that holds a space, since Zest runs it as one program name, and an argument that starts with `~` or `$` or, without `cwd`, is a relative path.
 - **A hook that can't run,** such as one whose program isn't on `PATH`, or that names one of Zest's tools with the wrong capital letters.
 - **An extension's warnings.** It loads each [extension](extensions.md) that is on as starting a session does, and prints each warning a session start would give, such as a grant the module doesn't declare, which opens nothing.
-- **An unknown model.** It asks the provider for its model list (`GET /v1/models`: for `anthropic` every page, with the key in `x-api-key`; for `openai` the one list it sends, with the key in the `Authorization` header, or the plan's list with the ChatGPT sign-in; for `gemini` every page of `GET /v1beta/models`, with the key in `x-goog-api-key`; for `grok`, `openrouter` and `vercel` as for `openai`; for `ollama` it asks whether the model is installed, with `POST /api/show`) and warns `model.id "<id>" isn't in the provider's model list`. When no key is available, or the request fails (an error status, an answer that isn't a model list, no answer within 10 seconds, no network), it warns `model.id "<id>" wasn't checked against the provider's model list: <why>` instead. With Ollama and no `model.id`, it warns that no model is chosen.
+- **An unknown model.** It asks the provider for its model list (`GET /v1/models`: for `anthropic` every page, with the key in `x-api-key`; for `openai` the one list it sends, with the key in the `Authorization` header, or the plan's list with the ChatGPT sign-in; for `gemini` every page of `GET /v1beta/models`, with the key in `x-goog-api-key`; for `grok`, `openrouter` and `vercel` as for `openai`; for `ollama` it asks whether the model is installed, with `POST /api/show`) and warns `model.id "<id>" isn't in the provider's model list`. When no key is available, or the request fails (an error status, an answer that isn't a model list, no answer within 10 seconds, no network), it warns `model.id "<id>" wasn't checked against the provider's model list: <why>` instead. With Ollama and no `model.id`, it warns that no model is chosen. Unless the provider lists the model, it also warns about [a model of another provider](#a-model-of-another-provider).
 
 With Anthropic, Google Gemini and OpenAI with an API key, only `zest config check` makes this request for `model.id`; starting Zest doesn't. The other providers' models aren't built into Zest, so it asks for them:
 
@@ -235,9 +235,19 @@ The value is read by the key's type: a whole number for the token, turn, call, r
 - `ui.theme` must load as starting Zest loads it. A name with no theme file in the [themes folder](themes.md), or a theme file Zest can't use, is refused with the message `zest` would stop with.
 - `shell.executable` must be bash and lie outside the current folder.
 
-**Repairing a file that doesn't load.** When Zest couldn't load the file before the change either, because another key is wrong, a correct value is saved all the same, so you can repair the file one key at a time in any order. It exits 0 and warns on stderr `something else in the config file is still wrong, and Zest doesn't start until you correct it:`, followed by the first problem loading it meets. `zest config unset` does the same, and a new provider is then written also beside an `explore.model` it doesn't have. A new value that is itself wrong is refused as ever, and so is any change to a file that isn't valid TOML or whose `schema_version` isn't 1.
+**Repairing a file that doesn't load.** When Zest couldn't load the file before the change either, because another key is wrong, a correct value is saved all the same, so you can repair the file one key at a time in any order. It exits 0 and warns on stderr `something else in the config file is still wrong, and Zest doesn't start until you correct it:`, followed by the first problem loading it meets. `zest config unset`, `add` and `remove`, `zest key login`, `zest acp setup` and every setting saved in a session give the same warning; `add` and `remove` still need a file that loads. A new provider is then written also beside an `explore.model` it doesn't have. A new value that is itself wrong is refused as ever, and so is any change to a file that isn't valid TOML or whose `schema_version` isn't 1.
 
 **What you edit by hand.** A key written as a dotted key (`model.id = ...` at the top), inside an inline table (`agent = { max_turns = 5 }`), or in a table written with dotted keys, is refused with exit code 2 and a message to edit it by hand.
+
+### A model of another provider
+
+`zest config set` writes only the key you name, so after a change of `provider.name`, `model.id` can still name a model of the provider before, and the first request then fails with `model not available`. When you set `model.id`, or set or unset `provider.name`, and Zest's built-in lists give the model to another provider, it saves the change, exits 0 and warns on stderr:
+
+```text
+warning: model.id is "claude-opus-5-6", a model of Anthropic, but the provider is OpenAI; run zest config unset model.id to use OpenAI's default model
+```
+
+With Ollama, which has no default model, the warning says to set `model.id` to an installed one. A model that is on no built-in list brings no warning, and neither does a model of Grok, OpenRouter or Vercel AI Gateway while you use another one of these three, Ollama or your ChatGPT plan, since their lists are longer than what Zest has built in. `/settings` removes such a `model.id` when you choose another provider, and shows the same warning when you choose the provider already in use.
 
 ## Removing a key with `zest config unset`
 

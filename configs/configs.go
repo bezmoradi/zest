@@ -164,7 +164,7 @@ type Sources struct {
 	KeySources    func(provider string) []string
 	OwnTools      []string
 	CheckShortcut func(keys string) error
-	Startable     func(changed string, wasLoadable bool, cfg Config) (stillWrong, refused error)
+	Startable     func(changed string, wasLoadable bool, cfg Config) error
 }
 
 func Locate(src Sources) (Paths, error) {

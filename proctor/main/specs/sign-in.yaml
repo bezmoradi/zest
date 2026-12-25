@@ -4446,3 +4446,25 @@ scenarios:
         do: anthropic.received
         with: {"text_contains": "${run.id}", "where": {"$.route": "responses"}}
         expect: {"equal": {"$.count": 0}}
+
+  - id: sg-47-key-login-beside-a-wrong-key
+    name: "zest key login saves the ChatGPT sign-in beside an explore.model that isn't one of the plan's models, then warns that something else in the config file is still wrong and names it, as zest config set does"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg47-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\n[explore]\\nmodel = \"claude-haiku-5-5\""]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+      - id: login
+        do: logins.run
+        with: {"command": "home", "args": ["sg47-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Signed in to ChatGPT as person@example.com.", "$.stderr_text": "zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: explore.model \"claude-haiku-5-5\" isn't a model of the openai provider; it is a model of Anthropic\n"}}
+      - id: saved
+        do: files.read
+        with: {"root": "state", "path": "keys/sg47-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["key_source = \"chatgpt\"", "claude-haiku-5-5"]}}
