@@ -198,7 +198,11 @@ jobs:
             echo "::error::image.tar loaded something other than $TEST_IMAGE alone."
             exit 1
           fi
-          test "$(docker image inspect --format '{{.Id}}' "$TEST_IMAGE")" = "$IMAGE_ID"
+          loaded_id=$(docker image inspect --format '{{.Id}}' "$TEST_IMAGE")
+          if [ "$loaded_id" != "$IMAGE_ID" ]; then
+            echo "::error::$TEST_IMAGE is $loaded_id here, not $IMAGE_ID, the image the build job built."
+            exit 1
+          fi
           rm -f "$tarball"
       - name: Run the specifications against the base commit's environment
         if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
@@ -297,7 +301,11 @@ jobs:
             echo "::error::image.tar loaded something other than $TEST_IMAGE alone."
             exit 1
           fi
-          test "$(docker image inspect --format '{{.Id}}' "$TEST_IMAGE")" = "$IMAGE_ID"
+          loaded_id=$(docker image inspect --format '{{.Id}}' "$TEST_IMAGE")
+          if [ "$loaded_id" != "$IMAGE_ID" ]; then
+            echo "::error::$TEST_IMAGE is $loaded_id here, not $IMAGE_ID, the image the build job built."
+            exit 1
+          fi
           rm -f "$tarball"
       - name: Check that the runner's own Docker runs nothing and holds no test image
         env:

@@ -120,14 +120,20 @@ boot() {
 	echo "the VM answered SSH after $(( $(date +%s) - start )) s: $(ssh -F "$vm/ssh_config" vm 'uname -sr')"
 }
 
+require_same() {
+	[ "$2" = "$3" ] || { echo "::error::$1 is '$2', not '$3'."; exit 1; }
+}
+
 start_docker() {
 	cd "$vm"
 	ssh -F "$vm/ssh_config" vm "sudo mkdir -p '$share' && sudo mount -t 9p -o trans=virtio,version=9p2000.L,msize=524288,cache=none zestshare '$share'"
 	probe="probe-$GITHUB_RUN_ID"
 	echo "$probe" > "$share/probe"
-	test "$(ssh -F "$vm/ssh_config" vm "sudo cat '$share/probe'")" = "$probe"
+	seen=$(ssh -F "$vm/ssh_config" vm "sudo cat '$share/probe'")
+	require_same "What the VM reads in the shared folder's probe file" "$seen" "$probe"
 	ssh -F "$vm/ssh_config" vm "echo back | sudo tee '$share/probe-back' >/dev/null"
-	test "$(cat "$share/probe-back")" = back
+	seen=$(cat "$share/probe-back")
+	require_same "What the runner reads in the probe file the VM wrote" "$seen" back
 	rm -f "$share/probe" "$share/probe-back"
 	scp -q -F "$vm/ssh_config" docker.tgz vm:/tmp/docker.tgz
 	ssh -F "$vm/ssh_config" vm 'sudo tar -xzf /tmp/docker.tgz -C /usr/local/bin --strip-components=1 --no-same-owner && rm -f /tmp/docker.tgz && sudo groupadd --system docker && sudo usermod -aG docker ubuntu'
@@ -157,8 +163,11 @@ start_docker() {
 	done
 	docker load -i "$vm/images.tar"
 	rm -f "$vm/images.tar"
-	test "$(docker image inspect --format '{{.Id}}' "$SIM_BASE_IMAGE")" = "$(cat "$vm/sim-base.id")"
-	test "$(docker image inspect --format '{{.Id}}' "$ISOLATE_IMAGE")" = "$(cat "$vm/isolate.id")"
+	for image in sim-base:"$SIM_BASE_IMAGE" isolate:"$ISOLATE_IMAGE"; do
+		loaded=$(docker image inspect --format '{{.Id}}' "${image#*:}")
+		pulled=$(cat "$vm/${image%%:*}.id")
+		require_same "The VM's ID of ${image#*:}" "$loaded" "$pulled"
+	done
 	echo "Docker Engine $(docker version --format '{{.Server.Version}}') in the VM ($(docker info --format '{{.NCPU}} CPUs, {{.KernelVersion}}')), its socket at $DOCKER_HOST, $share shared at the same path"
 }
 
