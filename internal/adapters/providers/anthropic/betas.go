@@ -51,8 +51,7 @@ func (a *Adapter) features(req domain.Request, opts bodyOptions) []betaFeature {
 func (a *Adapter) exchange(ctx context.Context, req domain.Request, opts bodyOptions, onText domain.OnText) (domain.Response, string, error) {
 	_, effortRefused := a.refusedBetas.Load(betaEffort)
 	opts.effort = a.Effort()
-	opts.effortInPlace = !effortRefused && takesEffortInPlace(req.Model)
-	opts.without = map[string]bool{}
+	opts.effortInPlace = !effortRefused && !opts.without[betaEffort] && takesEffortInPlace(req.Model)
 	for {
 		features := a.features(req, opts)
 		resp, code, err := a.sendCode(ctx, req, opts, betaHeader(features), onText)

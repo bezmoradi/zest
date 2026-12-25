@@ -31,14 +31,15 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 	vs := readView(req.Messages)
 	withoutIt := a.compactionOff.Load()
 	auto := !withoutIt && (!a.tuning.Load().AutoCompactOff || vs.holds)
-	resp, code, err := a.exchange(ctx, req, a.streamOptions(req, auto, vs.onDemand), onText)
+	opts := a.streamOptions(req, auto, vs.onDemand)
+	resp, code, err := a.exchange(ctx, req, opts, onText)
 	var pe *domain.ProviderError
 	if err != nil && auto && !vs.onDemand && errors.As(err, &pe) && compactionRejected(pe, code) {
 		withoutIt = true
 		a.trace(req.Trace, "decision", "decision", "send again without compaction", "reason", "the API endpoint refused a request that allows compaction", "status", pe.Status)
 		a.logger.Warn(ctx, "the API endpoint refused a request that allows compaction; sending it again without", "status", pe.Status, "request_id", pe.RequestID)
 		again := a.streamOptions(req, false, vs.onDemand)
-		again.withoutCompaction = true
+		again.withoutCompaction, again.without = true, opts.without
 		resp, _, err = a.exchange(ctx, req, again, onText)
 		if err == nil {
 			a.compactionOff.Store(true)
@@ -63,7 +64,7 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 
 func (a *Adapter) streamOptions(req domain.Request, auto, onDemand bool) bodyOptions {
 	cache := a.cacheFor(req)
-	return bodyOptions{system: cache, messages: cache, compactAt: a.trigger(req.Model), autoEdit: auto && !onDemand}
+	return bodyOptions{system: cache, messages: cache, compactAt: a.trigger(req.Model), autoEdit: auto && !onDemand, without: map[string]bool{}}
 }
 
 func (a *Adapter) sendCode(ctx context.Context, req domain.Request, opts bodyOptions, betas string, onText domain.OnText) (domain.Response, string, error) {

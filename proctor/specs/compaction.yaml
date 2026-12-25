@@ -261,7 +261,7 @@ scenarios:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Count the compaction once for ${run.id}" }
 
   - id: c19-05-automatic-compaction-failed
-    name: a reply whose automatic compaction block has content null is kept as it came, as the API ignores such a block, so its tool call runs and the run goes on with the original messages; Zest warns that the compaction came back without a summary, doesn't say the conversation was compacted, and journals the reply as kept
+    name: a reply whose automatic compaction block has content null is kept, so its tool call runs and the run goes on with the original messages, without that block, which the API refuses beside the header for compaction on demand; Zest warns that the compaction came back without a summary, doesn't say the conversation was compacted, and journals the reply as kept
     steps:
       - id: answer
         do: anthropic.respond
@@ -327,7 +327,7 @@ scenarios:
             $.unmatched: 0
             "$.entries[1].body.messages[0].content[0].text": "Fail the compaction for ${run.id}"
             "$.entries[1].body.messages[1].role": assistant
-            "$.entries[1].body.messages[1].content[1].id": toolu_hand_c05
+            "$.entries[1].body.messages[1].content[0].id": toolu_hand_c05
             "$.entries[1].body.messages[2].content[0].tool_use_id": toolu_hand_c05
       - id: journal
         do: files.read

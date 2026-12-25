@@ -237,6 +237,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
 			if e.Assistant.Kept {
+				settleEffort()
 				if err := r.compacted(e); err != nil {
 					return Resumed{}, err
 				}

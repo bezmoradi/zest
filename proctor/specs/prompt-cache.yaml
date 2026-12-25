@@ -1418,7 +1418,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Did two.", "busy=no\n"] } }
       - id: type-8
         do: zest.run
-        with: { command: tmux, args: [type, "fk-${run.id}", "/undo yes"] }
+        with: { command: tmux, args: [type, "fk-${run.id}", /undo] }
         expect: { equal: { $.exit_code: 0 } }
       - id: enter-8
         do: zest.run
@@ -1428,10 +1428,10 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["fk-${run.id}"] }
         eventually: { within: 30s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["undid the task", "busy=no\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["/undo yes undoes it", "busy=no\n"] } }
       - id: type-10
         do: zest.run
-        with: { command: tmux, args: [type, "fk-${run.id}", "Three ${run.id}"] }
+        with: { command: tmux, args: [type, "fk-${run.id}", "/undo yes"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: enter-10
         do: zest.run
@@ -1441,10 +1441,10 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["fk-${run.id}"] }
         eventually: { within: 30s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Did three.", "busy=no\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["undid the task", "busy=no\n"] } }
       - id: type-12
         do: zest.run
-        with: { command: tmux, args: [type, "fk-${run.id}", "/fork 3 keep"] }
+        with: { command: tmux, args: [type, "fk-${run.id}", "Three ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: enter-12
         do: zest.run
@@ -1454,12 +1454,25 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["fk-${run.id}"] }
         eventually: { within: 30s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Did three.", "busy=no\n"] } }
+      - id: type-14
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", "/fork 3 keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-14
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: screen-15
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["forked session", "busy=no\n"] } }
       - id: send
         do: zest.run
         with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: screen-14
+      - id: screen-16
         do: zest.run
         with: { command: tmux-screen, args: ["fk-${run.id}"] }
         eventually: { within: 30s, every: 200ms }

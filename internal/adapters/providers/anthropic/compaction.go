@@ -156,7 +156,7 @@ func summaryInstructions(focus string) string {
 }
 
 func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string) (domain.Response, error) {
-	resp, _, err := a.exchange(ctx, req, bodyOptions{system: a.cacheFor(req), messages: cacheFiveMinutes, summarize: true, focus: focus}, nil)
+	resp, _, err := a.exchange(ctx, req, bodyOptions{system: a.cacheFor(req), messages: cacheFiveMinutes, summarize: true, focus: focus, without: map[string]bool{}}, nil)
 	if err != nil {
 		return domain.Response{}, err
 	}
