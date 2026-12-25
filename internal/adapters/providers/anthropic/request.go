@@ -204,6 +204,9 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 			body.Messages = append(body.Messages, system)
 		}
 	}
+	if err := markPreviousEnd(body.Messages, opts.messages); err != nil {
+		return nil, err
+	}
 	out, err := json.Marshal(body, wireOptions)
 	if err != nil {
 		return nil, fmt.Errorf("encoding the request: %w", err)

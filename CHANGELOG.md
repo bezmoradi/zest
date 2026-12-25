@@ -88,6 +88,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The summary at a run limit costs less with Anthropic: its request no longer forbids tools by a `tool_choice`, which made the API read the whole conversation again at full price. If the model asks for a tool there, nothing runs and Zest says that there is no summary, as before.
 - With Anthropic, [explore](docs/reference/explore.md) helpers, the reviewer and adjudicators of [`/review`](docs/reference/review.md) and an extension's `model` door use the five-minute prompt cache, which costs 1.25 times the input price to write instead of twice; the conversation and the builder keep the hour.
 - With Anthropic, the request of a `/compact`, or of a compaction Zest asks for by itself, writes the conversation it summarizes to the five-minute prompt cache instead of the one-hour one, which costs less: nothing reads it again.
+- With Anthropic, a turn with many tool calls or searches still reads the conversation before it from the prompt cache: each request also marks where the one before it ended, since the API looks for cached text only 20 blocks back from a mark.
 
 ## 0.5.1 (2026-12-24)
 
