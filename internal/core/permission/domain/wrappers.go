@@ -8,9 +8,102 @@ type wrapper struct {
 	account  bool
 	operands int
 	verb     string
+	joins    bool
+	scripts  bool
 }
 
+var (
+	followsNone   = []string{"gdb", "lldb", "parallel", "screen", "tmux"}
+	scriptOptions = []string{"-c", "--command"}
+)
+
 var commandWrappers = map[string]wrapper{
+	"bundle":  {verb: "exec", long: table(map[option][]string{optValue: {"gemfile"}})},
+	"busybox": {},
+	"caffeinate": {
+		short: table(map[option][]byte{optFlag: []byte("dimsu"), optValue: []byte("tw")}),
+	},
+	"chroot": {
+		short:    table(map[option][]byte{optFlag: []byte("n"), optValue: []byte("Ggu")}),
+		long:     table(map[option][]string{optFlag: {"skip-chdir"}, optValue: {"groups", "userspec"}}),
+		operands: 1,
+	},
+	"direnv": {verb: "exec", operands: 1},
+	"flock": {
+		short: table(map[option][]byte{optFlag: []byte("Fenosux"), optValue: []byte("Ew"), optScript: []byte("c")}),
+		long: table(map[option][]string{
+			optFlag:   {"close", "exclusive", "no-fork", "nonblock", "shared", "unlock", "verbose"},
+			optScript: {"command"},
+			optValue:  {"conflict-exit-code", "timeout", "wait"},
+		}),
+		operands: 1,
+		scripts:  true,
+	},
+	"nsenter": {
+		short: table(map[option][]byte{optFlag: []byte("CTUZaeimnpu"), optValue: []byte("GStNW")}),
+		long:  table(map[option][]string{optFlag: {"all", "env", "follow-context", "keep-caps", "no-fork", "preserve-credentials"}, optValue: {"net-socket", "setgid", "setuid", "target", "wdns"}}),
+	},
+	"sandbox-exec": {short: table(map[option][]byte{optValue: []byte("Dfnp")})},
+	"script": {
+		short: table(map[option][]byte{optFlag: []byte("Faefkpqr"), optValue: []byte("BEIOTmo"), optScript: []byte("c")}),
+		long: table(map[option][]string{
+			optFlag:   {"append", "flush", "force", "quiet", "return"},
+			optScript: {"command"},
+			optValue:  {"echo", "log-in", "log-io", "log-out", "log-timing", "logging-format", "output-limit"},
+		}),
+		operands: 1,
+		scripts:  true,
+	},
+	"setsid": {
+		short: table(map[option][]byte{optFlag: []byte("cfw")}),
+		long:  table(map[option][]string{optFlag: {"ctty", "fork", "wait"}}),
+	},
+	"sshpass": {short: table(map[option][]byte{optFlag: []byte("ev"), optValue: []byte("Pdfp")})},
+	"stdbuf": {
+		short: table(map[option][]byte{optValue: []byte("eio")}),
+		long:  table(map[option][]string{optValue: {"error", "input", "output"}}),
+	},
+	"strace": {
+		short: table(map[option][]byte{optFlag: []byte("CDFTVZcdfhiknqrtvwxyz"), optValue: []byte("EIOPSUXabeopsu")}),
+	},
+	"systemd-run": {
+		short: table(map[option][]byte{optFlag: []byte("GPSdqrt"), optValue: []byte("EHMpu")}),
+		long: table(map[option][]string{
+			optFlag:   {"collect", "no-ask-password", "no-block", "pipe", "pty", "quiet", "remain-after-exit", "same-dir", "scope", "send-sighup", "shell", "slice-inherit", "system", "user", "wait"},
+			optFolder: {"working-directory"},
+			optValue: {
+				"background", "description", "expand-environment", "gid", "host", "machine", "nice", "on-active", "on-boot", "on-calendar", "on-startup", "on-unit-active", "on-unit-inactive",
+				"path-property", "property", "service-type", "setenv", "slice", "socket-property", "timer-property", "uid", "unit",
+			},
+		}),
+	},
+	"toybox": {},
+	"unshare": {
+		short: table(map[option][]byte{optFlag: []byte("CTUcfimnpru"), optValue: []byte("GRSlw")}),
+		long: table(map[option][]string{
+			optFlag:   {"cgroup", "fork", "ipc", "keep-caps", "kill-child", "map-auto", "map-current-user", "map-root-user", "mount", "mount-proc", "net", "pid", "time", "user", "uts"},
+			optFolder: {"wd"},
+			optValue:  {"boottime", "load-interp", "map-group", "map-groups", "map-user", "map-users", "monotonic", "propagation", "root", "setgid", "setgroups", "setuid"},
+		}),
+	},
+	"watch": {
+		short: table(map[option][]byte{optFlag: []byte("Cbcdefgprtw"), optPasses: []byte("x"), optValue: []byte("nqs")}),
+		long: table(map[option][]string{
+			optFlag:   {"beep", "chgexit", "color", "differences", "errexit", "follow", "no-color", "no-rerun", "no-title", "no-wrap", "precise"},
+			optPasses: {"exec"},
+			optValue:  {"equexit", "interval", "shotsdir"},
+		}),
+		joins: true,
+	},
+	"xcrun": {
+		long: table(map[option][]string{
+			optFlag:   {"k", "kill-cache", "l", "log", "n", "no-cache", "r", "run", "v", "verbose"},
+			optLookup: {"f", "find"},
+			optValue:  {"sdk", "toolchain"},
+		}),
+		exact:  true,
+		dashed: true,
+	},
 	"sudo": {
 		short: table(map[option][]byte{optFlag: []byte("AbBEeHiKklnNPSsVv"), optValue: []byte("CRTUcgprtu"), optFolder: []byte("D")}),
 		long: table(map[option][]string{

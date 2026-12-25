@@ -7741,6 +7741,131 @@ scenarios:
         expect:
           equal: { $.exists: true }
 
+  - id: r11r-06-more-programs-that-run-another
+    name: "under --autopilot a command that asks still asks behind setsid, stdbuf, caffeinate, watch, script, flock, busybox, chroot, xcrun, bundle exec, direnv exec, systemd-run, unshare, nsenter, strace, sandbox-exec and sshpass, with their options and as a shell string where they take one, while an ordinary command behind them runs"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/r11r06-${run.id}/proj/a.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; no-such/setsid sudo ls" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; no-such/stdbuf -o0 -e L sudo ls" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; no-such/caffeinate -i -t 5 sudo ls" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; no-such/watch -n1 sudo ls" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; no-such/watch 'git push | cat'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; no-such/script -q /dev/null sudo ls" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; no-such/script -qc 'git push' /dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; no-such/script -q /dev/null -c 'git push'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; no-such/flock /tmp/x sudo ls" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; no-such/flock -w 5 /tmp/x -c 'git push'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; no-such/busybox sh -c 'git push'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; no-such/chroot /x sudo ls" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; no-such/xcrun --sdk macosx git push" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; no-such/bundle exec sudo ls" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-15; no-such/direnv exec . git push" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-16; no-such/systemd-run --user --scope git push" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-17; no-such/unshare -r git push" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-18; no-such/nsenter -t 1 -m sudo ls" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-19; no-such/strace -f -o trace.txt git push" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-20; no-such/sandbox-exec -p x git push" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-21; no-such/sshpass -p x sudo ls" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/setsid -w npm run dev 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/stdbuf -oL make 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/caffeinate -i npm test 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/caffeinate -t 1 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/watch -n1 kubectl get pods 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/watch -d ls \"$DIR\" 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/watch 'ls | wc -l' 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/watch -x git status 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/script -q /dev/null npm test 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/flock -n 9 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/flock /tmp/x npm test 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/flock /tmp/x -c 'npm test' 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/busybox ls 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xcrun swift build 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xcrun --show-sdk-path 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xcrun -f clang 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/bundle install 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/bundle exec rake test 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/direnv allow 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/direnv exec . make 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/strace -c ls 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/tmux new -d make 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/parallel gzip ::: a 2> /dev/null || true" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["r11r06-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[21].is_error"
+            - "$.entries[1].body.messages[2].content[22].is_error"
+            - "$.entries[1].body.messages[2].content[23].is_error"
+            - "$.entries[1].body.messages[2].content[24].is_error"
+            - "$.entries[1].body.messages[2].content[25].is_error"
+            - "$.entries[1].body.messages[2].content[26].is_error"
+            - "$.entries[1].body.messages[2].content[27].is_error"
+            - "$.entries[1].body.messages[2].content[28].is_error"
+            - "$.entries[1].body.messages[2].content[29].is_error"
+            - "$.entries[1].body.messages[2].content[30].is_error"
+            - "$.entries[1].body.messages[2].content[31].is_error"
+            - "$.entries[1].body.messages[2].content[32].is_error"
+            - "$.entries[1].body.messages[2].content[33].is_error"
+            - "$.entries[1].body.messages[2].content[34].is_error"
+            - "$.entries[1].body.messages[2].content[35].is_error"
+            - "$.entries[1].body.messages[2].content[36].is_error"
+            - "$.entries[1].body.messages[2].content[37].is_error"
+            - "$.entries[1].body.messages[2].content[38].is_error"
+            - "$.entries[1].body.messages[2].content[39].is_error"
+            - "$.entries[1].body.messages[2].content[40].is_error"
+            - "$.entries[1].body.messages[2].content[41].is_error"
+            - "$.entries[1].body.messages[2].content[42].is_error"
+            - "$.entries[1].body.messages[2].content[43].is_error"
+            - "$.entries[1].body.messages[2].content[44].is_error"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: sudo always asks"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: sudo always asks"
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: sudo always asks"
+            "$.entries[1].body.messages[2].content[3].content": "autopilot asks: sudo always asks"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: git push always asks"
+            "$.entries[1].body.messages[2].content[5].content": "autopilot asks: sudo always asks"
+            "$.entries[1].body.messages[2].content[6].content": "autopilot asks: git push always asks"
+            "$.entries[1].body.messages[2].content[7].content": "autopilot asks: git push always asks"
+            "$.entries[1].body.messages[2].content[8].content": "autopilot asks: sudo always asks"
+            "$.entries[1].body.messages[2].content[9].content": "autopilot asks: git push always asks"
+            "$.entries[1].body.messages[2].content[10].content": "autopilot asks: git push always asks"
+            "$.entries[1].body.messages[2].content[11].content": "autopilot asks: sudo always asks"
+            "$.entries[1].body.messages[2].content[12].content": "autopilot asks: git push always asks"
+            "$.entries[1].body.messages[2].content[13].content": "autopilot asks: sudo always asks"
+            "$.entries[1].body.messages[2].content[14].content": "autopilot asks: git push always asks"
+            "$.entries[1].body.messages[2].content[15].content": "autopilot asks: git push always asks"
+            "$.entries[1].body.messages[2].content[16].content": "autopilot asks: git push always asks"
+            "$.entries[1].body.messages[2].content[17].content": "autopilot asks: sudo always asks"
+            "$.entries[1].body.messages[2].content[18].content": "autopilot asks: git push always asks"
+            "$.entries[1].body.messages[2].content[19].content": "autopilot asks: git push always asks"
+            "$.entries[1].body.messages[2].content[20].content": "autopilot asks: sudo always asks"
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "r11r06-${run.id}/proj/a.txt" }
+        expect: { equal: { $.exists: true, $.text: "kept\n" } }
+
   - id: r11r-07-other-ways-to-push
     name: "under --autopilot git send-pack, git subtree push and git lfs push ask as git push does, also with options before the word push and with a word Zest can't read in its place, while the other commands of git subtree and git lfs run"
     steps:

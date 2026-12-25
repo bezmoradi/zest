@@ -222,6 +222,8 @@ func (u *unwrapper) command(call Call, start int) {
 		}
 	case slices.Contains(lineReaders, name):
 		u.script(inner.script(lineOptions.arguments(call.Words[1:]).last(optScript)))
+	case slices.Contains(followsNone, name):
+		u.open = true
 	case name == "find":
 		u.open = true
 		u.find(inner, start)
@@ -285,7 +287,7 @@ func (u *unwrapper) script(s Script) {
 }
 
 func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awaitsVerb bool) bool {
-	words := call.Words
+	words, asWritten := call.Words, false
 	if !u.first(name, awaitsVerb, call, start, i) {
 		return false
 	}
@@ -333,6 +335,11 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 				call.Place = call.Enter(option.value)
 			case optReplace:
 				call = call.replaces(option.value)
+			case optScript:
+				u.open = true
+				u.script(call.script(option.value))
+			case optPasses:
+				asWritten = true
 			case optEach:
 				call.OneByOne = option.value == "1"
 			case optAssign:
@@ -374,9 +381,22 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 			call.assigns(words[i])
 		}
 	}
-	open := i+w.operands >= len(words) && w.verb == ""
+	i += w.operands
+	open := i >= len(words) && (w.verb == "" || w.operands > 0)
 	u.open = u.open || open
-	u.command(call.from(i+w.operands), start+i+w.operands)
+	rest := call.from(i)
+	switch {
+	case w.scripts && slices.Contains(scriptOptions, wordAt(words, i)):
+		u.open = true
+		u.script(call.script(wordAt(words, i+1)))
+		return false
+	case w.joins && !asWritten && !open && needsShell(rest.Words):
+		if u.pays(rest.Words) {
+			u.script(call.script(rest.Words...))
+		}
+		return false
+	}
+	u.command(rest, start+i)
 	if name == xargsProgram && !open && call.Args.Text != "" && u.effort.Spend(1+len(call.Args.Text)/shownPerStep) {
 		seen := u.seen
 		for _, run := range call.from(i).withInputWords(u.effort) {
@@ -386,6 +406,10 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 		u.seen = seen
 	}
 	return open
+}
+
+func needsShell(words []string) bool {
+	return strings.Contains(words[0], "=") || slices.ContainsFunc(words, func(word string) bool { return !Unread(word) && !PlainWord(word) })
 }
 
 func (c *Call) clearsHome() {

@@ -616,6 +616,60 @@ scenarios:
         expect:
           contains: { $.text: ['prefix = ["git", "submodule", "foreach"]', 'prefix = ["git", "bisect", "start"]'] }
 
+  - id: r11r-10-add-warns-behind-a-program-that-runs-another
+    name: "zest permissions add warns about an allow rule that covers a command that always asks behind a program that runs another, such as env git *, and about one that leaves the command open, such as stdbuf -o0 *, tmux new * or git config *, and still adds it, while git config user.name * and env make * add without a warning"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: add-0
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "env git *"], env: { ZEST_HOME: "${state}/cfg/r11r10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: env git * lets git push run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+      - id: add-1
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "stdbuf -o0 *"], env: { ZEST_HOME: "${state}/cfg/r11r10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: stdbuf -o0 * lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+      - id: add-2
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "bundle exec sudo *"], env: { ZEST_HOME: "${state}/cfg/r11r10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: bundle exec sudo * lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+      - id: add-3
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "tmux new *"], env: { ZEST_HOME: "${state}/cfg/r11r10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: tmux new * lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+      - id: add-4
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git config *"], env: { ZEST_HOME: "${state}/cfg/r11r10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: git config * lets any command run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+      - id: add-5
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git subtree *"], env: { ZEST_HOME: "${state}/cfg/r11r10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "zest: warning: git subtree * lets git subtree push run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks\n" }
+      - id: add-6
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "git config user.name *"], env: { ZEST_HOME: "${state}/cfg/r11r10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: add-7
+        do: zest.run
+        with: { command: permissions-cmd, args: [add, allow, "env make *"], env: { ZEST_HOME: "${state}/cfg/r11r10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+      - id: written
+        do: files.read
+        with: { root: state, path: "cfg/r11r10-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ['{ prefix = ["env", "git"] }', '{ prefix = ["env", "make"] }'] }
+
   - id: r4c-13-entries-that-read-like-another-rule
     name: a config file with an entry that would read like another rule once typed, one whose last word is a literal *, one word that holds a space or an empty word, is refused by zest permissions and zest config add and remove with the entry named, so neither changes the wrong rule, and the file stays as it was
     steps:
