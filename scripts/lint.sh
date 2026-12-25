@@ -114,6 +114,7 @@ check_suites() {
 		missed=1
 	}
 	repocheck timing || missed=1
+	repocheck schemas || missed=1
 	[ -z "$missed" ]
 }
 
