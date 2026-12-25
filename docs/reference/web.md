@@ -15,14 +15,16 @@ Only the session's own conversation gets them, read-only mode included: not an [
 
 ## Turning them off
 
-While web is on, a [command tool](command-tools.md) can't be named `web_search` or `web_fetch`: Zest refuses the config file, naming the clash and `web.enabled = false` as the way out. MCP tools can't clash, since the model reaches them through the toolbox as `<server>__<tool>`.
-
 ```toml
 [web]
 enabled = false
 ```
 
-`web.enabled = false` turns search and page reading off together: at once when you choose it in the Web search row of `/settings`, else from the next start, also in a session you open again. The next request, from a prompt or from `/retry`, takes the tools away, and a search that still waited for its result is left out, so it doesn't run. Set back to `true`, it gives them back to a session that started with them; one that started without them goes on without them, and Zest says so when it opens. `zest config set web.enabled false` writes it, and so does the Web search row of `/settings`, from the next prompt of the open session and for every new one. An organization admin can also turn either tool off in the Anthropic Console; a request then fails with a 400 that says so: set `web.enabled = false` to go on.
+`web.enabled = false` turns search and page reading off together. Set it with the Web search row of `/settings` or `zest config set web.enabled false`; it takes effect as [any saved setting](commands.md#when-a-saved-setting-applies) does, also in a session you open again. From then on requests leave the tools out, and a search that still waited for its result is left out too, so it doesn't run.
+
+Set back to `true`, it gives the tools back to a session that started with them. One that started without them goes on without them, and Zest says so when it opens.
+
+An organization admin can also turn either tool off in the Anthropic Console. A request then fails with a 400 that says so: set `web.enabled = false` to go on.
 
 Some gateways and proxies in front of the API, set through `base_url` or `ANTHROPIC_BASE_URL` (`OPENAI_BASE_URL` with OpenAI), refuse requests that offer the provider's web tools. When an endpoint other than the provider's own answers 400 while web is on, the error ends with a line saying so, which doesn't claim the web tools are the cause:
 

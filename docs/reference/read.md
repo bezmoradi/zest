@@ -29,7 +29,7 @@ The real path, after following every link, decides where a file is: a link insid
 | What | Asks? |
 |---|---|
 | a file or folder inside the project | no; recorded with the approval source `inside-project` |
-| inside the project, but a name that looks like a secret: `.env`, `.env.*`, `*.env`, `.envrc`, `*.pem`, `*.key`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`, `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.git-credentials`, `.htpasswd`, `credentials`, `credentials.json`, `credentials.db`, `credentials.toml`, `credentials.tfrc.json`, `application_default_credentials.json`, `service-account.json`, `accessTokens.json`, `msal_token_cache.json`, `.vault-token`, `kubeconfig`, `*.kdbx`, `*.ovpn`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.tfstate`, `*.tfstate.backup`, `*.tfvars`, a `config` anywhere under a `.git` folder (`.git/config`, `.git/modules/<name>/config`), `.docker/config.json`, `.kube/config`, `.aws/config`, `gh/hosts.yml`, `.codex/auth.json`, and anything in a folder named `.ssh` or `.gnupg`; compared without letter case or invisible format characters. A name that often stands for an ordinary file, such as `auth.json` elsewhere, `secrets.yaml`, `gradle.properties` or one that only holds the word `secret`, doesn't ask. The three names of files with example values, `.env.example`, `.env.sample` and `.env.template` in any letter case, don't ask, unless they lead to a file with another secret-looking name or are in a `.ssh` or `.gnupg` folder. A `.ssh` or `.gnupg` folder inside the project is itself listed without asking, so its file names reach the model; reading a file in it still asks | yes |
+| inside the project, but a [name that looks like a secret](#names-that-look-secret), such as `.env` or `id_rsa` | yes |
 | anything, when the session root is your home folder or holds it, since then the project would hold `~/.ssh`, `~/.aws` and every other private file | yes |
 | outside the project | yes, showing the path, where a link leads, and the lines asked for; there is no *always allow* |
 | a file inside the project with more than one hard link, which may be a file outside it under another name | yes, as outside the project: the prompt says `more than one hard link, may be outside the project`, and so does its `asks:` line, with no *always allow* |
@@ -39,6 +39,22 @@ The real path, after following every link, decides where a file is: a link insid
 | on Linux, Zest's own process folder under `/proc` (`/proc/self`, `/proc/thread-self` and `/proc/<Zest's process or thread ID>`) and anything in it, after following links, since it holds Zest's environment, API key included | refused, even under autopilot |
 
 Under [autopilot](commands.md#autopilot), a read outside the project runs without asking; one of a secret-looking name, or of another process's environment under `/proc`, still asks. Under `--isolate`, the tool reads only inside the project and this session's saved outputs, and refuses anything else, since the container it runs commands in sees nothing else. A read is never part of an "allow these N" prompt; it asks on its own.
+
+### Names that look secret
+
+Compared without letter case or invisible format characters:
+
+- **Environment files:** `.env`, `.env.*`, `*.env` and `.envrc`.
+- **Keys and certificates:** `*.pem`, `*.key`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx` and `*.ovpn`, and anything in a folder named `.ssh` or `.gnupg`.
+- **Credentials:** `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.git-credentials`, `.htpasswd`, `credentials`, `credentials.json`, `credentials.db`, `credentials.toml`, `credentials.tfrc.json`, `application_default_credentials.json`, `service-account.json`, `accessTokens.json`, `msal_token_cache.json`, `.vault-token` and `kubeconfig`.
+- **Terraform:** `*.tfstate`, `*.tfstate.backup` and `*.tfvars`.
+- **Settings of one tool:** a `config` anywhere under a `.git` folder (`.git/config`, `.git/modules/<name>/config`), `.docker/config.json`, `.kube/config`, `.aws/config`, `gh/hosts.yml` and `.codex/auth.json`.
+
+These don't ask:
+
+- a name that often stands for an ordinary file, such as `auth.json` elsewhere, `secrets.yaml`, `gradle.properties` or one that only holds the word `secret`;
+- `.env.example`, `.env.sample` and `.env.template`, in any letter case, unless they lead to a file with another secret-looking name or are in a `.ssh` or `.gnupg` folder;
+- listing a `.ssh` or `.gnupg` folder inside the project, so its file names reach the model; reading a file in it still asks.
 
 ## Saved full output
 
