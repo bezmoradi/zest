@@ -280,6 +280,7 @@ Typing `/` at the start of a one-line input, or into one that holds only spaces 
 - A shortcut is a key held with Ctrl or Alt, or with Command (`super`) in a terminal that sends it, or a function key. Zest refuses plain letters, the keys it uses itself, such as Ctrl+C and Ctrl+K, and keys that many terminals send as another one, such as Ctrl+I, which arrives as Tab. Ctrl+P and Ctrl+N are free, since Up and Down do the same.
 - On a Mac, Option with a letter types a character, such as `π`, until you set the terminal to send Option as Alt.
 - The shortcut opens the list over whatever you were typing. That draft, with its pasted text and images, is set aside, and `draft kept` stands under the input meanwhile. Esc brings the draft back with its cursor, and so does running a command.
+- With a shortcut set, `Add a prompt` and `Edit a prompt` in [`/prompts`](#your-saved-prompts) set a draft aside the same way, until you save the prompt or clear the input.
 - Enter on `/queue`, which needs a message, puts it in the input for you to finish; the draft comes back once you send or clear it. Esc before that brings the draft back too, and Down on an empty input brings back the unfinished command.
 - It works during a run, but not at an approval prompt, in a list or panel, over the Ctrl+O view, or inside pasted text.
 

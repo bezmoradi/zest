@@ -277,7 +277,12 @@ func editLine(name, text string) string {
 }
 
 func (m *model) commandToInput(line string, loaded *loadedPrompt) {
-	m.putDraftAway()
+	if m.aside == nil && m.cfg.Display.CommandsKey != "" && m.input.Value() != "" {
+		before := m.inputNow()
+		m.aside = &before
+	} else {
+		m.putDraftAway()
+	}
 	m.emptyInput()
 	m.setInput(line)
 	m.loaded, m.menuClosed = loaded, m.input.Value()
