@@ -754,12 +754,18 @@ func (rn *run) wait(d time.Duration) bool {
 }
 
 func (rn *run) countUsage(u conversation.Usage) error {
-	return rn.countUsageFor(u, "")
+	return rn.countUsageOf(domain.Event{Usage: u})
 }
 
-func (rn *run) countUsageFor(u conversation.Usage, purpose string) error {
+func (rn *run) countAside(u conversation.Usage, purpose string) error {
+	return rn.countUsageOf(domain.Event{Usage: u, UsagePurpose: purpose, UsageAside: true})
+}
+
+func (rn *run) countUsageOf(ev domain.Event) error {
+	u := ev.Usage
 	rn.budget.AddCost(u.CostMicroUSD)
-	if err := rn.emit(domain.Event{Kind: domain.EventUsage, Usage: u, RunCostMicroUSD: rn.budget.CostMicroUSD(), UsagePurpose: purpose}); err != nil {
+	ev.Kind, ev.RunCostMicroUSD = domain.EventUsage, rn.budget.CostMicroUSD()
+	if err := rn.emit(ev); err != nil {
 		return err
 	}
 	if u.PriceAssumed && !rn.priceNoticeShown {

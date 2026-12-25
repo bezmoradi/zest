@@ -333,7 +333,7 @@ func (rv *reviewRun) usage(id int, u conversation.Usage) {
 	snap := rv.snapshotLocked()
 	rv.mu.Unlock()
 	rv.emitMu.Lock()
-	err := rn.emit(domain.Event{Kind: domain.EventUsage, Usage: u, RunCostMicroUSD: total})
+	err := rn.emit(domain.Event{Kind: domain.EventUsage, Usage: u, UsageAside: true, RunCostMicroUSD: total})
 	if err == nil && notice {
 		err = rn.emit(domain.Event{Kind: domain.EventNotice, Text: unpricedNotice(u)})
 	}

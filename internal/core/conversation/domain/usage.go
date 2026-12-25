@@ -54,16 +54,14 @@ func (u Usage) Tokens() int64 {
 }
 
 func (u Usage) ContextAfter(kept bool) (int64, bool) {
-	if u.Compactions > 0 {
-		if !kept || u.ContextTokens == 0 {
-			return 0, false
-		}
-		return u.ContextTokens, true
+	if u.Compactions > 0 && (!kept || u.ContextTokens == 0) {
+		return 0, false
 	}
+	used := cmp.Or(u.ContextTokens, u.Tokens())
 	if kept {
-		return u.Tokens(), true
+		return used, true
 	}
-	return u.Tokens() - u.OutputTokens, true
+	return max(used-u.OutputTokens, 0), true
 }
 
 func GroupDigits(n int64) string {

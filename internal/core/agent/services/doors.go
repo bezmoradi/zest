@@ -238,7 +238,7 @@ func (k *doorKeeper) countModel(u conversation.Usage) error {
 	if err := rn.recordUsage(u); err != nil {
 		return err
 	}
-	if err := rn.countUsageFor(u, doorModelPurpose); err != nil {
+	if err := rn.countAside(u, doorModelPurpose); err != nil {
 		return &outputFailure{err}
 	}
 	return nil

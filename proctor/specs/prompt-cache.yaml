@@ -1,0 +1,335 @@
+scenarios:
+  - id: r9c-01-compaction-cache-writes
+    name: "the cache writes of a /compact count in the cost, each at its own 5-minute or 1-hour price, although the API reports them only in the answer's iterations, and count once when the answer repeats them at the top level; an editor hears no context size for the compaction"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c01-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First r9c01.", usage: { input_tokens: 100, output_tokens: 10 } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_one","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary one for ${run.id}.","signature":"sig-one-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":10,"output_tokens":100,"cache_read_input_tokens":1000,"cache_creation_input_tokens":3000,"cache_creation":{"ephemeral_5m_input_tokens":1000,"ephemeral_1h_input_tokens":2000}}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Second r9c01.", usage: { input_tokens: 100, output_tokens: 10 } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_two","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary two for ${run.id}.","signature":"sig-two-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":3000,"cache_creation":{"ephemeral_5m_input_tokens":1000,"ephemeral_1h_input_tokens":2000},"iterations":[{"type":"compaction","input_tokens":10,"output_tokens":100,"cache_read_input_tokens":1000,"cache_creation_input_tokens":3000,"cache_creation":{"ephemeral_5m_input_tokens":1000,"ephemeral_1h_input_tokens":2000}}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c01-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "usage_update"}, "as": "usage3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/compact"}]}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "usage_update"}, "as": "usage4", "after": "idle3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle4", "after": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 5}, "as": "r5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "usage_update"}, "as": "usage5", "after": "idle4"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle5", "after": "idle4"},
+              {"send": {"jsonrpc": "2.0", "id": 6, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/compact"}]}}},
+              {"wait": {"id": 6}, "as": "r6"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "usage_update"}, "as": "usage6", "after": "idle5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle6", "after": "idle5"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c01-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c01-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c01-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.usage3.params.update.cost.amount: 0.0006
+            $.stdout_json.got.usage4.params.update.cost.amount: 0.02384
+            $.stdout_json.got.usage5.params.update.cost.amount: 0.02444
+            $.stdout_json.got.usage6.params.update.cost.amount: 0.04768
+            $.stdout_json.got.usage3.params.update.used: 110
+            $.stdout_json.got.usage5.params.update.used: 110
+          absent: [$.stdout_json.error, $.stdout_json.got.usage4.params.update.used, $.stdout_json.got.usage6.params.update.used]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+  - id: r9c-02-context-of-the-last-iteration
+    name: "the context size of an answer made in several model calls, such as one with web searches, is the last call's, in the editor and in the journal, while tokens and cost count every call"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c02-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_r9c02","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":100,"cache_read_input_tokens":40000,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Found r9c02."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"input_tokens":300,"output_tokens":110,"cache_read_input_tokens":81000,"iterations":[{"type":"message","input_tokens":100,"output_tokens":50,"cache_read_input_tokens":40000,"cache_creation_input_tokens":0},{"type":"message","input_tokens":200,"output_tokens":60,"cache_read_input_tokens":41000,"cache_creation_input_tokens":0}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c02-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Search for ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "usage_update"}, "as": "usage3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c02-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c02-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c02-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.usage3.params.update.used: 41260
+            $.stdout_json.got.usage3.params.update.cost.amount: 0.0196
+          absent: [$.stdout_json.error]
+        save: { sid: $.stdout_json.got.new.result.sessionId }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "r9c02-${run.id}/sessions/${sid}.jsonl" }
+        expect: { contains: { $.text: "\"context_tokens\":41260" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: r9c-03-price-tier-of-each-iteration
+    name: "the higher price of Haiku 5.5 above 100,000 prompt tokens goes by each model call of an answer, not by their sum: two calls of 60,000 tokens cost the standard price, and after a compaction of 120,000 tokens the short reply does too"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_r9c03a","type":"message","role":"assistant","model":"claude-haiku-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":1000,"cache_read_input_tokens":59000,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Two calls r9c03."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"input_tokens":2000,"output_tokens":200,"cache_read_input_tokens":118000,"iterations":[{"type":"message","input_tokens":1000,"output_tokens":100,"cache_read_input_tokens":59000},{"type":"message","input_tokens":1000,"output_tokens":100,"cache_read_input_tokens":59000}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_r9c03b","type":"message","role":"assistant","model":"claude-haiku-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":5000,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary r9c03.","encrypted_content":"enc-r9c03"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Compacted r9c03."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":1}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":100,"iterations":[{"type":"compaction","input_tokens":120000,"output_tokens":1000},{"type":"message","input_tokens":5000,"output_tokens":100}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: two-calls
+        do: zest.run
+        with: { command: jsonl-home, args: ["--model=claude-haiku-5-5", "Two calls for ${run.id}"], env: { ZEST_HOME: "${state}/r9c03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          any:
+            $.stdout_json.records: { type: usage, input_tokens: 2000, output_tokens: 200, cache_read_tokens: 118000, cost_usd: 0.00148 }
+      - id: compacted
+        do: zest.run
+        with: { command: jsonl-home, args: ["--model=claude-haiku-5-5", "Compact for ${run.id}"], env: { ZEST_HOME: "${state}/r9c03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          any: { $.stdout_json.records: { type: usage, input_tokens: 125000, output_tokens: 1100, cost_usd: 0.06305, compactions: 1 } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: sessions
+        do: files.tree
+        with: { root: state, path: "r9c03-${run.id}/sessions", depth: 1 }
+        expect: { equal: { $.count: 4 } }
+
+  - id: r9c-16-trace-counts-a-compaction-once
+    name: "a model_call record of the trace counts a compaction's own tokens once, as the usage of the answer does"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_r9c16","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":50,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary r9c16.","encrypted_content":"enc-r9c16"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Compacted r9c16."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":1}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":7,"iterations":[{"type":"compaction","input_tokens":160000,"output_tokens":900},{"type":"message","input_tokens":50,"output_tokens":7}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["--trace", "Compact r9c16 for ${run.id}"], env: { ZEST_HOME: "${state}/r9c16-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, any: { $.stdout_json.records: { type: usage, input_tokens: 160050, output_tokens: 907 } } }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: trace
+        do: files.read
+        with: { root: state, path: "r9c16-${run.id}/logs/trace-${sid}.jsonl" }
+        expect: { matches: { $.text: "(?s).*\"kind\":\"model_call\"[^\\n]*\"input_tokens\":160050,\"output_tokens\":907,.*" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }

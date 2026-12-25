@@ -200,7 +200,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 	if *asm.stopReason == "stop_sequence" {
 		a.logger.Info(ctx, "the model stopped at a stop sequence", "request_id", requestID)
 	}
-	usage := priced(pricingModel(asm, req.Model), asm.finalUsage(len(body)))
+	usage := asm.finalUsage(pricingModel(asm, req.Model), len(body))
 	usage.CostMicroUSD += asm.web.cost()
 	stop := asm.stop()
 	stop.Raw, stop.Detail = hidden.ServerID(stop.Raw), hidden.Hide(stop.Detail)
@@ -259,7 +259,7 @@ func (a *Adapter) streamFailure(ctx, reqCtx context.Context, idle bool, asm *ass
 	}
 	pe.RequestID = requestID
 	pe.StreamStarted = true
-	pe.Usage = priced(pricingModel(asm, model), asm.estimatedUsage())
+	pe.Usage = asm.estimatedUsage(pricingModel(asm, model))
 	pe.Usage.CostMicroUSD += asm.web.cost()
 	if asm.textForwarded && onText != nil {
 		onText(domain.TextDelta{Discard: true, Broken: true})

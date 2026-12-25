@@ -129,6 +129,8 @@ specifications:
     path: specs/settings-apply.yaml
   - id: pricing
     path: specs/pricing.yaml
+  - id: prompt-cache
+    path: specs/prompt-cache.yaml
   - id: screen
     path: specs/screen.yaml
   - id: screen-frames

@@ -3,8 +3,6 @@ package anthropic
 import (
 	"math"
 	"strings"
-
-	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const microUSD = 1_000_000
@@ -109,34 +107,25 @@ func ModelChoices() []ModelChoice {
 	}
 }
 
-func priced(model string, u domain.Usage) domain.Usage {
-	m, known := modelPriceFor(model)
-	u.InputTokens = max(u.InputTokens, 0)
-	u.OutputTokens = max(u.OutputTokens, 0)
-	u.CacheReadTokens = max(u.CacheReadTokens, 0)
-	u.CacheWrite5mTokens = max(u.CacheWrite5mTokens, 0)
-	u.CacheWrite1hTokens = max(u.CacheWrite1hTokens, 0)
-	prompt := addSaturated(addSaturated(u.InputTokens, u.CacheReadTokens), addSaturated(u.CacheWrite5mTokens, u.CacheWrite1hTokens))
-	p := m.forPrompt(prompt)
+func (p price) of(u usagePart) int64 {
 	var total int64
 	for _, part := range [][2]int64{
-		{u.InputTokens, p.input},
-		{u.OutputTokens, p.output},
-		{u.CacheReadTokens, p.cacheRead},
-		{u.CacheWrite5mTokens, p.cacheWrite5m},
-		{u.CacheWrite1hTokens, p.cacheWrite1h},
+		{u.input, p.input},
+		{u.output, p.output},
+		{u.cacheRead, p.cacheRead},
+		{u.write5m, p.cacheWrite5m},
+		{u.write1h, p.cacheWrite1h},
 	} {
 		total = addSaturated(total, mulSaturated(part[0], part[1]))
 	}
-	u.CostMicroUSD = total / microUSD
+	return total
+}
+
+func roundUpMicroUSD(total int64) int64 {
 	if total%microUSD != 0 {
-		u.CostMicroUSD++
+		return total/microUSD + 1
 	}
-	u.PriceAssumed = !known
-	if !known {
-		u.UnpricedModel = model
-	}
-	return u
+	return total / microUSD
 }
 
 func mulSaturated(a, b int64) int64 {
