@@ -3,7 +3,6 @@ package tui
 import (
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -53,12 +52,7 @@ func (m *model) atToken() (string, bool) {
 	if m.input.Line() != len(lines)-1 || m.input.Column() != utf8.RuneCountInString(last) {
 		return "", false
 	}
-	start := strings.LastIndexFunc(value, unicode.IsSpace) + 1
-	word := value[start:]
-	if !strings.HasPrefix(word, "@") {
-		return "", false
-	}
-	return word, true
+	return agentdomain.TypedMention(last)
 }
 
 func (m *model) fileListOpen() bool {
