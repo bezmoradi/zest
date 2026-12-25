@@ -317,7 +317,7 @@ Before the first response, and after a compaction until the next one, the total 
 `/permissions` shows, in this order:
 
 1. whether [autopilot](#autopilot) is on, and whether commands run in a container (`--isolate`);
-2. the allow, deny and ask lists, each entry with the config file's path, or `built-in` for the ask entries Zest always has (`sudo`, `su`, `doas`, `git push`, `zest extension`);
+2. the allow, deny and ask lists, each entry as you type it, such as `npm *`, with the config file's path, or `built-in` for the ask entries Zest always has (`sudo`, `su`, `doas`, `git push`, `zest extension`);
 3. each MCP tool in `permissions.allow_mcp_tools`, marked `ok`, `changed, will ask again` or `no running server offers it now`, and each extension tool in `permissions.allow_extension_tools`, marked `ok`, `changed, will ask again` or `no extension in this session offers it`;
 4. the commands allowed for this session with `s` at a prompt, under `session`;
 5. one `autopilot` row with the address of [the list of what autopilot still asks for](#what-autopilot-still-asks-for).

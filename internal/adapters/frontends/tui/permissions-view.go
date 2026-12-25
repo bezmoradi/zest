@@ -89,7 +89,7 @@ func (m *model) entryRows(list string, entries []PermissionEntry) []reportRow {
 	for _, e := range entries {
 		rows = append(rows, reportRow{
 			cols:  []span{{list, th.accentRegular}},
-			value: []span{{m.reveal(e.Entry.String()), th.command}, {separator + "from " + m.source(e.Source), th.muted}},
+			value: []span{{m.reveal(e.Entry.Typed()), th.command}, {separator + "from " + m.source(e.Source), th.muted}},
 		})
 	}
 	return rows
@@ -104,7 +104,7 @@ func (m *model) sessionRows(entries []permission.Entry) []reportRow {
 	for _, e := range entries {
 		rows = append(rows, reportRow{
 			cols:  []span{{"session", th.accentRegular}},
-			value: []span{{m.reveal(e.String()), th.command}, {separator + sessionGrantNote, th.muted}},
+			value: []span{{m.reveal(e.Typed()), th.command}, {separator + sessionGrantNote, th.muted}},
 		})
 	}
 	return rows

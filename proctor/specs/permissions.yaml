@@ -330,7 +330,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Permissions.*Autopilot.*off.*Commands run.*on this computer.*allow.*\{ prefix = \["ls"\] \}.*from.*pm05-${run.id}/config\.toml.*deny.*\{ prefix = \["rm"\] \}.*ask.*\{ prefix = \["sudo"\] \}.*from built-in.*\{ prefix = \["docker"\] \}.*mcp.*fake__echo.*changed, will ask again.*autopilot(?:\x1b\[[0-9;:]*m|[ ])+still asks for what is on this list: https://github\.com/bezmoradi/zest/blob/v[0-9.]+/docs/reference/commands\.md#autopilot.*' }
+          matches: { $.stdout_text: '(?s).*Permissions.*Autopilot.*off.*Commands run.*on this computer.*allow.*ls \*.*from.*pm05-${run.id}/config\.toml.*deny.*rm \*.*ask.*sudo \*.*from built-in.*docker \*.*mcp.*fake__echo.*changed, will ask again.*autopilot(?:\x1b\[[0-9;:]*m|[ ])+still asks for what is on this list: https://github\.com/bezmoradi/zest/blob/v[0-9.]+/docs/reference/commands\.md#autopilot.*' }
       - id: answered
         do: zest.output
         on: zest
@@ -826,10 +826,10 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "{ prefix = [\"su\"] } · from built-in" }
+          contains: { $.stdout_text: "su * · from built-in" }
           matches:
-            $.stdout_text: '(?s).*\n *ask +\{ prefix = \["git", "push"\] \} · from built-in *\n *ask +\{ prefix = \["zest", "extension"\] \} · from built-in *\n *\n *mcp +none *\n *\n *extension +none *\n *\n *session +none *\n *\n *autopilot +still asks for what is on this list:\s+https://github\.com/bezmoradi/zest/blob/v[0-9.]+/docs/reference/[a-z\s]+\.md#autopilot *\n *Add\s+or\s+remove\s+a\s+rule\s+in\s+the\s+panel\s+below\s+or\s+with\s+zest\s+permissions\s+add\s+and\s+remove;\s+a\s+change\s+made\s+to\s+the\s+config\s+file\s+by\s+hand\s+applies\s+after\s+/reload\. *\n.*'
-          excludes: { $.stdout_text: ["always asks", "it deletes outside the project"] }
+            $.stdout_text: '(?s).*\n *ask +git push \* · from built-in *\n *ask +zest extension \* · from built-in *\n *\n *mcp +none *\n *\n *extension +none *\n *\n *session +none *\n *\n *autopilot +still asks for what is on this list:\s+https://github\.com/bezmoradi/zest/blob/v[0-9.]+/docs/reference/[a-z\s]+\.md#autopilot *\n *Add\s+or\s+remove\s+a\s+rule\s+in\s+the\s+panel\s+below\s+or\s+with\s+zest\s+permissions\s+add\s+and\s+remove;\s+a\s+change\s+made\s+to\s+the\s+config\s+file\s+by\s+hand\s+applies\s+after\s+/reload\. *\n.*'
+          excludes: { $.stdout_text: ["always asks", "it deletes outside the project", "prefix = ["] }
 
   - id: pm-09-ui-home-root-status-and-offer
     name: in the UI at 120 columns, wide enough for the Shift+Tab hint, with the session root at the home folder, the status line says autopilot off without offering Shift+Tab, which can't turn it on there, and the first start's allowlist notice says /allowlist-defaults offers the three entries, not that they already run

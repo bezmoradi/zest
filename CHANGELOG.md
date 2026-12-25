@@ -44,7 +44,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A flag without its value says what it needs: `--resume needs a session ID; zest sessions list shows them, and --continue resumes the latest here`, or `--model needs a value`; before, it said `flag needs an argument: --model`.
 - [`/export`](docs/reference/commands.md#in-the-session) leaves out the tag lines, such as `<read-only-mode>`, around the messages Zest itself sent the model.
 - `zest mcp list` without a server, `zest mcp --help` and [mcp.md](docs/reference/mcp.md) name the command that adds one, `zest config add mcp.servers`, and a program server that ended without a word before it finished starting is reported with `run its command yourself to see why`.
-- `zest config add`, `zest config remove`, `zest permissions add`, `zest permissions remove` and the panel of `/permissions` show a rule as you type it, such as `npm *`, not as the file's TOML, and so does the warning after an added rule that covers a command that always asks.
+- `zest config add`, `zest config remove`, `zest permissions add`, `zest permissions remove` and `/permissions`, in its list and its panel, show a rule as you type it, such as `npm *`, not as the file's TOML, and so does the warning after an added rule that covers a command that always asks.
 - After a warning about a hook that can't run, one line says where to correct its entry or how to remove it.
 - An editor that sends `session/prompt` without `prompt` is told which fields it needs, not that the prompt is empty.
 - `zest help` with a mistyped topic names the one it almost spells, such as `zest: unknown help topic "config sett"; did you mean "config set"?`.
