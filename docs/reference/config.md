@@ -375,6 +375,7 @@ The deny list comes before everything else that decides a call: `--isolate`, aut
 
 It stops a command the model writes out, such as a `git push` you never want made, also behind the wrappers and inside the shell strings above. It misses the same command when:
 
+- another command does the same work: an entry for `git push` doesn't cover `git send-pack`, `git subtree push` or `git lfs push`, so give each its own entry;
 - it runs from a file or from another program's own settings: a script, a `Makefile` target, a `git` alias, a hook, or a heredoc or pipe fed to a shell (`bash <<EOF`, `echo "git push" | sh`);
 - `bash` itself runs a string later: an alias your shell's own files set, `PS4` while tracing with `-x`, or a nested shell's `BASH_ENV`;
 - another program runs it that Zest doesn't follow: `ssh`, `tmux`, `screen`, `parallel`, a debugger such as `gdb`, a shell not named above, and the rest;
