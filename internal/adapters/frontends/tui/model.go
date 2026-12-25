@@ -254,6 +254,10 @@ type model struct {
 	menuSel      int
 	menuTop      int
 	menuClosed   string
+	menuUsed     []slashCommand
+	uses         agentdomain.CommandUses
+	usesWarned   bool
+	refused      bool
 	at           fileCompletion
 	haveSymbols  bool
 	resume       string
@@ -734,6 +738,7 @@ func (m *model) checkReady() tea.Cmd {
 		m.printed = append(m.printed, func() string { return welcomed.render(m.width, m.th) })
 	}
 	m.commitHeader()
+	m.loadUses()
 	return tea.Batch(m.openSession(openFirst, "", m.sessions.Open), m.loadHistory())
 }
 

@@ -1446,6 +1446,7 @@ drivers:
               age) case $v in '' | *[!0-9]*) echo "fixture: age takes seconds, not $v" >&2; exit 2;; esac;
               at=$(($(date +%s) - v)); t=$(date -u -r "$at" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$at" +%Y-%m-%dT%H:%M:%SZ);
               at="$t" perl -pi -e 's/"20[0-9-]+T[0-9:.]+Z"/"$ENV{at}"/g' "$p"; echo "$t"; exit 0;;
+              uses) mk "$p"; (umask 077; perl -MPOSIX=strftime -e 'print "{", join(",", map { my ($name, $count, $days) = split /:/; "\"$name\":[" . join(",", map { strftime("\"%Y-%m-%dT%H:%M:%SZ\"", gmtime(time - $days * 86400 - 60 * $_)) } reverse 1 .. $count) . "]" } split / /, shift), "}\n"' "$v" >"$p");;
               append) printf '%s' "$v" >>"$p";;
               fill) mk "$p"; head -c "$v" /dev/zero | tr '\000' a >"$p";;
               lines) case $v in '' | *[!0-9]*) echo "fixture: lines takes a count, not $v" >&2; exit 2;; esac; mk "$p"; { seq 1 "$v" | sed 's/.*\(.\)$/\1/' | tr '\n' '\r'; printf END; } >"$p";;
@@ -2147,7 +2148,7 @@ drivers:
               set -eu;
               cfg=$1; entry=$2; release=$3;
               case "$cfg:$release" in /* | *:/* | *..*) echo "sd-lock-writer: paths must stay under the run folder" >&2; exit 2;; esac;
-              body='printf "lock held\n"; cp "$1" "$1.snapshot"; until [ -e "$3" ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; sed "\$d" "$1.snapshot" >"$1.next"; printf "  %s,\n]\n" "$2" >>"$1.next"; mv "$1.next" "$1"; rm -f "$1.snapshot"; printf "written\n"';
+              body='printf "lock held\n"; cp "$1" "$1.snapshot"; until [ -e "$3" ] || [ $((n+=1)) -gt 600 ]; do sleep 0.1; done; [ -z "$2" ] || { sed "\$d" "$1.snapshot" >"$1.next"; printf "  %s,\n]\n" "$2" >>"$1.next"; mv "$1.next" "$1"; }; rm -f "$1.snapshot"; printf "written\n"';
               if command -v flock >/dev/null 2>&1; then exec flock "$cfg.lock" sh -c "$body" sd-lock-body "$cfg" "$entry" "$release"; fi;
               exec perl -MFcntl=:flock -e 'open(my $f, ">>", shift) or die "open: $!"; flock($f, LOCK_EX) or die "flock: $!"; exit(system(@ARGV) == 0 ? 0 : 1)' "$cfg.lock" sh -c "$body" sd-lock-body "$cfg" "$entry" "$release"
             - sd-lock-writer

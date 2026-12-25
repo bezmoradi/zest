@@ -9,7 +9,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "80", "30"] }
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "30", "scr051-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -168,7 +168,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "80", "40"] }
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "scr052-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -1135,7 +1135,7 @@ scenarios:
           equal: { $.started: true }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "80", "12", "--autopilot"] }
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "12", "scr113-${run.id}", "--autopilot"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: ready

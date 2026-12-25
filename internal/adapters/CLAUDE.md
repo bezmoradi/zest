@@ -28,7 +28,7 @@ Each folder directly under `internal/adapters/` is a category, such as `provider
 | `hide` | `hide` | Replacing Zest's API keys in a stream or a whole text before the shell, read, search and MCP adapters cut it |
 | `procgroup` | `process-group` | Ending a process group for the shell and MCP adapters, and saying whether one is still there |
 | `browserlogin` | `browser-login` | What every sign-in through a browser needs: waiting on 127.0.0.1 for the browser's answer, and opening the browser. The MCP adapter and `cmd/zest` use it |
-| `privatefile` | `private-file` | Reading a file that holds secrets only when it is a regular file of the user's that nobody else can read, for the key store and MCP's sign-ins, and changing one under a lock |
+| `privatefile` | `private-file` | Reading a file that holds secrets only when it is a regular file of the user's that nobody else can read, for the key store, the sign-ins and the counts of the commands used, and changing one under a lock |
 
 `hide`:
 

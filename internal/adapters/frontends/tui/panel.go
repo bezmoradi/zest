@@ -197,6 +197,7 @@ func (m *model) listed(choices []settingChoice, value, what string) bool {
 	if pickOf(choices, value) >= 0 {
 		return true
 	}
+	m.refused = true
 	names := make([]string, 0, len(choices))
 	for _, c := range choices {
 		if c.value != "" && !c.unusable {

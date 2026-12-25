@@ -145,6 +145,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `zest key login` and a change to your ChatGPT plan give up after 10 seconds when the server doesn't answer the request for the models, and say so; before, they waited until you stopped them.
 - If Zest 0.5.1 or earlier was killed while it stored an API key, an unfinished copy may be left beside the key file, named `.api-key-` or `.openai-api-key-` and digits. Zest no longer looks for such a copy, so delete it by hand.
 - [`/review`](docs/reference/review.md) of uncommitted work tells its reviewer to compare with `HEAD` throughout; before, its instructions also spoke of the main branch, so it could have reviewed the branch's commits too.
+- The `/` list starts with a group `Most used`: up to three commands, settings or skills you ran at least three times in the last 30 days, the most used first and already selected, so `/` and Enter run it. Zest saves only their names and the times, in `command-uses.json` in its state folder ([commands.md](docs/reference/commands.md#the-list-of-commands)).
 
 ## 0.5.1 (2026-12-24)
 

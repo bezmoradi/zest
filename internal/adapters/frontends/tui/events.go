@@ -56,6 +56,7 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.promptSaved(ev.Seq)
 		if ev.Skill != "" {
 			m.commitSkillStarted(ev.Skill)
+			m.countUse("/" + ev.Skill)
 		}
 	case agentdomain.EventTextDelta:
 		m.onDelta(ev)
@@ -543,6 +544,7 @@ func (m *model) commitDone(lines ...[]span) {
 }
 
 func (m *model) commitRefused(parts ...span) {
+	m.refused = true
 	m.commit(func() string {
 		lines := wrapSpans(parts, m.width-2)
 		return strings.Join(gutter(span{glyphError + " ", m.th.danger.Bold(true)}, "  ", lines, m.th.plain), "\n")

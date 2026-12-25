@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/term"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/commanduses/jsonfile"
 	"github.com/bezmoradi/zest/internal/adapters/files/osroot"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
@@ -251,6 +252,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Theme:         theme,
 		Themes:        themes,
 		Reload:        reload.reload,
+		Uses:          jsonfile.New(cfg.Paths.State),
 		SaveModel:     reload.saveModel,
 		Models:        uiModels(cfg),
 		FindModel:     findModel(wiringOf(cfg), provider),

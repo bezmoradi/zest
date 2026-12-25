@@ -22,6 +22,7 @@ const (
 	hintLargeCleared = "text over 1 MiB is gone once cleared: Up doesn't bring it back"
 	chipLabelHead    = "[pasted text"
 	betweenTexts     = "\n\n"
+	everyCommand     = "/"
 )
 
 type queuedPrompt struct {
@@ -60,6 +61,9 @@ func (m *model) menuItems() []slashCommand {
 		return nil
 	}
 	var items []slashCommand
+	if typed == everyCommand {
+		items = slices.Clone(m.menuUsed)
+	}
 	for _, c := range listedCommands {
 		if c.matches(typed) {
 			items = append(items, c)
@@ -83,6 +87,9 @@ func (m *model) syncMenu() {
 	typed := m.input.Value()
 	if typed == m.menuFor {
 		return
+	}
+	if typed == everyCommand {
+		m.menuUsed = m.mostUsed()
 	}
 	items := m.menuItems()
 	switch {
@@ -145,7 +152,7 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 			keyWidth = max(keyWidth, w)
 		}
 	}
-	indent, titled := "", slices.ContainsFunc(items, func(c slashCommand) bool { return c.skill })
+	indent, titled := "", slices.ContainsFunc(items, func(c slashCommand) bool { return c.skill || c.used })
 	if titled {
 		indent = groupIndent
 	}
@@ -160,14 +167,10 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 			about = skillAbout(about, m.width-cellWidth(lead.text)-max(keyWidth, cellWidth(c.shown()))-reportGap)
 		}
 		line := m.menuItemLine(lead, span{c.shown(), keyStyle}, span{about, aboutStyle}, keyWidth)
-		if !titled || room < 2 || i > 0 && items[i-1].skill == c.skill {
+		if !titled || room < 2 || i > 0 && items[i-1].group() == c.group() {
 			return []string{line}
 		}
-		heading := "Commands"
-		if c.skill {
-			heading = "Skills"
-		}
-		return m.underHeading(heading, line, i > 0 && room >= spacedRows)
+		return m.underHeading(c.group(), line, i > 0 && room >= spacedRows)
 	})
 	shown, top := rows.steady(m.menuSel, m.menuTop, room)
 	m.menuTop = top

@@ -22,7 +22,15 @@ const (
 
 func (m *model) slash(line, expanded string) tea.Cmd {
 	fields := strings.Fields(line)
-	name, args := fields[0], fields[1:]
+	m.refused = false
+	cmd := m.runCommand(line, expanded, fields[0], fields[1:])
+	if !m.refused {
+		m.countUse("/" + strings.TrimPrefix(fields[0], "/"))
+	}
+	return cmd
+}
+
+func (m *model) runCommand(line, expanded, name string, args []string) tea.Cmd {
 	if name == "/clear" && len(args) == 0 {
 		m.printed = nil
 		m.blankAbove = true
@@ -113,6 +121,7 @@ type slashCommand struct {
 	fill    string
 	setting *setting
 	skill   bool
+	used    bool
 }
 
 func (c slashCommand) shown() string {
@@ -120,6 +129,16 @@ func (c slashCommand) shown() string {
 		return "/settings " + settingPathMark + " " + c.setting.name
 	}
 	return c.name()
+}
+
+func (c slashCommand) group() string {
+	switch {
+	case c.used:
+		return "Most used"
+	case c.skill:
+		return "Skills"
+	}
+	return "Commands"
 }
 
 func (c slashCommand) tabFill() string {
