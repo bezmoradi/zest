@@ -5,6 +5,7 @@ import (
 	"iter"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -179,13 +180,42 @@ var (
 			optValue:    {"bool", "data", "date", "e", "expect", "float", "integer", "json", "string", "type", "xml"},
 		}),
 	}
-	remoteCopiers  = []string{"rsync"}
+	base64Options = options{
+		short: table(map[option][]byte{optValue: []byte("biw"), optTarget: []byte("o")}),
+		long:  table(map[option][]string{optTarget: {"output"}, optValue: {"break", "input", "wrap"}}),
+	}
+	opensslOptions = options{
+		exact:  true,
+		dashed: true,
+		long:   table(map[option][]string{optTarget: {"keyout", "out"}}),
+	}
+	scpOptions        = options{short: table(map[option][]byte{optValue: []byte("DFJPSXcilo")})}
+	typescriptOptions = options{short: table(map[option][]byte{optValue: []byte("BEIOTcmot")}), long: commandWrappers["script"].long}
+	sqliteOptions     = options{
+		exact:  true,
+		dashed: true,
+		long:   table(map[option][]string{optCheck: {"readonly"}, optCode: {"cmd"}, optValue: {"init", "maxsize", "mmap", "newline", "nonce", "nullvalue", "separator", "vfs"}}),
+	}
+	uniqOptions = options{
+		short: table(map[option][]byte{optValue: []byte("fsw")}),
+		long:  table(map[option][]string{optValue: {"check-chars", "skip-chars", "skip-fields"}}),
+	}
+	xxdOptions = options{
+		short: table(map[option][]byte{optValue: []byte("Rcglnos")}),
+		long:  table(map[option][]string{optValue: {"cols", "groupsize", "len", "name", "offset", "seek"}}),
+
+		dashedNames: []string{"EBCDIC", "autoskip", "bits", "capitalize", "cols", "groupsize", "include", "len", "name", "offset", "plain", "postscript", "ps", "revert", "seek", "uppercase"},
+	}
+	sqlReads       = regexp.MustCompile(`(?i)^\s*(?:(?:explain|select)\b[^;]*;?|\.(?:databases|dump|indexes|schema|tables)\b[^;\n]*)\s*$`)
+	sqlWrites      = regexp.MustCompile(`(?i)\b(?:edit|load_extension|writefile)\s*\(`)
+	remoteCopiers  = []string{"rsync", "scp"}
 	tarPrograms    = []string{"bsdtar", "tar"}
 	mirrorPrograms = []string{cpioProgram, dittoProgram, paxProgram}
-	copiers        = []string{"cp", "install", "link", "ln", "mv", "rsync"}
+	copiers        = []string{"cp", "install", "link", "ln", "mv", "rsync", "scp"}
 	screenNames    = []string{"-", "%"}
 	inPlaceValues  = map[string]string{"perl": "CDEFIMVemx", "ruby": "CEFIKTWerx", "sed": "ef"}
 	writerReadings = map[string][]options{
+		"base64":   {base64Options},
 		"bsdtar":   {tarOptions},
 		"cp":       {copyOptions, moveOptions},
 		"cpio":     {cpioOptions},
@@ -195,17 +225,23 @@ var (
 		"link":     {{}},
 		"ln":       {moveOptions},
 		"mv":       {moveOptions},
+		"openssl":  {opensslOptions},
 		"patch":    {patchOptions},
 		"pax":      {paxOptions},
 		"plutil":   {plutilOptions},
 		"rsync":    {rsyncOptions},
+		"scp":      {scpOptions},
+		"script":   {typescriptOptions},
 		"sort":     {sortOptions},
+		"sqlite3":  {sqliteOptions},
 		"tar":      {tarOptions},
 		"tee":      {{}},
 		"touch":    {touchOptions},
 		"truncate": {truncateOptions},
+		"uniq":     {uniqOptions},
 		"unzip":    {unzipOptions},
 		"wget":     {wgetOptions},
+		"xxd":      {xxdOptions},
 	}
 )
 
@@ -424,8 +460,14 @@ func writtenBy(name string, given arguments) []writtenPath {
 		return archivedBy(name, given)
 	case name == "plutil":
 		return propertyListsBy(given)
-	case name == "sort":
+	case name == "base64", name == "openssl", name == "sort":
 		return pathsBelow("", given.values(optTarget))
+	case name == "script":
+		return pathsBelow("", given.operands[:min(1, len(given.operands))])
+	case name == "sqlite3":
+		return openedDatabase(given)
+	case name == "uniq", name == "xxd":
+		return pathsBelow("", given.operands[min(1, len(given.operands)):min(2, len(given.operands))])
 	case slices.Contains(tarPrograms, name) && given.has(optPacks):
 		return slices.DeleteFunc(pathsBelow("", given.values(optTarget)), toScreen)
 	case slices.Contains(tarPrograms, name) && !given.has(optMakes):
@@ -463,6 +505,21 @@ func writtenBy(name string, given arguments) []writtenPath {
 		paths = append(paths, writtenPath{folder: folder, name: filepath.Base(source)})
 	}
 	return paths
+}
+
+func openedDatabase(given arguments) []writtenPath {
+	if len(given.operands) == 0 {
+		return nil
+	}
+	statements := append(given.values(optCode), given.operands[1:]...)
+	if given.has(optCheck) || len(statements) > 0 && !slices.ContainsFunc(statements, changesDatabase) {
+		return nil
+	}
+	return pathsBelow("", given.operands[:1])
+}
+
+func changesDatabase(statement string) bool {
+	return Unread(statement) || !sqlReads.MatchString(statement) || sqlWrites.MatchString(statement)
 }
 
 func patchedBy(given arguments) []writtenPath {

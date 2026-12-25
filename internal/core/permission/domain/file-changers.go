@@ -12,7 +12,7 @@ var (
 	sourcers = []string{"source", "."}
 
 	otherChangers = []string{
-		"scp", "sftp", "ssh", "nc", "ncat", "netcat", "socat", "ftp", "lftp", "rclone", "gsutil", "telnet",
+		"sftp", "ssh", "nc", "ncat", "netcat", "socat", "ftp", "lftp", "rclone", "gsutil", "telnet",
 		"chmod", "chown", "chgrp", "trash", "srm", "zip", "emacs",
 		"npx", "pnpx", "bunx", "uvx", "java", "lua", "luajit",
 	}
