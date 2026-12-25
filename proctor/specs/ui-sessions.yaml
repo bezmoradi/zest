@@ -1305,7 +1305,7 @@ scenarios:
             $.unmatched: 0
             "$.entries[2].body.messages[3].role": user
             "$.entries[3].body.messages[5].role": user
-            "$.entries[4].body.tool_choice": { type: none }
+          absent: ["$.entries[4].body.tool_choice"]
 
   - id: uis-17-resume-picker
     name: /resume with no ID, typed or chosen in the / list, opens a picker of this folder's sessions, newest first, each with its ID, last activity and model, scrolling in a short window; Esc closes it and changes nothing, Enter switches to the selected session, and /resume with more than one ID shows the usage

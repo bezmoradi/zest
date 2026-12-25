@@ -905,10 +905,10 @@ Only the real API shows that it accepts what Zest sends after a compaction and t
 
 ### HC-130: The summary at a limit against the real API
 
-`proctor/specs/limit-summary.yaml` checks against the simulator that a run stopped at its turn, tool-call or cost limit sends one more request with `tool_choice` `none` and shows the reply as the final answer. Whether the real API accepts that request after a user message of tool results, and what the model writes, only it can show.
+`proctor/specs/limit-summary.yaml` checks against the simulator that a run stopped at its turn, tool-call or cost limit sends one more request (with OpenAI, with `tool_choice` `none`) and shows the reply as the final answer. Whether the real API accepts that request after a user message of tool results, and what the model writes, only it can show.
 
 - Steps: with your own key, in a scratch git project, run `zest config set agent.max_tool_calls 2`, then `zest --print --autopilot "Create a.txt, b.txt, c.txt and d.txt, one bash call each"`, then the same with `--output jsonl`; then set `agent.max_tool_calls` back, run `zest config set agent.max_turns 1` and `zest --print --autopilot "List the files here, then count them"`, and set `agent.max_turns` back. Repeat the three runs with `provider.name = "openai"` and your OpenAI key.
-- Expected: each run shows `zest: the run reached its max_tool_calls limit; asking the model for a short summary, with no tools` (or `max_turns`) on stderr, no API error and no `no summary:` line follows, stdout holds a short summary that says which files exist and which don't and what to do next, and the run ends with `run ended: limit` and exit code 4. In the JSON Lines run the summary is the last `assistant_text`, just before `run_end`.
+- Expected: each run shows `zest: the run reached its max_tool_calls limit; asking the model for a short summary, with no tools` (or `max_turns`) on stderr, no API error and no `no summary:` line follows, stdout holds a short summary that says which files exist and which don't and what to do next, and the run ends with `run ended: limit` and exit code 4. In the JSON Lines run the summary is the last `assistant_text`, just before `run_end`. With Anthropic, whose request leaves the choice to the model, note how often a `no summary:` line comes because it asked for a tool; in the session's journal, the last reply's `cache_read_tokens` is about the size of the conversation, no longer only of the system prompt and the tools.
 
 ### HC-131: Ctrl+C in `--print` while the summary streams
 

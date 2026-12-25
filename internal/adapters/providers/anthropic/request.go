@@ -35,10 +35,6 @@ type apiTool struct {
 	InputSchema jsontext.Value `json:"input_schema"`
 }
 
-type toolChoice struct {
-	Type string `json:"type"`
-}
-
 type blockBinding struct {
 	PrefixMismatchBehavior string `json:"prefix_mismatch_behavior"`
 }
@@ -85,7 +81,6 @@ type apiRequest struct {
 	CacheControl      cacheControl       `json:"cache_control"`
 	System            []systemBlock      `json:"system,omitzero"`
 	Tools             []any              `json:"tools,omitzero"`
-	ToolChoice        *toolChoice        `json:"tool_choice,omitzero"`
 	Thinking          thinkingConfig     `json:"thinking"`
 	OutputConfig      *outputConfig      `json:"output_config,omitzero"`
 	ContextManagement *contextManagement `json:"context_management,omitzero"`
@@ -187,9 +182,6 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 	plan := planWeb(req)
 	if plan.declared && len(body.Tools) > 0 {
 		body.Tools = append(body.Tools, webTools()...)
-	}
-	if req.NoToolUse && len(body.Tools) > 0 {
-		body.ToolChoice = &toolChoice{Type: "none"}
 	}
 	messages := withoutAbandonedCalls(view(req.Messages), !opts.summarize)
 	body.Messages = make([]apiMessage, 0, len(messages))

@@ -333,3 +333,52 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: r9c-04-no-tool-choice-at-a-run-limit
+    name: "the closing answer at a run limit is asked for with the same request as the turns before it, without a tool_choice, which would make the API read the whole conversation again at full price; when the model asks for a tool there anyway, nothing runs and the person is told"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/r9c04-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "r9c04-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[agent]\nmax_turns = 1\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo first-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch r9c04-${run.id}" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["--autopilot", "Reach the limit for ${run.id}"], env: { ZEST_HOME: "${state}/r9c04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 4, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": limit }
+          any:
+            $.stdout_json.records:
+              type: notice
+              text: "no summary: the model's reply stopped with \"tool_use\", so it was discarded and no tool ran"
+          count: { $.stdout_json.records: { where: { type: action_result }, is: 1 } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[3].role": user }
+          contains: { "$.entries[1].body.messages[3].content[0].text": "no more tools can run." }
+          present: ["$.entries[1].body.tools"]
+          absent: ["$.entries[0].body.tool_choice", "$.entries[1].body.tool_choice"]
+      - id: nothing-ran
+        do: files.read
+        with: { root: project, path: "r9c04-${run.id}" }
+        expect: { equal: { $.exists: false } }

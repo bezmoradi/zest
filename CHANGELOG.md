@@ -85,6 +85,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The cost of a `/compact`, or of a compaction Zest asks for by itself, with Anthropic counts what it wrote to the prompt cache, each token at its 5-minute or 1-hour price, also toward the spending limit; before, that part was left out, so the cost shown was too low.
 - The context size in `/context`, the status line and an editor is the last model call's for an answer that took several, such as one with web searches; before, it added them up, so it could show several times the real size and compact too early. An editor no longer shows an explore helper's, a reviewer's or the builder's context as the conversation's.
 - Claude Haiku 5.5's higher price for prompts over 100,000 tokens is applied to each model call of an answer by its own size, no longer to their sum.
+- The summary at a run limit costs less with Anthropic: its request no longer forbids tools by a `tool_choice`, which made the API read the whole conversation again at full price. If the model asks for a tool there, nothing runs and Zest says that there is no summary, as before.
 
 ## 0.5.1 (2026-12-24)
 

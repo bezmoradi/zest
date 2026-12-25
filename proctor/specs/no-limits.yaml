@@ -398,8 +398,7 @@ scenarios:
           equal:
             $.count: 5
             $.unmatched: 0
-            "$.entries[3].body.tool_choice": { type: none }
-          absent: ["$.entries[2].body.tool_choice", "$.entries[4].body.tool_choice"]
+          absent: ["$.entries[2].body.tool_choice", "$.entries[4].body.tool_choice", "$.entries[3].body.tool_choice"]
 
   - id: nl-06-explore-follows-max-tool-calls
     name: an explore helper follows the session's agent.max_tool_calls, counting its own calls, so with max_tool_calls = 1 its second call doesn't run, it is asked for a summary and the result says it stopped at its limit of 1 tool call
@@ -455,9 +454,8 @@ scenarios:
           equal:
             $.count: 4
             $.unmatched: 0
-            "$.entries[2].body.tool_choice": { type: none }
             "$.entries[2].body.messages[2].content[1].is_error": true
-          absent: ["$.entries[3].body.tool_choice", "$.entries[2].body.messages[2].content[0].is_error"]
+          absent: ["$.entries[3].body.tool_choice", "$.entries[2].body.messages[2].content[0].is_error", "$.entries[2].body.tool_choice"]
 
   - id: nl-07-status-line-without-a-limit
     name: with no config file, the status line shows only the session's total cost during a run, with no run cost against a limit
