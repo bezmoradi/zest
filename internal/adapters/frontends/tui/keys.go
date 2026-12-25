@@ -438,7 +438,7 @@ func (m *model) send(queue bool, named pictures) tea.Cmd {
 }
 
 func (m *model) sendCommand(line, expanded string, loaded *loadedPrompt) tea.Cmd {
-	m.remember(line)
+	m.remember(strings.TrimSpace(expanded))
 	m.loaded = loaded
 	return m.slash(line, expanded)
 }

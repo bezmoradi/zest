@@ -305,7 +305,7 @@ While a session opens, what you send waits in the input and is sent once the ses
 Up brings back the prompts you typed in this folder's saved sessions and this one, up to the newest 1000, or the number `ui.prompt_history` sets; `0` turns the history off.
 
 - **What you were typing is never lost to Up.** Down on the empty input brings back each text you left this way, the newest first: a draft you were typing, an older prompt you had edited, or one a queued prompt interrupted. After Ctrl+C cleared a draft, Up right after it brings the draft back, until you send something else or clear another one.
-- A pasted text comes back whole. An image comes back when this session holds it; otherwise a hint says that it isn't attached.
+- A pasted text comes back whole, also one you gave a command, such as `/prompts add` or `/review`. An image comes back when this session holds it; otherwise a hint says that it isn't attached.
 - Left out are a prompt over 1 MiB, the prompts of a session whose journal can't be read whole, and the tasks the main conversation gave the [builder](builder.md). A draft over 1 MiB is gone once cleared, and a hint says so.
 
 ### Your saved prompts
