@@ -116,8 +116,8 @@ func (r BuildResult) Text() string {
 		fmt.Fprintf(&b, "\n\n[the user said this to the builder while it worked: %s]", s)
 	}
 	b.WriteString("\n\n" + r.footer())
-	if r.Handoff.Unchanged {
-		b.WriteString("\n[" + BuildUnchanged + "]")
+	for _, fact := range r.Handoff.Facts() {
+		b.WriteString("\n[" + fact + "]")
 	}
 	return b.String()
 }

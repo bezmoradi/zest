@@ -3843,3 +3843,224 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: r9m-01-edits-outside-the-project-are-named
+    name: "a build whose edits changed files outside the project names them after its report, to the main conversation and with --print, each once in the order edited and the sixth as a count, without an edit that failed; a build that changed nothing else says that too, and an earlier build's edits aren't named again"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/r9m01-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "r9m01-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: schema_version } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: build, input: { task: "Task one r9m01", tasks: [{ id: "1", task: "Task one r9m01", done_when: "it is done" }] } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: edit, input: { path: "../r9m01-out-${run.id}/a.txt", old_text: "", new_text: "a\n" } } }, { tool_use: { name: edit, input: { path: "../r9m01-out-${run.id}/b.txt", old_text: "", new_text: "b\n" } } }, { tool_use: { name: edit, input: { path: "../r9m01-out-${run.id}/c.txt", old_text: "", new_text: "c\n" } } }, { tool_use: { name: edit, input: { path: "../r9m01-out-${run.id}/d.txt", old_text: "", new_text: "d\n" } } }, { tool_use: { name: edit, input: { path: "../r9m01-out-${run.id}/e.txt", old_text: "", new_text: "e\n" } } }, { tool_use: { name: edit, input: { path: "../r9m01-out-${run.id}/f.txt", old_text: "", new_text: "f\n" } } }, { tool_use: { name: edit, input: { path: "../r9m01-out-${run.id}/a.txt", old_text: "a", new_text: "again" } } }, { tool_use: { name: edit, input: { path: "../r9m01-out-${run.id}/never.txt", old_text: "nothing here", new_text: "x" } } }, { tool_use: { name: edit, input: { path: "made.txt", old_text: "", new_text: "made\n" } } }, { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "all written" }], decisions: [], found: [], outside_changes: [] } } }] } }
+            - { anthropic: { text: "Built." } }
+            - { anthropic: { content: [{ tool_use: { name: build, input: { task: "Task two r9m01", tasks: [{ id: "1", task: "Task two r9m01", done_when: "it is done" }] } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "nothing to do" }], decisions: [], found: [], outside_changes: [] } } }] } }
+            - { anthropic: { text: "Checked." } }
+            - { anthropic: { content: [{ tool_use: { name: build, input: { task: "Task three r9m01", tasks: [{ id: "1", task: "Task three r9m01", done_when: "it is done" }] } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: edit, input: { path: "../r9m01-out-${run.id}/g.txt", old_text: "", new_text: "g\n" } } }, { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "g.txt written" }], decisions: [], found: [], outside_changes: [] } } }] } }
+            - { anthropic: { text: "Built g." } }
+            - { anthropic: { text: "Done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["r9m01-${run.id}", --autopilot, "Build three times for ${run.id}"], env: { ZEST_HOME: "${state}/r9m01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Done for ${run.id}.\n" }
+          matches:
+            $.stderr_text: '(?s).*    \[1\] done: all written\n    this build also edited files outside the project: (/[^\n, ]+/r9m01-out-${run.id}/)a\.txt, /[^\n, ]+/r9m01-out-${run.id}/b\.txt, /[^\n, ]+/c\.txt, /[^\n, ]+/d\.txt, /[^\n, ]+/e\.txt and 1 more\n.*    \[1\] done: nothing to do\n    this build changed no file in the project; [^\n]+\n[^t]*⚒.*    \[1\] done: g\.txt written\n    this build changed no file in the project; [^\n]+\n    this build also edited files outside the project: /[^\n, ]+/r9m01-out-${run.id}/g\.txt\n.*'
+      - id: written
+        do: files.read
+        with: { root: hostile, path: "r9m01-out-${run.id}/a.txt" }
+        expect: { equal: { $.text: "again\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 10, $.unmatched: 0 }
+          matches:
+            "$.entries[3].body.messages[2].content[0].content": '(?s).*Changes outside the tasks: none\n\n\[the builder finished after 9 tool calls; build_diff shows what it changed in this prompt\]\n\[this build also edited files outside the project: /[^\n, ]+/a\.txt, /[^\n, ]+/b\.txt, /[^\n, ]+/c\.txt, /[^\n, ]+/d\.txt, /[^\n, ]+/e\.txt and 1 more\]'
+            "$.entries[9].body.messages[6].content[0].content": '(?s).*\n\[this build changed no file in the project; [^\n]+\]\n\[this build also edited files outside the project: /[^\n, ]+/r9m01-out-${run.id}/g\.txt\]'
+          contains: { "$.entries[6].body.messages[4].content[0].content": "[this build changed no file in the project; files that /undo doesn't cover, such as those git ignores, aren't checked]" }
+          excludes:
+            "$.entries[3].body.messages[2].content[0].content": [changed no file, never.txt]
+            "$.entries[6].body.messages[4].content[0].content": outside the project
+
+  - id: r9m-02-edits-outside-in-the-records
+    name: "a build that edited files outside the project has them all as edited_outside in its report with --output jsonl and in the session journal, and their number in the trace, and a build that edited none doesn't have the field"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/r9m02-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\nautopilot = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "r9m02-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: schema_version } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { id: toolu_r9m02_out, name: build, input: { task: "Task one r9m02", tasks: [{ id: "1", task: "Task one r9m02", done_when: "it is done" }] } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: edit, input: { path: "../r9m02-out-${run.id}/a.txt", old_text: "", new_text: "a\n" } } }, { tool_use: { name: edit, input: { path: "../r9m02-out-${run.id}/b.txt", old_text: "", new_text: "b\n" } } }, { tool_use: { name: edit, input: { path: "../r9m02-out-${run.id}/c.txt", old_text: "", new_text: "c\n" } } }, { tool_use: { name: edit, input: { path: "../r9m02-out-${run.id}/d.txt", old_text: "", new_text: "d\n" } } }, { tool_use: { name: edit, input: { path: "../r9m02-out-${run.id}/e.txt", old_text: "", new_text: "e\n" } } }, { tool_use: { name: edit, input: { path: "../r9m02-out-${run.id}/f.txt", old_text: "", new_text: "f\n" } } }, { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "all written" }], decisions: [], found: [], outside_changes: [] } } }] } }
+            - { anthropic: { text: "Built." } }
+            - { anthropic: { content: [{ tool_use: { id: toolu_r9m02_in, name: build, input: { task: "Task two r9m02", tasks: [{ id: "1", task: "Task two r9m02", done_when: "it is done" }] } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: edit, input: { path: "made.txt", old_text: "", new_text: "made\n" } } }, { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "made.txt written" }], decisions: [], found: [], outside_changes: [] } } }] } }
+            - { anthropic: { text: "Built." } }
+            - { anthropic: { text: "Done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-jsonl, args: ["r9m02-${run.id}", --trace, "Build twice for ${run.id}"], env: { ZEST_HOME: "${state}/r9m02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          length: { "$.stdout_json.records[?@.action_id=='toolu_r9m02_out' && @.type=='action_result'].report.edited_outside": 6 }
+          present: ["$.stdout_json.records[?@.action_id=='toolu_r9m02_in' && @.type=='action_result'].report.tasks"]
+          absent: ["$.stdout_json.records[?@.action_id=='toolu_r9m02_in' && @.type=='action_result'].report.edited_outside"]
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "r9m02-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          matches:
+            $.text: '(?s).*"type":"tool_completed"[^\n]*"call_id":"toolu_r9m02_out"[^\n]*"unchanged":true,"edited_outside":\["/[^" ]+/r9m02-out-${run.id}/a\.txt","/[^" ]+/r9m02-out-${run.id}/b\.txt","/[^" ]+/r9m02-out-${run.id}/c\.txt","/[^" ]+/r9m02-out-${run.id}/d\.txt","/[^" ]+/r9m02-out-${run.id}/e\.txt","/[^" ]+/r9m02-out-${run.id}/f\.txt"\],"tasks".*\n[^\n]*"type":"tool_completed"[^\n]*"call_id":"toolu_r9m02_in"[^\n]*"sent_back":false,"tasks".*'
+      - id: trace
+        do: files.read
+        with: { root: state, path: "r9m02-${run.id}/logs/trace-${sid}.jsonl" }
+        expect:
+          matches:
+            $.text: '(?s).*"kind":"build_report"[^\n]*"call_id":"toolu_r9m02_out"[^\n]*"edited_outside":6[^\n]*\n.*"kind":"build_report"[^\n]*"call_id":"toolu_r9m02_in"[^\n]*"edited_outside":0.*'
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 7, $.unmatched: 0 }
+
+  - id: r9m-03-edits-outside-on-screen-and-resumed
+    name: "in the terminal UI a build that edited a file outside the project says so in a line under its report, below the one that it changed no file in the project, and a resumed session draws both again"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/r9m03-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/r9m03-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: schema_version } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r9m03-${run.id}/keep.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-made
+        do: files.read
+        with: { root: project, path: "r9m03-${run.id}/keep.txt" }
+        expect: { equal: { $.text: "old\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: build, input: { task: "Create claimed.txt r9m03", tasks: [{ id: "1", task: "Create claimed.txt r9m03", done_when: "it is done" }] } } }] } }
+            - { anthropic: { content: [{ tool_use: { name: edit, input: { path: "../r9m03-out-${run.id}/note.txt", old_text: "", new_text: "note\n" } } }, { tool_use: { name: build_report, input: { tasks: [{ id: "1", status: done, evidence: "created claimed.txt and verified it" }], decisions: [], found: [], outside_changes: [] } } }] } }
+            - { anthropic: { text: "Claimed." } }
+            - { anthropic: { text: "Done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "r9m03-${run.id}", "150", "40", "r9m03-${run.id}", "r9m03-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r9m03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "r9m03-${run.id}", "Build for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r9m03-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ask-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["r9m03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Done for ${run.id}.", "busy=no\n"] }
+          matches: { $.stdout_text: '(?s).*\n  this build changed no file in the project; [^\n]+\n  this build also edited files outside the project:\s+/[^\n]+\n.*' }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: ["type", "r9m03-${run.id}", "/quit"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: quit-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r9m03-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "r-r9m03-${run.id}", "150", "40", "r9m03-${run.id}", "r9m03-${run.id}", "--continue"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: again-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r-r9m03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: redrawn
+        do: zest.run
+        with: { command: tmux-screen, args: ["r-r9m03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["resumed session ", "Build for ${run.id}\n", "Done for ${run.id}."] }
+          matches: { $.stdout_text: '(?s).*\n  this build changed no file in the project; [^\n]+\n  this build also edited files outside the project:\s+/[^\n]+\n.*Done for ${run.id}\..*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }

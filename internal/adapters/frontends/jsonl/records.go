@@ -123,6 +123,7 @@ type buildReport struct {
 	Received       bool           `json:"received"`
 	SentBack       bool           `json:"sent_back"`
 	Unchanged      bool           `json:"unchanged,omitzero"`
+	EditedOutside  []string       `json:"edited_outside,omitzero"`
 	Tasks          []reportedTask `json:"tasks"`
 	Missing        []string       `json:"missing"`
 	Unknown        []string       `json:"unknown"`

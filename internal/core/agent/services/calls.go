@@ -509,6 +509,7 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 	}
 	if a.prepared.Action.Kind == permission.ActionEdit && out.Status == domain.StatusCompleted {
 		rn.noteEdited(a.prepared.Action.Edit.Path)
+		rn.noteOutsideEdit(a.prepared.Action.Edit)
 	}
 	if !out.NeverStarted {
 		rn.unasked = domain.AddUnasked(rn.unasked, a.prepared.Action.Kind, a.decision)

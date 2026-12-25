@@ -338,7 +338,7 @@ Strings are written with every control character, DEL and non-ASCII character as
 
 A journal in an older version is read as far as listing, the prompt history and retention need, and a record type or field this Zest no longer writes, such as `edit_mode_changed` or `accept_edits` on `policy_changed`, doesn't make it look damaged: each such record keeps only its `seq`, `id`, `parent_id`, `time` and `type`. `zest sessions list` and `/sessions` list it, an editor connected over ACP gets its first prompt as its title, the prompt history holds its prompts, retention deletes it once it expires, and resuming it is refused as written by an older version of Zest, never as damaged.
 
-Version 6 is the format after Zest 0.5.1. It adds `unchanged` to a `build` call's `report`: true when the build changed no file in the project, left out otherwise.
+Version 6 is the format after Zest 0.5.1. It adds `unchanged` to a `build` call's `report`: true when the build changed no file in the project, left out otherwise. It also adds `edited_outside` there: the files outside the project that the build's `edit` calls changed, left out when there are none.
 
 The rule: a change to what is written, such as a new record type, field or value, a removed one, or a changed meaning, raises `schema_version` in the same change, unless the version it would join hasn't been released yet. Version 6 joins the release after 0.5.1, so the first change after that release makes it version 7.
 
