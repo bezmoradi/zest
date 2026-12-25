@@ -206,6 +206,11 @@ var (
 	}
 )
 
+func writesFiles(name string) bool {
+	_, edits := inPlaceValues[name]
+	return edits || writerReadings[name] != nil
+}
+
 func (o options) joinedArguments(args []string) arguments {
 	return o.arguments(o.separated(args))
 }

@@ -21,7 +21,7 @@ var (
 func changesFiles(name string) bool {
 	_, runsCode := interpreterOf(name)
 	return rewritesFiles(name) || runsCode || name == "dd" || publishers[name] != nil || cloudTools[name].judge != nil || commandWrappers[name].verb != "" ||
-		formatsDisk(name) || slices.Contains(sourcers, name) || slices.Contains(deleters, name) || slices.Contains(fileWriters, name) ||
+		formatsDisk(name) || slices.Contains(sourcers, name) || slices.Contains(deleters, name) || writesFiles(name) ||
 		slices.Contains(otherChangers, strings.TrimRight(name, versionDigits))
 }
 

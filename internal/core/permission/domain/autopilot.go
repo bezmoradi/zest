@@ -70,7 +70,6 @@ var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("
 
 var (
 	tempFolders         = []string{"/tmp", "/private/tmp"}
-	fileWriters         = []string{"tee", "cp", "mv", "install", "link", "ln", "rsync", "truncate", "sed", "perl", "ruby", "curl", "wget", "tar", "bsdtar", "unzip", "sort", "touch", "patch", "ditto", "pax", "cpio", "plutil"}
 	downloaders         = []string{"curl", "wget"}
 	publishers          = map[string][]string{"npm": {"publish"}, "pnpm": {"publish"}, "yarn": {"publish"}, "cargo": {"publish"}, "docker": {"push"}}
 	quietDevices        = []string{"/dev/null", "/dev/stdout", "/dev/stderr"}
@@ -296,7 +295,7 @@ func (s Spot) commandHold(name string, call Call) string {
 			return hold
 		}
 		return ddHold(call)
-	case slices.Contains(fileWriters, name):
+	case writesFiles(name):
 		deleted, deletes := s.deletedBy(name, args, call)
 		if fed && deletes {
 			hold, judged := "", false
