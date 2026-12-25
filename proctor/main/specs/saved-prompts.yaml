@@ -46,7 +46,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Prompts · type to filter · ↑↓ to move · Enter to put it in the input", "\n› Add a prompt\n", "\nno saved prompts yet: /prompts add <text> saves one, and so does a .md file in "] }, excludes: { $.stdout_text: ["decoy", "Edit a prompt", "Remove a prompt"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Prompts · type to filter · ↑↓ to move · Enter to put it in the input", "\n› Add a prompt\n", "\n  no saved prompts yet: /prompts add <text> saves one, and so does a .md file in "] }, excludes: { $.stdout_text: ["decoy", "Edit a prompt", "Remove a prompt"] } }
       - id: add-row
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
@@ -123,7 +123,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Prompts · type to filter · ↑↓ to move · Enter to put it in the input", "\n› commit            Commit the change\n  fix tests         Fix the failing tests Run them first", "\n  Review            Look for bugs in the tests\n  Add a prompt\n  Edit a prompt\n  Remove a prompt\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Prompts · type to filter · ↑↓ to move · Enter to put it in the input", "\n› commit            Commit the change\n  fix tests         Fix the failing tests Run them first", "\n  Review            Look for bugs in the tests\n  Add a prompt\n  Edit a prompt\n  Remove a prompt\n"] } }
       - id: filter-name
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "REV"] }
@@ -141,7 +141,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Prompts · type to filter · ↑↓ to move · Enter to put it in the input", "Commit the change"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Prompts · type to filter · ↑↓ to move · Enter to put it in the input", "Commit the change"] } }
       - id: filter-none
         do: zest.run
         wait: 300ms
@@ -160,7 +160,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Prompts · type to filter · ↑↓ to move · Enter to put it in the input", "Commit the change"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Prompts · type to filter · ↑↓ to move · Enter to put it in the input", "Commit the change"] } }
       - id: filter-text
         do: zest.run
         wait: 300ms
@@ -358,7 +358,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Name the prompt", "\nExplain what changed, and why Then stop\n› Explain what changed and why\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Name the prompt", "\n  Explain what changed, and why Then stop\n› Explain what changed and why\n"] } }
       - id: save
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
@@ -459,7 +459,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Name the prompt"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Name the prompt"] } }
       - id: clear
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "C-u"] }
@@ -482,7 +482,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Replace Greeting?", "\nit now holds: The old text\n› choose another name\n  replace it\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Replace Greeting?", "\n  it now holds: The old text\n› choose another name\n  replace it\n"] } }
       - id: no
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
@@ -491,7 +491,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Name the prompt", "\n› greeting\n"] }, excludes: { $.stdout_text: ["Replace Greeting?"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Name the prompt", "\n› greeting\n"] }, excludes: { $.stdout_text: ["Replace Greeting?"] } }
       - id: kept
         do: files.read
         with: { root: state, path: "keys/spr05-${run.id}/prompts/Greeting.md" }
@@ -504,7 +504,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Replace Greeting?"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Replace Greeting?"] } }
       - id: yes-row
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down"] }
@@ -612,7 +612,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Remove a prompt · type to filter", "\n› one   First\n  two   Second\n"] }, excludes: { $.stdout_text: ["Add a prompt"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Remove a prompt · type to filter", "\n› one   First\n  two   Second\n"] }, excludes: { $.stdout_text: ["Add a prompt"] } }
       - id: to-two
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down"] }
@@ -639,7 +639,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Remove a prompt · type to filter"] }, excludes: { $.stdout_text: ["Remove two?"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Remove a prompt · type to filter"] }, excludes: { $.stdout_text: ["Remove two?"] } }
       - id: kept
         do: files.read
         with: { root: state, path: "keys/spr06-${run.id}/prompts/two.md" }
@@ -670,7 +670,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Remove a prompt · type to filter"] }, excludes: { $.stdout_text: ["Remove two?"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Remove a prompt · type to filter"] }, excludes: { $.stdout_text: ["Remove two?"] } }
       - id: kept-2
         do: files.read
         with: { root: state, path: "keys/spr06-${run.id}/prompts/two.md" }
@@ -885,7 +885,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Name the prompt", "\n› Say hello\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Name the prompt", "\n› Say hello\n"] } }
       - id: clear-0
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "C-u"] }
@@ -986,7 +986,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Name the prompt"] }, excludes: { $.stdout_text: ["✗ "] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Name the prompt"] }, excludes: { $.stdout_text: ["✗ "] } }
       - id: enter-4
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
@@ -1138,7 +1138,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› prompt 01         Text 01 that is far…\n  prompt 02         Text 02", " more\n"] }, matches: { $.stdout_text: '(?s).*\nscreen:\n(› /prompts)?\n*Prompts · [^─]*close\n› prompt 01 [^─]*\n↓ [0-9]+ more\n─{40}\n.*' }, excludes: { $.stdout_text: ["prompt 21"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› prompt 01         Text 01 that is far…\n  prompt 02         Text 02", " more\n"] }, matches: { $.stdout_text: '(?s).*\nscreen:\n(› /prompts)?\n*  Prompts · [^─]*close\n› prompt 01 [^─]*\n  ↓ [0-9]+ more\n─{40}\n.*' }, excludes: { $.stdout_text: ["prompt 21"] } }
       - id: up
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Up"] }
@@ -1147,7 +1147,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› Remove a prompt\n", "prompt 21         Text 21"] }, matches: { $.stdout_text: '(?s).*\nscreen:\n(› /prompts)?\n*Prompts · [^─]*\n› Remove a prompt\n↑ [0-9]+ more\n─{40}\n.*' }, excludes: { $.stdout_text: ["prompt 01"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› Remove a prompt\n", "prompt 21         Text 21"] }, matches: { $.stdout_text: '(?s).*\nscreen:\n(› /prompts)?\n*  Prompts · [^─]*\n› Remove a prompt\n  ↑ [0-9]+ more\n─{40}\n.*' }, excludes: { $.stdout_text: ["prompt 01"] } }
       - id: up-more
         do: zest.run
         with: { command: tmux, args: ["repeat", "s-${run.id}", "11", "Up"] }
@@ -1156,7 +1156,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› prompt 13         Text 13", " more\n"] }, matches: { $.stdout_text: '(?s).*\nscreen:\n(› /prompts)?\n*Prompts · [^─]*\n↑ [0-9]+ more · ↓ [0-9]+ more\n─{40}\n.*' } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› prompt 13         Text 13", " more\n"] }, matches: { $.stdout_text: '(?s).*\nscreen:\n(› /prompts)?\n*  Prompts · [^─]*\n  ↑ [0-9]+ more · ↓ [0-9]+ more\n─{40}\n.*' } }
       - id: pick
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
@@ -1374,7 +1374,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Edit a prompt · type to filter", "\n› fix tests   Fix the tests Run them first\n"] }, excludes: { $.stdout_text: ["Add a prompt"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Edit a prompt · type to filter", "\n› fix tests   Fix the tests Run them first\n"] }, excludes: { $.stdout_text: ["Add a prompt"] } }
       - id: choose
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
@@ -1561,7 +1561,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Replace note?", "its file changed since its text went into the input", "\nit now holds: Changed elsewhere\n› go back to your text\n  replace it\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Replace note?", "\n  its file changed since its text went into the input", "\n  it now holds: Changed elsewhere\n› go back to your text\n  replace it\n"] } }
       - id: no
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
@@ -1583,7 +1583,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Replace note?"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Replace note?"] } }
       - id: yes-row
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down"] }

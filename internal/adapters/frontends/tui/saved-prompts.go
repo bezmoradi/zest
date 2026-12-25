@@ -539,7 +539,7 @@ func (m *model) promptListLines() []string {
 	if typed := s.filter.text(); typed != "" {
 		head = []span{{title, th.strong}, {separator + "filter: ", th.muted}, {typed, th.plain}, {" ", th.plain.Reverse(true)}, {separator + keys + promptClearKeys, th.muted}}
 	}
-	lines := wrapSpans(head, m.width)
+	lines := inMargin(head, m.width)
 	rows := s.shown()
 	if len(rows) == 0 {
 		return append(lines, th.muted.Render(groupIndent+panelNoMatch))
@@ -559,7 +559,7 @@ func (m *model) promptListLines() []string {
 		}
 		choices = append(choices, choice)
 	}
-	foot := wrapSpans([]span{{s.note, th.muted}}, m.width)
+	foot := inMargin([]span{{s.note, th.muted}}, m.width)
 	if s.folderNote && m.approvalRoom()-len(lines)-len(foot) < min(len(rows), rowsBeforeFolder) {
 		foot = nil
 	}
@@ -573,8 +573,8 @@ func (m *model) promptListLines() []string {
 
 func (m *model) promptNameLines() []string {
 	th, p := m.th, m.panel
-	lines := wrapSpans([]span{{p.title, th.strong}, {separator + promptNameKeys, th.muted}}, m.width)
-	lines = append(lines, fit(spans(span{m.promptStart(p.saved.text), th.muted}), m.width))
+	lines := inMargin([]span{{p.title, th.strong}, {separator + promptNameKeys, th.muted}}, m.width)
+	lines = append(lines, fit(spans(span{sideMargin, th.plain}, span{m.promptStart(p.saved.text), th.muted}), m.width))
 	lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+p.field.view(m.width-2, th.plain.Reverse(true)))
 	return m.withPromptProblem(lines)
 }
@@ -582,16 +582,16 @@ func (m *model) promptNameLines() []string {
 func (m *model) promptQuestionLines() []string {
 	th, p := m.th, m.panel
 	chosen := p.saved.chosen
-	lines := wrapSpans([]span{{p.title, th.strong}, {separator + panelListKeys, th.muted}}, m.width)
+	lines := inMargin([]span{{p.title, th.strong}, {separator + panelListKeys, th.muted}}, m.width)
 	if p.note != "" {
-		lines = append(lines, wrapSpans([]span{{p.note, th.muted}}, m.width)...)
+		lines = append(lines, inMargin([]span{{p.note, th.muted}}, m.width)...)
 	}
 	if p.saved.step != promptRemove {
 		holds := "it now holds: " + m.promptStart(chosen.text)
 		if chosen.problem != "" {
 			holds = "it " + m.unusablePrompt(chosen)
 		}
-		lines = append(lines, fit(spans(span{holds, th.muted}), m.width))
+		lines = append(lines, fit(spans(span{sideMargin, th.plain}, span{holds, th.muted}), m.width))
 	}
 	lines = append(lines, choiceRows(th, p.choices, p.pick, m.width).all()...)
 	return m.withPromptProblem(lines)
