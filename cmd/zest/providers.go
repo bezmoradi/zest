@@ -104,26 +104,11 @@ func catalogueWiring(service *responses.Service, catalogue *responses.Catalogue,
 }
 
 func ollamaWiring() providerWiring {
-	service, installed := responses.Ollama, &installedModels{}
-	w := serviceWiring(service, "")
-	w.models, w.countless = installed.choices, true
-	w.installed = func(ctx context.Context, cfg configs.Config) error {
-		adapter, err := listingAdapter(service, responses.NewCatalogue(), cfg, noKey{})
-		if err != nil {
-			return err
-		}
-		models, err := adapter.Installed(ctx)
-		if err != nil {
-			return err
-		}
-		installed.keep(models)
-		return nil
-	}
+	catalogue, listed := responses.NewCatalogue(), &installedModels{}
+	w := catalogueWiring(responses.Ollama, catalogue, "")
+	w.models, w.countless = listed.choices, true
+	w.installed = listed.from(responses.Ollama, catalogue, func(configs.Config) (keyports.KeyStore, error) { return noKey{}, nil })
 	return w
-}
-
-func listingAdapter(service *responses.Service, catalogue *responses.Catalogue, cfg configs.Config, keys keyports.KeyStore) (*responses.Adapter, error) {
-	return responses.New(responses.Config{Service: service, Catalogue: catalogue, BaseURL: cfg.BaseURL, Keys: keys, Tuning: tuningOf(cfg), Sanitizer: newSanitizer(), HideKeys: hideReadKeys()})
 }
 
 func hideReadKeys() keyHider {
@@ -137,10 +122,25 @@ type installedModels struct {
 	models []wire.ModelChoice
 }
 
-func (i *installedModels) keep(models []wire.ModelChoice) {
-	i.mu.Lock()
-	defer i.mu.Unlock()
-	i.models = models
+func (i *installedModels) from(service *responses.Service, catalogue *responses.Catalogue, keysOf func(cfg configs.Config) (keyports.KeyStore, error)) func(ctx context.Context, cfg configs.Config) error {
+	return func(ctx context.Context, cfg configs.Config) error {
+		keys, err := keysOf(cfg)
+		if err != nil {
+			return err
+		}
+		adapter, err := responses.New(responses.Config{Service: service, Catalogue: catalogue, BaseURL: cfg.BaseURL, Keys: keys, Tuning: tuningOf(cfg), Sanitizer: newSanitizer(), HideKeys: hideReadKeys()})
+		if err != nil {
+			return err
+		}
+		models, err := adapter.Installed(ctx)
+		if err != nil {
+			return err
+		}
+		i.mu.Lock()
+		defer i.mu.Unlock()
+		i.models = models
+		return nil
+	}
 }
 
 func (i *installedModels) choices() []wire.ModelChoice {
@@ -231,6 +231,19 @@ type wiredProvider interface {
 	Retune(t wire.Tuning) error
 }
 
+var (
+	_ agentports.EffortSwitch = (*anthropic.Adapter)(nil)
+	_ agentports.EffortSwitch = (*responses.Adapter)(nil)
+	_ agentports.EffortSwitch = (*gemini.Adapter)(nil)
+)
+
+func effortSwitch(provider conversationports.Provider) agentports.EffortSwitch {
+	if s, ok := provider.(agentports.EffortSwitch); ok {
+		return s
+	}
+	return nil
+}
+
 func tuningOf(cfg configs.Config) wire.Tuning {
 	return wire.Tuning{CompactAt: cfg.CompactAtTokens, AutoCompactOff: !cfg.AutoCompaction(), MaxRetries: cfg.MaxRetries}
 }
@@ -276,19 +289,6 @@ func effortFlag(cfg configs.Config, level string) (configs.Config, error) {
 	}
 	cfg.Effort = level
 	return cfg, nil
-}
-
-var (
-	_ agentports.EffortSwitch = (*anthropic.Adapter)(nil)
-	_ agentports.EffortSwitch = (*responses.Adapter)(nil)
-	_ agentports.EffortSwitch = (*gemini.Adapter)(nil)
-)
-
-func effortSwitch(provider conversationports.Provider) agentports.EffortSwitch {
-	if s, ok := provider.(agentports.EffortSwitch); ok {
-		return s
-	}
-	return nil
 }
 
 func providerDecoders() map[string]configs.ProviderDecoder {

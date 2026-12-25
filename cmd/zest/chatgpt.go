@@ -16,6 +16,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
+	keyports "github.com/bezmoradi/zest/internal/core/keys/ports"
 )
 
 const (
@@ -66,22 +67,10 @@ func newChatGPTWiring() providerWiring {
 	w := catalogueWiring(responses.ChatGPT, catalogue, openAIKeyFile)
 	w.models, w.countless = listed.choices, true
 	w.plan = tui.Plan{Name: responses.PlanName, Usage: responses.PlanUsageURL}
-	w.installed = func(ctx context.Context, cfg configs.Config) error {
+	w.installed = listed.from(responses.ChatGPT, catalogue, func(cfg configs.Config) (keyports.KeyStore, error) {
 		account, err := signin.NewChatGPT(cfg.Paths.Config, cfg.BaseURL)
-		if err != nil {
-			return err
-		}
-		adapter, err := listingAdapter(responses.ChatGPT, catalogue, cfg, accountKeys{account})
-		if err != nil {
-			return err
-		}
-		models, err := adapter.Installed(ctx)
-		if err != nil {
-			return err
-		}
-		listed.keep(models)
-		return nil
-	}
+		return accountKeys{account}, err
+	})
 	return w
 }
 
