@@ -315,7 +315,7 @@ func (m *model) commitHeader() {
 	version := m.reveal(m.session.Info.ZestVersion)
 	notices := append([]string(nil), m.cfg.Notices...)
 	m.commit(func() string {
-		return spans(span{"zest", m.th.accent}, span{" " + version, m.th.muted})
+		return strings.Join(inMargin([]span{{"zest", m.th.accent}, {" " + version, m.th.muted}}, m.width), "\n")
 	})
 	for _, notice := range notices {
 		m.commitNotice(notice)

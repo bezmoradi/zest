@@ -26,7 +26,7 @@ const (
 	largePasteBytes = 1 << 20
 	minWidth        = 20
 	cantSuspend     = "Ctrl+Z can't suspend Zest here: "
-	tooNarrow       = "too narrow: widen the window"
+	tooNarrow       = sideMargin + "too narrow: widen the window"
 	quitWindow      = 2 * time.Second
 	hintDuration    = 4 * time.Second
 	frameInterval   = 150 * time.Millisecond

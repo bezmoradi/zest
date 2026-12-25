@@ -187,17 +187,17 @@ func (m *model) connectLines() []string {
 	var lines []string
 	switch {
 	case c.run != nil:
-		lines = wrapSpans([]span{{title, th.strong}, {separator + c.run.state() + separator + connectBusy, th.muted}}, m.width)
+		lines = inMargin([]span{{title, th.strong}, {separator + c.run.state() + separator + connectBusy, th.muted}}, m.width)
 		lines = append(lines, c.run.lines(th, m.width)...)
 	case p.stopSaving != nil:
-		lines = wrapSpans([]span{{title, th.strong}, {separator + p.note + separator + connectBusy, th.muted}}, m.width)
+		lines = inMargin([]span{{title, th.strong}, {separator + p.note + separator + connectBusy, th.muted}}, m.width)
 	default:
-		lines = wrapSpans([]span{{title, th.strong}, {separator + panelListKeys, th.muted}}, m.width)
+		lines = inMargin([]span{{title, th.strong}, {separator + panelListKeys, th.muted}}, m.width)
 		lines = append(lines, choiceRows(th, c.choices, c.pick, m.width).all()...)
-		lines = append(lines, wrapSpans([]span{{connectNote, th.muted}}, m.width)...)
+		lines = append(lines, inMargin([]span{{connectNote, th.muted}}, m.width)...)
 	}
 	if m.runAsks() {
-		lines = append(lines, wrapSpans([]span{{panelKeyAsked, th.warning}}, m.width)...)
+		lines = append(lines, inMargin([]span{{panelKeyAsked, th.warning}}, m.width)...)
 	}
 	if p.problem != "" {
 		lines = append(lines, problemRows(th, p.problem, m.width)...)

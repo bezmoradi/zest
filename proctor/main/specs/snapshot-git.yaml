@@ -643,7 +643,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n[^\\n]{1,4} taking the first undo snapshot (?:[0-9]+s|1m [0-9]{2}s) · Ctrl\\+C to stop\\n.*"}}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n  [•·]{3} taking the first undo snapshot (?:[0-9]+s|1m [0-9]{2}s) · Ctrl\\+C to stop\\n.*"}}
       - id: stop
         do: zest.run
         wait: 300ms
@@ -667,7 +667,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n[^\\n]{1,4} taking the first undo snapshot (?:[0-9]+s|1m [0-9]{2}s) · Ctrl\\+C to stop\\n.*"}}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n  [•·]{3} taking the first undo snapshot (?:[0-9]+s|1m [0-9]{2}s) · Ctrl\\+C to stop\\n.*"}}
       - id: to-80
         do: zest.run
         with: {"command": "tmux", "args": ["resize", "s-${run.id}", "80", "40"]}
@@ -676,7 +676,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n[^\\n]{1,4} taking the first undo snapshot (?:[0-9]+s|1m [0-9]{2}s) · Ctrl\\+C to stop\\n.*"}}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n  [•·]{3} taking the first undo snapshot (?:[0-9]+s|1m [0-9]{2}s) · Ctrl\\+C to stop\\n.*"}}
       - id: to-40
         do: zest.run
         with: {"command": "tmux", "args": ["resize", "s-${run.id}", "40", "40"]}
@@ -685,7 +685,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n[^\\n]{1,4} taking the first undo snapshot (?:[0-9]+s|1m\\s+[0-9]{2}s)\\s+·?\\s*Ctrl\\+C to stop\\n.*"}}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n  [•·]{3} taking the first undo snapshot (?:[0-9]+s|1m\\s+[0-9]{2}s)\\s+·?\\s*Ctrl\\+C to stop\\n.*"}}
       - id: no-file-yet
         do: files.read
         with: {"root": "project", "path": "sg08-${run.id}/b.txt"}

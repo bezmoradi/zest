@@ -99,7 +99,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["x has a new build:\n  pinned     0000000000000000000000000000000000000000000000000000000000000000\n", "x asks for:\n  run commands as you", "  keep its files across sessions and projects\nAllow all of these? · ↑↓ to move · Enter to choose · Esc to go back\n› no, change nothing\n  yes, allow all of these\n"] }
+          contains: { $.stdout_text: ["x has a new build:\n    pinned     0000000000000000000000000000000000000000000000000000000000000000\n", "x asks for:\n    run commands as you", "  keep its files across sessions and projects\n  Allow all of these? · ↑↓ to move · Enter to choose · Esc to go back\n› no, change nothing\n  yes, allow all of these\n"] }
       - id: key-18
         do: zest.run
         wait: 300ms
@@ -186,7 +186,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\nThis deletes everything in x's state folder.\nThe extension, its pin and whether it is on stay.\nClear x's data? · ", "› no, change nothing\n  yes, delete its data\n"] }
+          contains: { $.stdout_text: ["\n  This deletes everything in x's state folder.\n  The extension, its pin and whether it is on stay.\n  Clear x's data? · ", "› no, change nothing\n  yes, delete its data\n"] }
       - id: clear-yes
         do: zest.run
         wait: 300ms
@@ -239,7 +239,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\nThis deletes x's entry, its state folder and Zest's copy of its module,\nif it has one; never your own file.\nRemove x? · ", "› no, change nothing\n  yes, remove it\n"] }
+          contains: { $.stdout_text: ["\n  This deletes x's entry, its state folder and Zest's copy of its module,\n  if it has one; never your own file.\n  Remove x? · ", "› no, change nothing\n  yes, remove it\n"] }
       - id: remove-yes
         do: zest.run
         wait: 300ms
@@ -338,7 +338,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Add an extension\nThe path of the .wasm module · Enter to go on · Esc to go back\n›"] }
+          contains: { $.stdout_text: ["Add an extension\n  The path of the .wasm module · Enter to go on · Esc to go back\n›"] }
       - id: key-58
         do: zest.run
         wait: 300ms
@@ -391,7 +391,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["What exec-state is used for · ↑↓ to move · Space or Enter to check · Esc to go\nback\n› [ ] output_filter: filters what the model reads from tools\n  Go on\n"] }
+          contains: { $.stdout_text: ["What exec-state is used for · ↑↓ to move · Space or Enter to check · Esc to go\n  back\n› [ ] output_filter: filters what the model reads from tools\n  Go on\n"] }
       - id: key-67
         do: zest.run
         wait: 300ms
@@ -420,7 +420,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["exec-state asks for:\n  run commands as you", "  keep its files across sessions and projects\nAllow all of these? · ↑↓ to move · Enter to choose · Esc to go back\n› no, change nothing\n  yes, allow all of these\n"] }
+          contains: { $.stdout_text: ["exec-state asks for:\n    run commands as you", "  keep its files across sessions and projects\n  Allow all of these? · ↑↓ to move · Enter to choose · Esc to go back\n› no, change nothing\n  yes, allow all of these\n"] }
       - id: key-72
         do: zest.run
         wait: 300ms
@@ -501,7 +501,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Re-pin exec-state\nThe path of the new build · Enter to go on · Esc to go back\n›"] }
+          contains: { $.stdout_text: ["Re-pin exec-state\n  The path of the new build · Enter to go on · Esc to go back\n›"] }
       - id: key-87
         do: zest.run
         wait: 300ms
@@ -518,7 +518,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["exec-state has a new build:\n  pinned     ", "Allow all of these?", "› no, change nothing\n  yes, allow all of these\n"] }
+          contains: { $.stdout_text: ["exec-state has a new build:\n    pinned     ", "Allow all of these?", "› no, change nothing\n  yes, allow all of these\n"] }
       - id: key-90
         do: zest.run
         wait: 300ms
@@ -659,7 +659,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["exec asks for:\n  run commands as you"] }
+          contains: { $.stdout_text: ["exec asks for:\n    run commands as you"] }
       - id: key-116
         do: zest.run
         wait: 300ms
@@ -743,7 +743,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["exec asks for:\n  run commands as you"] }
+          contains: { $.stdout_text: ["exec asks for:\n    run commands as you"] }
       - id: key-131
         do: zest.run
         wait: 300ms
@@ -886,7 +886,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Tools whose commands it checks\nbash or the names of your command tools, separated by commas, such as bash ·\nEnter to go on · Esc to go back\n›"] }
+          contains: { $.stdout_text: ["Tools whose commands it checks\n  bash or the names of your command tools, separated by commas, such as bash ·\n  Enter to go on · Esc to go back\n›"] }
       - id: wrong
         do: zest.run
         wait: 300ms
@@ -942,7 +942,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["check-block asks for:\n  no doors\nAdd it? · ↑↓ to move · Enter to choose · Esc to go back\n› no, change nothing\n"] }
+          contains: { $.stdout_text: ["check-block asks for:\n    no doors\n  Add it? · ↑↓ to move · Enter to choose · Esc to go back\n› no, change nothing\n"] }
       - id: command-line
         do: zest.run
         with: { command: wx, args: ["ext-197-${run.id}", "add", "wasm:exec-state", "--filter", "bash,bash"] }
@@ -1206,7 +1206,7 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\nworking\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  working\n.*' }
       - id: cleared
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -1214,7 +1214,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "✓ Cleared x: " }
-          excludes: { $.stdout_text: "\nworking\n" }
+          excludes: { $.stdout_text: "\n  working\n" }
       - id: gone-a
         do: files.read
         with: { root: state, path: "wx/ext-207-${run.id}/extensions/x/many/a/12500" }
@@ -1322,7 +1322,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["x has a new build:\n  pinned\n", "lines 1-", " · scroll to the end to say yes\n", "› no, change nothing\n"] }
+          contains: { $.stdout_text: ["x has a new build:\n    pinned\n", "lines 1-", " · scroll to the end to say yes\n", "› no, change nothing\n"] }
           excludes: { $.stdout_text: ["yes, allow all of these"] }
       - id: step-13
         do: zest.run
@@ -2122,7 +2122,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["› Add an extension\n"] }
-          matches: { $.stdout_text: "(?s).*\\n↓ [1-9][0-9]* more\\n.*" }
+          matches: { $.stdout_text: "(?s).*\\n  ↓ [1-9][0-9]* more\\n.*" }
       - id: step-9
         do: zest.run
         wait: 300ms
@@ -2136,7 +2136,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["› oom "] }
-          matches: { $.stdout_text: "(?s).*\\n↑ [1-9][0-9]* more\\n.*" }
+          matches: { $.stdout_text: "(?s).*\\n  ↑ [1-9][0-9]* more\\n.*" }
   - id: ext-210-menu-space-checks
     name: "at 80 columns, Space checks and unchecks a checkbox of the /extensions panel as Enter does, and the hint says so"
     steps:
@@ -2485,4 +2485,4 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  (new) read files in /srv/my\n   notes\n"] }
+          contains: { $.stdout_text: ["\n    (new) read files in /srv/my\n     notes\n"] }

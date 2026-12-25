@@ -1050,16 +1050,16 @@ func (m *model) panelLines() []string {
 			if p.note != "" {
 				head = append(head, span{separator + p.note, th.muted})
 			}
-			lines = append(lines, wrapSpans(head, m.width)...)
+			lines = append(lines, inMargin(head, m.width)...)
 			keys = p.asks + panelKeyText
 		case settingRuleText:
-			lines = append(lines, wrapSpans([]span{{p.title, th.strong}}, m.width)...)
+			lines = append(lines, inMargin([]span{{p.title, th.strong}}, m.width)...)
 			keys = panelRuleText
 			if p.hooks {
 				keys = panelHookText
 			}
 		}
-		lines = append(lines, wrapSpans([]span{{keys, th.muted}}, m.width)...)
+		lines = append(lines, inMargin([]span{{keys, th.muted}}, m.width)...)
 		lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+p.field.view(m.width-2, th.plain.Reverse(true)))
 	} else {
 		keys := panelListKeys
@@ -1081,7 +1081,7 @@ func (m *model) panelLines() []string {
 		if p.scope != nil {
 			title = p.scope.title
 		}
-		head := wrapSpans([]span{{title, th.strong}, {separator + keys, th.muted}}, m.width)
+		head := inMargin([]span{{title, th.strong}, {separator + keys, th.muted}}, m.width)
 		lines = append(lines, head...)
 		if len(p.choices) > 0 {
 			lines = append(lines, m.visibleChoices(choiceRows(th, p.choices, p.pick, m.width), len(head))...)
@@ -1098,12 +1098,12 @@ func (m *model) panelFoot(used int) []string {
 	p := m.panel
 	var foot []string
 	if p.note != "" && !p.text {
-		foot = wrapSpans([]span{{p.note, m.th.muted}}, m.width)
+		foot = inMargin([]span{{p.note, m.th.muted}}, m.width)
 	}
 	if p.about == "" || p.scope != nil {
 		return foot
 	}
-	about := wrapSpans([]span{{p.key + separator + p.about, m.th.muted}}, m.width)
+	about := inMargin([]span{{p.key + separator + p.about, m.th.muted}}, m.width)
 	if m.approvalRoom()-used-len(foot)-len(about) < 0 {
 		return foot
 	}

@@ -203,9 +203,9 @@ func (m *model) filterEdited() {
 func (m *model) settingsHead() []string {
 	th, p := m.th, m.panel
 	if p.filter.text() == "" {
-		return wrapSpans([]span{{"Settings", th.strong}, {separator + panelRowsKeys, th.muted}}, m.width)
+		return inMargin([]span{{"Settings", th.strong}, {separator + panelRowsKeys, th.muted}}, m.width)
 	}
-	return wrapSpans([]span{{"Settings", th.strong}, {separator + "filter: ", th.muted}, {p.filter.text(), th.plain}, {" ", th.plain.Reverse(true)}, {separator + panelFilterKeys, th.muted}}, m.width)
+	return inMargin([]span{{"Settings", th.strong}, {separator + "filter: ", th.muted}, {p.filter.text(), th.plain}, {" ", th.plain.Reverse(true)}, {separator + panelFilterKeys, th.muted}}, m.width)
 }
 
 func (m *model) settingsLines() []string {

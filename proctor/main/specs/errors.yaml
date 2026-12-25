@@ -2073,7 +2073,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n[•·]{3} rate limited, trying again in 4[0-9]s · [0-9]+s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  [•·]{3} rate limited, trying again in 4[0-9]s · [0-9]+s · Ctrl\+C to stop\n.*' }
       - id: narrow
         do: zest.run
         with: { command: tmux, args: [resize, "err62-${run.id}", "40", "24"] }
@@ -2084,7 +2084,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n[•·]{3} rate limited, trying again in [1-4][0-9]s ·\n    [0-9]+s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  [•·]{3} rate limited, trying again in [1-4][0-9]s\n      · [0-9]+s · Ctrl\+C to stop\n.*' }
       - id: stop
         do: zest.run
         with: { command: tmux, args: [keys, "err62-${run.id}", C-c] }
@@ -2195,7 +2195,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n[•·]{3} rate limited, trying again in [12][0-9]s · [0-9]+s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  [•·]{3} rate limited, trying again in [12][0-9]s · [0-9]+s · Ctrl\+C to stop\n.*' }
       - id: stop
         do: zest.run
         with: { command: tmux, args: ["keys", "err71-${run.id}", "C-c"] }

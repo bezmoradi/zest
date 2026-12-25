@@ -263,16 +263,20 @@ func (m *model) hintLines() []string {
 func (m *model) activityLines() []string {
 	switch {
 	case m.run != nil && m.run.label == reviewLabel:
-		return m.reviewLines(frames[m.frame%len(frames)])
+		return m.reviewLines(m.activityDots())
 	case m.run != nil || m.opening != nil:
 		return m.runLines()
 	}
 	return nil
 }
 
+func (m *model) activityDots() string {
+	return sideMargin + frames[m.frame%len(frames)]
+}
+
 func (m *model) runLines() []string {
 	th := m.th
-	frame := frames[m.frame%len(frames)]
+	frame := m.activityDots()
 	if m.run == nil {
 		return m.openingLines(frame)
 	}
@@ -328,6 +332,7 @@ const (
 	autopilotOnKey   = " (Shift+Tab to turn on)"
 	defaultEffort    = " (default)"
 	hintGap          = 2
+	sideMargin       = "  "
 )
 
 type statusLeft struct {
@@ -351,7 +356,7 @@ func (m *model) statusLine(runKeys bool) string {
 	if effort != "" {
 		named += " (" + effort + ")"
 	}
-	right := cellWidth(named) + cellWidth(separator) + 1
+	right := cellWidth(named) + cellWidth(separator) + len(sideMargin)
 	if cost != "" {
 		right += cellWidth(separator) + cellWidth(cost)
 	}
@@ -370,12 +375,12 @@ func (m *model) statusLine(runKeys bool) string {
 	}
 	left := m.statusLeft(runKeys, right, cellWidth(root))
 	if m.picking && m.approval == nil {
-		left = []span{{firstFitting(reviewPickKeys, m.width-1), th.accentRegular}}
+		left = []span{{firstFitting(reviewPickKeys, m.width-2*len(sideMargin)), th.accentRegular}}
 	}
 	for len(left) > 1 && leftWidth(left) > m.width {
 		left = left[1:]
 	}
-	leftSpans := []span{{" ", th.plain}}
+	leftSpans := []span{{sideMargin, th.plain}}
 	for i, item := range left {
 		if i > 0 {
 			leftSpans = append(leftSpans, sep)
@@ -405,7 +410,7 @@ func (m *model) statusLine(runKeys bool) string {
 		}
 		parts = append(parts, item)
 	}
-	rightText := spans(append(parts, span{" ", th.plain})...)
+	rightText := spans(append(parts, span{sideMargin, th.plain})...)
 	leftText := spans(leftSpans...)
 	return leftText + strings.Repeat(" ", max(m.width-cellWidth(leftText)-cellWidth(rightText), 0)) + rightText
 }
@@ -423,7 +428,7 @@ const (
 )
 
 func statusWidth(items []span) int {
-	width := 1
+	width := len(sideMargin)
 	shown := 0
 	for _, item := range items {
 		if item.text == "" {
@@ -504,9 +509,9 @@ func (m *model) statusLeftItems(c statusLeft) []span {
 
 func leftWidth(items []span) int {
 	if len(items) == 0 {
-		return 1
+		return len(sideMargin)
 	}
-	width := 1 + hintGap + (len(items)-1)*cellWidth(separator)
+	width := len(sideMargin) + hintGap + (len(items)-1)*cellWidth(separator)
 	for _, item := range items {
 		width += cellWidth(item.text)
 	}

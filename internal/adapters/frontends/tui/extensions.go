@@ -420,7 +420,7 @@ func (m *model) leadKey(stroke string) bool {
 func (m *model) leadRows() []string {
 	var rows []string
 	for _, l := range m.panel.ext.lead {
-		rows = append(rows, indentedLines(m.th, span{"", m.th.plain}, l, m.width)...)
+		rows = append(rows, indentedLines(m.th, span{sideMargin, m.th.plain}, l, m.width)...)
 	}
 	return rows
 }
@@ -430,7 +430,7 @@ func (m *model) leadWindow() (rows []string, visible int) {
 	rows = m.leadRows()
 	room := m.approvalRoom() - max(len(m.confirmTitle(keysExtensionLead)), len(m.confirmTitle(panelListKeys))) - len(choiceRows(m.th, p.choices, p.pick, m.width).all())
 	if p.ext.busy {
-		room -= len(wrapSpans([]span{{extensionWorking, m.th.muted}}, m.width))
+		room -= len(inMargin([]span{{extensionWorking, m.th.muted}}, m.width))
 	}
 	if p.problem != "" {
 		room -= len(problemRows(m.th, p.problem, m.width))
@@ -444,11 +444,11 @@ func (m *model) leadWindow() (rows []string, visible int) {
 
 func (m *model) leadNote(first, last, total int, hint string) []string {
 	note := fmt.Sprintf("lines %d-%d of %d%s%s", first, last, total, separator, hint)
-	return wrapSpans([]span{{note, m.th.muted}}, m.width)
+	return inMargin([]span{{note, m.th.muted}}, m.width)
 }
 
 func (m *model) confirmTitle(keys string) []string {
-	return wrapSpans([]span{{m.panel.title, m.th.strong}, {separator + keys, m.th.muted}}, m.width)
+	return inMargin([]span{{m.panel.title, m.th.strong}, {separator + keys, m.th.muted}}, m.width)
 }
 
 func (m *model) confirmLines() []string {
@@ -472,7 +472,7 @@ func (m *model) confirmLines() []string {
 	lines := slices.Clone(rows[f.leadTop : f.leadTop+visible])
 	switch {
 	case visible == 0:
-		lines = append(lines, wrapSpans([]span{{extensionLeadShort, th.warning}}, m.width)...)
+		lines = append(lines, inMargin([]span{{extensionLeadShort, th.warning}}, m.width)...)
 	case visible < len(rows):
 		lines = append(lines, m.leadNote(f.leadTop+1, f.leadTop+visible, len(rows), hint)...)
 	}
@@ -763,8 +763,8 @@ func (m *model) extensionLines() []string {
 		case settingExtensionTools:
 			keys = toolsKeys[f.asked]
 		}
-		lines = append(lines, wrapSpans([]span{{p.title, th.strong}}, m.width)...)
-		lines = append(lines, wrapSpans([]span{{keys, th.muted}}, m.width)...)
+		lines = append(lines, inMargin([]span{{p.title, th.strong}}, m.width)...)
+		lines = append(lines, inMargin([]span{{keys, th.muted}}, m.width)...)
 		lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+p.field.view(m.width-2, th.plain.Reverse(true)))
 	default:
 		keys := panelListKeys
@@ -774,14 +774,14 @@ func (m *model) extensionLines() []string {
 		case settingExtensionCopy, settingExtensionKinds:
 			keys = keysExtensionChecks
 		}
-		lines = append(lines, wrapSpans([]span{{p.title, th.strong}, {separator + keys, th.muted}}, m.width)...)
+		lines = append(lines, inMargin([]span{{p.title, th.strong}, {separator + keys, th.muted}}, m.width)...)
 		lines = append(lines, m.markedChoices(choiceRows(th, p.choices, p.pick, m.width), len(lines))...)
 		if p.note != "" {
-			lines = append(lines, wrapSpans([]span{{p.note, th.muted}}, m.width)...)
+			lines = append(lines, inMargin([]span{{p.note, th.muted}}, m.width)...)
 		}
 	}
 	if f.busy {
-		lines = append(lines, wrapSpans([]span{{extensionWorking, th.muted}}, m.width)...)
+		lines = append(lines, inMargin([]span{{extensionWorking, th.muted}}, m.width)...)
 	}
 	if p.problem != "" {
 		lines = append(lines, problemRows(th, p.problem, m.width)...)
@@ -807,5 +807,5 @@ func (m *model) markedChoices(rows rowList, head int) []string {
 	if below > 0 {
 		marks = append(marks, fmt.Sprintf("↓ %d more", below))
 	}
-	return append(shown, m.th.muted.Render(fit(strings.Join(marks, separator), m.width)))
+	return append(shown, inMargin([]span{{strings.Join(marks, separator), m.th.muted}}, m.width)...)
 }

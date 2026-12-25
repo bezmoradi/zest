@@ -1683,7 +1683,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\nscreen:\n\n› /fork\n\nFork from a prompt · ↑↓ to move · Enter to fork from it · Esc to close\n› 3   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Long prompt lorem ipsum dolor lorem ipsum dolor lorem ipsu…\n  2   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Now please add a subtract function next to it and call it …\n  1   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Rename the add function\na new session starts with the conversation before the prompt you choose\n─{80}\n[^\n]+\n\n*' }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n\n› /fork\n\n  Fork from a prompt · ↑↓ to move · Enter to fork from it · Esc to close\n› 3   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Long prompt lorem ipsum dolor lorem ipsum dolor lorem ipsu…\n  2   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Now please add a subtract function next to it and call it …\n  1   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Rename the add function\n  a new session starts with the conversation before the prompt you choose\n─{80}\n[^\n]+\n\n*' }
       - id: narrow
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "40", "16"] }

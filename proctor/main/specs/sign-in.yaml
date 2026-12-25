@@ -241,7 +241,7 @@ scenarios:
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sg04a-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Connect", "waiting for your browser", "\n${fake}/auth?", "Tab copies the address"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Connect", "waiting for your browser", "\n  ${fake}/auth?", "Tab copies the address"]}}
       - id: s12
         do: zest.run
         wait: 300ms
@@ -384,7 +384,7 @@ scenarios:
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sg04b-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Connect", "waiting for your browser", "\n${fake}/auth?", "Tab copies the address"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Connect", "waiting for your browser", "\n  ${fake}/auth?", "Tab copies the address"]}}
       - id: s12
         do: zest.run
         wait: 300ms
@@ -2487,7 +2487,7 @@ scenarios:
         do: zest.run
         eventually: {"within": "20s", "every": "200ms"}
         with: {"command": "tmux-screen", "args": ["sg30b-${run.id}"]}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["waiting for your browser", "\n${fake}/api/accounts", "Tab copies the address"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["waiting for your browser", "\n  ${fake}/api/accounts", "Tab copies the address"]}}
       - id: s12
         do: zest.run
         wait: 300ms

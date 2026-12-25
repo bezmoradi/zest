@@ -2342,7 +2342,7 @@ scenarios:
         eventually: { within: 8s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) /review of the change against main \(base main at [0-9a-f]{7,}\) [0-9]+s · Ctrl\+C to stop\n  • adversarial reviewer  \$(?:[1-9][0-9]*\.[0-9]{2}|0\.[1-9][0-9]|0\.0[1-9]) +[0-9]+s  thinking\n─{200}\n› [^\n]*\n─{200}\n [^\n]*autopilot off[^\n]*\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) /review of the change against main \(base main at [0-9a-f]{7,}\) [0-9]+s · Ctrl\+C to stop\n  • adversarial reviewer  \$(?:[1-9][0-9]*\.[0-9]{2}|0\.[1-9][0-9]|0\.0[1-9]) +[0-9]+s  thinking\n─{200}\n› [^\n]*\n─{200}\n [^\n]*autopilot off[^\n]*\n.*' }
           excludes: { $.stdout_text: ["reviewing"] }
       - id: panel-writing
         do: zest.run
@@ -2350,7 +2350,7 @@ scenarios:
         eventually: { within: 12s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) /review of the change against main \(base main at [0-9a-f]{7,}\) [0-9]+s · Ctrl\+C to stop\n  • adversarial reviewer  \$(?:[1-9][0-9]*\.[0-9]{2}|0\.[1-9][0-9]|0\.0[1-9]) +[0-9]+s  writing\n─{200}\n› [^\n]*\n─{200}\n [^\n]*autopilot off[^\n]*\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) /review of the change against main \(base main at [0-9a-f]{7,}\) [0-9]+s · Ctrl\+C to stop\n  • adversarial reviewer  \$(?:[1-9][0-9]*\.[0-9]{2}|0\.[1-9][0-9]|0\.0[1-9]) +[0-9]+s  writing\n─{200}\n› [^\n]*\n─{200}\n [^\n]*autopilot off[^\n]*\n.*' }
           excludes: { $.stdout_text: ["reviewing"] }
       - id: finished
         do: zest.run
@@ -3081,7 +3081,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) /review of [^\n]*\n  ✓ 1 done\n  • adjudicator: One rv19 +\$0\.00 +[0-9]+s  (?:thinking|writing)\n  • adjudicator: Two rv19 +\$0\.00 +[0-9]+s  thinking\n  and 2 more running\n─{200}\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) /review of [^\n]*\n  ✓ 1 done\n  • adjudicator: One rv19 +\$0\.00 +[0-9]+s  (?:thinking|writing)\n  • adjudicator: Two rv19 +\$0\.00 +[0-9]+s  thinking\n  and 2 more running\n─{200}\n.*' }
           excludes: { $.stdout_text: ["✓ adversarial reviewer"] }
       - id: stop-all
         do: zest.run
@@ -5448,7 +5448,7 @@ scenarios:
         eventually: { within: 3s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n Up/Down to pick · x to stop · Tab or Esc to go back" }
+          contains: { $.stdout_text: "\n  Up/Down to pick · x to stop · Tab or Esc to go back" }
       - id: asked
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -5468,7 +5468,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n Up/Down to pick · x to stop · Tab or Esc to go back" }
+          contains: { $.stdout_text: "\n  Up/Down to pick · x to stop · Tab or Esc to go back" }
           excludes: { $.stdout_text: "Run this command?" }
       - id: finished
         do: zest.run
@@ -5580,7 +5580,7 @@ scenarios:
         eventually: { within: 5s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) stopping the review\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) stopping the review\n.*' }
       - id: stopped
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -6357,18 +6357,18 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) /review of the uncommitted work \(base HEAD at [0-9a-f]+\) [0-9]+s · Ctrl\+C to stop all\n  ✓ adversarial .*' }
-      - id: to-60
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) /review of the uncommitted work \(base HEAD at [0-9a-f]+\) [0-9]+s · Ctrl\+C to stop all\n  ✓ adversarial .*' }
+      - id: to-62
         do: zest.run
-        with: { command: tmux, args: [resize, "s-${run.id}", "60", "30"] }
+        with: { command: tmux, args: [resize, "s-${run.id}", "62", "30"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: at-60
+      - id: at-62
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) /review of the uncommitted work [0-9]+s · Ctrl\+C to stop all\n  ✓ adversarial .*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) /review of the uncommitted work [0-9]+s · Ctrl\+C to stop all\n  ✓ adversarial .*' }
       - id: to-40
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "40", "30"] }
@@ -6379,7 +6379,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) /review of the uncommitted work [0-9]+s\n    Ctrl\+C to stop all\n  ✓ adversarial .*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) /review of the uncommitted work [0-9]+s\n      Ctrl\+C to stop all\n  ✓ adversarial .*' }
       - id: to-200
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "200", "30"] }
@@ -8545,7 +8545,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-97-pick-keys-at-their-exact-width
-    name: "while an adjudicator is picked, the line under the input shows the longest keys the window holds: all three at 52 columns, a shorter line at 51, two keys at 27, and only Esc at 26"
+    name: "while an adjudicator is picked, the line under the input shows the longest keys the window holds: all three at 55 columns, a shorter line at 54, two keys at 30, and only Esc at 29"
     steps:
       - id: init
         do: zest.run
@@ -8625,43 +8625,43 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n Up/Down to pick · x to stop · Tab or Esc to go back  "]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  Up/Down to pick · x to stop · Tab or Esc to go back  "]}}
       - id: resize
         do: zest.run
-        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "52", "40"]}
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "55", "40"]}
         expect: {"equal": {"$.exit_code": 0}}
-      - id: at-52
+      - id: at-55
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 10s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{52}\\n Up/Down to pick · x to stop · Tab or Esc to go back(  [^\\n]*)?\\n.*"}}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{55}\\n  Up/Down to pick · x to stop · Tab or Esc to go back(  [^\\n]*)?\\n.*"}}
       - id: resize-2
         do: zest.run
-        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "51", "40"]}
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "54", "40"]}
         expect: {"equal": {"$.exit_code": 0}}
-      - id: at-51
+      - id: at-54
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 10s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{51}\\n x to stop · Esc to go back(  [^\\n]*)?\\n.*"}}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{54}\\n  x to stop · Esc to go back(  [^\\n]*)?\\n.*"}}
       - id: resize-3
         do: zest.run
-        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "27", "40"]}
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "30", "40"]}
         expect: {"equal": {"$.exit_code": 0}}
-      - id: at-27
+      - id: at-30
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 10s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{27}\\n x to stop · Esc to go back(  [^\\n]*)?\\n.*"}}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{30}\\n  x to stop · Esc to go back(  [^\\n]*)?\\n.*"}}
       - id: resize-4
         do: zest.run
-        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "26", "40"]}
+        with: {"command": "tmux", "args": ["resize", "s-${run.id}", "29", "40"]}
         expect: {"equal": {"$.exit_code": 0}}
-      - id: at-26
+      - id: at-29
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 10s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{26}\\n Esc to go back(  [^\\n]*)?\\n.*"}}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n─{29}\\n  Esc to go back(  [^\\n]*)?\\n.*"}}
       - id: stop
         do: zest.run
         wait: 300ms
@@ -9064,7 +9064,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) /review of the uncommitted work \(base HEAD at [0-9a-f]+\) [0-9]+s · Ctrl\+C to stop\n  • adversarial reviewer  \$0\.00 +[0-9]+s  thinking\n─{120}\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) /review of the uncommitted work \(base HEAD at [0-9a-f]+\) [0-9]+s · Ctrl\+C to stop\n  • adversarial reviewer  \$0\.00 +[0-9]+s  thinking\n─{120}\n.*' }
       - id: tab
         do: zest.run
         wait: 300ms

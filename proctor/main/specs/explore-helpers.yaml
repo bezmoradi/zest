@@ -683,7 +683,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n[•·]{3} rate limited, trying again in 1[0-9]s · [0-9]+s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  [•·]{3} rate limited, trying again in 1[0-9]s · [0-9]+s · Ctrl\+C to stop\n.*' }
       - id: stop
         do: zest.run
         with: { command: tmux, args: ["keys", "eh40-${run.id}", "C-c"] }

@@ -273,7 +273,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n  autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
       - id: first-prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "First for ${run.id}"] }
@@ -316,7 +316,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "read-only: on" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n read-only · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n  read-only · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
       - id: status-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -393,7 +393,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "read-only: still on" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n read-only · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n  read-only · autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
       - id: settings-idle
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -454,7 +454,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "read-only: off" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n  autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
       - id: third-prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Third for ${run.id}"] }
@@ -603,7 +603,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n  autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
       - id: one-request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -686,7 +686,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "read-only: on; 1 background command is still running: the model can read its output but not stop it, and /shells stop <id> stops it\n" }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n read-only · autopilot on \(Shift\+Tab to turn off\) {2,}.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n  read-only · autopilot on \(Shift\+Tab to turn off\) {2,}.*' }
       - id: second-prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Watch it for ${run.id}"] }
@@ -1223,7 +1223,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["read-only: still on\n", "cursor-row=› try the testsyes, but later\n", " read-only · autopilot off"] }
+          contains: { $.stdout_text: ["read-only: still on\n", "cursor-row=› try the testsyes, but later\n", "\n  read-only · autopilot off"] }
           excludes: { $.stdout_text: ["read-only: off"] }
       - id: send
         do: zest.run
