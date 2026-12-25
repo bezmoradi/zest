@@ -284,7 +284,7 @@ func checkTypedKey(ctx context.Context, cfg configs.Config, value string) (err e
 		}
 		return tui.ErrKeyRejected
 	case errors.Is(err, context.DeadlineExceeded):
-		return errors.New("the model list request timed out")
+		return errors.New("the provider didn't answer in time")
 	}
 	return err
 }

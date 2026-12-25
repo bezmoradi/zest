@@ -809,6 +809,48 @@ scenarios:
         do: files.read
         with: {"root": "state", "path": "keys/sg08-${run.id}/config.toml"}
         expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "name = \"openrouter\""}}
+      - id: s06
+        do: logins.run
+        with: {"command": "home", "args": ["sg08-${run.id}", "zest", "config", "set", "provider.openrouter.key_source", "env"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s06b
+        do: files.read
+        with: {"root": "state", "path": "keys/sg08-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "key_source = \"env\""}}
+      - id: s07
+        do: logins.run
+        with: {"command": "home", "args": ["sg08-${run.id}", "zest", "key", "logout"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": "signing in to OpenRouter stored an ordinary API key: zest key rm deletes it here"}, "excludes": {"$.stderr_text": "has no browser sign-in"}}
+      - id: s08
+        do: logins.run
+        with: {"command": "home", "args": ["sg08-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 2}, "contains": {"$.stderr_text": "the key source \"env\" can't store a key"}}
+      - id: s09
+        do: files.read
+        with: {"root": "state", "path": "keys/sg08-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "key_source = \"env\""}}
+
+  - id: sg-10b-chatgpt-login-with-the-variable
+    name: "zest key login with OpenAI works when key_source is env, since a ChatGPT sign-in stores no API key, and makes the plan the way Zest connects"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg10b-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"\\nkey_source = \"env\""]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+      - id: login
+        do: logins.run
+        with: {"command": "home", "args": ["sg10b-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Signed in to ChatGPT as person@example.com."}}
+      - id: config
+        do: files.read
+        with: {"root": "state", "path": "keys/sg10b-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "key_source = \"chatgpt\""}, "excludes": {"$.text": "\"env\""}}
 
   - id: sg-10-chatgpt-key-login
     name: "zest key login with OpenAI signs in to ChatGPT with a registration of its own, PKCE, a state and a nonce, keeps the account in a private file, makes the plan the way Zest connects, says so once with the usage link, and never shows a token"
