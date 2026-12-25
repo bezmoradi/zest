@@ -95,7 +95,7 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2, $.unmatched: 0, "$.entries[0].body.tools[1].name": edit }
-          contains: { "$.entries[0].body.tools[1].description": ["To add text at the end of a file, give its last lines as `old_text` and the same lines followed by the new text as `new_text`", "never append with bash, such as `cat >>`, `tee -a` or `sed -i`"] }
+          contains: { "$.entries[0].body.tools[1].description": ["To add text at the end of a file, give its last lines as `old_text` and the same lines followed by the new text as `new_text`", "never append with bash, such as `cat >>`, `tee -a` or `sed -i`, since that skips this tool's checks and its diff, unless the user asks for that very command"] }
         save: { first: "$.entries[0].seq" }
       - id: follow-up
         do: anthropic.received
