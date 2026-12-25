@@ -77,7 +77,7 @@ zest key rm       delete the provider's key file or keychain entry
 
 ## The key's other protections
 
-- Commands Zest runs never get a provider's key variable in their environment: not the [variables above](#the-api-key), such as `ANTHROPIC_API_KEY`, and not a variable `api_key_env` names in any `[provider.*]` table, whichever provider is in use and whichever source the key came from.
+- Commands Zest runs never get a provider's key variable in their environment: not the [variables above](#the-api-key), such as `ANTHROPIC_API_KEY`, and not a variable `api_key_env` names in any `[provider.*]` table, whichever provider is in use and whichever source the key came from. A variable that `api_key_env` names while Zest runs is taken out from the next session after `/reload` or a change of provider, for the commands and for the [MCP servers](mcp.md#how-servers-run), which then start again; it stays out until you quit Zest.
 - Zest never writes the key to its logs, journals, errors or output itself.
 
 ### Where Zest hides the key

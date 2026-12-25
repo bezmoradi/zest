@@ -105,6 +105,8 @@ specifications:
     path: specs/approval-hardening.yaml
   - id: provider-config
     path: specs/provider-config.yaml
+  - id: provider-switch
+    path: specs/provider-switch.yaml
   - id: session-service
     path: specs/session-service.yaml
   - id: approval-effects

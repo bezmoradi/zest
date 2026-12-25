@@ -152,7 +152,7 @@ start-in | start-in-with-tools)
 	[ "$op" = start-in ] || path="$dir.tools:$PATH"
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "PATH=$path" zest "$@"
 	;;
-start-in-home | start-with-tools)
+start-in-home | start-with-tools | start-gateway)
 	[ $# -ge 4 ] || fail "usage: $op SESSION COLUMNS ROWS FOLDER HOME [ZEST ARGUMENTS...]"
 	size "$1" "$2"
 	cols=$1
@@ -171,9 +171,10 @@ start-in-home | start-with-tools)
 	mkdir -p "$home"
 	fresh
 	path=$PATH
-	[ "$op" = start-in-home ] || path="$dir.tools:$PATH"
+	[ "$op" != start-with-tools ] || path="$dir.tools:$PATH"
 	[ ! -f "$home/zone" ] || set -- "TZ=:$home/zone" "$self" hold "$@"
 	[ -f "$home/zone" ] || set -- "$self" hold "$@"
+	[ "$op" != start-gateway ] || set -- GATEWAY_KEY=proctor-gateway-key-not-a-secret "$@"
 	t set-option -g remain-on-exit on \; new-session -d -s "$pane" -x "$cols" -y "$rows" -c "$dir" -- env "PATH=$path" "ZEST_HOME=$home" "$@"
 	;;
 start-file-limit)

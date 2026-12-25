@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -152,13 +153,15 @@ type uiMCP struct {
 	starting  sync.Mutex
 	mu        sync.Mutex
 	client    *mcp.Client
+	env       []string
+	replaced  []*mcp.Client
 }
 
-func (u *uiMCP) register(ctx context.Context, registry agentports.ToolRegistry, sink agentports.EventSink) error {
+func (u *uiMCP) register(ctx context.Context, env []string, registry agentports.ToolRegistry, sink agentports.EventSink) error {
 	if u.off || len(u.cfg.MCPServers) == 0 {
 		return nil
 	}
-	client, notices, err := u.connected(ctx, sink)
+	client, notices, err := u.connected(ctx, env, sink)
 	if err != nil {
 		return err
 	}
@@ -168,27 +171,47 @@ func (u *uiMCP) register(ctx context.Context, registry agentports.ToolRegistry, 
 	return registerMCP(client, registry)
 }
 
-func (u *uiMCP) connected(ctx context.Context, sink agentports.EventSink) (*mcp.Client, []string, error) {
+func (u *uiMCP) connected(ctx context.Context, env []string, sink agentports.EventSink) (*mcp.Client, []string, error) {
 	u.starting.Lock()
 	defer u.starting.Unlock()
 	u.mu.Lock()
-	client := u.client
+	open := u.client
 	u.mu.Unlock()
-	if client != nil {
-		return client, nil, nil
+	if open != nil && !u.holdsMoreThan(env) {
+		return open, nil, nil
 	}
 	config := mcpConfig(ctx, u.cfg, mcpServers(u.cfg), u.sanitizer, u.tracer, u.kills)
+	config.Env = env
 	client, err := startServers(ctx, tellToolsChanged(config, func(text string) error { return emitNotice(sink, text) }, u.logger))
 	if err != nil {
 		return nil, nil, err
 	}
 	u.mu.Lock()
-	u.client = client
+	u.client, u.env = client, env
+	if open != nil {
+		u.replaced = append(u.replaced, open)
+	}
 	u.mu.Unlock()
 	return client, mcpNotices(client), nil
 }
 
+func (u *uiMCP) holdsMoreThan(env []string) bool {
+	starts := slices.ContainsFunc(u.cfg.MCPServers, func(s configs.MCPServer) bool { return !s.Remote() })
+	return starts && slices.ContainsFunc(u.env, func(entry string) bool { return !slices.Contains(env, entry) })
+}
+
+func (u *uiMCP) closeReplaced(ctx context.Context) {
+	u.mu.Lock()
+	replaced := u.replaced
+	u.replaced = nil
+	u.mu.Unlock()
+	for _, client := range replaced {
+		closeMCP(context.WithoutCancel(ctx), client, u.logger)
+	}
+}
+
 func (u *uiMCP) close(ctx context.Context) {
+	u.closeReplaced(ctx)
 	u.mu.Lock()
 	client := u.client
 	u.mu.Unlock()

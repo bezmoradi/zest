@@ -1,0 +1,404 @@
+scenarios:
+  - id: sw-01-first-session-of-a-new-provider
+    name: "after /reload the first /new on another provider already works with that provider: a variable its api_key_env names, set since Zest started, isn't in the environment of the model's commands or of an MCP server, and an image is sent at that provider's size"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["files", "project/sw01-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "sw01-${run.id}/wide.png"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sw01-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"sh\"\nargs = [\"-c\", \"printf 'started with %s\\\\n' \\\"$${#GATEWAY_KEY}\\\" >>\\\"$0\\\"; exec zest-mcp-fake stdio\", \"${state}/keys/sw01-${run.id}/server.log\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-gateway", "sw01-${run.id}", "160", "44", "sw01-${run.id}", "sw01-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s07
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw01-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: s08
+        do: files.read
+        with: {"root": "state", "path": "keys/sw01-${run.id}/server.log"}
+        expect: {"equal": {"$.type": "file", "$.text": "started with 32\n"}}
+      - id: s09
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sw01-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"GATEWAY_KEY\"\n\n[mcp.servers.fake]\ncommand = \"sh\"\nargs = [\"-c\", \"printf 'started with %s\\\\n' \\\"$${#GATEWAY_KEY}\\\" >>\\\"$0\\\"; exec zest-mcp-fake stdio\", \"${state}/keys/sw01-${run.id}/server.log\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s10
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw01-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: s11
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw01-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s12
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw01-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s13
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw01-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider.name", "busy=no\n"]}}
+      - id: s14
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw01-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: s15
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw01-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s16
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw01-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s17
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw01-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI from this session, as provider.name says\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: work
+        do: anthropic.respond
+        as: work
+        with: {"route": "responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"status\": \"completed\", \"model\": \"gpt-6.2-sol\", \"output\": [{\"type\": \"function_call\", \"id\": \"fc_sw01_0\", \"call_id\": \"call_sw01_0\", \"name\": \"read\", \"arguments\": \"{\\\"path\\\": \\\"wide.png\\\"}\", \"status\": \"completed\"}, {\"type\": \"function_call\", \"id\": \"fc_sw01_1\", \"call_id\": \"call_sw01_1\", \"name\": \"bash\", \"arguments\": \"{\\\"command\\\": \\\"printf 'key-length=%s' \\\\\\\"$${#GATEWAY_KEY}\\\\\\\"\\\"}\", \"status\": \"completed\"}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 20}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.output_text.delta\ndata: {\"type\": \"response.output_text.delta\", \"delta\": \"Looked ${run.id}\"}\n\nevent: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"status\": \"completed\", \"model\": \"gpt-6.2-sol\", \"output\": [{\"type\": \"message\", \"role\": \"assistant\", \"phase\": \"final_answer\", \"content\": [{\"type\": \"output_text\", \"text\": \"Looked ${run.id}\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 5}}}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"work_mark": "$.last_seq"}
+      - id: s19
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw01-${run.id}", "Look at it ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s20
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw01-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s21
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw01-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?"]}}
+      - id: s22
+        do: zest.run
+        wait: 1s
+        with: {"command": "tmux", "args": ["keys", "sw01-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s23
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw01-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Looked ${run.id}", "busy=no\n"]}}
+      - id: work-sent
+        do: anthropic.received
+        with: {"after": "${work_mark}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 2}, "contains": {"$.entries[1].body.input[4].output": "scaled down from 2400x6 to 2048x5 pixels", "$.entries[1].body.input[5].output": "key-length=0"}}
+      - id: s25
+        do: files.read
+        with: {"root": "state", "path": "keys/sw01-${run.id}/server.log"}
+        expect: {"equal": {"$.type": "file", "$.text": "started with 32\nstarted with 0\n"}}
+
+  - id: sw-02-failed-new-keeps-the-provider
+    name: "a /new that fails keeps the open conversation on its provider and the new provider for the next /new, which then starts on it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["files", "project/sw02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "sw02-${run.id}/wide.png"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sw02-${run.id}/config.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-gateway", "sw02-${run.id}", "160", "44", "sw02-${run.id}", "sw02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s07
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: s08
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sw02-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"GATEWAY_KEY\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s09
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: s10
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw02-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s11
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s12
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider.name", "busy=no\n"]}}
+      - id: s13
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/sw02-${run.id}/sessions", "0500"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s14
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: s15
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw02-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s16
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s17
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["permission denied", "busy=no\n"]}, "excludes": {"$.stdout_text": ["from this session"]}}
+      - id: s18
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/keys/sw02-${run.id}/sessions", "0700"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s19
+        do: files.read
+        with: {"root": "state", "path": "keys/sw02-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "name = \"openai\""}}
+      - id: old
+        do: anthropic.respond
+        as: old
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "read", "input": {"path": "wide.png"}}}}, {"anthropic": {"text": "Still here ${run.id}"}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"old_mark": "$.last_seq"}
+      - id: s21
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw02-${run.id}", "Look at it ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s22
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s23
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Still here ${run.id}", "busy=no\n"]}}
+      - id: old-sent
+        do: anthropic.received
+        with: {"after": "${old_mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2}, "contains": {"$.entries[1].body.messages[2].content[0].content[0].text": "scaled down from 2400x6 to 2000x5 pixels"}}
+      - id: s25
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: s26
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw02-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s27
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s28
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI from this session, as provider.name says\n", "cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: work
+        do: anthropic.respond
+        as: work
+        with: {"route": "responses", "answers": [{"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"status\": \"completed\", \"model\": \"gpt-6.2-sol\", \"output\": [{\"type\": \"function_call\", \"id\": \"fc_sw02_0\", \"call_id\": \"call_sw02_0\", \"name\": \"bash\", \"arguments\": \"{\\\"command\\\": \\\"printf 'key-length=%s' \\\\\\\"$${#GATEWAY_KEY}\\\\\\\"\\\"}\", \"status\": \"completed\"}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 20}}}\n\n"}, {"headers": {"Content-Type": "text/event-stream"}, "text": "event: response.output_text.delta\ndata: {\"type\": \"response.output_text.delta\", \"delta\": \"Ran ${run.id}\"}\n\nevent: response.completed\ndata: {\"type\": \"response.completed\", \"response\": {\"status\": \"completed\", \"model\": \"gpt-6.2-sol\", \"output\": [{\"type\": \"message\", \"role\": \"assistant\", \"phase\": \"final_answer\", \"content\": [{\"type\": \"output_text\", \"text\": \"Ran ${run.id}\", \"annotations\": []}]}], \"usage\": {\"input_tokens\": 100, \"output_tokens\": 5}}}\n\n"}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"work_mark": "$.last_seq"}
+      - id: s30
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw02-${run.id}", "Run it ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s31
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw02-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s32
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?"]}}
+      - id: s33
+        do: zest.run
+        wait: 1s
+        with: {"command": "tmux", "args": ["keys", "sw02-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s34
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Ran ${run.id}", "busy=no\n"]}}
+      - id: work-sent
+        do: anthropic.received
+        with: {"after": "${work_mark}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 2}, "contains": {"$.entries[1].body.input[3].output": "key-length=0"}}
+
+  - id: sw-03-key-variable-of-another-provider
+    name: "a variable that api_key_env of a provider not in use names since Zest started is gone from the environment of the model's commands and of an MCP server after /reload and /new"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["files", "project/sw03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "sw03-${run.id}/wide.png"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sw03-${run.id}/config.toml", "schema_version = 1\n\n[mcp.servers.fake]\ncommand = \"sh\"\nargs = [\"-c\", \"printf 'started with %s\\\\n' \\\"$${#GATEWAY_KEY}\\\" >>\\\"$0\\\"; exec zest-mcp-fake stdio\", \"${state}/keys/sw03-${run.id}/server.log\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-gateway", "sw03-${run.id}", "160", "44", "sw03-${run.id}", "sw03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s07
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: s08
+        do: files.read
+        with: {"root": "state", "path": "keys/sw03-${run.id}/server.log"}
+        expect: {"equal": {"$.type": "file", "$.text": "started with 32\n"}}
+      - id: s09
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sw03-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\napi_key_env = \"GATEWAY_KEY\"\n\n[mcp.servers.fake]\ncommand = \"sh\"\nargs = [\"-c\", \"printf 'started with %s\\\\n' \\\"$${#GATEWAY_KEY}\\\" >>\\\"$0\\\"; exec zest-mcp-fake stdio\", \"${state}/keys/sw03-${run.id}/server.log\"]\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s10
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: s11
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw03-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s12
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw03-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s13
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider.openai.api_key_env", "busy=no\n"]}}
+      - id: s14
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: s15
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw03-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s16
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw03-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s17
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ new session ", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: work
+        do: anthropic.respond
+        as: work
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "printf 'key-length=%s' \"$${#GATEWAY_KEY}\""}}}}, {"anthropic": {"text": "Ran ${run.id}"}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"work_mark": "$.last_seq"}
+      - id: s19
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw03-${run.id}", "Run it ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s20
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw03-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s21
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?"]}}
+      - id: s22
+        do: zest.run
+        wait: 1s
+        with: {"command": "tmux", "args": ["keys", "sw03-${run.id}", "y"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s23
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Ran ${run.id}", "busy=no\n"]}}
+      - id: work-sent
+        do: anthropic.received
+        with: {"after": "${work_mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2}, "contains": {"$.entries[1].body.messages[2].content[0].content": "key-length=0"}}
+      - id: s25
+        do: files.read
+        with: {"root": "state", "path": "keys/sw03-${run.id}/server.log"}
+        expect: {"equal": {"$.type": "file", "$.text": "started with 32\nstarted with 0\n"}}

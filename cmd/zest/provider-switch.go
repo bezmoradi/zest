@@ -52,11 +52,8 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 		return nil, nil
 	}
 	cfg := current
-	cfg.Provider, cfg.APIKeyEnv, cfg.OtherKeyEnvs, cfg.KeySource = fresh.Provider, fresh.APIKeyEnv, fresh.OtherKeyEnvs, fresh.KeySource
-	cfg.BaseURL, cfg.BaseURLFrom, cfg.Effort, cfg.Model = fresh.BaseURL, fresh.BaseURLFrom, fresh.Effort, fresh.Model
-	cfg.MaxRetries, cfg.ProviderKeySources = fresh.MaxRetries, fresh.ProviderKeySources
-	cfg.ExploreModel = fresh.ExploreModel
-	cfg.User.Providers = fresh.User.Providers
+	cfg.ProviderSettings, cfg.User.Providers = fresh.ProviderSettings, fresh.User.Providers
+	cfg.OtherKeyEnvs = keyVariablesOfBoth(current, fresh)
 	var notes bytes.Buffer
 	keys, err := newKeyStore(ctx, cfg, &notes)
 	if err != nil {
@@ -96,12 +93,27 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 	return change, nil
 }
 
-func (s *uiSessions) adoptProvider(change *providerChange) {
+func keyVariablesOfBoth(old, fresh configs.Config) []string {
+	names := slices.Concat(old.OtherKeyEnvs, fresh.OtherKeyEnvs, []string{old.APIKeyEnv, fresh.APIKeyEnv})
+	slices.Sort(names)
+	return slices.DeleteFunc(slices.Compact(names), func(name string) bool { return name == "" })
+}
+
+func (s *uiSessions) adoptProvider(change *providerChange) (restore func()) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	name := change.cfg.Provider
+	cfg, provider, table, next := s.cfg, s.provider, s.providerTables[name], s.nextProvider
 	s.cfg, s.provider = change.cfg, change.provider
-	s.providerTables[s.cfg.Provider] = s.cfg.User.Providers[s.cfg.Provider]
+	s.providerTables[name] = change.cfg.User.Providers[name]
 	s.nextProvider = ""
-	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.cfg.ProviderSettings, s.cfg.User.Providers = cfg.ProviderSettings, cfg.User.Providers
+		s.cfg.OtherKeyEnvs = change.cfg.OtherKeyEnvs
+		s.provider, s.providerTables[name], s.nextProvider = provider, table, next
+	}
 }
 
 func findModel(wiring providerWiring, provider wiredProvider) tui.FindModel {

@@ -47,7 +47,7 @@ A program server starts in your home folder, or the folder its `cwd` names, neve
 
 ### Starting
 
-Every server starts, at the same time as the others, when a session opens. In the interactive UI that is the first session; the servers then serve every session of that Zest. `/reload` doesn't restart servers: a changed `mcp.servers` takes effect when Zest starts again.
+Every server starts, at the same time as the others, when a session opens. In the interactive UI that is the first session; the servers then serve every session of that Zest. `/reload` doesn't restart servers: a changed `mcp.servers` takes effect when Zest starts again. One thing starts them again, with the next `/new` or `/resume`: an `api_key_env` that names a variable the running servers still have in their environment, so that no server keeps a provider's key.
 
 Each one has its own `start_timeout_seconds`, the renewal of an expired sign-in included. Ctrl+C while a session opens, or quitting then, stops waiting for them and stops them all at once, those that had connected included, with SIGTERM and then SIGKILL after 2 seconds; the next session that opens starts them again.
 

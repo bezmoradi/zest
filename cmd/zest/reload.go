@@ -409,12 +409,13 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded, er
 	next := fresh
 	var out tui.Reloaded
 	oldValue, freshValue, nextValue := reflect.ValueOf(old), reflect.ValueOf(fresh), reflect.ValueOf(&next).Elem()
-	for i := range oldValue.NumField() {
-		name := oldValue.Type().Field(i).Name
-		if reloadedApart[name] {
+	for _, field := range reflect.VisibleFields(oldValue.Type()) {
+		name := field.Name
+		if field.Anonymous || reloadedApart[name] {
 			continue
 		}
-		changed := !reflect.DeepEqual(oldValue.Field(i).Interface(), freshValue.Field(i).Interface())
+		oldField, freshField := oldValue.FieldByIndex(field.Index), freshValue.FieldByIndex(field.Index)
+		changed := !reflect.DeepEqual(oldField.Interface(), freshField.Interface())
 		k, known := reloadKeys[name]
 		if !known && !namedApart[name] {
 			return old, tui.Reloaded{}, fmt.Errorf("/reload has no rule for the setting %s; this is a bug in Zest", name)
@@ -422,7 +423,7 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded, er
 		ownKey := strings.HasPrefix(k.key, providerKeyPrefix)
 		k.key = strings.Replace(k.key, providerKeyPrefix, "provider."+old.Provider+".", 1)
 		if namedApart[name] || k.when == afterRestart {
-			nextValue.Field(i).Set(oldValue.Field(i))
+			nextValue.FieldByIndex(field.Index).Set(oldField)
 		}
 		if !changed || namedApart[name] || ownKey && old.Provider != fresh.Provider {
 			continue
@@ -438,6 +439,7 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded, er
 	}
 	out.Restart = append(out.Restart, fresh.Telemetry.ChangedKeys(old.Telemetry)...)
 	next.Model = old.Model
+	next.OtherKeyEnvs = keyVariablesOfBoth(old, fresh)
 	next.Paths = old.Paths
 	return next, out, nil
 }

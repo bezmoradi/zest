@@ -55,10 +55,10 @@ const (
 	xdgStateVariable       = "XDG_STATE_HOME"
 )
 
-type Config struct {
+type ProviderSettings struct {
+	Provider           string
 	Model              string
 	ExploreModel       string
-	Provider           string
 	APIKeyEnv          string
 	OtherKeyEnvs       []string
 	KeySource          string
@@ -67,6 +67,10 @@ type Config struct {
 	BaseURLFrom        string
 	Effort             string
 	MaxRetries         int
+}
+
+type Config struct {
+	ProviderSettings
 	MaxOutputTokens    int
 	MaxTurns           int
 	MaxToolCalls       int
