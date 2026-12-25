@@ -24,7 +24,7 @@ const (
 	maxIDRunes    = 32
 	maxDiffBytes  = 256 << 10
 	diffSchema    = `{"type":"object","properties":{"path":{"type":"string"}},"additionalProperties":false}`
-	diffAbout     = "In builder mode, shows the unified diff of every change made to the project's files since this prompt's first change, which includes all of the builder's work in this prompt. " +
+	diffAbout     = "Refused unless builder mode is on. In builder mode, shows the unified diff of every change made to the project's files since this prompt's first change, which includes all of the builder's work in this prompt. " +
 		"Give path, relative to the project, to see one file or folder. It only reads. When nothing changed it answers no changes in this prompt."
 )
 
@@ -39,7 +39,7 @@ var (
 		`"required":["id","task","done_when"],"additionalProperties":false}},` +
 		`"fresh":{"type":"boolean","description":"true starts a new builder with a new conversation for this build; leave it out to keep the builder's conversation."}},` +
 		`"required":["task","tasks"],"additionalProperties":false}`
-	buildAbout = "In builder mode, hands work to the builder, the only one that then edits files and runs commands, command tools, MCP tools and background shells, and returns its report when it is done. " +
+	buildAbout = "Refused unless builder mode is on. It is off until a block at the start of a message says it is on; while it is off, make every change and run every check yourself with edit and bash. In builder mode, hands work to the builder, the only one that then edits files and runs commands, command tools, MCP tools and background shells, and returns its report when it is done. " +
 		"Give task, what the whole handoff is for, and tasks, the numbered tasks, each with an id, the task and done_when, what shows it is done. " +
 		"The builder ends with a report that gives every task ID a status, done, not_done or blocked, with its evidence, and lists its decisions, the problems it found and any changes outside the tasks. " +
 		"The builder keeps one conversation for the whole session, so a later build can build on an earlier one; set fresh to true to start a new builder instead, which gets the earlier builder's notes but not its conversation. " +
