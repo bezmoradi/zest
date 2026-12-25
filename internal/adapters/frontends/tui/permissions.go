@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -36,6 +37,30 @@ func (m *model) commitWarning(text string) {
 func (m *model) answerAlways() {
 	a := m.approval
 	m.reply(permission.Answer{Choice: permission.ChoiceAlwaysAllow, Entry: a.always.choices[a.always.index]})
+}
+
+func (m *model) noteAnswered(asked permission.ApprovalRequest, choice permission.Choice) {
+	answered, later := []permission.ApprovalRequest{asked}, asked.Batch
+	if choice == permission.ChoiceAllowBatch || choice == permission.ChoiceDenyBatch {
+		answered, later = append(answered, later...), nil
+	}
+	allow := m.cfg.Allowlist.Current()
+	m.offerDue = m.offerDue || slices.ContainsFunc(answered, func(r permission.ApprovalRequest) bool { return allow.MissingDefaultCovers(r.Shell) })
+	m.moreAsk = len(later) > 0 || asked.Waiting() > 0
+}
+
+func (m *model) offerDefaults() {
+	if !m.offerDue || m.moreAsk || m.approval != nil || m.quitting {
+		return
+	}
+	m.offerDue = false
+	offer, err := m.cfg.OfferDefaults()
+	switch {
+	case err != nil:
+		m.commitWarning("couldn't offer the allowlist's default entries: " + m.sanitize(err.Error()))
+	case offer != "":
+		m.commitNotice(offer)
+	}
 }
 
 func (m *model) onEffect(effect permission.Effect) tea.Cmd {

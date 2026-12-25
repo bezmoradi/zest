@@ -44,7 +44,7 @@ var settingsTable = []setting{
 
 	{key: autopilotKey, heading: headingWorking, name: "Autopilot", about: "Run most commands and edits without asking", kind: settingAutopilot, reserved: true},
 	{key: builderKey, heading: headingWorking, name: "Builder", about: "The model plans and reviews; a builder makes the changes", kind: settingBuilder},
-	{key: readOnlyKey, heading: headingWorking, name: "Read-only", about: "Offer only the tools that can't change anything", kind: settingReadOnly, reserved: true},
+	{key: readOnlyKey, heading: headingWorking, name: "Read-only", about: "Run no command and change none of your files", kind: settingReadOnly, reserved: true},
 	{key: webKey, heading: headingWorking, name: "Web search", about: "Let the model search the web and read pages", kind: settingWeb},
 
 	{key: "agent.max_turns", heading: headingLimits, name: "Replies per run", about: "Stop a run after this many replies of the model", unit: unitNumber, zero: noLimit},

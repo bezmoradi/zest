@@ -1157,7 +1157,7 @@ scenarios:
           contains: { $.stdout_text: "\n? API key\n" }
           matches: { $.stdout_text: '(?s)\n*Welcome to Zest\n(?:[^W]|W[^e])*' }
   - id: wl-14-resize-keeps-the-welcome
-    name: "after the welcome screen of a first run, resizing the window in the session prints what the welcome screen settled again, above the session's version line, with every startup notice below it, such as the warning that Zest runs commands with your account's permissions"
+    name: "after the welcome screen of a first run, resizing the window in the session prints what the welcome screen settled again, above the session's version line, with every startup notice below it, such as the one that Zest isn't a sandbox"
     steps:
       - id: server
         do: zest.start
@@ -1223,7 +1223,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest\n\n✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "\n! Zest runs commands and edits files with the permissions of your\n  operating-system account.", "\n! using the API endpoint ", "\n! /allowlist-defaults offers "] }
+          contains: { $.stdout_text: ["Welcome to Zest\n\n✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "\n! Zest isn't a sandbox: commands can reach anything your account can.\n  Review each one, or use zest --isolate\n", "\n! using the API endpoint "] }
+          excludes: { $.stdout_text: "/allowlist-defaults" }
 
   - id: wl-15-steps-leave-no-copy
     name: "in a terminal whose first program is Zest, going through the welcome screen's provider, key and model steps, and back with Esc, leaves one copy of the welcome screen in the scrollback, what it settled, not one per step"

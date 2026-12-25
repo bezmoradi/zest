@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"regexp"
 	"slices"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -409,11 +408,7 @@ func (l *leftOut) notices() []string {
 			out = append(out, fmt.Sprintf("left out its tool %s: %s", names[0], problem))
 			continue
 		}
-		shown := strings.Join(names[:min(len(names), shownLeftOutNames)], ", ")
-		if more := len(names) - shownLeftOutNames; more > 0 {
-			shown += fmt.Sprintf(" and %d more", more)
-		}
-		out = append(out, fmt.Sprintf("left out %d tools: %s: %s", len(names), problem, shown))
+		out = append(out, fmt.Sprintf("left out %d tools: %s: %s", len(names), problem, domain.FirstNamed(names, shownLeftOutNames)))
 	}
 	return out
 }

@@ -591,6 +591,34 @@ tables:
       - [r4c-03-flag-of-acp-cut, [acp, --isolat], "unknown flag: --isolat; did you mean --isolate? zest acp --help lists them"]
       - [r4c-03-flag-of-acp-setup, [acp, setup, --moedl=x], "unknown flag: --moedl; zest acp setup --help lists them"]
       - [r4c-03-flag-acp-leaves-to-the-editor, [acp, --autopilot], "zest acp doesn't take --autopilot: the editor turns autopilot on for each session with its mode option"]
+  - id: r9m-05-mistyped-subcommand
+    name: "a mistyped subcommand is refused with exit code 2, the subcommands there are and the one it almost spells, and one that is close to none, or to two, with the list alone; nothing is sent"
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: interactive, args: "${row.args}" }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: ${row.says}\n" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, args, says]
+    rows:
+      - [r9m-05-config, [config, gett], "zest config takes show, path, check, get, set, unset, add or remove; did you mean \"zest config get\"?"]
+      - [r9m-05-sessions, [sessions, lst], "zest sessions takes list or rm <id>; did you mean \"zest sessions list\"?"]
+      - [r9m-05-key, [key, statsu], "zest key takes set, status or rm; did you mean \"zest key status\"?"]
+      - [r9m-05-mcp, [mcp, lgoin, one], "zest mcp takes list, login <server> or logout <server>; did you mean \"zest mcp login\"?"]
+      - [r9m-05-permissions, [permissions, ad, allow], "zest permissions takes add or remove; did you mean \"zest permissions add\"?"]
+      - [r9m-05-extension, [extension, clearr], "zest extension takes add, pin, on, off, clear, remove or list; did you mean \"zest extension clear\"?"]
+      - [r9m-05-acp, [acp, setpu], "zest acp takes no arguments other than setup; did you mean \"zest acp setup\"?"]
+      - [r9m-05-two-fit, [extension, of], "zest extension takes add, pin, on, off, clear, remove or list"]
+      - [r9m-05-none-fits, [config, edit-it], "zest config takes show, path, check, get, set, unset, add or remove"]
   - id: cli-15-flag-values-plain
     name: a flag given a value it can't take, or a value that starts with - read as a flag, is refused with exit code 2 in Zest's words, saying what the flag takes or to put -- before the value, never Go's strconv text, and sends nothing
     steps:

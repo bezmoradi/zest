@@ -181,6 +181,78 @@ scenarios:
           absent: ["$.entries[0].body.tool_choice"]
           length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 13, "$.entries[2].body.input": 3 }
 
+  - id: r9m-07-invisible-summary-openai
+    name: with OpenAI, a summary of only white space and characters that show nothing is no summary, so Zest warns and the next request holds the whole conversation instead
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/r9m07-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n\n[context]\ncompact_at_tokens = 50000\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "r9m07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "r9m07-${run.id}/proj/src/main.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.function_call_arguments.delta
+                data: {"type":"response.function_call_arguments.delta","item_id":"fc_r9m07_1","output_index":1,"delta":"{\"path\":\"src/main.txt\"}"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"reasoning","id":"rs_r9m07","summary":[],"encrypted_content":"enc-r9m07"},{"type":"function_call","id":"fc_r9m07_1","call_id":"call_r9m07_1","name":"read","arguments":"{\"path\":\"src/main.txt\"}","status":"completed"}],"usage":{"input_tokens":45000,"output_tokens":6000,"output_tokens_details":{"reasoning_tokens":5500}}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"\u200b \u2060\ufeff\u00ad"}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"\u200b \u2060\ufeff\u00ad","annotations":[]}]}],"usage":{"input_tokens":60100,"output_tokens":50}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Done after the summary for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Done after the summary for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":500,"output_tokens":10}}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["r9m07-${run.id}/proj", "Fill the context for ${run.id}"], env: { ZEST_HOME: "${state}/r9m07-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-2].text": "Done after the summary for ${run.id}."
+            "$.stdout_json.records[-1].reason": finished
+          contains: { $.stderr_text: "automatic compaction came back without a summary" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 3
+            "$.entries[1].body.tool_choice": none
+            "$.entries[2].body.input[3].type": function_call
+            "$.entries[2].body.input[4].type": function_call_output
+            "$.entries[2].body.input[4].call_id": call_r9m07_1
+          contains: { "$.entries[2].body.input[1].content": "Fill the context for ${run.id}" }
+          excludes: { "$.entries[2].body.input[5].content": "Write a summary of the conversation" }
+
   - id: oa-03-explore-and-search
     name: with OpenAI, the explore helper runs on the same provider with only read and search offered as functions, and search works the same, so the main conversation gets the helper's answer
     steps:

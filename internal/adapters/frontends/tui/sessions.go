@@ -431,10 +431,11 @@ const (
 )
 
 type pastText struct {
-	kind pastKind
-	text string
-	hook agentdomain.HookRun
-	web  conversation.WebCall
+	kind  pastKind
+	text  string
+	hook  agentdomain.HookRun
+	web   conversation.WebCall
+	facts []string
 }
 
 func resumedTexts(s Session, shown int) ([]pastText, int) {
@@ -449,8 +450,10 @@ func resumedTexts(s Session, shown int) ([]pastText, int) {
 		for _, call := range s.WebCalls[i] {
 			all = append(all, pastText{kind: pastWeb, web: call})
 		}
-		if s.EmptyBuilds[i] {
-			all = append(all, pastText{kind: pastBuild})
+		for _, b := range s.Builds[i] {
+			if facts := agentdomain.BuildFacts(b.Unchanged, b.EditedOutside); len(facts) > 0 {
+				all = append(all, pastText{kind: pastBuild, facts: facts})
+			}
 		}
 		user := msg.Role == conversation.RoleUser
 		text := msg.Text()
@@ -534,7 +537,7 @@ func (m *model) pastLines(t pastText) func() []string {
 		return m.webLines(t.web)
 	}
 	if t.kind == pastBuild {
-		return m.unchangedBuildLines
+		return m.buildFactLines(t.facts)
 	}
 	if t.kind == pastNotice {
 		text := m.sanitize(t.text)

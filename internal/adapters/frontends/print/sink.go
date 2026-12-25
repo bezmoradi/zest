@@ -272,8 +272,8 @@ func (s *Sink) report(r *domain.HandoffReport) string {
 		}
 		lines = append(lines, "    "+s.cfg.Sanitizer.Sanitize(line))
 	}
-	if r.Unchanged {
-		lines = append(lines, "    "+domain.BuildUnchanged)
+	for _, fact := range r.Facts() {
+		lines = append(lines, "    "+s.line(fact))
 	}
 	return strings.Join(lines, "\n")
 }

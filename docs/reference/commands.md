@@ -44,7 +44,7 @@ With `--print`, it runs one request and exits. Where the request comes from:
 
 Flags count only before the first prompt word; everything from it on is prompt text. So `zest -p explain what --model does` asks about `--model`, and `zest "fix it" --print` opens the session with `fix it --print` as its prompt. `zest version`, `zest config` and the other commands below take their flags anywhere.
 
-A single word that is a slip in the name of `config`, `update`, `version`, `sessions`, `permissions` or `extension` opens no session. Zest refuses it with exit code 2 and `zest: unknown command "…"; did you mean "permissions"?`. The same goes for such a word before one of that command's subcommands, as in `zest permission add …`. Any longer prompt is sent, such as `zest permission denied on build, fix it`, and so is a single word with `--print`. A mistyped flag or help topic is refused with the one it almost spells.
+A single word that is a slip in the name of `config`, `update`, `version`, `sessions`, `permissions` or `extension` opens no session. Zest refuses it with exit code 2 and `zest: unknown command "…"; did you mean "permissions"?`. The same goes for such a word before one of that command's subcommands, as in `zest permission add …`. Any longer prompt is sent, such as `zest permission denied on build, fix it`, and so is a single word with `--print`. A slip in a subcommand's name is refused with the subcommands there are and the one it almost spells: `zest: zest sessions takes list or rm <id>; did you mean "zest sessions list"?`. A mistyped flag or help topic is refused with the one it almost spells.
 
 | Flag | What it does |
 |---|---|
@@ -155,7 +155,7 @@ Opens the [welcome screen](#the-welcome-screen) on the terminal, for an editor's
     - A key the provider refuses (status 401) shows `✗ Anthropic refused this key`, empties the field and stores nothing. A key with a space or a control character is refused too.
     - When the check can't finish, such as with no network, no answer within 10 seconds, another error status, or a gateway with no model list, the key is stored anyway, with `! API key  stored in the key file, not checked` and the reason.
     - When a key is already set, Enter on an empty field keeps it, without a check. When `key_source` is `env`, this step is skipped and the key is left to you.
-3. **Default model** (`model.id`): the provider's models with a word on each. Claude Opus 5.6 is preselected for Anthropic and GPT-6.2 Sol for OpenAI. Choosing the model already set writes nothing, unless the provider changed on this screen.
+3. **Default model** (`model.id`): the provider's models in alphabetical order, with a word on each. Claude Opus 5.6 is preselected for Anthropic and GPT-6.2 Sol for OpenAI. Choosing the model already set writes nothing, unless the provider changed on this screen.
 
 It ends with what it set, the spending limit, effort and theme in use, and that `/settings` changes them. Ctrl+C stops it with exit code 130: what it already wrote stays, and nothing more is written.
 
@@ -231,7 +231,7 @@ A line is a command only when it starts with `/` and a name with no other `/`, s
 | `/review` | Have a reviewer try to break your uncommitted work or, when everything is committed, your branch, and show one numbered report. The next prompt you send carries the report to the model. Zest fixes nothing by itself ([`/review`](review.md)). |
 | `/review <focus>` | The same, with the reviewer asked to start where the text says. The focus doesn't limit what is reviewed. At most 10,000 characters. |
 | `/export [<file>]` | Write the conversation as Markdown. See [Exporting the conversation](#exporting-the-conversation). |
-| `/allowlist-defaults` | Offer `ls (any arguments)`, `pwd` and `git status --porcelain` for the allowlist, those it lacks, and ask before adding them. |
+| `/allowlist-defaults` | Offer `ls (any arguments)`, `pwd` and `git status --porcelain` for the allowlist, those it lacks, and ask before adding them. Once per state folder, a notice names it after your answer to the first prompt for a command that one of the missing ones covers. |
 | `/settings` | Open the list of [every setting](#settings), to read or change one. |
 | `/update` | Install the newest Zest release, as [`zest update`](#zest-update) does. The new version runs from the next start. |
 | `/reload` | Read `config.toml` and the theme again. A file that starting Zest would refuse changes nothing, and the error says why. What applies only to a new session, such as a changed extension, waits for `/new`. |
@@ -317,7 +317,7 @@ Before the first response, and after a compaction until the next one, the total 
 `/permissions` shows, in this order:
 
 1. whether [autopilot](#autopilot) is on, and whether commands run in a container (`--isolate`);
-2. the allow, deny and ask lists, each entry with the config file's path, or `built-in` for the ask entries Zest always has (`sudo`, `su`, `doas`, `git push`, `zest extension`);
+2. the allow, deny and ask lists, each entry as you type it, such as `npm *`, with the config file's path, or `built-in` for the ask entries Zest always has (`sudo`, `su`, `doas`, `git push`, `zest extension`);
 3. each MCP tool in `permissions.allow_mcp_tools`, marked `ok`, `changed, will ask again` or `no running server offers it now`, and each extension tool in `permissions.allow_extension_tools`, marked `ok`, `changed, will ask again` or `no extension in this session offers it`;
 4. the commands allowed for this session with `s` at a prompt, under `session`;
 5. one `autopilot` row with the address of [the list of what autopilot still asks for](#what-autopilot-still-asks-for).
@@ -640,7 +640,8 @@ The model could otherwise let its own commands run: `zest permissions add allow 
 | `zest mcp logout` | `it deletes the sign-in of an MCP server` |
 | any [`zest extension`](extensions.md#managing-extensions) command | `zest extension always asks`, since `add` and `pin` grant a module its doors |
 
-- A `zest` command with a word Zest can't read asks too, as in `zest sessions $VERB`.
+- A `zest` command with a word Zest can't read asks too, as in `zest sessions $VERB`, or `xargs zest < words.txt`, whose added words the command line doesn't show.
+- A link to `zest` under another name counts as `zest` when the command gives its path, as in `./zz update`. One found through `PATH` doesn't.
 - Every other `zest` command, such as `zest config get model.id` or `zest sessions list`, is an ordinary command, and so is one that only prints help.
 - Under autopilot an edit or a shell write into Zest's own config or state folders, or the file `--config` names, asks too, wherever they are: `autopilot asks: it writes to Zest's own config or state folder`.
 - An allowlist entry you write yourself that covers the command lets it run without asking.

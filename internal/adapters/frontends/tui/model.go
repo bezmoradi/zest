@@ -203,6 +203,8 @@ type model struct {
 	liveSplit bool
 	approval  *pendingApproval
 	setAside  []*pendingApproval
+	offerDue  bool
+	moreAsk   bool
 	panel     *settingsPanel
 	opening   *openingSession
 
@@ -831,6 +833,8 @@ func (m *model) onRunDone() tea.Cmd {
 	if m.approval != nil && !m.approval.isLocal() {
 		m.closeApproval()
 	}
+	m.moreAsk = false
+	m.offerDefaults()
 	m.leftTyping = false
 	m.lastStarted = time.Time{}
 	if m.run != nil {

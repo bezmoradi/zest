@@ -31,7 +31,7 @@ func newKeyCommand(stdout, stderr io.Writer, exitCode *int, load configLoader) *
 		Use:   "key",
 		Short: "Store, check or remove the API key",
 		Long:  "Zest reads the API key from the provider's own key file, a private plain-text\nfile in Zest's config folder (api-key, or openai-api-key when provider.name is\n\"openai\"), if that file exists, else from the provider's variable:\n$ANTHROPIC_API_KEY, or $OPENAI_API_KEY when provider.name is \"openai\".\nkey_source in the config file makes it use only the source it names: \"file\",\n\"env\", or \"keychain\", the system keychain (the macOS Keychain, or a Secret\nService such as GNOME Keyring on Linux), which Zest uses only when named.\nzest key set and zest key rm work on the current provider's key file, or on its\nkeychain entry with key_source = \"keychain\".\nAny program running as you can read the key file, the keychain entry, and Zest's\nown environment, including a command you approve or one that autopilot runs.",
-		Args:  exactArgs(0, "zest key takes set, status or rm"),
+		Args:  subcommandArgs("zest key takes set, status or rm"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},

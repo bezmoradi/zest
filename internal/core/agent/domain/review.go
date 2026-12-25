@@ -15,7 +15,7 @@ const (
 	ReviewInlineMax      = 256 << 10
 	MaxReviewPromptBytes = 32 << 10
 
-	ReviewAsksNotice   = "autopilot is on, but the reviewer's commands still ask, so the review waits for you at each one"
+	ReviewAsksNotice   = "autopilot is on but doesn't cover the reviewer's commands: those your allowlist doesn't cover ask"
 	reviewOpensNoOther = "/review opens no pull request, link or commit range, "
 )
 
@@ -169,15 +169,11 @@ func (c ReviewChange) LeftOut(show func(string) string) string {
 		if len(g.paths) == 0 {
 			continue
 		}
-		named := make([]string, 0, maxLeftOutNamed)
-		for _, path := range g.paths[:min(len(g.paths), maxLeftOutNamed)] {
+		named := make([]string, 0, len(g.paths))
+		for _, path := range g.paths {
 			named = append(named, show(path))
 		}
-		list := strings.Join(named, ", ")
-		if more := len(g.paths) - len(named); more > 0 {
-			list += fmt.Sprintf(" and %d more", more)
-		}
-		groups = append(groups, CountOf(len(g.paths), g.one, g.many)+" ("+list+")")
+		groups = append(groups, CountOf(len(g.paths), g.one, g.many)+" ("+FirstNamed(named, maxLeftOutNamed)+")")
 	}
 	return strings.Join(groups, ", ")
 }

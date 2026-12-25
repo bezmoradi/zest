@@ -46,7 +46,7 @@ func newACPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kil
 		Use:   "acp",
 		Short: "Serve an editor over ACP version 2 on stdin and stdout",
 		Long:  "zest acp is the agent an editor starts: it speaks the Agent Client Protocol\n(ACP), version 2, as newline-delimited JSON-RPC on stdin and stdout, and logs\nto its log file and stderr. Prompts, approvals, sessions, the model, the effort\nand the edit mode come from the editor. zest acp setup is the sign-in an\neditor runs in a terminal.",
-		Args:  exactArgs(0, "zest acp takes no arguments other than setup"),
+		Args:  subcommandArgs("zest acp takes no arguments other than setup"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			opts.isolateSet = cmd.Flags().Changed("isolate")
 			opts.readOnlySet = cmd.Flags().Changed("read-only")

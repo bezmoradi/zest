@@ -70,7 +70,7 @@ var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("
 
 var (
 	tempFolders         = []string{"/tmp", "/private/tmp"}
-	fileWriters         = []string{"tee", "cp", "mv", "install", "link", "ln", "rsync", "truncate", "sed", "perl", "ruby", "curl", "wget", "tar", "bsdtar", "unzip", "sort", "touch", "patch"}
+	fileWriters         = []string{"tee", "cp", "mv", "install", "link", "ln", "rsync", "truncate", "sed", "perl", "ruby", "curl", "wget", "tar", "bsdtar", "unzip", "sort", "touch", "patch", "ditto", "pax", "cpio", "plutil"}
 	downloaders         = []string{"curl", "wget"}
 	publishers          = map[string][]string{"npm": {"publish"}, "pnpm": {"publish"}, "yarn": {"publish"}, "cargo": {"publish"}, "docker": {"push"}}
 	quietDevices        = []string{"/dev/null", "/dev/stdout", "/dev/stderr"}
@@ -165,10 +165,17 @@ func shellWord(w string) string {
 }
 
 func HoldBuiltin(calls [][]string) string {
+	if hold := alwaysAskHold(calls); hold != "" {
+		return hold
+	}
+	return SelfGrantHold(calls)
+}
+
+func alwaysAskHold(calls [][]string) string {
 	if e, ok := matchCalls(builtinAsk, calls); ok {
 		return autopilotAsks + strings.Join(e.Words, " ") + alwaysAsks
 	}
-	return SelfGrantHold(calls)
+	return ""
 }
 
 func AlwaysAsksWhy(calls [][]string, ask Asklist) string {
@@ -218,7 +225,10 @@ func (s Spot) CallHold(step Step) string {
 			return HoldOn(HoldUnreadCommand, call.Words[0])
 		}
 		name := ProgramKey(call.Words[0])
-		hold := s.commandHold(name, call)
+		hold := s.reachedZestHold(call)
+		if hold == "" {
+			hold = s.commandHold(name, call)
+		}
 		if hold == "" {
 			hold = s.listedHold(name, call)
 		}

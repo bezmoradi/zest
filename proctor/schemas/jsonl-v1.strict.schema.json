@@ -721,6 +721,12 @@
             "unchanged": {
               "type": "boolean"
             },
+            "edited_outside": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "tasks": {
               "type": "array",
               "items": {

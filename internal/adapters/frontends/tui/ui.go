@@ -49,7 +49,7 @@ type Session struct {
 	CopiedSeqs    map[int64]int64
 	FromZest      map[int]session.ZestMessage
 	WebCalls      map[int][]conversation.WebCall
-	EmptyBuilds   map[int]bool
+	Builds        map[int][]session.BuildReport
 	Usage         conversation.Usage
 	Notices       []string
 	Close         func() error
@@ -103,6 +103,7 @@ type Config struct {
 	OpeningGrace  time.Duration
 	JobControl    func() error
 	Allowlist     permissionports.AllowlistStore
+	OfferDefaults func() (string, error)
 	Theme         Theme
 	Themes        Themes
 	Reload        func() (Reloaded, error)

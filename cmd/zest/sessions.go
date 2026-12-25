@@ -20,7 +20,7 @@ func newSessionsCommand(stdout, stderr io.Writer, exitCode *int, load configLoad
 	cmd := &cobra.Command{
 		Use:   "sessions",
 		Short: "List or delete saved sessions",
-		Args:  exactArgs(0, "zest sessions takes list or rm <id>"),
+		Args:  subcommandArgs("zest sessions takes list or rm <id>"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},

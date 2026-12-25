@@ -2469,13 +2469,13 @@ scenarios:
           equal:
             $.exit_code: 0
             $.stdout_json.exit_code: 0
-            $.stdout_json.got.first_run.params.update.title: "Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --autopilot skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine."
+            $.stdout_json.got.first_run.params.update.title: "Zest isn't a sandbox: commands can reach anything your account can. Review each one, or use zest --isolate"
             $.stdout_json.got.idle.params.update.stopReason: end_turn
           matches:
             $.stdout_json.got.endpoint.params.update.title: 'using the API endpoint (?:http://127\.0\.0\.1:[0-9]+|https://anthropic-sim:8443) \(from ANTHROPIC_BASE_URL\)'
             $.stdout_json.got.other_endpoint.params.update.title: 'using the API endpoint (?:http://127\.0\.0\.1:[0-9]+|https://anthropic-sim:8443) \(from ANTHROPIC_BASE_URL\)'
           count:
-            $.stdout_json.messages: { where: { params.update.sessionUpdate: notice, params.update.title: "Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --autopilot skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine." }, is: 1 }
+            $.stdout_json.messages: { where: { params.update.sessionUpdate: notice, params.update.title: "Zest isn't a sandbox: commands can reach anything your account can. Review each one, or use zest --isolate" }, is: 1 }
           length: { $.stdout_json.unparsed: 0 }
           absent: [$.stdout_json.error]
         save: { sid: $.stdout_json.vars.sid }
@@ -2509,7 +2509,7 @@ scenarios:
           matches:
             $.stdout_json.got.endpoint.params.update.title: 'using the API endpoint (?:http://127\.0\.0\.1:[0-9]+|https://anthropic-sim:8443) \(from ANTHROPIC_BASE_URL\)'
           none:
-            $.stdout_json.messages: { params.update.sessionUpdate: notice, params.update.title: "Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --autopilot skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine." }
+            $.stdout_json.messages: { params.update.sessionUpdate: notice, params.update.title: "Zest isn't a sandbox: commands can reach anything your account can. Review each one, or use zest --isolate" }
           present: [$.stdout_json.got.resumed.result.configOptions]
           length: { $.stdout_json.unparsed: 0 }
           absent: [$.stdout_json.error]
@@ -3488,7 +3488,7 @@ scenarios:
               {"wait": {"id": 1}},
               {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
               {"wait": {"id": 2}, "as": "new"},
-              {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice", "params.update.title": "read-only mode is on, as --read-only says: the model can only read, search and explore; no command, edit, command tool, MCP tool or hook runs."}, "after": "new", "as": "reason"}
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice", "params.update.title": "read-only mode is on, as --read-only says: the model can only read, search, explore and call extension tools without their exec, files.write, http and net doors; no command, edit, command tool, MCP tool or hook runs."}, "after": "new", "as": "reason"}
               ]}
         expect: { equal: { $.exit_code: 0 } }
       - id: script-written

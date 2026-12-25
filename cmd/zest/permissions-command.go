@@ -16,7 +16,7 @@ func newPermissionsCommand(stdout, stderr io.Writer, exitCode *int, sources func
 		Use:   "permissions",
 		Short: "Add or remove an allow, deny or ask rule in the config file",
 		Long:  "zest permissions add and remove change permissions.allow, permissions.deny or\npermissions.ask in the config file, as zest config add and remove do. A rule is\na command, such as 'npm test', or 'npm *' for every npm command.",
-		Args:  exactArgs(0, "zest permissions takes add or remove"),
+		Args:  subcommandArgs("zest permissions takes add or remove"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},

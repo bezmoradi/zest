@@ -193,7 +193,9 @@ A write asks when it goes to a file or folder in your home folder whose name the
 | Patches | the file `patch` is given, its `-o` and `-r` files and the folder it works in, also with `-d`; the `--directory` of `git apply --unsafe-paths` |
 | Git output | `--output`, and the `-o` of `git archive` and `git format-patch` |
 | Downloads | what `curl` saves with `-o`, `-O`, `--output` or `--output-dir`, and `wget`, also with `-O`, `--output-document` or `-P`; their cookie, header and log files (`curl -c`, `-D`, `--trace`, `--stderr`, `wget -o`, `-a`, `--save-cookies` and the like) |
-| Archives | the folder `tar` or `bsdtar` unpacks into, also with `-C`, `--directory` or `--one-top-level`, and `unzip`, also with `-d` |
+| Copying and archiving on macOS | the destination of `ditto` and of `pax -rw`, the folder `ditto -x` unpacks into, the archive `ditto -c` writes, and the folder `cpio -p` copies into |
+| Archives | the folder `tar` or `bsdtar` unpacks into, also with `-C`, `--directory` or `--one-top-level`, and `unzip`, also with `-d`; the folder `pax -r` and `cpio -i` unpack in and the members they name, and the archive `pax -w -f` and `cpio -o -O` write |
+| Property lists | the `-o` file of `plutil`, or else the file that `-convert`, `-insert`, `-replace`, `-remove`, `-create` or `-extract` rewrites |
 | Clones | the folder `git clone`, `git worktree add` or `move`, `git submodule add`, `gh repo clone` or `gh gist clone` fills, also with `--separate-git-dir`, `git --work-tree` or `GIT_WORK_TREE`. Without a named folder it is the one git names after the repository |
 | Compressors | [the file they write](#compressors) |
 | The edit tool | the file it edits |
@@ -217,7 +219,8 @@ A write asks when it goes to a file or folder in your home folder whose name the
 - A path that starts with `~` or `$HOME` counts as in your home folder also after the command changes `HOME`. The prompt then says that it may write there.
 - A `cd` to a relative folder counts from each folder before it. A relative write after more folder changes than Zest can follow asks: `it changes folder too many times to follow`.
 - Each file a pattern matches is judged as if it were written out. For the sources of `cp`, `mv`, `install`, `ln`, `link` or `rsync` that happens when the pattern itself would ask: `cp template/.* .` runs when `template` holds no `.git`, and asks when nothing matches or when `-r` could take the folder above along.
-- Copying what a folder holds, as in `cp -r template/. .`, `cp -r template/ .`, `cp -rT template .` or `rsync -a template/ .`, is judged by the names at the top of that folder that start with a dot, except those `rsync` is told to exclude. When Zest can't look into the folder, as when the same command makes it, it asks as `template/.*` would.
+- Copying what a folder holds, as in `cp -r template/. .`, `cp -r template/ .`, `cp -rT template .`, `rsync -a template/ .`, `ditto template .` or `cd template && pax -rw . ..`, is judged by the names at the top of that folder that start with a dot, except those `rsync` is told to exclude. When Zest can't look into the folder, as when the same command makes it, it asks as `template/.*` would. So does `cpio -p` or `pax -rw` with names from its input: `find template | cpio -pdm ~` asks.
+- Listing or checking writes nothing: `pax -f`, `cpio -it`, `plutil -p`, `-lint`, `-extract … raw` and `-o -` run.
 
 ### Compressors
 

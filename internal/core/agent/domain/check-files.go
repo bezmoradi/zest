@@ -53,11 +53,7 @@ func (c CheckFiles) Line() string {
 	if c.Hooks > 1 {
 		subject, pronoun = "the turn_end hooks", "they"
 	}
-	shown := strings.Join(c.Files[:min(len(c.Files), shownCheckFiles)], ", ")
-	if rest := len(c.Files) - shownCheckFiles; rest > 0 {
-		shown += fmt.Sprintf(" and %d more", rest)
-	}
-	return fmt.Sprintf("%s ran after the model changed files %s may depend on: %s", subject, pronoun, shown)
+	return fmt.Sprintf("%s ran after the model changed files %s may depend on: %s", subject, pronoun, FirstNamed(c.Files, shownCheckFiles))
 }
 
 func AbsoluteCommandPaths(hooks []Hook) []string {

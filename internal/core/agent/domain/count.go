@@ -3,6 +3,7 @@ package domain
 import (
 	"bytes"
 	"strconv"
+	"strings"
 )
 
 func Plural(n int, one, many string) string {
@@ -14,6 +15,14 @@ func Plural(n int, one, many string) string {
 
 func CountOf(n int, one, many string) string {
 	return strconv.Itoa(n) + " " + Plural(n, one, many)
+}
+
+func FirstNamed(names []string, most int) string {
+	named := strings.Join(names[:min(len(names), most)], ", ")
+	if more := len(names) - most; more > 0 {
+		named += " and " + strconv.Itoa(more) + " more"
+	}
+	return named
 }
 
 type LineCounter struct {

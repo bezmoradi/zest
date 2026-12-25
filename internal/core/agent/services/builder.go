@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -93,7 +94,7 @@ func (rn *run) build(ctx context.Context, callID string, a permission.Action) do
 	}
 	result := domain.BuildResult{Answer: b.sink.answer, End: end, Calls: b.sink.calls, Steers: b.sink.steers, Fresh: fresh, Handoff: h.result()}
 	result.Handoff.Unchanged = before != "" && rn.projectNow(snapshotAfterBuild) == before
-	rn.trace(buildReportKind, "call_id", callID, "tasks", len(result.Handoff.Tasks), "outcome", result.Handoff.Outcome(), "received", result.Handoff.Report != nil, "sent_back", result.Handoff.SentBack, "unchanged", result.Handoff.Unchanged)
+	rn.trace(buildReportKind, "call_id", callID, "tasks", len(result.Handoff.Tasks), "outcome", result.Handoff.Outcome(), "received", result.Handoff.Report != nil, "sent_back", result.Handoff.SentBack, "unchanged", result.Handoff.Unchanged, "edited_outside", len(result.Handoff.EditedOutside))
 	switch end.Reason {
 	case domain.EndContextLimit:
 		rn.dropBuilder()
@@ -116,6 +117,7 @@ type handoff struct {
 	report   *permission.BuildReport
 	gaps     domain.ReportGaps
 	sentBack bool
+	outside  []string
 	snapshot func() string
 	checks   *passedChecks
 }
@@ -150,7 +152,27 @@ func (h *handoff) missing() bool {
 func (h *handoff) result() domain.HandoffReport {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return domain.HandoffReport{Tasks: h.tasks, Report: h.report, Gaps: h.gaps, SentBack: h.sentBack}
+	return domain.HandoffReport{Tasks: h.tasks, Report: h.report, Gaps: h.gaps, SentBack: h.sentBack, EditedOutside: h.outside}
+}
+
+func (h *handoff) editedOutside(path string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !slices.Contains(h.outside, path) {
+		h.outside = append(h.outside, path)
+	}
+}
+
+func (rn *run) noteOutsideEdit(edit permission.EditChange) {
+	h := rn.currentHandoff()
+	if h == nil || edit.Location != permission.LocationOutside {
+		return
+	}
+	path := edit.Path
+	if edit.Target != "" {
+		path = edit.Target
+	}
+	h.editedOutside(rn.deps.Sanitizer.RevealLine(rn.hideAsShown(path)))
 }
 
 func (rn *run) projectNow(moment string) string {

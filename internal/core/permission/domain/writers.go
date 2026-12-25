@@ -12,6 +12,11 @@ import (
 const (
 	rsyncValues   = "BMTe@"
 	currentFolder = "."
+	cpioProgram   = "cpio"
+	dittoProgram  = "ditto"
+	paxProgram    = "pax"
+
+	plutilScreenFormat = "raw"
 )
 
 var (
@@ -142,19 +147,54 @@ var (
 			optValue:   {"basename-prefix", "fuzz", "get", "ifdef", "input", "prefix", "quoting-style", "read-only", "reject-format", "strip", "suffix", "version-control"},
 		}),
 	}
+	dittoOptions = options{
+		short: table(map[option][]byte{optMakes: []byte("x"), optPacks: []byte("c")}),
+		long:  table(map[option][]string{optRecords: {"outBom"}, optValue: {"arch", "bom", "lang", "zlibCompressionLevel"}}),
+	}
+	paxOptions = options{
+		short: table(map[option][]byte{optValue: []byte("bopsxBEGTU"), optTarget: []byte("f"), optMakes: []byte("r"), optPacks: []byte("w")}),
+	}
+	cpioOptions = options{
+		short: table(map[option][]byte{
+			optValue: []byte("CEHIMRWf"), optFolder: []byte("D"), optTarget: []byte("OF"), optMakes: []byte("i"), optPacks: []byte("o"), optPasses: []byte("p"), optCheck: []byte("t"),
+		}),
+		long: table(map[option][]string{
+			optCheck:  {"list", "to-stdout"},
+			optFolder: {"directory"},
+			optMakes:  {"extract"},
+			optPacks:  {"create"},
+			optPasses: {"pass-through"},
+			optTarget: {"file"},
+			optValue:  {"block-size", "format", "io-size", "message", "owner", "passphrase", "pattern-file", "rsh-command", "warning"},
+		}),
+	}
+	plutilOptions = options{
+		exact:  true,
+		dashed: true,
+		long: table(map[option][]string{
+			optRewrites: {"convert", "create", "extract", "insert", "remove", "replace"},
+			optTarget:   {"o"},
+			optValue:    {"bool", "data", "date", "e", "expect", "float", "integer", "json", "string", "type", "xml"},
+		}),
+	}
 	tarPrograms    = []string{"bsdtar", "tar"}
+	mirrorPrograms = []string{cpioProgram, dittoProgram, paxProgram}
 	copiers        = []string{"cp", "install", "link", "ln", "mv", "rsync"}
 	screenNames    = []string{"-", "%"}
 	inPlaceValues  = map[string]string{"perl": "CDEFIMVemx", "ruby": "CEFIKTWerx", "sed": "ef"}
 	writerReadings = map[string][]options{
 		"bsdtar":   {tarOptions},
 		"cp":       {copyOptions, moveOptions},
+		"cpio":     {cpioOptions},
 		"curl":     {curlOptions},
+		"ditto":    {dittoOptions},
 		"install":  {installOptions, installSuffixOptions},
 		"link":     {{}},
 		"ln":       {moveOptions},
 		"mv":       {moveOptions},
 		"patch":    {patchOptions},
+		"pax":      {paxOptions},
+		"plutil":   {plutilOptions},
 		"rsync":    {rsyncOptions},
 		"sort":     {sortOptions},
 		"tar":      {tarOptions},
@@ -310,8 +350,72 @@ func takesBackLetter(arg string) bool {
 	return option && letters != "-" && strings.Contains(letters, "-")
 }
 
+func mirrored(name string, given arguments) (into string, sources []string, mirrors bool) {
+	switch {
+	case name == cpioProgram && given.has(optPasses):
+		return wordAt(given.operands, 0), nil, true
+	case name == paxProgram && given.has(optMakes) && given.has(optPacks):
+		last := max(len(given.operands)-1, 0)
+		return wordAt(given.operands, last), given.operands[:last], true
+	case name == dittoProgram && !given.has(optMakes) && !given.has(optPacks):
+		into, sources = given.destination()
+		return into, sources, true
+	}
+	return "", nil, false
+}
+
+func mirroredTo(name, into string, sources []string) []writtenPath {
+	if into == "" {
+		return nil
+	}
+	paths := []writtenPath{{name: into}}
+	if Unread(into) {
+		return paths
+	}
+	if len(sources) == 0 {
+		return append(paths, writtenPath{folder: into, name: hiddenNames})
+	}
+	for _, source := range sources {
+		if name == dittoProgram && !Unread(source) {
+			source = filepath.Base(source)
+		}
+		if !Unread(source) {
+			paths = append(paths, writtenPath{folder: into, name: source})
+		}
+	}
+	return paths
+}
+
+func archivedBy(name string, given arguments) []writtenPath {
+	into, sources, mirrors := mirrored(name, given)
+	switch {
+	case mirrors:
+		return append(mirroredTo(name, into, sources), pathsBelow("", given.values(optRecords))...)
+	case name == dittoProgram:
+		into, _ = given.destination()
+		return slices.DeleteFunc(pathsBelow("", append(given.values(optRecords), into)), toScreen)
+	case given.has(optPacks):
+		return slices.DeleteFunc(pathsBelow("", given.values(optTarget)), toScreen)
+	case given.has(optMakes):
+		return unpackedTo(given, given.operands)
+	}
+	return nil
+}
+
+func propertyListsBy(given arguments) []writtenPath {
+	files := given.values(optTarget)
+	if len(files) == 0 && given.has(optRewrites) && !slices.Contains(given.operands, plutilScreenFormat) {
+		files = given.operands
+	}
+	return slices.DeleteFunc(pathsBelow("", files), toScreen)
+}
+
 func writtenBy(name string, given arguments) []writtenPath {
 	switch {
+	case slices.Contains(mirrorPrograms, name):
+		return archivedBy(name, given)
+	case name == "plutil":
+		return propertyListsBy(given)
 	case name == "sort":
 		return pathsBelow("", given.values(optTarget))
 	case slices.Contains(tarPrograms, name) && given.has(optPacks):

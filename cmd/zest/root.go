@@ -52,6 +52,26 @@ func exactArgs(n int, msg string) cobra.PositionalArgs {
 	}
 }
 
+func subcommandArgs(takes string) cobra.PositionalArgs {
+	return func(cmd *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return nil
+		}
+		if near, ok := conversation.Closest(args[0], commandNames(cmd)); ok {
+			return usageError{fmt.Sprintf("%s; did you mean %q?", takes, cmd.CommandPath()+" "+near)}
+		}
+		return usageError{takes}
+	}
+}
+
+func commandNames(cmd *cobra.Command) []string {
+	var names []string
+	for _, c := range cmd.Commands() {
+		names = append(names, c.Name())
+	}
+	return names
+}
+
 func sendsRequests(cmd *cobra.Command) bool {
 	return slices.Contains([]string{"zest", "zest acp", "zest config check", "zest mcp list", "zest mcp login", "zest update"}, cmd.CommandPath())
 }
@@ -172,12 +192,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 const mistypedCommandRunes = 6
 
 func mistypedCommand(root *cobra.Command, args []string) error {
-	var names []string
-	for _, c := range root.Commands() {
-		if len(c.Name()) >= mistypedCommandRunes {
-			names = append(names, c.Name())
-		}
-	}
+	names := slices.DeleteFunc(commandNames(root), func(name string) bool { return len(name) < mistypedCommandRunes })
 	near, ok := conversation.Closest(args[0], names)
 	if !ok || near == args[0] {
 		return nil
@@ -252,11 +267,7 @@ func newHelpCommand() *cobra.Command {
 
 func unknownTopic(parent *cobra.Command, args []string, known int) error {
 	problem := fmt.Sprintf("unknown help topic %q", strings.Join(args, " "))
-	var names []string
-	for _, c := range parent.Commands() {
-		names = append(names, c.Name())
-	}
-	near, ok := conversation.Closest(args[known], names)
+	near, ok := conversation.Closest(args[known], commandNames(parent))
 	if !ok {
 		return usageError{problem}
 	}

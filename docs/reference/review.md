@@ -17,7 +17,7 @@
 
 ## Who reviews
 
-The first line says that the review starts and on what, such as `/review starts its adversarial reviewer on the uncommitted work`. Under autopilot a second line says that the reviewer's commands still ask, so the review can wait for you.
+The first line says that the review starts and on what, such as `/review starts its adversarial reviewer on the uncommitted work`. Under autopilot a second line says that autopilot doesn't cover the reviewer's commands, so those your allowlist doesn't cover ask.
 
 The same reviewer runs on every change, whatever it holds. It looks for real defects: wrong behavior, missed cases, races, data loss, security holes and what breaks in production. It doesn't read `CLAUDE.local.md`, since that is personal and can hold secrets.
 

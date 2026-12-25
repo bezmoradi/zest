@@ -330,7 +330,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Permissions.*Autopilot.*off.*Commands run.*on this computer.*allow.*\{ prefix = \["ls"\] \}.*from.*pm05-${run.id}/config\.toml.*deny.*\{ prefix = \["rm"\] \}.*ask.*\{ prefix = \["sudo"\] \}.*from built-in.*\{ prefix = \["docker"\] \}.*mcp.*fake__echo.*changed, will ask again.*autopilot(?:\x1b\[[0-9;:]*m|[ ])+still asks for what is on this list: https://github\.com/bezmoradi/zest/blob/v[0-9.]+/docs/reference/commands\.md#autopilot.*' }
+          matches: { $.stdout_text: '(?s).*Permissions.*Autopilot.*off.*Commands run.*on this computer.*allow.*ls \*.*from.*pm05-${run.id}/config\.toml.*deny.*rm \*.*ask.*sudo \*.*from built-in.*docker \*.*mcp.*fake__echo.*changed, will ask again.*autopilot(?:\x1b\[[0-9;:]*m|[ ])+still asks for what is on this list: https://github\.com/bezmoradi/zest/blob/v[0-9.]+/docs/reference/commands\.md#autopilot.*' }
       - id: answered
         do: zest.output
         on: zest
@@ -826,13 +826,13 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "{ prefix = [\"su\"] } · from built-in" }
+          contains: { $.stdout_text: "su * · from built-in" }
           matches:
-            $.stdout_text: '(?s).*\n *ask +\{ prefix = \["git", "push"\] \} · from built-in *\n *ask +\{ prefix = \["zest", "extension"\] \} · from built-in *\n *\n *mcp +none *\n *\n *extension +none *\n *\n *session +none *\n *\n *autopilot +still asks for what is on this list:\s+https://github\.com/bezmoradi/zest/blob/v[0-9.]+/docs/reference/[a-z\s]+\.md#autopilot *\n *Add\s+or\s+remove\s+a\s+rule\s+in\s+the\s+panel\s+below\s+or\s+with\s+zest\s+permissions\s+add\s+and\s+remove;\s+a\s+change\s+made\s+to\s+the\s+config\s+file\s+by\s+hand\s+applies\s+after\s+/reload\. *\n.*'
-          excludes: { $.stdout_text: ["always asks", "it deletes outside the project"] }
+            $.stdout_text: '(?s).*\n *ask +git push \* · from built-in *\n *ask +zest extension \* · from built-in *\n *\n *mcp +none *\n *\n *extension +none *\n *\n *session +none *\n *\n *autopilot +still asks for what is on this list:\s+https://github\.com/bezmoradi/zest/blob/v[0-9.]+/docs/reference/[a-z\s]+\.md#autopilot *\n *Add\s+or\s+remove\s+a\s+rule\s+in\s+the\s+panel\s+below\s+or\s+with\s+zest\s+permissions\s+add\s+and\s+remove;\s+a\s+change\s+made\s+to\s+the\s+config\s+file\s+by\s+hand\s+applies\s+after\s+/reload\. *\n.*'
+          excludes: { $.stdout_text: ["always asks", "it deletes outside the project", "prefix = ["] }
 
-  - id: pm-09-ui-home-root-status-and-offer
-    name: in the UI at 120 columns, wide enough for the Shift+Tab hint, with the session root at the home folder, the status line says autopilot off without offering Shift+Tab, which can't turn it on there, and the first start's allowlist notice says /allowlist-defaults offers the three entries, not that they already run
+  - id: pm-09-ui-home-root-status
+    name: in the UI at 120 columns, wide enough for the Shift+Tab hint, with the session root at the home folder, the status line says autopilot off without offering Shift+Tab, which can't turn it on there, and the start doesn't mention /allowlist-defaults
     steps:
       - id: home
         do: zest.run
@@ -857,11 +857,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: [" autopilot off ", "! /allowlist-defaults offers ls, pwd and git status --porcelain for your", "allowlist, so they run without asking"] }
-          excludes: { $.stdout_text: ["Shift+Tab to turn on", "Zest can run ls"] }
+          contains: { $.stdout_text: [" autopilot off "] }
+          excludes: { $.stdout_text: ["Shift+Tab to turn on", "/allowlist-defaults"] }
 
   - id: pm-10-ui-offer-skipped-when-allowlisted
-    name: in the UI at 80 columns, the first start doesn't show the allowlist notice when the allowlist already has ls, pwd and git status --porcelain
+    name: in the UI at 80 columns, answering an approval shows no allowlist notice when the allowlist already has ls, pwd and git status --porcelain
     steps:
       - id: config
         do: zest.run
@@ -871,6 +871,16 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/pm10-${run.id}/config.toml" }
         expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [\n  { prefix = [\"ls\"] },\n  [\"pwd\"],\n  [\"git\", \"status\", \"--porcelain\"],\n]\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "date" } } }] } }
+            - { anthropic: { text: "Told for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
       - id: server
         do: zest.start
         as: tmux
@@ -886,15 +896,49 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: " autopilot off " }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", " autopilot off "] }
+          excludes: { $.stdout_text: ["/allowlist-defaults offers"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Tell the time for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["┃ ▶ date\n"] }
+          excludes: { $.stdout_text: ["/allowlist-defaults offers"] }
+      - id: allow
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [type, "s-${run.id}", "y"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Told for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: no-offer
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         consistently: { for: 1s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "/ for commands" }
-          excludes: { $.stdout_text: ["/allowlist-defaults", "without asking"] }
+          contains: { $.stdout_text: ["Told for ${run.id}."] }
+          excludes: { $.stdout_text: ["/allowlist-defaults offers"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
 
   - id: pm-11-print-home-root-and-quoted-reasons
     name: with --print and no terminal, a read in a session whose root is the home folder asks with the session root is your home folder or holds it, and an allowlisted echo with a quoted word asks with a quoted word, which your allowlist never matches

@@ -46,7 +46,7 @@ func readCompaction(b domain.Block) (compactionBlock, bool) {
 	_, signed := obj.get("signature")
 	content, _ := obj.get("content")
 	text, err := obj.str("content")
-	written := err == nil && strings.TrimSpace(text) != ""
+	written := err == nil && !wire.SaysNothing(text)
 	changes, recorded := obj.get("tool_changes")
 	return compactionBlock{signed: signed, summary: written, text: text, blank: !written && content.Kind() == '"', recorded: recorded, changes: readToolChanges(changes)}, true
 }

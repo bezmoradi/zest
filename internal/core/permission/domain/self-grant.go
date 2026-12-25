@@ -1,6 +1,9 @@
 package domain
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 const (
 	zestProgram      = "zest"
@@ -51,6 +54,34 @@ func SelfGrantHold(calls [][]string) string {
 		}
 	}
 	return ""
+}
+
+func (s Spot) reachedZestHold(call Call) string {
+	words := slices.Clone(call.Words)
+	switch {
+	case ProgramKey(words[0]) == zestProgram:
+	case s.leadsToZest(call):
+		words[0] = zestProgram
+		if hold := alwaysAskHold([][]string{words}); hold != "" {
+			return hold
+		}
+	default:
+		return ""
+	}
+	if call.Args.Kind != InputNone && call.Args.Text == "" {
+		words = append(words, UnreadWord(foundPath))
+	}
+	if why := selfGrantWhy(words); why != "" {
+		return HoldOn(autopilotAsks+why, call.shown(call.Words))
+	}
+	return ""
+}
+
+func (s Spot) leadsToZest(call Call) bool {
+	program := call.Words[0]
+	return s.onDisk != nil && strings.Contains(program, "/") && slices.ContainsFunc(s.placed([]string{program}, call), func(path string) bool {
+		return ProgramKey(s.real(path)) == zestProgram
+	})
 }
 
 func selfGrantWhy(words []string) string {

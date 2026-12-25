@@ -734,7 +734,7 @@ func encodeResult(r domain.Result) (*wireResult, error) {
 		w.ExitCode = &code
 	}
 	if rep := r.Report; rep != nil {
-		w.Report = &wireReport{Outcome: rep.Outcome, Received: rep.Received, SentBack: rep.SentBack, Unchanged: rep.Unchanged, Tasks: []wireReportedTask{},
+		w.Report = &wireReport{Outcome: rep.Outcome, Received: rep.Received, SentBack: rep.SentBack, Unchanged: rep.Unchanged, EditedOutside: rep.EditedOutside, Tasks: []wireReportedTask{},
 			Missing: nonNil(rep.Missing), Unknown: nonNil(rep.Unknown), Repeated: nonNil(rep.Repeated), NoEvidence: nonNil(rep.NoEvidence),
 			Decisions: nonNil(rep.Decisions), Found: nonNil(rep.Found), OutsideChanges: nonNil(rep.OutsideChanges)}
 		for _, t := range rep.Tasks {
@@ -758,7 +758,7 @@ func decodeReport(w *wireReport) (*domain.BuildReport, error) {
 	if w.Outcome != "complete" && w.Outcome != "incomplete" {
 		return nil, fmt.Errorf("a build report with the unknown outcome %q", w.Outcome)
 	}
-	r := &domain.BuildReport{Outcome: w.Outcome, Received: w.Received, SentBack: w.SentBack, Unchanged: w.Unchanged, Missing: w.Missing, Unknown: w.Unknown, Repeated: w.Repeated,
+	r := &domain.BuildReport{Outcome: w.Outcome, Received: w.Received, SentBack: w.SentBack, Unchanged: w.Unchanged, EditedOutside: w.EditedOutside, Missing: w.Missing, Unknown: w.Unknown, Repeated: w.Repeated,
 		NoEvidence: w.NoEvidence, Decisions: w.Decisions, Found: w.Found, OutsideChanges: w.OutsideChanges}
 	for _, t := range w.Tasks {
 		if t.ID == "" || (t.Status != "done" && t.Status != "not_done" && t.Status != "blocked") {

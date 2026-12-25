@@ -135,7 +135,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Permissions.*allow.*mcp.*session[ \n]+\["touch",[ \n]+"sg01-${run.id}-marker"\][ \n]+·[ \n]+until[ \n]+this[ \n]+session[ \n]+ends\n.*autopilot.*' }
+          matches: { $.stdout_text: '(?s).*Permissions.*allow.*mcp.*session[ \n]+touch[ \n]+sg01-${run.id}-marker[ \n]+·[ \n]+until[ \n]+this[ \n]+session[ \n]+ends\n.*autopilot.*' }
       - id: remove-marker
         do: zest.run
         with: { command: fixture, args: [remove, "project/sg01-${run.id}-marker", "-"] }
