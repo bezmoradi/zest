@@ -242,7 +242,7 @@ func (s *sess) command(j *job) error {
 	if !ok {
 		if skill, arguments, found := s.host.Skills.Command(j.line); found {
 			j.skill, j.arguments = skill, arguments
-		} else if word := slashWord(j.line); s.a.cfg.TerminalCommand(word) {
+		} else if word := slashWord(j.line); s.a.cfg.TerminalCommand(word) || s.a.cfg.SettingName(word) {
 			j.kind, j.command = jobTerminal, word
 		}
 		return nil
@@ -274,6 +274,9 @@ func (s *sess) command(j *job) error {
 func (s *sess) terminalNotice(command string) string {
 	if advice, ok := commandAdvice[command]; ok {
 		return fmt.Sprintf(terminalNotice, command, advice)
+	}
+	if s.a.cfg.SettingName(command) {
+		return fmt.Sprintf(terminalNotice, command, configAdvice)
 	}
 	s.mu.Lock()
 	sent := s.users > 0

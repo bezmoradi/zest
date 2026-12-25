@@ -13,7 +13,7 @@ import (
 
 const (
 	telemetryEndpointKey = "telemetry.endpoint"
-	telemetryHeadersKey  = "telemetry.headers"
+	TelemetryHeadersKey  = "telemetry.headers"
 	telemetryContentKey  = "telemetry.include_content"
 	maxTelemetryURLBytes = 2048
 	maxTelemetryHeaders  = 64
@@ -32,7 +32,7 @@ func (t Telemetry) ChangedKeys(old Telemetry) []string {
 		keys = append(keys, telemetryEndpointKey)
 	}
 	if !maps.Equal(t.Headers, old.Headers) {
-		keys = append(keys, telemetryHeadersKey)
+		keys = append(keys, TelemetryHeadersKey)
 	}
 	if t.IncludeContent != old.IncludeContent {
 		keys = append(keys, telemetryContentKey)
@@ -77,22 +77,22 @@ func (d *userDecoder) telemetry(doc map[string]any) error {
 	}
 	headers, isTable := raw.(map[string]any)
 	if !isTable {
-		return d.err("%s must be a table of header names and values, such as [telemetry.headers]", telemetryHeadersKey)
+		return d.err("%s must be a table of header names and values, such as [telemetry.headers]", TelemetryHeadersKey)
 	}
 	if len(headers) > maxTelemetryHeaders {
-		return d.err("%s may hold at most %d headers, got %d", telemetryHeadersKey, maxTelemetryHeaders, len(headers))
+		return d.err("%s may hold at most %d headers, got %d", TelemetryHeadersKey, maxTelemetryHeaders, len(headers))
 	}
 	d.user.Telemetry.Headers = map[string]string{}
 	for _, name := range sortedKeys(headers) {
 		if !headerName(name) {
-			return d.err("%s: %s isn't an HTTP header name: use letters, digits and !#$%%&'*+-.^_`|~", telemetryHeadersKey, Quote(name))
+			return d.err("%s: %s isn't an HTTP header name: use letters, digits and !#$%%&'*+-.^_`|~", TelemetryHeadersKey, Quote(name))
 		}
 		value, isString := headers[name].(string)
 		if !isString {
-			return d.err("%s.%s must be a string", telemetryHeadersKey, name)
+			return d.err("%s.%s must be a string", TelemetryHeadersKey, name)
 		}
 		if value == "" || len(value) > maxHeaderValueBytes || strings.ContainsFunc(value, unicode.IsControl) {
-			return d.err("%s.%s must be 1 to %d bytes with no control characters", telemetryHeadersKey, name, maxHeaderValueBytes)
+			return d.err("%s.%s must be 1 to %d bytes with no control characters", TelemetryHeadersKey, name, maxHeaderValueBytes)
 		}
 		d.user.Telemetry.Headers[name] = value
 	}
@@ -134,9 +134,9 @@ func telemetrySettings(c Config) []Setting {
 	if c.Telemetry.Endpoint == "" {
 		endpoint = Setting{Key: telemetryEndpointKey, Note: "unset: telemetry is off unless OTEL_EXPORTER_OTLP_ENDPOINT is set"}
 	}
-	headers := Setting{Key: telemetryHeadersKey, Value: quotedArray(c.Telemetry.HeaderNames()), Note: "names only: values are secrets"}
+	headers := Setting{Key: TelemetryHeadersKey, Value: quotedArray(c.Telemetry.HeaderNames()), Note: "names only: values are secrets"}
 	if len(c.Telemetry.Headers) == 0 {
-		headers = Setting{Key: telemetryHeadersKey, Note: "unset: OTEL_EXPORTER_OTLP_HEADERS if set"}
+		headers = Setting{Key: TelemetryHeadersKey, Note: "unset: OTEL_EXPORTER_OTLP_HEADERS if set"}
 	}
 	return []Setting{endpoint, headers, {Key: telemetryContentKey, Value: strconv.FormatBool(c.Telemetry.IncludeContent)}}
 }

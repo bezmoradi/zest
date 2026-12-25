@@ -4770,14 +4770,23 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Spending limit   $0.055 per run\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
       - id: limit-row
         do: zest.run
-        with: { command: tmux, args: ["keys", "bg63-${run.id}", "Down", "Down", "Down", "Down"] }
+        wait: 300ms
+        with: { command: tmux, args: ["type", "bg63-${run.id}", "spending limit"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: limit-row-found
+        do: zest.run
+        with: { command: tmux-screen, args: ["bg63-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  › Spending limit            $0.055 per run\n"] }
       - id: limit-row-opened
         do: zest.run
-        with: { command: tmux, args: ["keys", "bg63-${run.id}", "Down", "Down", "Down", "Enter"] }
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bg63-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: limit-field
         do: zest.run

@@ -48,8 +48,6 @@ func (m *model) themeCommand(args []string) {
 		return
 	}
 	switch len(args) {
-	case 0:
-		m.openPicker(settingTheme)
 	case 1:
 		choices, err := m.themeChoices()
 		if err != nil {
@@ -66,7 +64,7 @@ func (m *model) themeCommand(args []string) {
 		if err := m.refreshThemeNames(); err != nil {
 			m.commitFailure(err, "")
 		}
-		m.commitUsage(m.commandUsage("/theme", ", with at most one theme name"))
+		m.commitUsage(m.settingUsage(settingTheme, ", with at most one theme name"))
 	}
 }
 

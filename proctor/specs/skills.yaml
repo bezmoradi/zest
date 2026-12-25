@@ -1228,8 +1228,8 @@ scenarios:
           any: { "$.entries[0].body.tools": { name: skill } }
           contains:
             "$.entries[0].body.tools[?@.name=='skill'].description": "The skill `zest` is built into Zest"
-            "$.entries[1].body.messages[2].content[0].content": ["`/theme [<name>]`: Switch the theme for this session or as the default", "Shift+Tab: Turn autopilot on or off", "`ui.theme` = `\"default\"`", "### `zest config set <key> <value>`"]
-            "$.entries[2].body.messages[0].content[0].text": ["<skill name=\"zest\">\n", "`/theme [<name>]`: Switch the theme for this session or as the default", "ARGUMENTS: the keys for ${run.id}"]
+            "$.entries[1].body.messages[2].content[0].content": ["`/settings`: Change any setting, or type its name, as in /model", "Shift+Tab: Turn autopilot on or off", "Theme, `ui.theme` = `\"default\"`. The colors Zest draws with.", "### `zest config set <key> <value>`"]
+            "$.entries[2].body.messages[0].content[0].text": ["<skill name=\"zest\">\n", "`/settings`: Change any setting, or type its name, as in /model", "ARGUMENTS: the keys for ${run.id}"]
       - id: own
         do: zest.run
         with: { command: fixture, args: [write, "hostile/id07-${run.id}/home/.agents/skills/zest/SKILL.md", "---\nname: zest\ndescription: My own notes on Zest for ${run.id}.\n---\nOwn body for ${run.id}.\n"] }

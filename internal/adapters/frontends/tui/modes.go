@@ -77,7 +77,7 @@ func (m *model) modeRow(kind settingKind) string {
 	saved, err := m.savedMode(kind)
 	switch {
 	case err != nil:
-		return onOff(on) + ", the saved value can't be read: " + m.sanitize(err.Error())
+		return onOff(on) + ", the saved value " + cantBeRead
 	case saved != on:
 		return onOff(on) + thisSession
 	}

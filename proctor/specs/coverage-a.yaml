@@ -2927,12 +2927,12 @@ scenarios:
         eventually: { within: "20s", every: "200ms" }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["/read-only", "/reload", "/resume", "/retry", "/review"] }
+          contains: { $.stdout_text: ["/reload", "/resume", "/retry", "/review", "/settings > Read-only"] }
           matches: { $.stdout_text: "(?s).*\\nscreen:\\n(?:[^\\n]{0,60}\\n)*[^\\n]{0,60}" }
       - id: down
         do: zest.run
         wait: "300ms"
-        with: { command: tmux, args: [keys, "s-${run.id}", Down, Down] }
+        with: { command: tmux, args: [keys, "s-${run.id}", Down] }
         expect: { equal: { $.exit_code: 0 } }
       - id: tab
         do: zest.run
@@ -2995,12 +2995,12 @@ scenarios:
         eventually: { within: "20s", every: "200ms" }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["/read-only", "/reload", "/resume", "/retry", "/review"] }
+          contains: { $.stdout_text: ["/reload", "/resume", "/retry", "/review", "/settings > Read-only"] }
           matches: { $.stdout_text: "(?s).*\\nscreen:\\n(?:[^\\n]{0,40}\\n)*[^\\n]{0,40}" }
       - id: down
         do: zest.run
         wait: "300ms"
-        with: { command: tmux, args: [keys, "s-${run.id}", Down, Down] }
+        with: { command: tmux, args: [keys, "s-${run.id}", Down] }
         expect: { equal: { $.exit_code: 0 } }
       - id: tab
         do: zest.run

@@ -109,6 +109,7 @@ type Config struct {
 	Closing      func()
 
 	TerminalCommand func(name string) bool
+	SettingName     func(name string) bool
 	ResumeCommand   func(id string) string
 }
 

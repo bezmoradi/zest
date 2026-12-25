@@ -924,16 +924,27 @@ scenarios:
       - id: settings-enter
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter", "Down"] }
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
+      - id: to-builder
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "builder"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: builder-row
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Builder          off\n"] }
+          contains: { $.stdout_text: ["  › Builder                   off\n"] }
       - id: builder-open
         do: zest.run
         wait: 300ms
@@ -972,7 +983,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ builder on from the next prompt", "› Builder          on\n"] }
+          contains: { $.stdout_text: ["✓ builder on from the next prompt", "  › Builder                   on\n"] }
       - id: settings-closed
         do: zest.run
         wait: 300ms
@@ -1321,16 +1332,27 @@ scenarios:
       - id: settings-enter
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter", "Down"] }
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
+      - id: to-builder
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "builder"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: builder-row
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Builder          on\n"] }
+          contains: { $.stdout_text: ["  › Builder                   on\n"] }
       - id: builder-open
         do: zest.run
         wait: 300ms
@@ -1369,7 +1391,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ builder off from the next prompt", "› Builder          off\n"] }
+          contains: { $.stdout_text: ["✓ builder off from the next prompt", "  › Builder                   off\n"] }
       - id: settings-closed
         do: zest.run
         wait: 300ms

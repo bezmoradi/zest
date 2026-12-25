@@ -847,7 +847,8 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: open-row
         do: zest.run
-        with: { command: tmux, args: [keys, "bm03-${run.id}", Enter, Down] }
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bm03-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: panel
         do: zest.run
@@ -855,7 +856,19 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  Autopilot        off\n› Builder          off\n  Effort " }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
+      - id: builder-row
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "bm03-${run.id}", "builder"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: builder-row-row
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  › Builder                   off\n"] }
       - id: list-open
         do: zest.run
         with: { command: tmux, args: [keys, "bm03-${run.id}", Enter] }
@@ -866,7 +879,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Builder · ↑↓ to move · Enter to choose · Esc to go back", "› off\n  on\nbuilder mode takes effect from the next prompt\n"] }
+          contains: { $.stdout_text: ["Builder · ↑↓ to move · Enter to choose · Esc to go back", "› off\n  on\n  unset   remove the key from the file, so its default applies\nbuilder mode takes effect from the next prompt\n"] }
       - id: pick-on
         do: zest.run
         with: { command: tmux, args: [keys, "bm03-${run.id}", Down, Enter] }
@@ -888,7 +901,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ builder on from the next prompt, and saved for new sessions\n", "› Builder          on\n"] }
+          contains: { $.stdout_text: ["✓ builder on from the next prompt, and saved for new sessions\n", "  › Builder                   on\n"] }
       - id: saved
         do: files.read
         with: { root: state, path: "keys/bm03-${run.id}/config.toml" }
@@ -930,11 +943,42 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [type, "bm03-${run.id}", /settings] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: off-list
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bm03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-list-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
+      - id: off-row
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "bm03-${run.id}", "builder"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-row-row
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  › Builder                   on\n"] }
       - id: off-pick
         do: zest.run
-        wait: 600ms
-        with: { command: tmux, args: [press, "bm03-${run.id}", "150", Enter, Down, Enter] }
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bm03-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: off-choices
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Builder · ↑↓ to move"] }
       - id: off-confirm
         do: zest.run
         with: { command: tmux, args: [press, "bm03-${run.id}", "150", Up, Enter] }
@@ -984,10 +1028,42 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [type, "bm03-${run.id}", /settings] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: on-list
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bm03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-list-open
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
+      - id: on-row
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "bm03-${run.id}", "builder"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-row-row
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  › Builder                   off\n"] }
       - id: on-pick
         do: zest.run
-        with: { command: tmux, args: [press, "bm03-${run.id}", "150", Enter, Down, Enter] }
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "bm03-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: on-choices
+        do: zest.run
+        with: { command: tmux-screen, args: ["bm03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Builder · ↑↓ to move"] }
       - id: on-confirm
         do: zest.run
         with: { command: tmux, args: [press, "bm03-${run.id}", "150", Down, Enter] }

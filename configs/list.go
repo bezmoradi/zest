@@ -128,7 +128,7 @@ func RemoveListEntry(ctx context.Context, src Sources, key, which string) (ListC
 }
 
 func checkListKey(src Sources, key, command string) error {
-	if key == telemetryHeadersKey {
+	if key == TelemetryHeadersKey {
 		return &KeyError{Problem: key + " holds secret header values: edit the file by hand, so no value lands in your shell history"}
 	}
 	if key == extensionsKey {

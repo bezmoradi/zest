@@ -60,7 +60,15 @@ func (m *model) menuItems() []slashCommand {
 		return nil
 	}
 	var items []slashCommand
-	for _, c := range m.slashItems() {
+	for _, c := range listedCommands {
+		if c.matches(typed) {
+			items = append(items, c)
+		}
+	}
+	for _, s := range suggestedSettings(typed[1:]) {
+		items = append(items, m.settingItem(s))
+	}
+	for _, c := range m.skillItems() {
 		if c.matches(typed) {
 			items = append(items, c)
 		}
@@ -76,9 +84,11 @@ func (m *model) syncMenu() {
 	if typed == m.menuFor {
 		return
 	}
+	items := m.menuItems()
 	switch {
-	case len(m.menuItems()) > 0:
-		m.menuFor, m.menuSel, m.menuTop = typed, 0, 0
+	case len(items) > 0:
+		named := slices.IndexFunc(items, func(c slashCommand) bool { return c.name() == typed })
+		m.menuFor, m.menuSel, m.menuTop = typed, max(named, 0), 0
 	case !strings.HasPrefix(typed, "/theme "):
 		m.menuFor = ""
 		return
@@ -121,23 +131,40 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 		room--
 		lines = append(lines, th.muted.Render("  "+firstFitting([]string{"available when the model finishes", "after this run"}, m.width-2)))
 	}
-	room = max(room, 1)
 	keyWidth := 0
-	for _, c := range m.slashItems() {
+	for _, c := range slices.Concat(listedCommands, m.skillItems()) {
 		if w := cellWidth(c.name()); w <= commandColumnCap {
 			keyWidth = max(keyWidth, w)
 		}
 	}
-	m.menuTop = min(m.menuTop, m.menuSel)
-	m.menuTop = max(m.menuTop, m.menuSel-room+1)
-	for i, c := range items[m.menuTop:min(len(items), m.menuTop+room)] {
-		lead, keyStyle, aboutStyle := span{"  ", th.plain}, th.muted, th.muted
-		if m.menuTop+i == m.menuSel {
-			lead, keyStyle, aboutStyle = span{glyphSelected + " ", th.accentRegular}, th.accentRegular, th.plain
+	for _, c := range items {
+		if w := cellWidth(c.shown()); c.setting != nil && w <= m.width/2 {
+			keyWidth = max(keyWidth, w)
 		}
-		lines = append(lines, m.menuItemLine(lead, span{c.name(), keyStyle}, span{c.about, aboutStyle}, keyWidth))
 	}
-	return lines
+	indent, titled := "", slices.ContainsFunc(items, func(c slashCommand) bool { return c.skill })
+	if titled {
+		indent = groupIndent
+	}
+	rows := newRowList(len(items), func(i int) []string {
+		c := items[i]
+		lead, keyStyle, aboutStyle := span{indent + "  ", th.plain}, th.muted, th.muted
+		if i == m.menuSel {
+			lead, keyStyle, aboutStyle = span{indent + glyphSelected + " ", th.accentRegular}, th.accentRegular, th.plain
+		}
+		line := m.menuItemLine(lead, span{c.shown(), keyStyle}, span{c.about, aboutStyle}, keyWidth)
+		if !titled || room < 2 || i > 0 && items[i-1].skill == c.skill {
+			return []string{line}
+		}
+		heading := "Commands"
+		if c.skill {
+			heading = "Skills"
+		}
+		return []string{m.groupHeading(heading), line}
+	})
+	shown, top := rows.steady(m.menuSel, m.menuTop, room)
+	m.menuTop = top
+	return append(lines, shown...)
 }
 
 func (m *model) menuItemLine(lead, key, about span, keyWidth int) string {

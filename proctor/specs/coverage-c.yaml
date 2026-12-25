@@ -3322,7 +3322,7 @@ scenarios:
         do: zest.stdin
         on: zest
         wait: "500ms"
-        with: { text: "\u001b[B\u001b[B\u001b[B\u001b[B" }
+        with: { text: "notifications" }
         expect: { equal: { $.closed: false } }
       - id: list
         do: zest.stdin

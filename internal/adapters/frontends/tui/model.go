@@ -517,7 +517,11 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 				m.panel.entry.paste(msg.Content)
 				return nil
 			}
-			if m.panel.editing && m.panel.text {
+			switch {
+			case !m.panel.editing:
+				m.panel.filter.insert(msg.Content)
+				m.filterEdited()
+			case m.panel.text:
 				m.panel.field.insert(msg.Content)
 				m.limitEdited()
 			}
