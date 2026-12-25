@@ -634,6 +634,79 @@ scenarios:
           length: { "$.entries[2].body.messages[4].content": 2 }
           absent: ["$.entries[0].body.messages[0].content[-1].cache_control", "$.entries[1].body.messages[2].content[-1].cache_control", "$.entries[2].body.messages[0].content[-1].cache_control", "$.entries[2].body.messages[4].content[-1].cache_control", "$.entries[3].body.messages[2].content[-1].cache_control", "$.entries[3].body.messages[6].content[-1].cache_control", "$.entries[4].body.messages[4].content[-1].cache_control", "$.entries[5].body.messages[0].content[-1].cache_control", "$.entries[5].body.messages[1].content[-1].cache_control"]
 
+  - id: r9c-15-openai-cancelled-answer-cost
+    name: "with OpenAI, an answer the person stops counts what the last finished request sent as cached input and only the new messages by their length, not the whole conversation at full price"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/r9c15-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "r9c15-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n" } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c15-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { openai_responses: { text: "First r9c15.", usage: { input_tokens: 200000, output_tokens: 10 } } }
+            - { openai_responses: { text: "A slow answer r9c15 that keeps going for a long while and never ends.", stream: { pause: "2s" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c15-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "agent_message_chunk"}, "after": "idle3", "as": "chunk"},
+              {"send": {"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": "{{sid}}"}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "stopped", "after": "chunk"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c15-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: openai-home, args: [zest-acp-client, "${state}/r9c15-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0, $.stdout_json.got.stopped.params.update.stopReason: cancelled }
+          absent: [$.stdout_json.error]
+        save: { sid: $.stdout_json.got.new.result.sessionId }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "r9c15-${run.id}/sessions/${sid}.jsonl" }
+        expect: { matches: { $.text: "(?s).*\"type\":\"usage\"[^\\n]*\"cache_read_tokens\":200000[^\\n]*\"estimated\":true.*" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
   - id: r9c-20-first-adjudicator-writes-the-cache
     name: "with several serious findings the first adjudicator starts alone and the others say that they wait for it, so they read the instructions they share from the prompt cache; once its answer begins the others are asked and the review finishes with all checked"
     steps:

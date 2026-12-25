@@ -93,6 +93,7 @@ type apiError struct {
 
 type assembled struct {
 	model      string
+	prompt     domain.Usage
 	clean      func(id string) string
 	terminal   string
 	result     *apiResponse
@@ -110,7 +111,7 @@ type attemptResult struct {
 
 var errRequestTimeout = errors.New("the request ran past its time limit")
 
-func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte, key apiKey, onText domain.OnText, t *timing) attemptResult {
+func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte, prompt domain.Usage, key apiKey, onText domain.OnText, t *timing) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
 	defer cancelAttempt(nil)
 	silence := wire.WatchSilence(cancelAttempt)
@@ -138,12 +139,12 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	if res.StatusCode != http.StatusOK {
 		return a.statusError(res, model, requestID, hidden)
 	}
-	asm := &assembled{model: model, clean: hidden.ServerID}
+	asm := &assembled{model: model, prompt: prompt, clean: hidden.ServerID}
 	fail := func(pe *domain.ProviderError) attemptResult {
 		pe.RequestID = requestID
 		pe.StreamStarted = true
 		if !pe.DoesNotFit() {
-			pe.Usage = asm.usage(body)
+			pe.Usage = asm.usage()
 		}
 		if asm.forwarded && onText != nil {
 			onText(domain.TextDelta{Discard: true, Broken: true})
@@ -190,7 +191,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	case asm.terminal == "":
 		return fail(&domain.ProviderError{Kind: domain.ErrorTransport, Message: "the connection closed before the response was complete"})
 	}
-	resp, err := asm.response(requestID, body)
+	resp, err := asm.response(requestID)
 	if err != nil {
 		return fail(&domain.ProviderError{Kind: domain.ErrorMalformedStream, Message: err.Error()})
 	}
@@ -345,7 +346,7 @@ func tooLong(code, message string) bool {
 	return code == stringAboveMaxLength || strings.Contains(message, stringTooLong)
 }
 
-func (s *assembled) response(requestID string, body []byte) (domain.Response, error) {
+func (s *assembled) response(requestID string) (domain.Response, error) {
 	msg := domain.Message{Role: domain.RoleAssistant}
 	var refusal strings.Builder
 	hasCalls := false
@@ -412,7 +413,7 @@ func (s *assembled) response(requestID string, body []byte) (domain.Response, er
 	} else if refusal.Len() > 0 {
 		stop.Kind, stop.Detail = domain.StopRefused, refusal.String()
 	}
-	usage := s.usage(body)
+	usage := s.usage()
 	for _, call := range web {
 		usage.CostMicroUSD += call.CostMicroUSD
 	}
@@ -432,9 +433,9 @@ func webCall(item outputItem) (domain.WebCall, bool) {
 	return call, true
 }
 
-func (s *assembled) usage(body []byte) domain.Usage {
+func (s *assembled) usage() domain.Usage {
 	if s.result == nil || s.result.Usage == nil {
-		return priced(s.model, s.estimatedUsage(body))
+		return priced(s.model, s.estimatedUsage())
 	}
 	return s.result.Usage.priced(s.model)
 }
@@ -447,8 +448,10 @@ func (u *apiUsage) priced(model string) domain.Usage {
 	return priced(model, usage)
 }
 
-func (s *assembled) estimatedUsage(body []byte) domain.Usage {
-	return domain.Usage{InputTokens: int64(len(body)+3) / 4, OutputTokens: (s.deltaBytes + 3) / 4, Estimated: true}
+func (s *assembled) estimatedUsage() domain.Usage {
+	u := s.prompt
+	u.OutputTokens = (s.deltaBytes + bytesPerToken - 1) / bytesPerToken
+	return u
 }
 
 func interrupted(ctx, reqCtx context.Context, idle bool, cause error) *domain.ProviderError {

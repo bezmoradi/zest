@@ -199,6 +199,7 @@ type Runner struct {
 	measuring        sync.Mutex
 	parent           *Runner
 	changedTools     *changedTools
+	measured         conversation.Measured
 	lent             *domain.Budget
 	worked           atomic.Bool
 	denials          int
@@ -646,6 +647,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			Web:             rn.cfg.WebDeclared,
 			Brief:           rn.cfg.Brief,
 			DropThinking:    rn.dropThinking,
+			Measured:        rn.measured,
 			Trace:           rn.scope(),
 			OnWait:          rn.emitWait,
 		}
@@ -656,6 +658,7 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		rn.streamed = conversation.TextParts{}
 		resp, err := rn.callModel(purpose, req, func() (conversation.Response, error) { return rn.deps.Provider.Stream(rn.ctx, req, rn.emitText) })
 		if err == nil {
+			rn.measured = conversation.Measured{Model: req.Model, Messages: len(req.Messages), Tokens: resp.Usage.Tokens() - resp.Usage.OutputTokens, At: time.Now()}
 			rn.compactAt = resp.CompactAt
 			rn.budget.CountReply()
 			if err := rn.countUsage(resp.Usage); err != nil {

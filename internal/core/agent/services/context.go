@@ -14,6 +14,7 @@ func (rn *run) startAt(m conversation.Message, leftOut int) {
 	rn.cfg.WebDeclared = conversation.WebAtStart(rn.messages, rn.cfg.WebDeclared)
 	rn.messages = []conversation.Message{m}
 	rn.measuredLen = 1
+	rn.measured = conversation.Measured{}
 	rn.compacted = true
 	rn.dropThinking = false
 	rn.resendBlocks, rn.notesNudged = true, false

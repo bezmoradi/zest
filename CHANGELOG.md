@@ -90,6 +90,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - With Anthropic, the request of a `/compact`, or of a compaction Zest asks for by itself, writes the conversation it summarizes to the five-minute prompt cache instead of the one-hour one, which costs less: nothing reads it again.
 - With Anthropic, a turn with many tool calls or searches still reads the conversation before it from the prompt cache: each request also marks where the one before it ended, since the API looks for cached text only 20 blocks back from a mark.
 - The adjudicators of a [`/review`](docs/reference/review.md) with several serious findings cost less: the first starts alone and the others as soon as its answer begins, so they read the instructions they share from the prompt cache instead of each paying to write them.
+- With OpenAI, an answer you stop costs what it did, not several times more: OpenAI reports no usage for it, so Zest counts the part of the conversation the last finished request sent as read from the prompt cache, the rest by its length, and an image by its size in pixels instead of the length of its file.
 
 ## 0.5.1 (2026-12-24)
 

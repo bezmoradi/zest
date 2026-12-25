@@ -40,8 +40,16 @@ type Request struct {
 	Web             bool
 	Brief           bool
 	DropThinking    bool
+	Measured        Measured
 	Trace           TraceScope
 	OnWait          func(Wait)
+}
+
+type Measured struct {
+	Model    string
+	Messages int
+	Tokens   int64
+	At       time.Time
 }
 
 type Wait struct {
