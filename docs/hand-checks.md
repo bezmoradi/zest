@@ -261,6 +261,13 @@ r4q-03 (`proctor/main/specs/print.yaml`) checks a run started with `&`. `timeout
 - Steps: in a real terminal, against the simulator, have the model ask for `touch a`. Run a script that holds `timeout 25 zest --print "touch it"; echo "code=$?"`, then the same with `timeout --foreground 25`, and answer `y`.
 - Expected: the first denies the command at once, says that Zest can't ask from the terminal's background and names `--foreground`, tells the model, and prints `code=3`; never `interrupted system call`. The second asks, runs the command and prints `code=0`.
 
+### HC-371: Leftovers in the prompts folder while another Zest saves
+
+spr-19 (`proctor/main/specs/saved-prompts.yaml`) checks that a leftover copy goes with the next save. A Zest that is in the middle of its own save can't be held there by a spec.
+
+- Steps: put a file `.prompt-1.tmp` into `prompts/` of a fresh `ZEST_HOME`. Hold a shared lock on that folder for 30 seconds, as a saving Zest does: `python3 -c 'import fcntl,os,sys,time; fcntl.flock(os.open(sys.argv[1], os.O_RDONLY), fcntl.LOCK_SH); time.sleep(30)' <folder>`. Meanwhile, save a prompt with `/prompts add one`, look at the folder, and once the lock is gone save another.
+- Expected: the first save works at once and leaves `.prompt-1.tmp`; the second removes it.
+
 ### HC-440: What the telemetry's metrics count
 
 Proctor's OTLP receiver accepts metrics but doesn't show them.

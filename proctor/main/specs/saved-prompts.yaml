@@ -2296,3 +2296,79 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         consistently: { for: 1s, every: 250ms }
         expect: { equal: { $.count: 0, $.unmatched: 0 } }
+
+  - id: spr-19-leftover-copies
+    name: "a copy that an interrupted save left in the prompts folder is gone after the next save, while the saved prompts and other files stay"
+    steps:
+      - id: left
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/spr19-${run.id}/prompts/.prompt-1.tmp", "Half"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: left-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/spr19-${run.id}/prompts/.prompt-22.tmp", "Half"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: note
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/spr19-${run.id}/prompts/note.txt", "Mine"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/spr19-${run.id}/prompts/one.md", "First"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: left-written
+        do: files.read
+        with: { root: state, path: "keys/spr19-${run.id}/prompts/.prompt-1.tmp" }
+        expect: { equal: { $.text: "Half" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "30", "spr19-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"] } }
+      - id: add
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/prompts add Say hello"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: add-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: name
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› Say hello\n"] } }
+      - id: save
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ saved prompt Say hello"] } }
+      - id: folder
+        do: zest.run
+        with: { command: tree-text, args: ["../zest-home/keys/spr19-${run.id}/prompts"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["./Say hello.md = Say hello", "./note.txt = Mine", "./one.md = First"] }, excludes: { $.stdout_text: [".prompt-", ".lock"] } }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        consistently: { for: 1s, every: 250ms }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }

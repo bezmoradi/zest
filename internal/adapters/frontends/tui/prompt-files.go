@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"unicode"
 	"unicode/utf8"
 )
@@ -161,6 +162,11 @@ func (f promptFolder) replace(file, text string) error {
 }
 
 func (f promptFolder) write(file, text string, place func(from, to string) error) (err error) {
+	unlock, err := f.lockForWriting()
+	if err != nil {
+		return f.cantWrite(file, err)
+	}
+	defer func() { err = errors.Join(err, unlock()) }()
 	tmp, err := os.CreateTemp(f.path, promptTempPattern)
 	if err != nil {
 		return f.cantWrite(file, err)
@@ -176,6 +182,59 @@ func (f promptFolder) write(file, text string, place func(from, to string) error
 	}
 	if err := place(tmp.Name(), file); err != nil {
 		return f.cantWrite(file, err)
+	}
+	return nil
+}
+
+func (f promptFolder) lockForWriting() (unlock func() error, err error) {
+	folder, err := os.Open(f.path)
+	if err != nil {
+		return nil, err
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, folder.Close())
+		}
+	}()
+	err = flock(folder, syscall.LOCK_EX|syscall.LOCK_NB)
+	if err == nil {
+		err = f.removeLeftovers()
+	} else if errors.Is(err, syscall.EWOULDBLOCK) {
+		err = nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := flock(folder, syscall.LOCK_SH); err != nil {
+		return nil, err
+	}
+	return folder.Close, nil
+}
+
+func flock(file *os.File, how int) error {
+	for {
+		if err := syscall.Flock(int(file.Fd()), how); !errors.Is(err, syscall.EINTR) {
+			return err
+		}
+	}
+}
+
+func (f promptFolder) removeLeftovers() error {
+	entries, err := os.ReadDir(f.path)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		leftover, err := filepath.Match(promptTempPattern, e.Name())
+		if err != nil {
+			return err
+		}
+		if !leftover || e.IsDir() {
+			continue
+		}
+		if err := os.Remove(filepath.Join(f.path, e.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }
