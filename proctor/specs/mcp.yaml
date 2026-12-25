@@ -2500,6 +2500,156 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 130, $.stderr_text: "zest: signing in to remote was stopped\n" }
 
+  - id: mcp-170-callback-of-another-sign-in
+    name: "while zest mcp login waits for the browser, a callback with another sign-in's state, or a code without a state, is told that it isn't an answer to this sign-in, and the wait goes on until the right one comes"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp170-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: browser
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - zest-home/mcp-browser.sh
+            - |
+              callback=$(printf %s "$1" | sed 's/.*redirect_uri=\([^&]*\).*/\1/; s/%3A/:/g; s/%2F/\//g')
+              answer() { printf '%s: ' "$1"; curl -s --noproxy '*' --max-time 10 -w '%{http_code}\n' "$callback?$2"; }
+              {
+                answer other-code 'code=made-up&state=another'
+                answer bare-code 'code=made-up'
+                answer other-refusal 'error=access_denied&state=another'
+              } > "${home}/answers"
+              exec zest-mcp-fake browse "$1"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${home}/fake.log"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp170-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.remote]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd-browser, args: [login, remote], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          contains: { $.stdout_text: "signed in to remote" }
+      - id: answers
+        do: files.read
+        with: { root: state, path: "mcp170-${run.id}/answers" }
+        expect:
+          equal: { $.exists: true, $.text: "other-code: This isn't an answer to the sign-in Zest is waiting for.\n403\nbare-code: This isn't an answer to the sign-in Zest is waiting for.\n403\nother-refusal: This isn't an answer to the sign-in Zest is waiting for.\n403\n" }
+
+  - id: mcp-171-callback-after-the-answer
+    name: "once zest mcp login has the browser's answer, a second callback, such as a reloaded tab's, is told that Zest isn't waiting for one"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp171-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: browser
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - zest-home/mcp-browser.sh
+            - |
+              callback=$(printf %s "$1" | sed 's/.*redirect_uri=\([^&]*\).*/\1/; s/%3A/:/g; s/%2F/\//g')
+              answer() { printf '%s: ' "$1"; curl -s --noproxy '*' --max-time 10 -w '%{http_code}\n' "$callback?$2"; }
+              state=$(printf %s "$1" | sed 's/.*[?&]state=\([^&]*\).*/\1/')
+              zest-mcp-fake browse "$1"
+              answer reloaded "code=made-up&state=$state" > "${home}/answers"
+              kill -INT "$PPID"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${home}/fake.log", --token-life, "5", --fail, renewal-stalled] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp171-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.remote]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd-browser, args: [login, remote], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 130, $.stderr_text: "zest: signing in to remote was stopped\n" }
+      - id: answers
+        do: files.read
+        with: { root: state, path: "mcp171-${run.id}/answers" }
+        expect:
+          equal: { $.exists: true, $.text: "reloaded: Zest isn't waiting for an answer to a sign-in.\n409\n" }
+
+  - id: mcp-172-refusal-without-a-state
+    name: "a refusal that comes back without the sign-in's state still ends zest mcp login with the reason"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/mcp172-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: browser
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - zest-home/mcp-browser.sh
+            - |
+              callback=$(printf %s "$1" | sed 's/.*redirect_uri=\([^&]*\).*/\1/; s/%3A/:/g; s/%2F/\//g')
+              answer() { printf '%s: ' "$1"; curl -s --noproxy '*' --max-time 10 -w '%{http_code}\n' "$callback?$2"; }
+              answer refusal 'error=access_denied&error_description=not+today' > "${home}/answers"
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${home}/fake.log"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/mcp172-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.remote]\nurl = "${url}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd-browser, args: [login, remote], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stderr_text: "zest: signing in to remote failed: the server refused the sign-in: access_denied not today\n" }
+      - id: answers
+        do: files.read
+        with: { root: state, path: "mcp172-${run.id}/answers" }
+        expect:
+          equal: { $.exists: true, $.text: "refusal: Zest has your answer; you can close this tab.\n200\n" }
+
   - id: mcp-67-sign-in-expires-mid-session
     name: "when a remote server's sign-in expires during a session and can't be renewed, the failed call says so and names zest mcp login, without the transport's own words"
     steps:

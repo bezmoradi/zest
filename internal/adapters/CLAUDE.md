@@ -43,5 +43,6 @@ Each folder directly under `internal/adapters/` is a category, such as `provider
 `browserlogin`:
 
 - A login calls `Listen` with its callback path, builds its address from `RedirectURL`, waits in `Ask`, reads the answer with `Refusal`, and calls `Close`. What differs between services stays with the caller: the address, state, nonce and PKCE, the exchange of the code, and the file's format.
-- `Ask` returns every value the browser brought, since a service may add its own. Call `Refusal` first: a service may refuse without sending the state back, and that must still end the login with its reason. A code goes on only when its state is the one sent, which is the caller's check.
+- A callback counts only while `Ask` waits, and only with a state of the address `Ask` opened. Any other gets a 4xx page and is never kept for a later `Ask`, so neither a stray page nor a reloaded tab ends or spoils a sign-in. A refusal without a state counts too, since a service may refuse without sending it back, and without a state in the address every callback counts.
+- `Ask` returns every value the browser brought, since a service may add its own. Call `Refusal` first, then compare the state yourself before you use the code.
 - `PrivateFile.Update` holds the file's lock while its function runs. Renew a token inside it, after looking at what the file holds now, so that two Zests never use one refresh token twice.

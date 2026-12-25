@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"sync"
 	"time"
 )
@@ -23,12 +24,17 @@ type answer struct {
 	page   chan error
 }
 
+type question struct {
+	states  []string
+	answers chan answer
+}
+
 type Listener struct {
 	redirect string
 	server   *http.Server
-	answers  chan answer
 	stopped  chan error
 	mu       sync.Mutex
+	open     *question
 	pages    []chan error
 }
 
@@ -39,7 +45,6 @@ func Listen(path string) (*Listener, error) {
 	}
 	l := &Listener{
 		redirect: "http://" + socket.Addr().String() + path,
-		answers:  make(chan answer, 1),
 		stopped:  make(chan error, 1),
 	}
 	mux := http.NewServeMux()
@@ -54,14 +59,18 @@ func (l *Listener) RedirectURL() string {
 }
 
 func (l *Listener) Ask(ctx context.Context, address string, show func(address string) error) (url.Values, error) {
-	if problem := addressProblem(address); problem != "" {
+	target, problem := signInAddress(address)
+	if problem != "" {
 		return nil, fmt.Errorf("the server's sign-in address %s, so Zest won't open it", problem)
 	}
+	asked := &question{states: target.Query()["state"], answers: make(chan answer, 1)}
+	l.setOpen(asked)
+	defer l.setOpen(nil)
 	if err := show(address); err != nil {
 		return nil, err
 	}
 	select {
-	case got := <-l.answers:
+	case got := <-asked.answers:
 		l.mu.Lock()
 		defer l.mu.Unlock()
 		l.pages = append(l.pages, got.page)
@@ -93,12 +102,36 @@ func (l *Listener) Close() (pageErr, err error) {
 	return pageErr, err
 }
 
+func (l *Listener) setOpen(asked *question) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.open = asked
+}
+
+func (l *Listener) accept(got answer) (refusal string, status int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.open == nil {
+		return "Zest isn't waiting for an answer to a sign-in.", http.StatusConflict
+	}
+	if !l.open.answeredBy(got.values) {
+		return "This isn't an answer to the sign-in Zest is waiting for.", http.StatusForbidden
+	}
+	l.open.answers <- got
+	l.open = nil
+	return "", http.StatusOK
+}
+
+func (q *question) answeredBy(values url.Values) bool {
+	state := values.Get("state")
+	refusedWithoutState := state == "" && values.Get("error") != ""
+	return len(q.states) == 0 || slices.Contains(q.states, state) || refusedWithoutState
+}
+
 func (l *Listener) take(w http.ResponseWriter, r *http.Request) {
 	got := answer{values: r.URL.Query(), page: make(chan error, 1)}
-	select {
-	case l.answers <- got:
-	default:
-		http.Error(w, "Zest already has an answer for this sign-in.", http.StatusConflict)
+	if refusal, status := l.accept(got); refusal != "" {
+		http.Error(w, refusal, status)
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -129,17 +162,17 @@ func Ended(ctx context.Context, service string) error {
 	return nil
 }
 
-func addressProblem(address string) string {
+func signInAddress(address string) (_ *url.URL, problem string) {
 	u, err := url.Parse(address)
 	switch {
 	case err != nil || u.Host == "":
-		return "isn't a web address"
+		return nil, "isn't a web address"
 	case u.Scheme == "https":
-		return ""
+		return u, ""
 	case u.Scheme == "http":
 		if ip := net.ParseIP(u.Hostname()); (ip != nil && ip.IsLoopback()) || u.Hostname() == "localhost" {
-			return ""
+			return u, ""
 		}
 	}
-	return "isn't https, or http on this machine"
+	return nil, "isn't https, or http on this machine"
 }
