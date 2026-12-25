@@ -34,6 +34,7 @@ const (
 	HoldWriteSettings   = autopilotAsks + "it writes to a settings file in your home folder"
 	HoldWriteUnnamed    = HoldMayWriteHome + ", whose name Zest can't read"
 	HoldMayWriteHome    = autopilotAsks + "it may write to a settings file in your home folder"
+	HoldWriteTooLong    = autopilotAsks + "it writes to a path that only a variable names, in a command too long for Zest to follow"
 	HoldMayWriteGit     = autopilotAsks + "it may write a git hook or a repository's git config"
 	HoldMayWriteOwn     = autopilotAsks + "it may write to Zest's own config or state folder"
 	HoldEditSettings    = autopilotAsks + "an edit of a settings file in your home folder"
@@ -66,11 +67,10 @@ const (
 
 var HoldNesting = autopilotAsks + "it has " + DenyNestingDetail
 
-var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("su"), PrefixEntry("git", "push"), PrefixEntry(zestProgram, "extension")}
+var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("su"), PrefixEntry("git", "push"), PrefixEntry("git", "send-pack"), PrefixEntry("git", "subtree", "push"), PrefixEntry("git", "lfs", "push"), PrefixEntry(zestProgram, "extension")}
 
 var (
 	tempFolders         = []string{"/tmp", "/private/tmp"}
-	fileWriters         = []string{"tee", "cp", "mv", "install", "link", "ln", "rsync", "truncate", "sed", "perl", "ruby", "curl", "wget", "tar", "bsdtar", "unzip", "sort", "touch", "patch", "ditto", "pax", "cpio", "plutil"}
 	downloaders         = []string{"curl", "wget"}
 	publishers          = map[string][]string{"npm": {"publish"}, "pnpm": {"publish"}, "yarn": {"publish"}, "cargo": {"publish"}, "docker": {"push"}}
 	quietDevices        = []string{"/dev/null", "/dev/stdout", "/dev/stderr"}
@@ -201,14 +201,14 @@ func (e Entry) alwaysAskCovered(ask Asklist) string {
 	if e.Prefix && LeavesCommandOpen(e.Words) {
 		return "any command"
 	}
-	folded := Entry{Words: withFoldedProgram(e.Words), Prefix: e.Prefix}
-	at := slices.IndexFunc(slices.Concat(builtinAsk, selfGrantEntries, ask.Entries), func(a Entry) bool {
-		return folded.Matches(withFoldedProgram(a.Words))
-	})
-	if at < 0 {
-		return ""
+	asking := slices.Concat(builtinAsk, selfGrantEntries, ask.Entries)
+	for _, words := range Reach(nil, Call{Words: e.Words}).Words() {
+		folded := Entry{Words: withFoldedProgram(words), Prefix: e.Prefix}
+		if at := slices.IndexFunc(asking, func(a Entry) bool { return folded.Matches(withFoldedProgram(a.Words)) }); at >= 0 {
+			return shown(asking[at].Words)
+		}
 	}
-	return shown(slices.Concat(builtinAsk, selfGrantEntries, ask.Entries)[at].Words)
+	return ""
 }
 
 func (a Asklist) Hold(calls [][]string) string {
@@ -296,7 +296,7 @@ func (s Spot) commandHold(name string, call Call) string {
 			return hold
 		}
 		return ddHold(call)
-	case slices.Contains(fileWriters, name):
+	case writesFiles(name):
 		deleted, deletes := s.deletedBy(name, args, call)
 		if fed && deletes {
 			hold, judged := "", false
@@ -607,6 +607,10 @@ func (s Spot) gitHold(args []string, call Call) string {
 		}
 	case "push":
 		return HoldOn(HoldGitPush, subject)
+	case "lfs", "subtree":
+		if verb := wordAt(given.operands, 0); Unread(verb) {
+			return unread(verb)
+		}
 	case "reset":
 		if given.has("--hard") {
 			return HoldOn(HoldGitReset, subject)

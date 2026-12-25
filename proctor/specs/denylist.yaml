@@ -1205,6 +1205,91 @@ scenarios:
             "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
 
+  - id: r11r-11-programs-that-run-another
+    name: without a terminal, a command behind setsid, stdbuf, caffeinate, watch, script, flock, busybox, chroot, xcrun, bundle exec, direnv exec, systemd-run, unshare, nsenter, strace, sandbox-exec or sshpass, also in a shell string they take, is refused by the deny entry its program matches
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/r11r11-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [\n  { prefix = [\"rm\"] },\n  { prefix = [\"git\", \"push\"] },\n]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "r11r11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "git" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "no-such/setsid git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/stdbuf -o0 -e L git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/caffeinate -i -t 5 git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/watch -n1 git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/watch 'git push | cat'" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/script -q /dev/null git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/script -qc 'git push' /dev/null" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/script -q /dev/null -c 'git push'" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/flock /tmp/x git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/flock -w 5 /tmp/x -c 'git push'" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/busybox sh -c 'git push'" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/chroot /x git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xcrun --sdk macosx git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/bundle exec git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/direnv exec . git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/systemd-run --user --scope git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unshare -r git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/nsenter -t 1 -m git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/strace -f -o trace.txt git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/sandbox-exec -p x git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/sshpass -p x git push" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/setsid rm -rf x" } } }
+            - { anthropic: { text: "Wrapped forms checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Run the wrapped forms for ${run.id}"], env: { ZEST_HOME: "${state}/r11r11-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Wrapped forms checked for ${run.id}.\n" }
+          excludes: { $.stderr_text: no-approval-channel }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[7].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[8].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[9].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[10].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[11].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[12].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[13].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[14].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[15].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[16].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[17].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[18].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[19].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[20].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[21].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+
   - id: dn-19-git-options-before-subcommand
     name: without a terminal, git push after git's global options, as in git -C . push, git -c key=value push and git --git-dir=.git --no-pager push, is refused by { prefix = ["git", "push"] }, and zest exits 0 because nothing needed approval
     steps:

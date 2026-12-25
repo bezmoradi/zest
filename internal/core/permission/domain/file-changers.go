@@ -12,7 +12,7 @@ var (
 	sourcers = []string{"source", "."}
 
 	otherChangers = []string{
-		"scp", "sftp", "ssh", "nc", "ncat", "netcat", "socat", "ftp", "lftp", "rclone", "gsutil", "telnet",
+		"sftp", "ssh", "nc", "ncat", "netcat", "socat", "ftp", "lftp", "rclone", "gsutil", "telnet",
 		"chmod", "chown", "chgrp", "trash", "srm", "zip", "emacs",
 		"npx", "pnpx", "bunx", "uvx", "java", "lua", "luajit",
 	}
@@ -21,7 +21,7 @@ var (
 func changesFiles(name string) bool {
 	_, runsCode := interpreterOf(name)
 	return rewritesFiles(name) || runsCode || name == "dd" || publishers[name] != nil || cloudTools[name].judge != nil || commandWrappers[name].verb != "" ||
-		formatsDisk(name) || slices.Contains(sourcers, name) || slices.Contains(deleters, name) || slices.Contains(fileWriters, name) ||
+		formatsDisk(name) || slices.Contains(sourcers, name) || slices.Contains(deleters, name) || writesFiles(name) ||
 		slices.Contains(otherChangers, strings.TrimRight(name, versionDigits))
 }
 

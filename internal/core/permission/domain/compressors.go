@@ -14,10 +14,12 @@ type compressor struct {
 	unpacks    bool
 	keeps      bool
 	namesPairs bool
+	reads      *options
 }
 
 var (
 	compressors = map[string]compressor{
+		"brotli":     {adds: ".br", keeps: true, reads: &brotliOptions},
 		"bunzip2":    {adds: ".bz2", unpacks: true},
 		"bzip2":      {adds: ".bz2"},
 		"compress":   {adds: ".Z"},
@@ -35,6 +37,15 @@ var (
 		"xz":         {adds: ".xz"},
 		"zstd":       {adds: ".zst", keeps: true},
 		"zstdmt":     {adds: ".zst", keeps: true},
+	}
+	brotliOptions = options{
+		short: table(map[option][]byte{
+			optCheck: []byte("t"), optKeeps: []byte("k"), optRemoves: []byte("j"), optScreen: []byte("c"), optSuffix: []byte("S"), optTarget: []byte("o"), optUnpacks: []byte("d"), optValue: []byte("CDqw"),
+		}),
+		long: table(map[option][]string{
+			optCheck: {"test"}, optKeeps: {"keep"}, optRemoves: {"rm"}, optScreen: {"stdout"}, optSuffix: {"suffix"}, optTarget: {"output"}, optUnpacks: {"decompress"},
+			optValue: {"comment", "dictionary", "large_window", "lgwin", "quality"},
+		}),
 	}
 	compressorOptions = options{
 		short: table(map[option][]byte{
@@ -56,11 +67,14 @@ var (
 			optUnpacks: {"decompress", "uncompress"}, optValue: {"filelist", "patch-from"},
 		}),
 	}
-	strippedSuffixes = []string{".gz", "-gz", ".z", "-z", "_z", ".bz2", ".bz", ".xz", ".lzma", ".zst", ".lz4"}
+	strippedSuffixes = []string{".gz", "-gz", ".z", "-z", "_z", ".bz2", ".bz", ".xz", ".lzma", ".zst", ".lz4", ".br"}
 	archiveSuffixes  = []string{".tgz", ".taz", ".tbz", ".tbz2", ".txz", ".tlz", ".tzst", ".tlz4"}
 )
 
 func (c compressor) options() options {
+	if c.reads != nil {
+		return *c.reads
+	}
 	if c.keeps {
 		return keeperOptions
 	}
@@ -77,8 +91,9 @@ func (c compressor) writes(args []string) []string {
 		unpacks = (unpacks || option.kind == optUnpacks) && option.kind != optPacks
 	}
 	removes := !given.has(optKeeps) || given.has(optRecurses)
+	folder := given.last(optFolder)
 	if c.keeps {
-		removes = given.has(optRemoves)
+		removes = given.has(optRemoves) || given.has(optRecurses) && folder == "" && len(given.values(optTarget)) == 0
 	}
 	suffix := given.last(optSuffix)
 	files, out := given.operands, given.values(optTarget)
@@ -91,7 +106,6 @@ func (c compressor) writes(args []string) []string {
 		}
 		return out
 	}
-	folder := given.last(optFolder)
 	for _, file := range files {
 		switch {
 		case file == loneDash:

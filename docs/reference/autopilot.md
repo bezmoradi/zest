@@ -143,7 +143,7 @@ Git runs hooks, and its config can point it at other hooks or programs (`core.ho
 
 | Command | Asks | Runs |
 |---|---|---|
-| `git push` | always, also as `git -C . push` or `git --git-dir="$D" push` | |
+| `git push` | always, also as `git -C . push` or `git --git-dir="$D" push`, and `git send-pack`, `git subtree push` and `git lfs push` | `git subtree pull`, `git lfs pull` |
 | `git reset` | `--hard` | anything else |
 | `git clean` | without `-n` or `--dry-run` | with one of them |
 | `git checkout` | with `--`, `-f`, `-p`, `--ours`, `--theirs` or `--pathspec-from-file`; with a second word, which is a path (`git checkout HEAD a.go`); with a word no branch can have as its name (`.`, `./`, `:/`, `.env`, `src/`, `'*.go'`, `./$X`, `src/{a,b}.go`) | `git checkout <branch>`, and `-b`, `-B` or `--orphan`, which make one |
@@ -165,7 +165,8 @@ Everything else in git runs, `git rebase`, `git commit --amend` and aliases from
 
 - the subcommand, as in `git $X`;
 - the value of one of git's own options, other than `-C`, `--git-dir`, `--work-tree` and `--namespace`. A variable in a `url.…` or `http.…` key, such as a token, doesn't ask;
-- in `git push`, `reset`, `clean`, `restore`, `stash` or `branch`, or in a `git config` that may change a setting.
+- in `git push`, `reset`, `clean`, `restore`, `stash` or `branch`, or in a `git config` that may change a setting;
+- in place of the word after `git subtree` or `git lfs`, as in `git lfs $X`.
 
 **Words `xargs` adds** count like words you wrote when the command line shows them: from `echo` or `printf` with plain words, or from a here-document or here-string of up to 4 KiB. With `-I` each line makes a command of its own, and with `-n1` each word. One Zest can't see counts as an operand, such as a branch or a file.
 
@@ -186,8 +187,9 @@ A write asks when it goes to a file or folder in your home folder whose name the
 | Kind | What counts as written |
 |---|---|
 | Redirections | the file after `>`, `>>`, `&>` or `>&` |
-| Copying and linking | the destination of `cp`, `mv`, `install`, `ln`, `link` and `rsync`, also given with `-t` or `--target-directory`, and every folder `install -d` makes |
-| Plain writers | the files of `tee`, `truncate`, `touch`, `dd of=`, `sort -o` and `sponge` |
+| Copying and linking | the destination of `cp`, `mv`, `install`, `ln`, `link`, `rsync` and `scp`, when it is on this computer, also given with `-t` or `--target-directory`, and every folder `install -d` makes |
+| Plain writers | the files of `tee`, `truncate`, `touch`, `dd of=`, `sort -o`, `base64 -o`, `openssl -out` and `-keyout`, and `sponge`; the second file of `uniq` and `xxd`; the file `script` records to |
+| Databases | the file `sqlite3` opens, unless `-readonly` or statements that only read come with it, such as `select …` or `.schema` |
 | Editors | the files of `sed -i`, macOS `sed -I`, `perl -i`, `ruby -i`, `gawk -i inplace`, `ed` and `ex`, and of `vim`, `nvim` or `vi` with commands to run (`-c`, `--cmd`, `+cmd`, `-S`, `-s`, `-es`) |
 | Formatters and converters | the files `black`, `shfmt -w` and the like rewrite, the `--output-file` of `ruff`, and the files `dos2unix` converts, with `-n` the second of each pair, not the one it only reads |
 | Patches | the file `patch` is given, its `-o` and `-r` files and the folder it works in, also with `-d`; the `--directory` of `git apply --unsafe-paths` |
@@ -206,7 +208,7 @@ A write asks when it goes to a file or folder in your home folder whose name the
 |---|---|
 | `cd ~/.config && git clone …/nvim` | `mkdir -p ~/.config/new` and `git init ~/.config/new`, which put nobody's files there |
 | `echo x >> bl`, when `bl` is a link to `~/.bashrc`, whether or not that file exists | |
-| `ln ~/.bashrc bl; echo x >> bl`: a link the same command makes with `ln`, `link` or `cp -s` or `-l` counts | |
+| `ln ~/.bashrc bl; echo x >> bl`: a link the same command makes with `ln`, `link` or `cp -s` or `-l` counts, in any letter case, and also after the command moves it or copies it as a link (`mv bl b2; echo x >> b2`, `cp -P`) | A link inside a folder that the command moves or copies isn't followed at its new place |
 | `tar -xf dots.tar -C ~ .zshrc`, which names the file | `tar -xf dots.tar -C ~`, `unzip dots.zip -d ~` and `patch -d ~ < x.diff`: **Zest doesn't look into an archive or a patch** |
 | `~/.ssh/$X`, `"$HOME/.config/$F"`, `~/.zsh{rc,env}`: the start already lies in your settings | `~/$X`, unless the command itself gives `X` a value Zest can read |
 | `cd ~/.ssh; echo x > "$F"` | |
@@ -224,7 +226,7 @@ A write asks when it goes to a file or folder in your home folder whose name the
 
 ### Compressors
 
-A compressor is judged by the name it writes, not only by the one it is given. That covers `gzip`, `bzip2`, `xz`, `lzma`, `pigz`, `compress`, `zstd`, `zstdmt`, `lz4` and their unpackers, such as `gunzip`.
+A compressor is judged by the name it writes, not only by the one it is given. That covers `gzip`, `bzip2`, `xz`, `lzma`, `pigz`, `compress`, `zstd`, `zstdmt`, `lz4`, `brotli` and their unpackers, such as `gunzip`.
 
 | Command | Writes |
 |---|---|
@@ -233,8 +235,8 @@ A compressor is judged by the name it writes, not only by the one it is given. T
 | `gzip -k ~/.zshrc` | `~/.zshrc.gz` |
 | `gunzip x.tgz` | `x.tar` |
 
-- Without `-k` the file it is given counts too, since it is removed. `zstd` and `lz4` remove it only with `--rm`.
-- The file after `zstd -o`, the folder after `--output-dir-flat` and the second name `lz4` takes count as written. Files that `xz --files` or `zstd --filelist` reads from a list aren't seen.
+- Without `-k` the file it is given counts too, since it is removed. `zstd`, `lz4` and `brotli` remove it only with `--rm`.
+- The file after `zstd -o` or `brotli -o`, the folder after `--output-dir-flat` and the second name `lz4` takes count as written. Files that `xz --files` or `zstd --filelist` reads from a list aren't seen.
 - With `-N`, or a suffix after `-S` that Zest can't read, the name can't be known. It then asks when the file lands in your home folder itself, in your settings or in a folder the rule on [git hooks](#git-hooks-and-git-config) protects.
 - `-c`, `-l` and `-t` write no file.
 - With `-r`, your home folder or a folder above it asks, and so does a folder with a `.git` directly in it.
@@ -305,7 +307,7 @@ A command that changes the files a search finds can break a repository, and [`/u
 
 ## How Zest reads a command
 
-**Inside shell strings and wrappers.** Zest checks the text of `bash -c '…'`, `sh -c`, `zsh -c`, `dash -c`, `ksh -c`, `eval`, `env -S`, `trap`, `git submodule foreach`, `git bisect run` and `git rebase -x` against the same list. It looks through wrappers: `env`, also as `env -`, `nice`, `timeout`, `nohup`, `arch`, `xargs` and zsh's `noglob`, `nocorrect`, `repeat` and `-`. What holds for a command holds for what it runs: its folder, its input, what `xargs` adds, and the variables and functions the command sets.
+**Inside shell strings and wrappers.** Zest checks the text of `bash -c '…'`, `sh -c`, `zsh -c`, `dash -c`, `ksh -c`, `eval`, `env -S`, `trap`, `git submodule foreach`, `git bisect run` and `git rebase -x` against the same list. It looks through wrappers: `env`, also as `env -`, `nice`, `timeout`, `nohup`, `arch`, `xargs`, `setsid`, `stdbuf`, `caffeinate`, `watch`, `script`, `flock`, `chroot`, `busybox`, `toybox`, `xcrun`, `bundle exec`, `direnv exec`, `systemd-run`, `unshare`, `nsenter`, `strace`, `sandbox-exec` and `sshpass`, and zsh's `noglob`, `nocorrect`, `repeat` and `-`. The string `script` or `flock` takes with `-c`, and the words `watch` gives to a shell, are read as shell strings. What holds for a command holds for what it runs: its folder, its input, what `xargs` adds, and the variables and functions the command sets.
 
 **Functions, aliases and traps.** A function or an alias adds a reading and never hides one: after `cd() { builtin cd "$@" && ls; }`, `cd ~` is read as the function and as `cd`. A function defined twice is read each way, unless nothing before the second names it. What a `trap` runs counts wherever it can fire: at the end of the shell for `EXIT`, and from the `trap` on for a signal, `ERR`, `DEBUG` or `RETURN`, also in subshells after `set -E` or `set -T`.
 
@@ -320,7 +322,7 @@ A command that changes the files a search finds can break a repository, and [`/u
 - `$PWD` is the project's folder until the first `cd`.
 - When a variable can have one of several values, as after an `if`, Zest tries each, up to eight. With several such variables it tries the first of each together, then the second of each, not every combination.
 - The second look only adds what the values show: deleting `"$X"` or running a program named `$CMD` asks whatever its value.
-- In a command too long for the second look, such as two nested loops over 300 items each, a path that only a variable names isn't seen, and nothing asks because of that.
+- A command can be too long for the second look, such as one with two nested loops over 300 items each. It then asks when it writes to a path whose folder only a variable it sets names, by a redirection, a writer or after a `cd` there: `it writes to a path that only a variable names, in a command too long for Zest to follow: "$F"`. A long loop without such a write runs, and so does one that writes to `build/$i.log`.
 
 ## Files with secret names in a commit
 

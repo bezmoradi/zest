@@ -70,6 +70,8 @@ type options struct {
 	exact bool
 
 	dashed bool
+
+	dashedNames []string
 }
 
 type given struct {
@@ -95,7 +97,7 @@ func table[K comparable](kinds map[option][]K) map[K]option {
 func (o options) read(words []string, i int) ([]given, int) {
 	word := words[i]
 	name, ok := strings.CutPrefix(word, "--")
-	if !ok && o.dashed {
+	if !ok && (o.dashed || slices.Contains(o.dashedNames, strings.TrimPrefix(word, "-"))) {
 		name, ok = strings.CutPrefix(word, "-")
 	}
 	if ok {

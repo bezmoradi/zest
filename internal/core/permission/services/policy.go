@@ -317,7 +317,7 @@ func (p *Policy) classify(ctx context.Context, req domain.ApprovalRequest) domai
 	spot.Effort = domain.NewEffort(ctx.Done())
 	out.Hold = p.commandHold(out, spot)
 	if out.Hold == "" && out.GivesValues() {
-		out.Hold = p.writtenOutHold(ctx, req)
+		out.Hold = p.writtenOutHold(ctx, req, out)
 	}
 	if !p.autopilotApplies(req) {
 		out.LostWork = lostWork(out, spot)
@@ -325,7 +325,7 @@ func (p *Policy) classify(ctx context.Context, req domain.ApprovalRequest) domai
 	return out
 }
 
-func (p *Policy) writtenOutHold(ctx context.Context, req domain.ApprovalRequest) string {
+func (p *Policy) writtenOutHold(ctx context.Context, req domain.ApprovalRequest, asWritten domain.Survey) string {
 	script := req.Action.Script()
 	script.WrittenOut = true
 	reading, judging := domain.NewEffort(ctx.Done()), domain.NewEffort(ctx.Done())
@@ -335,7 +335,7 @@ func (p *Policy) writtenOutHold(ctx context.Context, req domain.ApprovalRequest)
 		spot.Effort = judging
 		hold := p.commandHold(read, spot)
 		if hold == domain.HoldExhausted || hold == "" && reading.Spent() {
-			return ""
+			return asWritten.GivenWriteHold(p.cfg.Places.Home)
 		}
 		if hold != "" {
 			return hold

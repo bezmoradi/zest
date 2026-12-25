@@ -1,0 +1,189 @@
+package domain
+
+type wrapper struct {
+	options
+
+	assigns  bool
+	dash     bool
+	account  bool
+	operands int
+	verb     string
+	joins    bool
+	scripts  bool
+}
+
+var (
+	followsNone   = []string{"gdb", "lldb", "parallel", "screen", "tmux"}
+	scriptOptions = []string{"-c", "--command"}
+)
+
+var commandWrappers = map[string]wrapper{
+	"bundle":  {verb: "exec", long: table(map[option][]string{optValue: {"gemfile"}})},
+	"busybox": {},
+	"caffeinate": {
+		short: table(map[option][]byte{optFlag: []byte("dimsu"), optValue: []byte("tw")}),
+	},
+	"chroot": {
+		short:    table(map[option][]byte{optFlag: []byte("n"), optValue: []byte("Ggu")}),
+		long:     table(map[option][]string{optFlag: {"skip-chdir"}, optValue: {"groups", "userspec"}}),
+		operands: 1,
+	},
+	"direnv": {verb: "exec", operands: 1},
+	"flock": {
+		short: table(map[option][]byte{optFlag: []byte("Fenosux"), optValue: []byte("Ew"), optScript: []byte("c")}),
+		long: table(map[option][]string{
+			optFlag:   {"close", "exclusive", "no-fork", "nonblock", "shared", "unlock", "verbose"},
+			optScript: {"command"},
+			optValue:  {"conflict-exit-code", "timeout", "wait"},
+		}),
+		operands: 1,
+		scripts:  true,
+	},
+	"nsenter": {
+		short: table(map[option][]byte{optFlag: []byte("CTUZaeimnpu"), optValue: []byte("GStNW")}),
+		long:  table(map[option][]string{optFlag: {"all", "env", "follow-context", "keep-caps", "no-fork", "preserve-credentials"}, optValue: {"net-socket", "setgid", "setuid", "target", "wdns"}}),
+	},
+	"sandbox-exec": {short: table(map[option][]byte{optValue: []byte("Dfnp")})},
+	"script": {
+		short: table(map[option][]byte{optFlag: []byte("Faefkpqr"), optValue: []byte("BEIOTmo"), optScript: []byte("c")}),
+		long: table(map[option][]string{
+			optFlag:   {"append", "flush", "force", "quiet", "return"},
+			optScript: {"command"},
+			optValue:  {"echo", "log-in", "log-io", "log-out", "log-timing", "logging-format", "output-limit"},
+		}),
+		operands: 1,
+		scripts:  true,
+	},
+	"setsid": {
+		short: table(map[option][]byte{optFlag: []byte("cfw")}),
+		long:  table(map[option][]string{optFlag: {"ctty", "fork", "wait"}}),
+	},
+	"sshpass": {short: table(map[option][]byte{optFlag: []byte("ev"), optValue: []byte("Pdfp")})},
+	"stdbuf": {
+		short: table(map[option][]byte{optValue: []byte("eio")}),
+		long:  table(map[option][]string{optValue: {"error", "input", "output"}}),
+	},
+	"strace": {
+		short: table(map[option][]byte{optFlag: []byte("CDFTVZcdfhiknqrtvwxyz"), optValue: []byte("EIOPSUXabeopsu")}),
+	},
+	"systemd-run": {
+		short: table(map[option][]byte{optFlag: []byte("GPSdqrt"), optValue: []byte("EHMpu")}),
+		long: table(map[option][]string{
+			optFlag:   {"collect", "no-ask-password", "no-block", "pipe", "pty", "quiet", "remain-after-exit", "same-dir", "scope", "send-sighup", "shell", "slice-inherit", "system", "user", "wait"},
+			optFolder: {"working-directory"},
+			optValue: {
+				"background", "description", "expand-environment", "gid", "host", "machine", "nice", "on-active", "on-boot", "on-calendar", "on-startup", "on-unit-active", "on-unit-inactive",
+				"path-property", "property", "service-type", "setenv", "slice", "socket-property", "timer-property", "uid", "unit",
+			},
+		}),
+	},
+	"toybox": {},
+	"unshare": {
+		short: table(map[option][]byte{optFlag: []byte("CTUcfimnpru"), optValue: []byte("GRSlw")}),
+		long: table(map[option][]string{
+			optFlag:   {"cgroup", "fork", "ipc", "keep-caps", "kill-child", "map-auto", "map-current-user", "map-root-user", "mount", "mount-proc", "net", "pid", "time", "user", "uts"},
+			optFolder: {"wd"},
+			optValue:  {"boottime", "load-interp", "map-group", "map-groups", "map-user", "map-users", "monotonic", "propagation", "root", "setgid", "setgroups", "setuid"},
+		}),
+	},
+	"watch": {
+		short: table(map[option][]byte{optFlag: []byte("Cbcdefgprtw"), optPasses: []byte("x"), optValue: []byte("nqs")}),
+		long: table(map[option][]string{
+			optFlag:   {"beep", "chgexit", "color", "differences", "errexit", "follow", "no-color", "no-rerun", "no-title", "no-wrap", "precise"},
+			optPasses: {"exec"},
+			optValue:  {"equexit", "interval", "shotsdir"},
+		}),
+		joins: true,
+	},
+	"xcrun": {
+		long: table(map[option][]string{
+			optFlag:   {"k", "kill-cache", "l", "log", "n", "no-cache", "r", "run", "v", "verbose"},
+			optLookup: {"f", "find"},
+			optValue:  {"sdk", "toolchain"},
+		}),
+		exact:  true,
+		dashed: true,
+	},
+	"sudo": {
+		short: table(map[option][]byte{optFlag: []byte("AbBEeHiKklnNPSsVv"), optValue: []byte("CRTUcgprtu"), optFolder: []byte("D")}),
+		long: table(map[option][]string{
+			optFlag:   {"askpass", "background", "bell", "edit", "help", "list", "login", "non-interactive", "preserve-env", "preserve-groups", "remove-timestamp", "reset-timestamp", "set-home", "shell", "stdin", "validate", "version"},
+			optFolder: {"chdir"},
+			optValue:  {"chroot", "close-from", "command-timeout", "group", "host", "login-class", "other-user", "prompt", "role", "type", "user"},
+		}),
+		assigns: true,
+		account: true,
+	},
+	"doas": {short: table(map[option][]byte{optFlag: []byte("Lns"), optValue: []byte("Cu")}), account: true},
+	"env": {
+		short: table(map[option][]byte{optFlag: []byte("0v"), optClear: []byte("i"), optValue: []byte("P"), optUnset: []byte("u"), optFolder: []byte("C"), optSplit: []byte("S")}),
+		long: table(map[option][]string{
+			optFlag:   {"block-signal", "debug", "default-signal", "ignore-signal", "list-signal-handling", "null"},
+			optClear:  {"ignore-environment"},
+			optUnset:  {"unset"},
+			optFolder: {"chdir"},
+			optSplit:  {"split-string"},
+		}),
+		assigns: true,
+		dash:    true,
+	},
+	"arch": {
+		long: table(map[option][]string{
+			optFlag:   {"32", "64", "arm64", "arm64e", "c", "h", "i386", "x86_64", "x86_64h"},
+			optAssign: {"e"},
+			optValue:  {"arch", "d"},
+		}),
+		exact:  true,
+		dashed: true,
+	},
+	"-":         {},
+	"noglob":    {},
+	"nocorrect": {},
+	"repeat":    {operands: 1},
+	"builtin":   {},
+	"command":   {short: table(map[option][]byte{optFlag: []byte("p"), optLookup: []byte("vV")})},
+	"exec":      {short: table(map[option][]byte{optFlag: []byte("l"), optClear: []byte("c"), optValue: []byte("a")})},
+	"nohup":     {},
+	"nice": {
+		short: table(map[option][]byte{optValue: []byte("n")}),
+		long:  table(map[option][]string{optValue: {"adjustment"}}),
+	},
+	"time": {
+		short: table(map[option][]byte{optFlag: []byte("ahlpqvV"), optValue: []byte("of")}),
+		long:  table(map[option][]string{optFlag: {"append", "portability", "quiet", "verbose"}, optValue: {"format", "output"}}),
+	},
+	"timeout": {
+		short:    table(map[option][]byte{optFlag: []byte("fpv"), optValue: []byte("ks")}),
+		long:     table(map[option][]string{optFlag: {"foreground", "preserve-status", "verbose"}, optValue: {"kill-after", "signal"}}),
+		operands: 1,
+	},
+	"uv": {
+		verb:  "run",
+		exact: true,
+		short: table(map[option][]byte{optFlag: []byte("Uqsv"), optValue: []byte("Ccfipw")}),
+		long: table(map[option][]string{
+			optFlag:   {"active", "all-extras", "all-groups", "all-packages", "exact", "frozen", "gui-script", "isolated", "locked", "managed-python", "no-config", "no-dev", "no-env-file", "no-project", "no-sync", "offline", "only-dev", "quiet", "refresh", "reinstall", "script", "upgrade", "verbose"},
+			optValue:  {"cache-dir", "color", "config-file", "default-index", "env-file", "extra", "find-links", "group", "index", "index-url", "no-extra", "no-group", "only-group", "package", "project", "python", "with", "with-editable", "with-requirements"},
+			optFolder: {"directory"},
+		}),
+	},
+	"poetry": {
+		verb:  "run",
+		exact: true,
+		short: table(map[option][]byte{optFlag: []byte("nqv"), optValue: []byte("P"), optFolder: []byte("C")}),
+		long: table(map[option][]string{
+			optFlag:   {"ansi", "no-ansi", "no-cache", "no-interaction", "no-plugins", "quiet", "verbose"},
+			optValue:  {"project"},
+			optFolder: {"directory"},
+		}),
+	},
+	"xargs": {
+		short: table(map[option][]byte{optFlag: []byte("0oprtx"), optAttached: []byte("eil"), optEach: []byte("n"), optValue: []byte("ELPRSads"), optReplace: []byte("IJ")}),
+		long: table(map[option][]string{
+			optFlag:    {"eof", "exit", "interactive", "max-lines", "no-run-if-empty", "null", "open-tty", "show-limits", "verbose"},
+			optReplace: {"replace"},
+			optEach:    {"max-args"},
+			optValue:   {"arg-file", "delimiter", "max-chars", "max-procs", "process-slot-var"},
+		}),
+	},
+}
