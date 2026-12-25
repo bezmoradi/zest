@@ -322,6 +322,71 @@ scenarios:
         expect:
           equal: { $.count: 0, $.unmatched: 0 }
 
+  - id: wl-02b-key-check-without-an-answer
+    name: on the welcome screen, a key check that the provider doesn't answer in time stores the key and says so, without speaking of a model list
+    steps:
+      - id: slow
+        do: anthropic.respond
+        as: slow
+        with:
+          route: models
+          answers:
+            - { json: { data: [], has_more: false, first_id: null, last_id: null }, delay: 12s }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-nokey, "w2b-${run.id}", "100", "30", "wl02b-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: providers
+        do: zest.run
+        with: { command: tmux-screen, args: ["w2b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["? Provider", "› Anthropic\n"] }
+      - id: keep-provider
+        do: zest.run
+        with: { command: tmux, args: [keys, "w2b-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-step
+        do: zest.run
+        with: { command: tmux-screen, args: ["w2b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "? API key" }
+      - id: type-key
+        do: zest.run
+        with: { command: tmux, args: [type, "w2b-${run.id}", "proctor-slow-key-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: [keys, "w2b-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: said
+        do: zest.run
+        with: { command: tmux-screen, args: ["w2b-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*! API key  stored in the key file, not checked\\n  Zest couldn't check it: the provider didn't answer in time\\n.*" }
+          excludes: { $.stdout_text: "model list" }
+      - id: stored
+        do: files.read
+        with: { root: state, path: "keys/wl02b-${run.id}/api-key" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: asked-once
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: models } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
   - id: wl-03-acp-setup-keeps
     name: zest acp setup opens the same welcome screen; with a key already set, Enter keeps it and Enter keeps the model, so it writes nothing and exits 0 saying setup is done
     steps:
