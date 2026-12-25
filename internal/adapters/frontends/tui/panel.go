@@ -142,6 +142,7 @@ type settingsPanel struct {
 	editing bool
 	direct  bool
 	typed   bool
+	use     string
 	kind    settingKind
 	title   string
 	note    string
@@ -199,7 +200,7 @@ func (m *model) listed(choices []settingChoice, value, what string) bool {
 	if pickOf(choices, value) >= 0 {
 		return true
 	}
-	m.refused = true
+	m.using = ""
 	names := make([]string, 0, len(choices))
 	for _, c := range choices {
 		if c.value != "" && !c.unusable {
@@ -678,7 +679,7 @@ func (m *model) applySettingScope(kind settingKind, value string, save bool) err
 func (m *model) askScope(kind settingKind, value string) {
 	alone := m.panel == nil
 	if alone {
-		m.panel = &settingsPanel{direct: true, editing: true, kind: kind}
+		m.panel = &settingsPanel{direct: true, editing: true, kind: kind, use: m.takeUse()}
 	}
 	p := m.panel
 	p.scope = &scopeQuestion{kind: kind, value: value, title: m.scopeTitle(kind, value), choices: p.choices, pick: p.pick, top: p.top, text: p.text, note: p.note, alone: alone}
@@ -723,7 +724,13 @@ func (m *model) scopeKey(stroke string) {
 	case "enter":
 		save := p.choices[p.pick].value == scopeDefault
 		m.scopeBack()
-		if err := m.applyScoped(q.kind, q.value, save); err != nil {
+		var err error
+		m.counted(p.use, func() {
+			if err = m.applyScoped(q.kind, q.value, save); err != nil {
+				m.using = ""
+			}
+		})
+		if err != nil {
 			if m.panel == nil {
 				m.commitFailure(err, "")
 				return

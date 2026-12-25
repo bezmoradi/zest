@@ -31,7 +31,10 @@ var reviewPickKeys = []string{
 	"Esc to go back",
 }
 
-type reviewDoneMsg struct{ end agentdomain.ReviewEnd }
+type reviewDoneMsg struct {
+	end agentdomain.ReviewEnd
+	use string
+}
 
 func (m *model) reviewCommand(text string) tea.Cmd {
 	focus, err := agentdomain.ReviewFocus(text)
@@ -46,8 +49,9 @@ func (m *model) reviewCommand(text string) tea.Cmd {
 	}
 	req := agentdomain.ReviewRequest{Focus: focus}
 	m.review = nil
+	use := m.takeUse()
 	return m.startWork(reviewLabel, func(ctx context.Context) tea.Msg {
-		return reviewDoneMsg{end: reviewer.Review(ctx, req)}
+		return reviewDoneMsg{end: reviewer.Review(ctx, req), use: use}
 	})
 }
 
@@ -55,7 +59,11 @@ func (m *model) onReviewProgress(p agentdomain.ReviewProgress) {
 	m.review = &p
 }
 
-func (m *model) onReviewDone(end agentdomain.ReviewEnd) tea.Cmd {
+func (m *model) onReviewDone(msg reviewDoneMsg) tea.Cmd {
+	end := msg.end
+	if end.Refused == "" {
+		m.countUse(msg.use)
+	}
 	cmd := m.onRunDone()
 	p := m.review
 	m.review, m.picking, m.picked = nil, false, 0

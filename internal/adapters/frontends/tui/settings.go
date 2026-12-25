@@ -211,6 +211,7 @@ func (m *model) reloadRow(label string, keys []string) []span {
 }
 
 func (m *model) commitFailure(err error, outcome string) {
+	m.using = ""
 	text := m.sanitize(err.Error())
 	var where string
 	if fe, ok := errors.AsType[*FileError](err); ok {

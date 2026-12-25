@@ -33,7 +33,6 @@ const (
 	undoClosed    = " (open it and run /undo again to take back what is in it)"
 	undoClosedAll = " (open them and run /undo again to take back what is in them)"
 	undoPassOver  = "What is listed under Not covered stays as it is. /undo yes passes over this task, so the next /undo offers the task before it."
-	undoNoPlan    = "run /undo first to see what it changes"
 	undoUsage     = "usage: /undo, /undo yes or /undo overwrite"
 	undoUnchanged = "nothing changed"
 	undoLeftovers = "couldn't clear what a stopped undo left: "
@@ -45,6 +44,8 @@ const (
 	progressFrom  = 500
 	progressEvery = 100 * time.Millisecond
 )
+
+var errNoUndoPlan = errors.New("run /undo first to see what it changes")
 
 var uncoveredReasons = []struct {
 	reason session.UncoveredReason
@@ -106,12 +107,14 @@ func (m *model) stopUndoWork() tea.Cmd {
 type undoPlannedMsg struct {
 	plan session.UndoPlan
 	err  error
+	use  string
 }
 
 type undoneMsg struct {
 	plan session.UndoPlan
 	rec  session.UndoRecord
 	err  error
+	use  string
 }
 
 type openedMsg struct {
@@ -145,10 +148,10 @@ func (m *model) undoCommand(args []string) tea.Cmd {
 
 func (m *model) planUndo() tea.Cmd {
 	m.undoPlan = nil
-	undoer, ctx := m.session.Undoer, m.parent
+	undoer, ctx, use := m.session.Undoer, m.parent, m.takeUse()
 	return m.startUndoing(hintUndoing, func() tea.Msg {
 		plan, err := undoer.PlanUndo(ctx)
-		return undoPlannedMsg{plan: plan, err: err}
+		return undoPlannedMsg{plan: plan, err: err, use: use}
 	})
 }
 
@@ -205,15 +208,17 @@ func (m *model) afterUndo() tea.Cmd {
 
 func (m *model) onUndoPlanned(msg undoPlannedMsg) tea.Cmd {
 	m.stopUndoing()
-	m.showUndoPlan(msg.plan, msg.err)
+	m.showUndoPlan(msg)
 	return m.wakeIfDue()
 }
 
-func (m *model) showUndoPlan(plan session.UndoPlan, err error) {
-	if err != nil {
-		m.commitWrapped(span{"  ", m.th.plain}, m.sanitize(err.Error()), m.th.muted)
+func (m *model) showUndoPlan(msg undoPlannedMsg) {
+	if msg.err != nil {
+		m.commitNothingToDo(msg.err)
 		return
 	}
+	m.countUse(msg.use)
+	plan := msg.plan
 	m.undoPlan = &plan
 	a := plan.Target
 	head := []reportRow{
@@ -321,10 +326,10 @@ func (m *model) applyUndo(overwrite bool) tea.Cmd {
 	plan := m.undoPlan
 	m.undoPlan = nil
 	if plan == nil {
-		m.commitInfo([]span{{undoNoPlan, m.th.muted}})
+		m.commitNothingToDo(errNoUndoPlan)
 		return nil
 	}
-	undoer, shown := m.session.Undoer, *plan
+	undoer, shown, use := m.session.Undoer, *plan, m.takeUse()
 	progress := make(chan undoProgressMsg, 1)
 	var told time.Time
 	tell := func(done, total int) {
@@ -340,7 +345,7 @@ func (m *model) applyUndo(overwrite bool) tea.Cmd {
 	work := m.startPuttingBack(hintPutting, func(ctx context.Context) tea.Msg {
 		defer close(progress)
 		rec, err := undoer.Undo(ctx, shown, overwrite, tell)
-		return undoneMsg{plan: shown, rec: rec, err: err}
+		return undoneMsg{plan: shown, rec: rec, err: err, use: use}
 	})
 	m.stopUndo = m.putting.stop
 	return tea.Batch(work, waitUndoProgress(progress))
@@ -358,7 +363,7 @@ func (m *model) onUndone(msg undoneMsg) tea.Cmd {
 		m.commitWrapped(span{"  ", m.th.plain}, msg.err.Error(), m.th.warning)
 		return m.afterUndo()
 	}
-	m.showUndone(msg.plan.Target, msg.rec, msg.err)
+	m.counted(msg.use, func() { m.showUndone(msg.plan.Target, msg.rec, msg.err) })
 	return m.afterUndo()
 }
 

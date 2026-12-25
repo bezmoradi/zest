@@ -39,11 +39,12 @@ type openingSession struct {
 	waiting  string
 	fork     *forkOpening
 	then     string
+	use      string
 }
 
 func (m *model) openSession(purpose openPurpose, target string, open func(context.Context) (Session, error)) tea.Cmd {
 	ctx, cancel := context.WithCancel(m.parent)
-	o := &openingSession{purpose: purpose, target: target, cancel: cancel, done: make(chan struct{}), started: time.Now()}
+	o := &openingSession{purpose: purpose, target: target, cancel: cancel, done: make(chan struct{}), started: time.Now(), use: m.takeUse()}
 	m.opening = o
 	m.frameGen++
 	work := func() tea.Msg {
@@ -120,6 +121,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 		}
 		return tea.Batch(failed, m.wakeIfDue())
 	}
+	m.countUse(o.use)
 	m.resume = ""
 	old := m.session
 	m.session, m.forkedFrom = msg.session, ""
@@ -298,6 +300,7 @@ func closeSession(s Session) error {
 }
 
 func (m *model) commitError(text string) {
+	m.using = ""
 	m.commit(func() string {
 		return strings.Join(problemRows(m.th, text, m.width), "\n")
 	})

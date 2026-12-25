@@ -14,14 +14,15 @@ type modelFoundMsg struct {
 	id       string
 	found    bool
 	err      error
+	use      string
 }
 
 func (m *model) findModel(id string) tea.Cmd {
 	m.commitInfo([]span{{fmt.Sprintf("looking for %s in %s's model list", m.reveal(id), m.providerLabel(m.cfg.Provider)), m.th.muted}})
-	find, ctx, provider := m.cfg.FindModel, m.parent, m.cfg.Provider
+	find, ctx, provider, use := m.cfg.FindModel, m.parent, m.cfg.Provider, m.takeUse()
 	return func() tea.Msg {
 		found, err := find(ctx, id)
-		return modelFoundMsg{provider: provider, id: id, found: found, err: err}
+		return modelFoundMsg{provider: provider, id: id, found: found, err: err, use: use}
 	}
 }
 
@@ -35,7 +36,7 @@ func (m *model) onModelFound(msg modelFoundMsg) {
 	case msg.provider != m.cfg.Provider || m.run != nil || m.panel != nil:
 		m.commitWarning(fmt.Sprintf("%s is there, but you went on before it was found, so %s; type /model %s again to use it", m.reveal(msg.id), stays, m.reveal(msg.id)))
 	default:
-		m.chooseModel(msg.id)
+		m.counted(msg.use, func() { m.chooseModel(msg.id) })
 	}
 }
 
