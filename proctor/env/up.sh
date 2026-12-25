@@ -41,13 +41,19 @@ for tool in curl proctor-sim; do
 done
 [ -z "$missing" ] || fail "these aren't on PATH:$missing"
 [ -f "$shared/wasm/filter.wasm" ] || fail "$shared/wasm has no WebAssembly test modules; prepare.sh builds them"
-for program in zest zest-jsonl-check zest-mcp-fake zest-acp-client zest-split-proxy zest-tls-echo zest-login-fake; do
+programs=$("$here/programs.sh" names)
+for program in $programs; do
 	[ -x "$shared/bin/$program" ] || fail "$shared/bin has no $program build; prepare.sh builds it"
 done
 
 printf 'loopback\n' >"$home/topology"
 mkdir -p "$home/bin" "$home/run/home" "$home/run/zest-home" "$home/run/project" "$home/run/hostile" "$home/run/schemas" "$home/run/docs" "$home/run/bin"
-cp "$shared/bin/zest" "$shared/bin/zest-jsonl-check" "$shared/bin/zest-mcp-fake" "$shared/bin/zest-acp-client" "$shared/bin/zest-split-proxy" "$shared/bin/zest-tls-echo" "$shared/bin/zest-login-fake" "$home/bin/"
+program_bindings=
+for program in $programs; do
+	cp "$shared/bin/$program" "$home/bin/"
+	program_bindings="$program_bindings
+  $program: { path: $(q "$home/bin/$program") }"
+done
 if [ -n "${ZEST_SLOW_GIT:-}" ]; then
 	real_git=$(command -v git) || fail "git isn't on PATH"
 	printf '%s\n' '#!/bin/sh' 'for word in "$@"; do' '	[ "$word" != add ] || sleep 1.5' 'done' "exec \"$real_git\" \"\$@\"" >"$home/bin/git"
@@ -98,40 +104,32 @@ otel_port=$((port + 2))
 otel="http://127.0.0.1:$otel_port"
 start_sim "the OpenTelemetry receiver" otel-sim "$otel/__proctor/stats" otel --addr "127.0.0.1:$otel_port"
 
-values="ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), GOOGLE_GEMINI_BASE_URL: $(q "$endpoint"), ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest")"
-main_suite_bindings=
-if [ -z "${ZEST_MACOS_SUITE:-}" ]; then
-	values="$values, HTTPS_PROXY: $(q "$endpoint"), HTTP_PROXY: $(q "$endpoint"), NO_PROXY: 127.0.0.1"
-	main_suite_bindings="  telemetry:
-    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), GOOGLE_GEMINI_BASE_URL: $(q "$endpoint"), ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest"), OTEL_EXPORTER_OTLP_ENDPOINT: $(q "$otel") }
-  gemini:
-    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), GOOGLE_GEMINI_BASE_URL: $(q "$endpoint") }
-  services:
-    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), GOOGLE_GEMINI_BASE_URL: $(q "$endpoint") }
-  logins:
-    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), GOOGLE_GEMINI_BASE_URL: $(q "$endpoint") }
-  releases:
-    values: { ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), GOOGLE_GEMINI_BASE_URL: $(q "$endpoint"), ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest") }
-  github: { endpoint: $(q "$releases") }
-  otel: { endpoint: $(q "$otel") }"
+api="ANTHROPIC_BASE_URL: $(q "$endpoint"), OPENAI_BASE_URL: $(q "$endpoint/v1"), GOOGLE_GEMINI_BASE_URL: $(q "$endpoint")"
+api_and_releases="$api, ZEST_RELEASES_URL: $(q "$releases/repos/bezmoradi/zest/releases/latest")"
+driver() {
+	printf '  %s:\n    values: { %s }\n' "$1" "$2"
+}
+if [ -n "${ZEST_MACOS_SUITE:-}" ]; then
+	drivers=$(driver zest "$api_and_releases")
+else
+	drivers=$(
+		driver zest "$api_and_releases, HTTPS_PROXY: $(q "$endpoint"), HTTP_PROXY: $(q "$endpoint"), NO_PROXY: 127.0.0.1"
+		driver telemetry "$api_and_releases, OTEL_EXPORTER_OTLP_ENDPOINT: $(q "$otel")"
+		driver releases "$api_and_releases"
+		for api_driver in gemini services logins; do
+			driver "$api_driver" "$api"
+		done
+		printf '  github: { endpoint: %s }\n  otel: { endpoint: %s }\n' "$(q "$releases")" "$(q "$otel")"
+	)
 fi
 cat >"$home/binding.yaml.part" <<YAML
 environment: $(q "$name")
 drivers:
-  zest:
-    values: { $values }
+$drivers
   anthropic: { endpoint: $(q "$endpoint") }
-$main_suite_bindings
   files:
     roots: { project: $(q "$home/run/project"), state: $(q "$home/run/zest-home"), hostile: $(q "$home/run/hostile") }
-programs:
-  zest: { path: $(q "$home/bin/zest") }
-  zest-jsonl-check: { path: $(q "$home/bin/zest-jsonl-check") }
-  zest-mcp-fake: { path: $(q "$home/bin/zest-mcp-fake") }
-  zest-acp-client: { path: $(q "$home/bin/zest-acp-client") }
-  zest-split-proxy: { path: $(q "$home/bin/zest-split-proxy") }
-  zest-tls-echo: { path: $(q "$home/bin/zest-tls-echo") }
-  zest-login-fake: { path: $(q "$home/bin/zest-login-fake") }
+programs:$program_bindings
 YAML
 mv -f "$home/binding.yaml.part" "$home/binding.yaml"
 echo "up: $("$home/bin/zest" version) on loopback, the Anthropic simulator at $endpoint"
