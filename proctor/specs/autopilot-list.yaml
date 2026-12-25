@@ -7740,3 +7740,64 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exists: true }
+
+  - id: r11r-07-other-ways-to-push
+    name: "under --autopilot git send-pack, git subtree push and git lfs push ask as git push does, also with options before the word push and with a word Zest can't read in its place, while the other commands of git subtree and git lfs run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/r11r07-${run.id}/proj/a.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; no-such/git send-pack origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; no-such/git subtree push --prefix=x origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; no-such/git subtree --prefix=x push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; no-such/git -C . subtree -P x push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; no-such/git lfs push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; no-such/git lfs $VERB" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/git subtree pull --prefix=x origin main 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/git subtree add --prefix x origin main 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/git subtree split -P push 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/git lfs pull 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/git lfs track \"$PATTERN\" 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/git lfs 2> /dev/null || true" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["r11r07-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[6].is_error"
+            - "$.entries[1].body.messages[2].content[7].is_error"
+            - "$.entries[1].body.messages[2].content[8].is_error"
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: git send-pack always asks"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: git subtree push always asks"
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: git subtree push always asks"
+            "$.entries[1].body.messages[2].content[3].content": "autopilot asks: git subtree push always asks"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: git lfs push always asks"
+            "$.entries[1].body.messages[2].content[5].content": "autopilot asks: a git word Zest can't read: $VERB"
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "r11r07-${run.id}/proj/a.txt" }
+        expect: { equal: { $.exists: true, $.text: "kept\n" } }

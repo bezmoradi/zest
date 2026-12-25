@@ -61,6 +61,9 @@ func foldedProgram(words []string) (string, []string) {
 	case "git":
 		_, at := gitOwnOptions(rest)
 		rest = rest[at:]
+		if len(rest) > 0 && slices.Contains(gitGroups, rest[0]) {
+			rest = withVerbFirst(rest)
+		}
 	case zestProgram:
 		rest = zestSubcommand(rest)
 	}

@@ -793,7 +793,7 @@ scenarios:
           equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [\n]\ndeny = [\n]\nask = [\n]\n" }
 
   - id: pm-08-ui-permissions-rows
-    name: in the UI at 80 columns, /permissions names su and zest extension among the built-in ask entries, lists the session row after the MCP tools as commands.md orders them, and ends with one autopilot row that says where the list of what autopilot still asks for is, not with that list
+    name: in the UI at 80 columns, /permissions names su, the four ways to push with git and zest extension among the built-in ask entries, lists the session row after the MCP tools as commands.md orders them, and ends with one autopilot row that says where the list of what autopilot still asks for is, not with that list
     steps:
       - id: server
         do: zest.start
@@ -828,7 +828,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "su * · from built-in" }
           matches:
-            $.stdout_text: '(?s).*\n *ask +git push \* · from built-in *\n *ask +zest extension \* · from built-in *\n *\n *mcp +none *\n *\n *extension +none *\n *\n *session +none *\n *\n *autopilot +still asks for what is on this list:\s+https://github\.com/bezmoradi/zest/blob/v[0-9.]+/docs/reference/[a-z\s]+\.md#autopilot *\n *Add\s+or\s+remove\s+a\s+rule\s+in\s+the\s+panel\s+below\s+or\s+with\s+zest\s+permissions\s+add\s+and\s+remove;\s+a\s+change\s+made\s+to\s+the\s+config\s+file\s+by\s+hand\s+applies\s+after\s+/reload\. *\n.*'
+            $.stdout_text: '(?s).*\n *ask +git push \* · from built-in *\n *ask +git send-pack \* · from built-in *\n *ask +git subtree push \* · from built-in *\n *ask +git lfs push \* · from built-in *\n *ask +zest extension \* · from built-in *\n *\n *mcp +none *\n *\n *extension +none *\n *\n *session +none *\n *\n *autopilot +still asks for what is on this list:\s+https://github\.com/bezmoradi/zest/blob/v[0-9.]+/docs/reference/[a-z\s]+\.md#autopilot *\n *Add\s+or\s+remove\s+a\s+rule\s+in\s+the\s+panel\s+below\s+or\s+with\s+zest\s+permissions\s+add\s+and\s+remove;\s+a\s+change\s+made\s+to\s+the\s+config\s+file\s+by\s+hand\s+applies\s+after\s+/reload\. *\n.*'
           excludes: { $.stdout_text: ["always asks", "it deletes outside the project", "prefix = ["] }
 
   - id: pm-09-ui-home-root-status

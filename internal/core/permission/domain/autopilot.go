@@ -66,7 +66,7 @@ const (
 
 var HoldNesting = autopilotAsks + "it has " + DenyNestingDetail
 
-var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("su"), PrefixEntry("git", "push"), PrefixEntry(zestProgram, "extension")}
+var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("su"), PrefixEntry("git", "push"), PrefixEntry("git", "send-pack"), PrefixEntry("git", "subtree", "push"), PrefixEntry("git", "lfs", "push"), PrefixEntry(zestProgram, "extension")}
 
 var (
 	tempFolders         = []string{"/tmp", "/private/tmp"}
@@ -606,6 +606,10 @@ func (s Spot) gitHold(args []string, call Call) string {
 		}
 	case "push":
 		return HoldOn(HoldGitPush, subject)
+	case "lfs", "subtree":
+		if verb := wordAt(given.operands, 0); Unread(verb) {
+			return unread(verb)
+		}
 	case "reset":
 		if given.has("--hard") {
 			return HoldOn(HoldGitReset, subject)

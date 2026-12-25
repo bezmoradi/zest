@@ -27,6 +27,7 @@ type gitWords struct {
 const gitNegation = "--no-"
 
 var (
+	gitGroups    = []string{"lfs", "subtree"}
 	gitOwnValues = []string{"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--list-cmds", "--attr-source"}
 	gitSyntaxes  = map[string]gitSyntax{
 		"apply":        {values: "Cp", long: []string{"--build-fake-ancestor", gitFolderOption, "--exclude", "--include", "--whitespace"}},
@@ -41,6 +42,7 @@ var (
 		"rebase":       {values: "CXsx", attached: "Sr", long: []string{"--exec", "--onto", "--strategy", "--strategy-option", "--whitespace"}},
 		"restore":      {values: "s", long: []string{"--conflict", "--source"}},
 		"submodule":    {values: "b", long: []string{"--branch", "--depth", "--name", "--ref-format", "--reference"}},
+		"subtree":      {values: "Pbm", long: []string{"--annotate", "--branch", "--message", "--onto", "--prefix"}},
 		"switch":       {values: "cC", long: []string{"--conflict", "--create", "--force-create", "--orphan"}},
 		"worktree":     {values: "bB", long: []string{"--reason"}},
 	}
@@ -137,6 +139,20 @@ func (s gitSyntax) read(word string) (found []gitOption, awaits bool) {
 		found = append(found, option)
 	}
 	return found, false
+}
+
+func withVerbFirst(words []string) []string {
+	syntax := gitSyntaxes[words[0]]
+	for i := 1; i < len(words); i++ {
+		text, option := optionWord(words[i], syntax)
+		if !option {
+			return slices.Concat(words[:1], words[i:])
+		}
+		if _, awaits := syntax.read(text); awaits {
+			i++
+		}
+	}
+	return words
 }
 
 func (o gitOption) is(names ...string) bool {
