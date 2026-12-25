@@ -14,8 +14,9 @@ Guides say how to do a task; reference pages list every option for lookup.
 ## Reference
 
 - [Commands](reference/commands.md): every command, flag, slash command, approval key, exit code and environment variable.
+- [Autopilot](reference/autopilot.md): what autopilot asks about and what it runs, command by command.
 - [The config file](reference/config.md): every key in `config.toml`, strict loading, `zest config`, and the allowlist with its caveats.
-- [Where Zest keeps its files](reference/files.md): the config and state folders, their modes, what a session holds and how long it is kept.
+- [Where Zest keeps its files](reference/files.md): the config and state folders, their modes, what a session holds and how long it is kept, and which instruction files Zest reads.
 - [The API key](reference/keys.md): each provider's key file and variable, the system keychain, `key_source`, and `zest key`.
 - [Container isolation](reference/isolation.md): what `--isolate` needs, what each command gets, the image, and what isolation doesn't cover.
 - [Command tools](reference/command-tools.md): tools you define in your config, with a description, named inputs and a command that runs without a shell after approval.

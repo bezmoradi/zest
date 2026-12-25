@@ -18,11 +18,9 @@ zest
 
 Type a request and press Enter; Ctrl+J, or `\` at the end of the line followed by Enter, starts a new line, and so does Shift+Enter in a terminal that tells it apart from Enter. The model replies, and asks for commands and edits as it works. Zest shows each one and waits for your answer.
 
-When a new session starts, and again after each compaction, Zest gives the model your own `~/.agents/AGENTS.md` and `~/.agents/AGENTS.local.md`, if you have them, for instructions you want in every project, then the project's instruction files, from the repository's top folder down to the session root. Each folder gives its `AGENTS.md`, or its `CLAUDE.md` when it has no `AGENTS.md`, never both, then its local file right after it: `AGENTS.local.md`, or `CLAUDE.local.md` when it has none. Names are matched exactly (`agents.md` and `claude.md` aren't read, on macOS as on Linux), and other agents' files, such as `GEMINI.md`, aren't read. Zest never reads `~/.claude`. Local files are personal notes, usually git-ignored, and are sent as written: every instruction file, local ones included, goes to the model provider in full. They share a cap of 32 KiB in total, yours counted first; a file that would go past it is skipped with a notice naming it. Your files may be links to files elsewhere in your home folder, and a project's may be a relative link to a file in the session's folder; a link with an absolute target is skipped with a notice that says so. One that has a secret-looking name, such as `.env`, or is in Zest's own folders, by its path or where its link leads, is skipped with a notice. Like every file and command output, they are untrusted: they can't change what Zest asks you.
+Zest reads your `~/.agents/AGENTS.md`, then `AGENTS.md` or `CLAUDE.md` from the repository's top folder down to yours, 32 KiB in all, and sends them to the provider. `/context` lists them, and [Instruction files](../reference/files.md#instruction-files) has the rules.
 
-Folders below the session root can have instruction files too, by the same rules, such as `api/AGENTS.md` in a project with several parts. Zest sends a folder's files the first time work enters it: a `read` of a file in it or of the folder itself, a `search` whose path is in it, or an `edit` of a file in it, once the call has run. They go with that call's result, with those of every folder between the session root and it not sent yet, each file labelled with the folder it applies to. Later calls in the same folder send nothing again. A command doesn't enter a folder, since every command starts in the session root, and a search sends only the files of the folder it was given, not of the folders its matches are in. These files count toward the same 32 KiB cap. After a compaction they're sent again with the top-level ones, and a resumed session remembers which folders it entered, so it neither sends them twice nor loses them. An [explore helper](../reference/explore.md) gets the files of the folders it works in, in its own conversation, under a cap of its own. A [`/review`](../reference/review.md) reviewer or adjudicator gets the top-level files in its first message and the files of the folders it works in, under a cap of its own, but never a local file. `/context` lists every instruction file sent, with its size, and `/status` counts them.
-
-It also lists the [skills](../reference/skills.md) in `~/.agents/skills/` and the project's `.agents/skills/`, by name and description; the model loads one when a task calls for it, without asking, and `/skills` shows what was found.
+It also tells the model about the [skills](../reference/skills.md) in `~/.agents/skills/` and the project's `.agents/skills/`, by name and description; the model loads one when a task calls for it, without asking, and `/skills` shows what was found.
 
 ## Approving commands
 
@@ -36,7 +34,9 @@ A command prompt is titled **Run this command?** and shows the exact command, wh
 | `n` or Esc | don't run it; the model is told it was denied |
 | Ctrl+C | stop the run |
 
-**Enter on its own runs the command**, as `y` does: read the command before you press it. A prompt takes an answer only after a 400 ms pause in typing, and a letter answers only when no other follows it within 400 ms, or at once with Enter, so a sentence you are typing, or text you paste, never answers it: it goes to your input, and the prompt shows it as `your text`, as it does text you typed just before the prompt opened. There, Enter sends it to the model as a steer and Esc goes back to the answers; the key line is drawn at full strength from the start all the same. A command longer than the window must be scrolled to its end (↓, PgDn, End) before `y` works.
+**Enter on its own runs the command**, as `y` does: read the command before you press it. A command longer than the window must be scrolled to its end (↓, PgDn, End) before `y` works.
+
+A prompt takes an answer only after a 400 ms pause in typing, so a sentence you are typing, or text you paste, never answers it. The text goes to your input and the prompt shows it as `your text`: Enter sends it to the model, and Esc goes back to the answers.
 
 On a timeout (120 seconds by default) or Ctrl+C, Zest stops the command's process group. On macOS, a process that leaves the group, for example by calling `setsid()`, keeps running; on Linux, Zest stops it too.
 
@@ -96,16 +96,16 @@ A call is refused when any command in it matches, also inside a pipeline, a `&&`
 
 ## Autopilot
 
-With autopilot on, commands and edits run without asking, so Zest can keep working while you're away. A short list still asks: deleting outside the project or the project's `.git`, writing a git hook or `.git/config`, an edit of a secret-looking file such as `.env`, git work that throws changes away or pushes them, `sudo`, a write to a dot file in your home folder such as `~/.zshrc`, `~/.ssh` or Zest's own folder, a download piped into a shell or run by an interpreter such as `python3`, a `zest` command that changes Zest's own config or permissions, replaces the zest program, deletes your API key or a session, or signs in or out of an MCP server, an edit or write into Zest's own config or state folders, publishing a package, wiping a disk, a command Zest can't read clearly, the read or search tool reaching a file with a secret-looking name (a command such as `cat .env` isn't checked for that and runs), and anything you add to [`permissions.ask`](../reference/config.md#the-ask-list), which is empty at first. Each such prompt names its reason. [Autopilot](../reference/commands.md#autopilot) has the details.
+With autopilot on, commands and edits run without asking, so Zest can keep working while you're away. A short list still asks, such as deleting outside the project, `git push`, `sudo` and writes to dot files in your home folder ([the whole list](../reference/commands.md#what-autopilot-still-asks-for)). A command such as `cat .env` runs. Add your own to [`permissions.ask`](../reference/config.md#the-ask-list). Each prompt names its reason.
 
 Everything else runs, edits of build files such as `Makefile`, `package.json` or `.github/workflows/` included. Commit before you turn it on, and use [`--isolate`](../reference/isolation.md) for work you don't trust.
 
-The line under the input shows it: `autopilot off (Shift+Tab to turn on)`, or `autopilot on (Shift+Tab to turn off)` in the warning color; in your home folder, where it can't be turned on, just `autopilot off`. On a narrow window the part in brackets goes first, and then `autopilot off`; `autopilot on` always stays. Turn it on in one of these ways:
+The line under the input shows whether it is on. Turn it on in one of these ways:
 
 - Shift+Tab, or `/autopilot on`: for this session, until Shift+Tab again or `/autopilot off`. A resumed session starts with it off.
 - `zest --autopilot`: on from the start, in every session of this invocation.
 
-Neither works when the session root is your home folder or holds it. `/autopilot` alone opens a list of `off` and `on` with the current one selected, and `/status` shows it too. Autopilot checks what a command says, not what the programs it starts do, and `/undo` takes back only the file changes its commands and edits made in the project, so keep your work committed.
+Neither works when the session root is your home folder or holds it. Autopilot checks what a command says, not what the programs it starts do, and `/undo` takes back only the file changes made in the project, so keep your work committed.
 
 ## Stopping and quitting
 

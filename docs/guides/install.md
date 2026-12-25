@@ -9,12 +9,12 @@ The script:
 - runs on Linux and macOS, amd64 and arm64, and stops with one line on anything else. On Windows, run it inside WSL 2: there is no native Windows build;
 - needs `curl`, `tar`, and `sha256sum` or `shasum`, and stops with one line when one is missing;
 - downloads the release's archive for your platform (the arm64 one on a Mac with Apple silicon, also from a terminal that runs under Rosetta), checks it against the SHA-256 written into the script and against the archive's own `SHA256SUMS`, and checks that its `zest version` prints the release's version;
-- installs `zest` into `~/.local/bin` without sudo, and prints the `export PATH=...` line to add to your shell's profile if that folder isn't on your `PATH`, as on a new Mac;
+- installs `zest` into `~/.local/bin` without sudo;
 - changes nothing in the install folder when a download or check fails.
 
 Zest runs the model's commands with `bash`. The script prints a note when `bash` isn't on your `PATH`; install it before you use Zest.
 
-If the script printed an `export PATH=...` line, add that line to the end of your shell's profile: `~/.zshrc` for zsh, the default on macOS, or `~/.bashrc` for bash, the default on most Linux systems. Then open a new terminal, or run the line in this one, and check that Zest runs:
+When `~/.local/bin` isn't on your `PATH`, as on a new Mac, the script prints an `export PATH=...` line. Add that line to the end of your shell's profile: `~/.zshrc` for zsh, the default on macOS, or `~/.bashrc` for bash, the default on most Linux systems. Then open a new terminal, or run the line in this one, and check that Zest runs:
 
 ```sh
 zest version
@@ -60,7 +60,7 @@ Use the newest tag that `git tag` lists. `make build` writes `./zest`; copy it t
 
 ## Store the API key
 
-Zest needs an API key for its provider: Anthropic's by default, or OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)). The first time you run `zest` with no key, its welcome screen asks for the provider, Anthropic or OpenAI, then for its key, which it hides behind `********` and a count of its characters, and stores it in the key file, then lets you pick the default model; `/settings` in a session changes these and every other setting, and asks for the other provider's key when you switch to it and it has none. To store only the key, use Zest's key file:
+Zest needs an API key for its provider: Anthropic's by default, or OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)). The first time you run `zest` with no key, its [welcome screen](../reference/commands.md#the-welcome-screen) asks for the provider, its key and the default model. `/settings` in a session changes these later. To store only the key:
 
 ```sh
 zest key set
@@ -91,7 +91,7 @@ cd ~/projects/my-app
 zest
 ```
 
-With no API key yet, Zest first opens the [welcome screen](../reference/commands.md#the-welcome-screen): pick the provider, paste its key, pick the default model, and the session opens. At the top of the session, Zest shows these notices, each only when it applies:
+With no API key yet, Zest first opens the welcome screen, then the session. At the top of the session, Zest shows these notices, each only when it applies:
 
 - once per state folder, a notice on what Zest can do with your permissions (see [The security model](../security.md)); `zest --print` writes it on stderr instead;
 - once per state folder, when the key comes from `ANTHROPIC_API_KEY` rather than the key file, that it uses the variable, and that `zest key set` stores the key in the key file;

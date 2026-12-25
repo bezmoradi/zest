@@ -31,6 +31,13 @@ api_key_env = "ANTHROPIC_API_KEY"
 
 **Any program running as you can read the key file**: an editor plugin, a script, and every command Zest runs on your machine, whether you approved it, autopilot let it through, or the allowlist did. Zest keeps the key out of the environment of the commands it runs, but it can't hide a file in your own home folder from them. A key in an environment variable is no safer from them: Zest's own process still holds the variable, and a command running as you can read a process's environment, such as through `/proc/<pid>/environ` on Linux. `--isolate` doesn't mount your home folder, and refuses to start in a folder that is or holds your home folder or Zest's config folder, so a command it isolates can't read the file.
 
+Zest refuses the key file, with a message naming the problem, when:
+
+- other users can read or change it (any group or other permission bit, such as mode `0644`): run `chmod 600` on it, or `zest key set` to write a new one;
+- another user owns it;
+- it is a symbolic link, a folder or another kind of non-regular file;
+- it is larger than 4096 bytes, or what it holds, trimmed of surrounding spaces and line breaks, is empty or contains spaces or control characters.
+
 ## The system keychain
 
 With `key_source = "keychain"`, the key lives in the system keychain instead of a file: on macOS the login keychain, on Linux the Secret Service on the D-Bus session bus (GNOME Keyring, KWallet or another). `zest key set` and the welcome screen store it there (`Stored the API key in the system keychain (service "zest", account "anthropic").`), `zest key rm` deletes the entry, and `zest key status` and `zest config show` name the entry, never the key. On macOS Zest hands the key to `/usr/bin/security` on its standard input, never as an argument, so it stays out of the process list.
@@ -42,13 +49,6 @@ What the keychain does and doesn't protect:
 - The key isn't in a file another program can copy from your home folder or a backup, and a locked keychain keeps it from anyone without your login password.
 - It doesn't hide the key from programs running as you while the keychain is unlocked. On macOS the entry is made by `security`, so any program running as you can read it with `security find-generic-password -s zest -a anthropic -w`, without a prompt, including a command Zest runs. On Linux any program in your session can ask the Secret Service for it, and the key crosses D-Bus unencrypted inside your session.
 - Zest reads the entry again for each request, so a key changed with `zest key set` reaches a running session at its next request.
-
-Zest refuses the key file, with a message naming the problem, when:
-
-- other users can read or change it (any group or other permission bit, such as mode `0644`): run `chmod 600` on it, or `zest key set` to write a new one;
-- another user owns it;
-- it is a symbolic link, a folder or another kind of non-regular file;
-- it is larger than 4096 bytes, or what it holds, trimmed of surrounding spaces and line breaks, is empty or contains spaces or control characters.
 
 ## `zest key`
 
@@ -66,8 +66,31 @@ zest key rm       delete the provider's key file or keychain entry
 
 - Commands Zest runs never get a provider's key variable in their environment: not `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and not a variable `api_key_env` names in any `[provider.*]` table, whichever provider is in use and whichever source the key came from.
 - Zest never writes the key to its logs, journals, errors or output itself.
-- When a tool reads a file or runs a command whose output holds a key Zest knows (the key in its key file for either provider, the key in the system keychain for each provider whose `key_source` is `"keychain"`, or the value of a key variable: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and one `api_key_env` names in any `[provider.*]` table, whichever provider is in use), Zest replaces each copy with `[Zest's API key, hidden]` before the model, the screen or the session journal gets the result. A command's output, a background command's and a hook's included, is checked as it arrives, before Zest cuts a long output or saves its full copy, so a key that would straddle the cut is hidden whole and the saved copy holds the placeholder too. The same goes for a file the read tool reads, before a long line is cut; a file the search tool searches, before it matches the pattern and cuts a long line, so a search for the key finds nothing; and an MCP tool's reply, before a long reply is cut or saved in full. The same goes for what you send: a message, a steered or queued one, a prompt given to `zest` or `--print`, the focus of `/review` or `/compact`, an instruction file, a skill's text, the change `/review` reads and an attached image's file name; Zest says whether it hid a key in your message or in the skill's text. In what you send, Zest hides only a value of 16 characters or more, so a placeholder such as `ollama`, set for a local gateway, never rewrites that word in your prompt; in a tool's result it hides a value of any length, except in Zest's own words about a call it refused or didn't run, where only 16 characters or more count. A key that appears in some other form, such as split across lines, encoded, or with another control character or an invisible one between its letters, isn't found: that character stays visible or in place there, so the key is never joined again. One that terminal escapes, sequences that begin with the ESC character, split is found, also where a long text is cut and in the saved full copy, while the key and its escapes together take at most 16 KiB. Zest then also hides a key inside which it would show an escape it can't finish as a visible `\u001b`.
-- A model's reply that Zest discards, such as a refusal or a `/compact` that came back without a summary, is saved with every key Zest knows hidden, also one written with JSON escapes or split over two pieces of text, and so are the reason of a refusal and the text of an API error, on the screen and in the logs too. An answer that isn't in the API's format is checked before Zest cuts it for the error, and so are a `build_diff` and an extension's error, also for a key with a terminal escape in it, so no part of a key is left where the cut falls. A skill's file is checked before it is cut too. Zest goes by every key it has read by then: those it found when it started, and one it read or you typed later, such as in `/settings`. Here too Zest hides only a value of 16 characters or more. A key in the query or URL of a web search or page read is hidden wherever Zest shows that line: on the screen, on stderr, in JSON Lines and in an editor, also when the session is opened again. The session file of a reply Zest keeps still holds it, there and in the reply's text: such a reply is saved and sent back as it came, since the provider can refuse a conversation whose earlier replies changed.
-- A key in what the model writes, such as a command, an edit, an MCP tool's arguments or its answer, is hidden wherever Zest shows it: on the screen, in the question before a call, on `--print`'s stderr and stdout, in JSON Lines, in an editor, in an [export](commands.md#in-the-session) and in a [`--trace`](trace.md) file or telemetry. The call itself runs as the model wrote it. While an answer streams, Zest holds back a piece that could be the start of a key until the next piece shows whether it is. Here too Zest hides only a value of 16 characters or more.
-- What else an MCP server sends is checked for the keys too: its tools' names, descriptions and input schemas, its errors, the last line of its error output in a notice or in `zest mcp list`, and its messages and error output in a [`--trace`](trace.md) file. A tool whose name holds a key is left out, with a notice. Here too Zest hides only a value of 16 characters or more.
-- Zest sends the key only to the current provider's endpoint: with every model request, with the model-list request `zest config check` makes to check `model.id` (see [config.md](config.md)), and with the model-list request the welcome screen makes to check a key you paste. A key you type in `/settings` for the provider you switch to goes, in that same check, only to that provider's endpoint.
+
+### Where Zest hides the key
+
+In what follows Zest hides only a value of 16 characters or more, so a placeholder such as `ollama`, set for a local gateway, never rewrites that word in your prompt. A tool's result is the exception: there it hides a value of any length, except in Zest's own words about a call it refused or didn't run.
+
+The keys it looks for are the key in the key file of either provider, the key in the system keychain for each provider whose `key_source` is `"keychain"`, and the value of a key variable: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and one `api_key_env` names in any `[provider.*]` table, whichever provider is in use. A key you type later, such as in `/settings`, counts from then on.
+
+- **A tool's result.** Zest replaces each copy with `[Zest's API key, hidden]` before the model, the screen or the session journal gets the result. It looks before it cuts, so a key that would straddle the cut is hidden whole and a saved full copy holds the placeholder too:
+  - a command's output, a background command's and a hook's included, as it arrives;
+  - a file the read tool reads, before a long line is cut;
+  - a file the search tool searches, before it matches the pattern and cuts a long line, so a search for the key finds nothing;
+  - an MCP tool's reply, before a long reply is cut or saved in full.
+- **What you send:** a message, a steered or queued one, a prompt given to `zest` or `--print`, the focus of `/review` or `/compact`, an instruction file, a skill's text, the change `/review` reads and an attached image's file name. Zest says whether it hid a key in your message or in the skill's text.
+- **What the model writes,** such as a command, an edit, an MCP tool's arguments or its answer. The key is hidden wherever Zest shows it: on the screen, in the question before a call, on `--print`'s stderr and stdout, in JSON Lines, in an editor, in an [export](commands.md#in-the-session) and in a [`--trace`](trace.md) file or telemetry. The call itself runs as the model wrote it. While an answer streams, Zest holds back a piece that could be the start of a key until the next piece shows whether it is.
+- **The query or URL of a web search or page read,** wherever Zest shows that line: on the screen, on stderr, in JSON Lines and in an editor, also when the session is opened again.
+- **What Zest discards or reports:** a model's reply it doesn't keep, such as a refusal or a `/compact` that came back without a summary, also with a key written with JSON escapes or split over two pieces of text; the reason of a refusal; and the text of an API error, on the screen and in the logs too. An answer that isn't in the API's format, a `build_diff`, an extension's error and a skill's file are checked before they are cut, so no part of a key is left where the cut falls.
+- **What else an MCP server sends:** its tools' names, descriptions and input schemas, its errors, the last line of its error output in a notice or in `zest mcp list`, and its messages and error output in a [`--trace`](trace.md) file. A tool whose name holds a key is left out, with a notice.
+
+What Zest doesn't hide:
+
+- **The session file of a reply Zest keeps.** Such a reply is saved and sent back as it came, since the provider can refuse a conversation whose earlier replies changed. So a key in it, or in the query of one of its web searches, stays there.
+- **A key in some other form,** such as split across lines, encoded, or with another control character or an invisible one between its letters. That character stays visible or in place there, so the key is never joined again.
+
+A key that terminal escapes, sequences that begin with the ESC character, split is found, also where a long text is cut and in the saved full copy, while the key and its escapes together take at most 16 KiB. Zest then also hides a key inside which it would show an escape it can't finish as a visible `\u001b`.
+
+### Where Zest sends the key
+
+Only to the current provider's endpoint: with every model request, with the model-list request `zest config check` makes to check `model.id` ([config.md](config.md#what-zest-config-check-checks)), and with the model-list request the welcome screen makes to check a key you paste. A key you type in `/settings` for the provider you switch to goes, in that same check, only to that provider's endpoint.

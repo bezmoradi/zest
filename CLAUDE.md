@@ -5,11 +5,11 @@ Zest is a minimalist terminal coding agent in Go: one binary, `zest`, that sends
 ## Rules that apply everywhere
 
 - **No Go test files.** Never add `*_test.go` or `testdata/`. Proctor specifications under `proctor/` are the only automated tests; what they can't reach is a hand check in `docs/hand-checks.md`.
-- **No comments** in any file: code, configuration, scripts, Python docstrings, HTML comments in Markdown. `scripts/lint.sh comments` fails on any, and on a file type it doesn't know. The reason behind a rule goes into the narrowest instruction file or `docs/development.md`. The only exceptions are `go.mod`'s `// indirect` markers, which Go itself writes, and Go directives: `//go:` directly followed by a lowercase letter or digit, such as `//go:build`.
-- **Never use a real API key.** Runs under test use a dummy key, `ANTHROPIC_BASE_URL` pointing at Proctor's simulator, and their own `ZEST_HOME`. Never read or use `~/.claude` or the maintainer's key; real-API checks are run by the maintainer by hand.
-- **Never weaken a gate to get a green build**: not `.go-arch-lint.yml`, `.golangci.yml`, a script's check, a Proctor spec, a timeout or an assertion. Fix the code instead, or stop and ask.
+- **No comments** in any file: code, configuration, scripts, Python docstrings, HTML comments in Markdown. `scripts/lint.sh comments` fails on any, and on a file type it doesn't know. The reason behind a rule goes into the narrowest instruction file or `docs/development.md`. The only exceptions are `go.mod`'s `// indirect` markers, which Go writes, and Go directives: `//go:` directly followed by a lowercase letter or digit, such as `//go:build`.
+- **Never use a real API key.** Runs under test use a dummy key, `ANTHROPIC_BASE_URL` pointing at Proctor's simulator, and their own `ZEST_HOME`. Never read or use `~/.claude` or the maintainer's key; the maintainer runs real-API checks by hand.
+- **Never weaken a gate to get a green build**: not `.go-arch-lint.yml`, `.golangci.yml`, a script's check, a Proctor spec, a timeout or an assertion. Fix the code, or stop and ask.
 - **The dependency rule**: `cmd → adapters → services → ports ← domain`. The core (`internal/core/**`) uses only the standard library and other core packages. `scripts/check-arch.sh` enforces it.
-- **No serialization tags in the core.** Wire formats belong to adapters; it fails on any struct tag under `internal/core/`, and on a JSON, XML, gob or reflect import there.
+- **No serialization tags in the core.** Wire formats belong to adapters. `scripts/check-arch.sh` fails on any struct tag under `internal/core/`, and on a JSON, XML, gob or reflect import there.
 
 ## Commands
 
