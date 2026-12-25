@@ -7187,10 +7187,11 @@ scenarios:
         do: files.read
         with: { root: project, path: "r5n15-${run.id}/here.txt" }
         expect: { contains: { $.text: "here" } }
-      - id: idle
-        do: anthropic.received
-        with: { where: { $.route: messages } }
-        expect: { at_least: { $.count: 0 } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { text: "Never asked for ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: script
         do: zest.run
