@@ -380,13 +380,12 @@ func (m *model) send(queue bool, named pictures) tea.Cmd {
 	if trimmed == "" {
 		return nil
 	}
-	slash := !message && commandLine(trimmed) && !m.skillCommand(trimmed)
+	slash, loaded := !message && commandLine(trimmed) && !m.skillCommand(trimmed), m.loaded
 	if m.run != nil {
 		if slash && slices.Contains(commandsDuringRun, strings.Fields(trimmed)[0]) {
 			m.emptyInput()
 			m.noteHiddenKey(typed, full)
-			m.remember(trimmed)
-			return m.slash(trimmed, full)
+			return m.sendCommand(trimmed, full, loaded)
 		}
 		if slash {
 			return m.setHint(hintRunActive, true)
@@ -433,10 +432,15 @@ func (m *model) send(queue bool, named pictures) tea.Cmd {
 	m.clearHint()
 	m.noteHiddenKey(typed, full)
 	if slash {
-		m.remember(trimmed)
-		return m.slash(trimmed, full)
+		return m.sendCommand(trimmed, full, loaded)
 	}
 	return m.startRun(text, full, att)
+}
+
+func (m *model) sendCommand(line, expanded string, loaded *loadedPrompt) tea.Cmd {
+	m.remember(line)
+	m.loaded = loaded
+	return m.slash(line, expanded)
 }
 
 func (m *model) onApproval(msg approvalMsg) tea.Cmd {

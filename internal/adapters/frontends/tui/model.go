@@ -284,7 +284,7 @@ type model struct {
 	arrived       time.Time
 	lastImage     int
 	histPos       int
-	promptsEdited map[string]string
+	loaded        *loadedPrompt
 	drafts        []draft
 	draftsSaved   bool
 	leftBehind    *leftDrafts
@@ -424,6 +424,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	before := m.input.Value()
 	cmd := tea.Batch(m.update(msg), m.releaseBehind(), m.releaseHeld(), m.goOnIfLifted(), m.wakeAfterTheList(), m.startSave())
 	m.bringBackAside()
+	if m.input.Value() == "" {
+		m.loaded = nil
+	}
 	m.noteEdit(before)
 	m.refreshPlaceholder()
 	m.syncMenu()

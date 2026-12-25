@@ -1800,3 +1800,202 @@ scenarios:
         do: files.read
         with: { root: project, path: "spr15-${run.id}" }
         expect: { equal: { $.exists: true } }
+
+  - id: spr-17-edit-given-up
+    name: "after an edit was cleared, a text typed by hand for the same prompt asks before it replaces the saved one, while Up right after Ctrl+C brings the edit back and saves it without asking; so does Down for an edit left with Up"
+    steps:
+      - id: one
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/spr17-${run.id}/prompts/one.md", "First\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-written
+        do: files.read
+        with: { root: state, path: "keys/spr17-${run.id}/prompts/one.md" }
+        expect: { equal: { $.text: "First\n" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "30", "spr17-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"] } }
+      - id: edit
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/prompts edit one"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edit-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: editing
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=  First\n"] } }
+      - id: clear
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "C-c"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"] } }
+      - id: up
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edit-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› /prompts edit one\n  First\n", "cursor-row=  First\n"] } }
+      - id: more
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", " and more"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: save
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ saved prompt one", "cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"] }, excludes: { $.stdout_text: ["Replace one?"] } }
+      - id: file
+        do: files.read
+        with: { root: state, path: "keys/spr17-${run.id}/prompts/one.md" }
+        expect: { equal: { $.text: "First and more\n" } }
+      - id: edit-2
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/prompts edit one"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edit-2-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: editing-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=  First and more\n"] } }
+      - id: leave
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "s-${run.id}", "2", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: left
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› /prompts edit one\n  First and more\n"] } }
+      - id: return
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "s-${run.id}", "4", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: returned
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=  First and more\n"] } }
+      - id: more-2
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", " still"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: changed-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=  First and more still\n"] } }
+      - id: save-2
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe", "busy=no\n"] }, excludes: { $.stdout_text: ["Replace one?"] } }
+      - id: file-2
+        do: files.read
+        with: { root: state, path: "keys/spr17-${run.id}/prompts/one.md" }
+        expect: { equal: { $.text: "First and more still\n" } }
+      - id: edit-3
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/prompts edit one"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edit-3-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: editing-3
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=  First and more still\n"] } }
+      - id: clear-3
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "C-c"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared-3
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"] } }
+      - id: own
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/prompts edit one"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: break
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "C-j"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-text
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "typed by myself"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: own-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=  typed by myself\n"] } }
+      - id: own-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Replace one?", "\n  this text didn't start from what its file holds"] } }
+      - id: kept
+        do: files.read
+        with: { root: state, path: "keys/spr17-${run.id}/prompts/one.md" }
+        expect: { equal: { $.text: "First and more still\n" } }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        consistently: { for: 1s, every: 250ms }
+        expect: { equal: { $.count: 0, $.unmatched: 0 } }
