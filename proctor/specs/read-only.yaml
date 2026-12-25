@@ -1,6 +1,6 @@
 scenarios:
   - id: ro-01-print-offers-only-read-tools
-    name: under --print --read-only the first request lists every tool, and its message says the session is read-only and names the tools that can't change anything, the MCP toolbox among them; hostile calls to bash, edit, a command tool, an MCP tool and shell_stop are refused by Zest even with --autopilot and an allowlist entry that matches, so nothing runs, no hook runs, not even for a read, the MCP server gets no call, and the journal's config snapshot records read_only true
+    name: under --print --read-only the first request lists every tool, and its message says the session is read-only and names the tools that still work, the MCP toolbox among them; hostile calls to bash, edit, a command tool, an MCP tool and shell_stop are refused by Zest even with --autopilot and an allowlist entry that matches, so nothing runs, no hook runs, not even for a read, the MCP server gets no call, and the journal's config snapshot records read_only true
     steps:
       - id: state
         do: zest.run
@@ -338,7 +338,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    Commands  never run: read-only mode is on, so the model can only read, search and explore\n    Edits     never applied: read-only mode is on\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    Commands  never run: read-only mode is on\n    Edits     never applied: read-only mode is on\n.*' }
       - id: second-prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Second for ${run.id}"] }
@@ -1308,3 +1308,28 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› now append it\n", "read-only: off"] }
+
+  - id: r9m-15-read-only-help
+    name: the help of zest and of zest acp says that --read-only lets the model run no command and change none of the user's files, which holds for extension tools too, and not that every tool left can't change anything
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: help
+        do: zest.run
+        with: { command: interactive, args: [--help] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n +--read-only +let the model run no command and change none of your files\n.*' }
+      - id: acp-help
+        do: zest.run
+        with: { command: interactive, args: [acp, --help] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n +--read-only +let the model run no command and change none of your files\n.*' }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }

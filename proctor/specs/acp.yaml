@@ -3488,7 +3488,7 @@ scenarios:
               {"wait": {"id": 1}},
               {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
               {"wait": {"id": 2}, "as": "new"},
-              {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice", "params.update.title": "read-only mode is on, as --read-only says: the model can only read, search and explore; no command, edit, command tool, MCP tool or hook runs."}, "after": "new", "as": "reason"}
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "notice", "params.update.title": "read-only mode is on, as --read-only says: the model can only read, search, explore and call extension tools without their exec, files.write, http and net doors; no command, edit, command tool, MCP tool or hook runs."}, "after": "new", "as": "reason"}
               ]}
         expect: { equal: { $.exit_code: 0 } }
       - id: script-written

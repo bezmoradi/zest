@@ -11,7 +11,7 @@ const (
 	leaveTitle       = "Leave read-only mode?"
 	leaveMeans       = "The model can then run commands and edit files again, as your approval rules and autopilot allow."
 	readOnlyUsage    = "usage: /read-only [on|off]"
-	readOnlyCommands = "never run: read-only mode is on, so the model can only read, search and explore"
+	readOnlyCommands = "never run: read-only mode is on"
 	readOnlyEdits    = "never applied: read-only mode is on"
 	readOnlyFixed    = "read-only mode can't be switched in this session"
 )
