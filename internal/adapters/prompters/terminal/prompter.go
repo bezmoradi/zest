@@ -135,7 +135,7 @@ func (p *Prompter) chooseEntry(l ttyLine, req domain.ApprovalRequest) (domain.En
 	index, shown := 0, -1
 	for {
 		if index != shown {
-			text := fmt.Sprintf("  adds:    %s\n", p.exact(choices[index].String()))
+			text := fmt.Sprintf("  adds:    %s\n", p.exact(choices[index].Typed()))
 			if means := choices[index].PrefixMeans(); means != "" {
 				text += fmt.Sprintf("  allows:  %s\n", p.exact(means))
 			}

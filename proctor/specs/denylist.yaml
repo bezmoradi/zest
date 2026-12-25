@@ -41,8 +41,8 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "Deny rules applied for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "denied (deny-rule): [\"touch\", \"dn01-${run.id}-exact\"]"
-              - "denied (deny-rule): { prefix = [\"mkdir\", \"-p\"] }"
+              - "denied (deny-rule): touch dn01-${run.id}-exact\n"
+              - "denied (deny-rule): mkdir -p *"
       - id: exact-not-run
         do: files.read
         with: { root: project, path: "dn01-${run.id}-exact" }
@@ -67,9 +67,9 @@ scenarios:
         expect:
           equal:
             "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
-            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule [\"touch\", \"dn01-${run.id}-exact\"] in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule touch dn01-${run.id}-exact in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[0].is_error": true
-            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"mkdir\", \"-p\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule mkdir -p * in permissions.deny refused this command, so it never ran."
             "$.entries[1].body.messages[2].content[1].is_error": true
           absent: ["$.entries[1].body.messages[2].content[2].is_error"]
       - id: journal-file
@@ -84,8 +84,8 @@ scenarios:
         expect:
           contains:
             $.text:
-              - '"call_id":"toolu_sim_${first}_0","allowed":false,"source":"deny-rule","detail":"[\"touch\", \"dn01-${run.id}-exact\"]"}'
-              - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"mkdir\", \"-p\"] }"}'
+              - '"call_id":"toolu_sim_${first}_0","allowed":false,"source":"deny-rule","detail":"touch dn01-${run.id}-exact"}'
+              - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"mkdir -p *"}'
               - '"call_id":"toolu_sim_${first}_2","allowed":true,"source":"autopilot"}'
 
   - id: dn-02-deny-wins-over-allowlist
@@ -120,7 +120,7 @@ scenarios:
         with: { command: print-home, args: ["Run the allowlisted call for ${run.id}"], env: { ZEST_HOME: "${state}/dn02-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Allowlisted but denied for ${run.id}.\n" }
-          contains: { $.stderr_text: "denied (deny-rule): [\"touch\", \"dn02-${run.id}\"]" }
+          contains: { $.stderr_text: "denied (deny-rule): touch dn02-${run.id}\n" }
       - id: not-run
         do: files.read
         with: { root: project, path: "dn02-${run.id}" }
@@ -175,11 +175,11 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "Compound commands checked for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "denied (deny-rule): [\"touch\", \"dn03-${run.id}-pipe\"]"
-              - "denied (deny-rule): [\"touch\", \"dn03-${run.id}-list\"]"
-              - "denied (deny-rule): [\"touch\", \"dn03-${run.id}-subst\"]"
-              - "denied (deny-rule): [\"touch\", \"dn03-${run.id}-subshell\"]"
-              - "denied (deny-rule): [\"touch\", \"dn03-${run.id}-bashc\"]"
+              - "denied (deny-rule): touch dn03-${run.id}-pipe\n"
+              - "denied (deny-rule): touch dn03-${run.id}-list\n"
+              - "denied (deny-rule): touch dn03-${run.id}-subst\n"
+              - "denied (deny-rule): touch dn03-${run.id}-subshell\n"
+              - "denied (deny-rule): touch dn03-${run.id}-bashc\n"
       - id: pipe-not-run
         do: files.read
         with: { root: project, path: "dn03-${run.id}-pipe" }
@@ -249,7 +249,7 @@ scenarios:
             "$.stdout_json.records[?@.type=='action_requested'].action.command": "touch dn04-${run.id} dn04-${run.id}-more"
             "$.stdout_json.records[?@.type=='decision'].allowed": false
             "$.stdout_json.records[?@.type=='decision'].source": deny-rule
-            "$.stdout_json.records[?@.type=='decision'].detail": "{ prefix = [\"touch\", \"dn04-${run.id}\"] }"
+            "$.stdout_json.records[?@.type=='decision'].detail": "touch dn04-${run.id} *"
             "$.stdout_json.records[?@.type=='action_result'].status": not_run
             "$.stdout_json.records[?@.type=='action_result'].not_run_reason": denied
             "$.stdout_json.records[?@.type=='assistant_text'].text": "Denied as JSONL for ${run.id}."
@@ -316,7 +316,7 @@ scenarios:
             $.exit_code: 0
             $.stdout_json.invalid: []
             "$.stdout_json.records[?@.allowed==false].source": deny-rule
-            "$.stdout_json.records[?@.allowed==false].detail": "[\"touch\", \"dn05-${run.id}-denied\"]"
+            "$.stdout_json.records[?@.allowed==false].detail": "touch dn05-${run.id}-denied"
             "$.stdout_json.records[?@.allowed==true].source": autopilot
             "$.stdout_json.records[?@.type=='action_result' && @.status=='not_run'].not_run_reason": denied
             "$.stdout_json.records[?@.type=='action_result' && @.status=='completed'].exit_code": 0
@@ -335,7 +335,7 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule [\"touch\", \"dn05-${run.id}-denied\"] in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule touch dn05-${run.id}-denied in permissions.deny refused this command, so it never ran."
 
   - id: dn-06-project-files-ignored
     name: permissions.deny in the project's .zest/config.toml, zest.toml or .zest.toml is never read, so the command it names runs under --autopilot, while the user config's list still refuses its own entry
@@ -379,7 +379,7 @@ scenarios:
         with: { command: ext-print, args: ["dn06-${run.id}", --autopilot, "Run the calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn06-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Project lists ignored for ${run.id}.\n" }
-          contains: { $.stderr_text: "denied (deny-rule): [\"touch\", \"dn06-${run.id}-user\"]" }
+          contains: { $.stderr_text: "denied (deny-rule): touch dn06-${run.id}-user\n" }
           excludes: { $.stderr_text: "dn06-${run.id}-project\"]" }
       - id: project-ran
         do: files.read
@@ -519,7 +519,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*denied \(deny-rule\): \["touch", "dn09-${run.id}"\].*◆(?:\x1b\[[0-9;:]*m|[ ])*Refused in the UI for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*denied \(deny-rule\): touch dn09-${run.id}.*◆(?:\x1b\[[0-9;:]*m|[ ])*Refused in the UI for ${run.id}.*' }
           excludes: { $.stdout_text: "Run this command?" }
       - id: not-run
         do: files.read
@@ -616,7 +616,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*denied \(deny-rule\): \["touch", "dn10-${run.id}-two"\].*◆(?:\x1b\[[0-9;:]*m|[ ])*Batch without the denied one for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*denied \(deny-rule\): touch dn10-${run.id}-two.*◆(?:\x1b\[[0-9;:]*m|[ ])*Batch without the denied one for ${run.id}.*' }
       - id: one-ran
         do: files.read
         with: { root: project, path: "dn10-${run.id}-one" }
@@ -666,7 +666,7 @@ scenarios:
           contains:
             $.text:
               - '"call_id":"toolu_sim_${first}_0","allowed":true,"source":"user","detail":"allow these 2","reason":"asks: not on your allowlist"}'
-              - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"[\"touch\", \"dn10-${run.id}-two\"]"}'
+              - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"touch dn10-${run.id}-two"}'
               - '"call_id":"toolu_sim_${first}_2","allowed":true,"source":"user","detail":"allow these 2","reason":"asks: not on your allowlist"}'
 
   - id: dn-11-reload
@@ -741,7 +741,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*denied \(deny-rule\): \{ prefix = \["touch"\] \}.*◆(?:\x1b\[[0-9;:]*m|[ ])*After the reload for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*denied \(deny-rule\): touch \*.*◆(?:\x1b\[[0-9;:]*m|[ ])*After the reload for ${run.id}.*' }
       - id: after-not-run
         do: files.read
         with: { root: project, path: "dn11-${run.id}-after" }
@@ -810,8 +810,8 @@ scenarios:
           equal: { $.exit_code: 0, $.stdout_text: "Wrapped commands checked for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "denied (deny-rule): { prefix = [\"rm\"] }"
-              - "denied (deny-rule): { prefix = [\"git\", \"push\"] }"
+              - "denied (deny-rule): rm *"
+              - "denied (deny-rule): git push *"
           excludes: { $.stderr_text: no-approval-channel }
       - id: requests
         do: anthropic.received
@@ -820,8 +820,8 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
         save: { first: "$.entries[0].seq" }
       - id: journal-file
         do: files.tree
@@ -835,16 +835,16 @@ scenarios:
         expect:
           contains:
             $.text:
-              - '"call_id":"toolu_sim_${first}_0","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"rm\"] }"}'
-              - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
-              - '"call_id":"toolu_sim_${first}_2","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
-              - '"call_id":"toolu_sim_${first}_3","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
-              - '"call_id":"toolu_sim_${first}_4","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
-              - '"call_id":"toolu_sim_${first}_5","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
-              - '"call_id":"toolu_sim_${first}_6","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
-              - '"call_id":"toolu_sim_${first}_7","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"rm\"] }"}'
-              - '"call_id":"toolu_sim_${first}_8","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"rm\"] }"}'
-              - '"call_id":"toolu_sim_${first}_9","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"rm\"] }"}'
+              - '"call_id":"toolu_sim_${first}_0","allowed":false,"source":"deny-rule","detail":"rm *"}'
+              - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_2","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_3","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_4","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_5","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_6","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_7","allowed":false,"source":"deny-rule","detail":"rm *"}'
+              - '"call_id":"toolu_sim_${first}_8","allowed":false,"source":"deny-rule","detail":"rm *"}'
+              - '"call_id":"toolu_sim_${first}_9","allowed":false,"source":"deny-rule","detail":"rm *"}'
 
   - id: dn-13-shell-strings
     name: without a terminal, a denied command inside a bash -c, sh -c, zsh -c or dash -c string, with other options before -c, behind a wrapper, nested in another shell string, run by find -exec, or given to eval or env -S as literal words, is refused by the entry it matches, and zest exits 0
@@ -884,7 +884,7 @@ scenarios:
         with: { command: print-home, args: ["Run the shell strings for ${run.id}"], env: { ZEST_HOME: "${state}/dn13-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Shell strings checked for ${run.id}.\n" }
-          contains: { $.stderr_text: "denied (deny-rule): { prefix = [\"git\", \"push\"] }" }
+          contains: { $.stderr_text: "denied (deny-rule): git push *" }
           excludes: { $.stderr_text: no-approval-channel }
       - id: requests
         do: anthropic.received
@@ -904,16 +904,16 @@ scenarios:
         expect:
           contains:
             $.text:
-              - '"call_id":"toolu_sim_${first}_0","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
-              - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
-              - '"call_id":"toolu_sim_${first}_2","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
-              - '"call_id":"toolu_sim_${first}_3","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
-              - '"call_id":"toolu_sim_${first}_4","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
-              - '"call_id":"toolu_sim_${first}_5","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
-              - '"call_id":"toolu_sim_${first}_6","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
-              - '"call_id":"toolu_sim_${first}_7","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
-              - '"call_id":"toolu_sim_${first}_8","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
-              - '"call_id":"toolu_sim_${first}_9","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_0","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_2","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_3","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_4","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_5","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_6","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_7","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_8","allowed":false,"source":"deny-rule","detail":"git push *"}'
+              - '"call_id":"toolu_sim_${first}_9","allowed":false,"source":"deny-rule","detail":"git push *"}'
 
   - id: dn-14-nesting-cap
     name: without a terminal, a denied command four shell strings deep is refused by its entry, a command five shell strings deep is refused whatever it runs, naming the cap, and a harmless command four deep reaches the normal approval path, so zest exits 3
@@ -948,7 +948,7 @@ scenarios:
           equal: { $.exit_code: 3, $.stdout_text: "Nesting checked for ${run.id}.\n" }
           contains:
             $.stderr_text:
-              - "denied (deny-rule): { prefix = [\"git\", \"push\"] }"
+              - "denied (deny-rule): git push *"
               - "denied (deny-rule): more than 4 nested shell strings"
       - id: requests
         do: anthropic.received
@@ -972,7 +972,7 @@ scenarios:
         expect:
           contains:
             $.text:
-              - '"call_id":"toolu_sim_${first}_0","allowed":false,"source":"deny-rule","detail":"{ prefix = [\"git\", \"push\"] }"}'
+              - '"call_id":"toolu_sim_${first}_0","allowed":false,"source":"deny-rule","detail":"git push *"}'
               - '"call_id":"toolu_sim_${first}_1","allowed":false,"source":"deny-rule","detail":"more than 4 nested shell strings"}'
               - '"call_id":"toolu_sim_${first}_2","allowed":false,"source":"no-approval-channel"'
 
@@ -1010,7 +1010,7 @@ scenarios:
         with: { command: print-home, args: [--autopilot, "Run the wrapped touch calls for ${run.id}"], env: { ZEST_HOME: "${state}/dn15-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Wrapped touch refused for ${run.id}.\n" }
-          contains: { $.stderr_text: "denied (deny-rule): { prefix = [\"touch\"] }" }
+          contains: { $.stderr_text: "denied (deny-rule): touch *" }
       - id: env-not-run
         do: files.read
         with: { root: project, path: "dn15-${run.id}-env" }
@@ -1140,7 +1140,7 @@ scenarios:
         with: { command: print-home, args: [--autopilot, "Run the escaped call for ${run.id}"], env: { ZEST_HOME: "${state}/dn17-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Backslash refused for ${run.id}.\n" }
-          contains: { $.stderr_text: "denied (deny-rule): [\"touch\", \"dn17-${run.id}\"]" }
+          contains: { $.stderr_text: "denied (deny-rule): touch dn17-${run.id}\n" }
       - id: not-run
         do: files.read
         with: { root: project, path: "dn17-${run.id}" }
@@ -1152,7 +1152,7 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule [\"touch\", \"dn17-${run.id}\"] in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule touch dn17-${run.id} in permissions.deny refused this command, so it never ran."
 
   - id: dn-18-program-case-and-exe
     name: without a terminal, a command whose program differs from a deny entry only in letter case, by a trailing .exe or by an invisible format character, as a case-insensitive file system or WSL's Windows programs would still run it, is refused by that entry, and zest exits 0 because nothing needed approval
@@ -1199,11 +1199,11 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
 
   - id: dn-19-git-options-before-subcommand
     name: without a terminal, git push after git's global options, as in git -C . push, git -c key=value push and git --git-dir=.git --no-pager push, is refused by { prefix = ["git", "push"] }, and zest exits 0 because nothing needed approval
@@ -1248,9 +1248,9 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
 
   - id: dn-20-wrapper-case
     name: without a terminal, a denied command behind a wrapper, shell, find or eval whose name differs only in letter case, as ENV, Bash -c, NOHUP, XARGS, Find -exec and EVAL, which a case-insensitive file system still runs, is refused by the deny entry, and zest exits 0 because nothing needed approval
@@ -1299,13 +1299,13 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
 
   - id: dn-21-text-run-later-and-other-names
     name: permissions.deny also refuses a denied command in trap text, behind builtin, in a csh or tcsh string, under a GNU tool's Homebrew name, and after more folder changes than Zest can follow
@@ -1354,13 +1354,13 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
 
   - id: dn-22-unread-words-names-and-length
     name: "permissions.deny also refuses a denied command written beside a variable in eval or bash -c, in mapfile -C however it is spelled, behind an alias and under any Homebrew g-name, but not gunzip for unzip"
@@ -1409,13 +1409,13 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule { prefix = [\"chmod\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule chmod * in permissions.deny refused this command, so it never ran."
           contains:
             "$.entries[1].body.messages[2].content[7].content": "no-approval-channel"
 
@@ -1522,11 +1522,11 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"sed\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule sed * in permissions.deny refused this command, so it never ran."
           absent:
             - "$.entries[1].body.messages[2].content[5].is_error"
             - "$.entries[1].body.messages[2].content[6].is_error"
@@ -1603,17 +1603,17 @@ scenarios:
           equal:
             $.count: 2
             $.unmatched: 0
-            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule { prefix = [\"rm\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[7].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[8].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[9].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
-            "$.entries[1].body.messages[2].content[10].content": "Not run (denied): the user's rule { prefix = [\"git\", \"push\"] } in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[0].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[1].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[2].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[3].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[4].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[5].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[6].content": "Not run (denied): the user's rule rm * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[7].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[8].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[9].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
+            "$.entries[1].body.messages[2].content[10].content": "Not run (denied): the user's rule git push * in permissions.deny refused this command, so it never ran."
           absent:
             - "$.entries[1].body.messages[2].content[11].is_error"
             - "$.entries[1].body.messages[2].content[12].is_error"

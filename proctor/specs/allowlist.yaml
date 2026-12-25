@@ -105,7 +105,7 @@ scenarios:
             "$.stdout_json.records[-1].exit_code": 0
             "$.stdout_json.records[?@.type=='decision'].allowed": true
             "$.stdout_json.records[?@.type=='decision'].source": allowlist
-            "$.stdout_json.records[?@.type=='decision'].detail": '["touch", "a01j-${run.id}"]'
+            "$.stdout_json.records[?@.type=='decision'].detail": 'touch a01j-${run.id}'
       - id: ran
         do: files.read
         with: { root: project, path: "a01j-${run.id}" }
@@ -278,8 +278,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains: { $.stdout_text: ["Always allow this command?", "[\"touch\", \"a05-${run.id}-marker\"]"] }
-          matches: { $.stdout_text: '(?s).*/a05-${run.id}/config\.toml.*' }
+          matches: { $.stdout_text: '(?s).*Always allow this command\?.*adds(?:\x1b\[[0-9;:]*[mK]|[ ])*touch a05-${run.id}-marker(?:\x1b\[[0-9;:]*[mK]|[ ])*[\r\n].*/a05-${run.id}/config\.toml.*' }
       - id: not-run-yet
         do: files.read
         with: { root: project, path: "a05-${run.id}-marker" }
@@ -300,7 +299,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*added(?:\x1b\[[0-9;:]*m|[ ])+\["touch", "a05-${run.id}-marker"\](?:\x1b\[[0-9;:]*m|[ ])+to the allowlist.*◆(?:\x1b\[[0-9;:]*m|[ ])*Always allowed for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*added(?:\x1b\[[0-9;:]*m|[ ])+touch a05-${run.id}-marker(?:\x1b\[[0-9;:]*m|[ ])+to the allowlist.*◆(?:\x1b\[[0-9;:]*m|[ ])*Always allowed for ${run.id}.*' }
       - id: run-ended
         do: zest.output
         on: zest
@@ -416,7 +415,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains: { $.stdout_text: ["Always allow this command?", "[\"mkdir\", \"-p\", \"a06-${run.id}/one\"]"] }
+          matches: { $.stdout_text: '(?s).*Always allow this command\?.*adds(?:\x1b\[[0-9;:]*[mK]|[ ])*mkdir -p a06-${run.id}/one(?:\x1b\[[0-9;:]*[mK]|[ ])*[\r\n].*' }
       - id: prefix-all
         do: zest.stdin
         on: zest
@@ -428,7 +427,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains: { $.stdout_text: ["{ prefix = [\"mkdir\", \"-p\", \"a06-${run.id}/one\"] }", "allows any command that starts with mkdir -p a06-${run.id}/one"] }
+          contains: { $.stdout_text: ["mkdir -p a06-${run.id}/one *", "allows any command that starts with mkdir -p a06-${run.id}/one"] }
       - id: prefix-two
         do: zest.stdin
         on: zest
@@ -440,7 +439,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains: { $.stdout_text: "{ prefix = [\"mkdir\", \"-p\"] }" }
+          contains: { $.stdout_text: "mkdir -p *" }
       - id: add
         do: zest.stdin
         on: zest
@@ -793,9 +792,9 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains: { $.stdout_text: ["Add these to the allowlist?", "ls (any arguments)", "pwd", "git status --porcelain", "/a09-${run.id}/config.toml"] }
+          contains: { $.stdout_text: ["Add these to the allowlist?", "ls *", "pwd", "git status --porcelain", "/a09-${run.id}/config.toml"] }
           matches: { $.stdout_text: '(?s).*y(?:\x1b\[[0-9;:]*m)* or (?:\x1b\[[0-9;:]*m)*Enter(?:\x1b\[[0-9;:]*m)* add them(?:\x1b\[[0-9;:]*m|[ ·])*n(?:\x1b\[[0-9;:]*m)* or (?:\x1b\[[0-9;:]*m)*Esc(?:\x1b\[[0-9;:]*m)* don''t.*' }
-          excludes: { $.stdout_text: ["{ prefix = [", "[\"pwd\"]", "[\"git\", \"status\""] }
+          excludes: { $.stdout_text: ["{ prefix = [", "[\"pwd\"]", "[\"git\", \"status\"", "(any arguments)"] }
       - id: decline
         do: zest.stdin
         on: zest
@@ -854,7 +853,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*added 3 entries.*nothing to add: the allowlist already has ls \(any arguments\), pwd and git status --porcelain.*' }
+          matches: { $.stdout_text: '(?s).*added 3 entries.*nothing to add: the allowlist already has ls \*, pwd and git status --porcelain.*' }
       - id: complete-unchanged
         do: files.read
         with: { root: state, path: "a09-${run.id}/config.toml" }
@@ -1126,7 +1125,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*Add these to the allowlist\?(?:\x1b\[[0-9;:]*m|\s|┃)*ls \(any arguments\)(?:\x1b\[[0-9;:]*m|\s|┃)*git status --porcelain(?:\x1b\[[0-9;:]*m|\s|┃)*to .*' }
+          matches: { $.stdout_text: '(?s).*Add these to the allowlist\?(?:\x1b\[[0-9;:]*m|\s|┃)*ls \*(?:\x1b\[[0-9;:]*m|\s|┃)*git status --porcelain(?:\x1b\[[0-9;:]*m|\s|┃)*to .*' }
       - id: accept
         do: zest.stdin
         on: zest
@@ -1354,7 +1353,7 @@ tables:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*adds:    \[${row.words}, "r4p03-${run.id}"\]\r\n[^\n]*\nAdd it to the allowlist and run\? [^\n]*go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    ${row.command} r4p03-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? [^\n]*go back: $' }
       - id: shorten
         do: zest.stdin
         on: tty
@@ -1366,7 +1365,7 @@ tables:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*adds:    \{ prefix = \[${row.words}, "r4p03-${run.id}"\] \}\r\n[^\n]*\r\n[^\n]*\nAdd it to the allowlist and run\? [^\n]*go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    ${row.command} r4p03-${run.id} \*\r\n[^\n]*\r\n[^\n]*\nAdd it to the allowlist and run\? [^\n]*go back: $' }
       - id: shorten-again
         do: zest.stdin
         on: tty
@@ -1378,7 +1377,7 @@ tables:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*adds:    \{ prefix = .*adds:    ${row.last}\r\n(?:  allows:  [^\n]*\n)?[^\n]*\nAdd it to the allowlist and run\? [^\n]*go back: $' }
+          matches: { $.stdout_text: '(?s).*adds:    ${row.command} r4p03-${run.id} \*\r\n.*adds:    ${row.last}\r\n(?:  allows:  [^\n]*\n)?[^\n]*\nAdd it to the allowlist and run\? [^\n]*go back: $' }
       - id: back
         do: zest.stdin
         on: tty
@@ -1410,33 +1409,33 @@ tables:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
-    columns: [case, key, command, words, last]
+    columns: [case, key, command, last]
     rows:
-      - [rm, rm, "rm", '"rm"', '\["rm", "r4p03-[^\n]*"\]']
-      - [rm-options, rm-options, "rm -rf", '"rm", "-rf"', '\["rm", "-rf", "r4p03-[^\n]*"\]']
-      - [curl, curl, "curl -s", '"curl", "-s"', '\["curl", "-s", "r4p03-[^\n]*"\]']
-      - [behind-env, behind-env, "env cp -r", '"env", "cp", "-r"', '\["env", "cp", "-r", "r4p03-[^\n]*"\]']
-      - [formatter, formatter, "gzip", '"gzip"', '\["gzip", "r4p03-[^\n]*"\]']
-      - [python, python, "python3", '"python3"', '\["python3", "r4p03-[^\n]*"\]']
-      - [npm, npm, "npm", '"npm"', '\["npm", "r4p03-[^\n]*"\]']
-      - [vim, vim, "vim", '"vim"', '\["vim", "r4p03-[^\n]*"\]']
-      - [vim-options, vim-options, "nvim -es", '"nvim", "-es"', '\["nvim", "-es", "r4p03-[^\n]*"\]']
-      - [scp, scp, "scp", '"scp"', '\["scp", "r4p03-[^\n]*"\]']
-      - [ssh, ssh, "ssh", '"ssh"', '\["ssh", "r4p03-[^\n]*"\]']
-      - [netcat, netcat, "nc -N", '"nc", "-N"', '\["nc", "-N", "r4p03-[^\n]*"\]']
-      - [chmod, chmod, "chmod -R", '"chmod", "-R"', '\["chmod", "-R", "r4p03-[^\n]*"\]']
-      - [zip, zip, "zip", '"zip"', '\["zip", "r4p03-[^\n]*"\]']
-      - [link, link, "link", '"link"', '\["link", "r4p03-[^\n]*"\]']
-      - [npx, npx, "npx -y", '"npx", "-y"', '\["npx", "-y", "r4p03-[^\n]*"\]']
-      - [uv, uv, "uv", '"uv"', '\["uv", "r4p03-[^\n]*"\]']
-      - [uv-run, uv-run, "uv run", '"uv", "run"', '\["uv", "run", "r4p03-[^\n]*"\]']
-      - [java, java, "java", '"java"', '\["java", "r4p03-[^\n]*"\]']
-      - [lua-version, lua-version, "lua5.4", '"lua5.4"', '\["lua5.4", "r4p03-[^\n]*"\]']
-      - [r9m-14-ditto, ditto, "ditto", '"ditto"', '\["ditto", "r4p03-[^\n]*"\]']
-      - [r9m-14-pax-options, pax-options, "pax -rw", '"pax", "-rw"', '\["pax", "-rw", "r4p03-[^\n]*"\]']
-      - [cat, cat, "cat", '"cat"', '\{ prefix = \["cat"\] \}']
-      - [gofmt, gofmt, "gofmt -w", '"gofmt", "-w"', '\{ prefix = \["gofmt", "-w"\] \}']
-      - [subcommand, subcommand, "npm run", '"npm", "run"', '\{ prefix = \["npm", "run"\] \}']
+      - [rm, rm, "rm", 'rm r4p03-[^\n *]*']
+      - [rm-options, rm-options, "rm -rf", 'rm -rf r4p03-[^\n *]*']
+      - [curl, curl, "curl -s", 'curl -s r4p03-[^\n *]*']
+      - [behind-env, behind-env, "env cp -r", 'env cp -r r4p03-[^\n *]*']
+      - [formatter, formatter, "gzip", 'gzip r4p03-[^\n *]*']
+      - [python, python, "python3", 'python3 r4p03-[^\n *]*']
+      - [npm, npm, "npm", 'npm r4p03-[^\n *]*']
+      - [vim, vim, "vim", 'vim r4p03-[^\n *]*']
+      - [vim-options, vim-options, "nvim -es", 'nvim -es r4p03-[^\n *]*']
+      - [scp, scp, "scp", 'scp r4p03-[^\n *]*']
+      - [ssh, ssh, "ssh", 'ssh r4p03-[^\n *]*']
+      - [netcat, netcat, "nc -N", 'nc -N r4p03-[^\n *]*']
+      - [chmod, chmod, "chmod -R", 'chmod -R r4p03-[^\n *]*']
+      - [zip, zip, "zip", 'zip r4p03-[^\n *]*']
+      - [link, link, "link", 'link r4p03-[^\n *]*']
+      - [npx, npx, "npx -y", 'npx -y r4p03-[^\n *]*']
+      - [uv, uv, "uv", 'uv r4p03-[^\n *]*']
+      - [uv-run, uv-run, "uv run", 'uv run r4p03-[^\n *]*']
+      - [java, java, "java", 'java r4p03-[^\n *]*']
+      - [lua-version, lua-version, "lua5.4", 'lua5.4 r4p03-[^\n *]*']
+      - [r9m-14-ditto, ditto, "ditto", 'ditto r4p03-[^\n *]*']
+      - [r9m-14-pax-options, pax-options, "pax -rw", 'pax -rw r4p03-[^\n *]*']
+      - [cat, cat, "cat", 'cat \*']
+      - [gofmt, gofmt, "gofmt -w", 'gofmt -w \*']
+      - [subcommand, subcommand, "npm run", 'npm run \*']
   - id: r9m-10-offer-after-always-allow
     name: in the UI, when the answer itself adds the entry that covers the command, the offer shows after it only if the allowlist still lacks another of the three
     steps:
@@ -1502,7 +1501,7 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["adds  [\"ls\"]"] }
+          contains: { $.stdout_text: ["adds  ls\n"] }
           excludes: { $.stdout_text: ["Run this command?"] }
       - id: widen
         do: zest.run
@@ -1515,7 +1514,7 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["adds  { prefix = [\"ls\"] }"] }
+          contains: { $.stdout_text: ["adds  ls *\n"] }
       - id: add
         do: zest.run
         wait: 1s
@@ -1527,7 +1526,7 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["added { prefix = [\"ls\"] } to the allowlist", "Listed for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          contains: { $.stdout_text: ["added ls * to the allowlist", "Listed for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: stamp
         do: files.read
         with: { root: state, path: "keys/r9m10-${run.id}-${row.key}/allowlist-offer-shown" }

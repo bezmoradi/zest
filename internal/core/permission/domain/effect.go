@@ -67,13 +67,13 @@ func (e Effect) Describe(path, reason string) string {
 	}
 	switch e.Kind {
 	case EffectAllowlistAdded:
-		return "added " + e.Entry.String() + " to the allowlist in " + path
+		return "added " + e.Entry.Typed() + " to the allowlist in " + path
 	case EffectAllowlistHad:
-		return e.Entry.String() + " is already in the allowlist in " + path
+		return e.Entry.Typed() + " is already in the allowlist in " + path
 	case EffectAllowlistFailed:
 		return "couldn't add to the allowlist: " + reason + "; running it once"
 	case EffectSessionGranted:
-		return "allowed " + e.Entry.String() + " for the rest of this session"
+		return "allowed " + e.Entry.Typed() + " for the rest of this session"
 	}
 	return ""
 }

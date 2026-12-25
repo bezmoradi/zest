@@ -415,9 +415,9 @@ scenarios:
           contains:
             $.stdout_text:
               - "c09-${run.id}/config.toml is valid"
-              - "warning: permissions.allow entry 2, [\"git\", \"status\"]:"
-              - "warning: permissions.allow entry 3, { prefix = [\"make\"] }:"
-              - "warning: permissions.allow entry 4, { prefix = [\"find\", \".\"] }:"
+              - "warning: permissions.allow entry 2, git status:"
+              - "warning: permissions.allow entry 3, make *:"
+              - "warning: permissions.allow entry 4, find . *:"
           excludes: { $.stdout_text: "entry 1," }
 
   - id: r9m-14-check-warns-about-the-mac-writers
@@ -443,10 +443,10 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "warning: permissions.allow entry 1, { prefix = [\"ditto\"] }: it lets every such command run without asking, whatever file it deletes, writes or sends, outside the project too; add the words you mean to allow, such as a file\n"
-              - "warning: permissions.allow entry 2, { prefix = [\"pax\", \"-rw\"] }: it lets every such command run without asking, whatever file it deletes, writes or sends, outside the project too; add the words you mean to allow, such as a file\n"
-              - "warning: permissions.allow entry 3, { prefix = [\"cpio\"] }: it lets every such command run without asking, whatever file it deletes, writes or sends, outside the project too; add the words you mean to allow, such as a file\n"
-              - "warning: permissions.allow entry 4, { prefix = [\"plutil\"] }: it lets every such command run without asking, whatever file it deletes, writes or sends, outside the project too; add the words you mean to allow, such as a file\n"
+              - "warning: permissions.allow entry 1, ditto *: it lets every such command run without asking, whatever file it deletes, writes or sends, outside the project too; add the words you mean to allow, such as a file\n"
+              - "warning: permissions.allow entry 2, pax -rw *: it lets every such command run without asking, whatever file it deletes, writes or sends, outside the project too; add the words you mean to allow, such as a file\n"
+              - "warning: permissions.allow entry 3, cpio *: it lets every such command run without asking, whatever file it deletes, writes or sends, outside the project too; add the words you mean to allow, such as a file\n"
+              - "warning: permissions.allow entry 4, plutil *: it lets every such command run without asking, whatever file it deletes, writes or sends, outside the project too; add the words you mean to allow, such as a file\n"
           excludes: { $.stdout_text: ["entry 5,"] }
 
   - id: r4p-04-check-warns-about-open-prefixes
@@ -473,8 +473,8 @@ scenarios:
           contains:
             $.stdout_text:
               - "r4p04-${run.id}/config.toml is valid"
-              - "warning: permissions.allow entry 1, { prefix = [\"rm\"] }: it lets every such command run without asking, whatever file it deletes, writes or sends, outside the project too; add the words you mean to allow, such as a file\n"
-              - "warning: permissions.allow entry 2, { prefix = [\"curl\", \"-s\"] }: it lets every such command run"
+              - "warning: permissions.allow entry 1, rm *: it lets every such command run without asking, whatever file it deletes, writes or sends, outside the project too; add the words you mean to allow, such as a file\n"
+              - "warning: permissions.allow entry 2, curl -s *: it lets every such command run"
           excludes: { $.stdout_text: ["entry 3,", "entry 4,", "entry 5,"] }
       - id: victim
         do: zest.run
@@ -530,40 +530,40 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "warning: permissions.allow entry 1, { prefix = [\"vim\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 2, { prefix = [\"nvim\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 3, { prefix = [\"vi\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 4, { prefix = [\"emacs\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 5, { prefix = [\"scp\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 6, { prefix = [\"sftp\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 7, { prefix = [\"ssh\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 8, { prefix = [\"nc\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 9, { prefix = [\"ncat\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 10, { prefix = [\"netcat\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 11, { prefix = [\"socat\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 12, { prefix = [\"ftp\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 13, { prefix = [\"lftp\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 14, { prefix = [\"rclone\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 15, { prefix = [\"gsutil\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 16, { prefix = [\"telnet\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 17, { prefix = [\"chmod\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 18, { prefix = [\"chown\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 19, { prefix = [\"chgrp\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 20, { prefix = [\"trash\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 21, { prefix = [\"srm\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 22, { prefix = [\"zip\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 23, { prefix = [\"pnpx\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 24, { prefix = [\"bunx\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 25, { prefix = [\"uvx\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 26, { prefix = [\"java\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 27, { prefix = [\"lua\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 28, { prefix = [\"luajit\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 29, { prefix = [\"lua5.4\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 30, { prefix = [\"npx\"] }: npx runs the project's own code or scripts"
-              - "warning: permissions.allow entry 31, { prefix = [\"uv\"] }: uv runs the project's own code or scripts"
-              - "warning: permissions.allow entry 32, { prefix = [\"poetry\"] }: poetry runs the project's own code or scripts"
-              - "warning: permissions.allow entry 33, { prefix = [\"mkfs.ext4\"] }: it lets every such command run without asking"
-              - "warning: permissions.allow entry 34, { prefix = [\"source\"] }: it lets every such command run without asking"
+              - "warning: permissions.allow entry 1, vim *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 2, nvim *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 3, vi *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 4, emacs *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 5, scp *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 6, sftp *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 7, ssh *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 8, nc *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 9, ncat *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 10, netcat *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 11, socat *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 12, ftp *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 13, lftp *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 14, rclone *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 15, gsutil *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 16, telnet *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 17, chmod *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 18, chown *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 19, chgrp *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 20, trash *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 21, srm *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 22, zip *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 23, pnpx *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 24, bunx *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 25, uvx *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 26, java *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 27, lua *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 28, luajit *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 29, lua5.4 *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 30, npx *: npx runs the project's own code or scripts"
+              - "warning: permissions.allow entry 31, uv *: uv runs the project's own code or scripts"
+              - "warning: permissions.allow entry 32, poetry *: poetry runs the project's own code or scripts"
+              - "warning: permissions.allow entry 33, mkfs.ext4 *: it lets every such command run without asking"
+              - "warning: permissions.allow entry 34, source *: it lets every such command run without asking"
           excludes: { $.stdout_text: ["entry 35,", "entry 36,", "entry 37,"] }
 
   - id: cfg-10-check-invalid

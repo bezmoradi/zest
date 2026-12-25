@@ -231,7 +231,7 @@ A line is a command only when it starts with `/` and a name with no other `/`, s
 | `/review` | Have a reviewer try to break your uncommitted work or, when everything is committed, your branch, and show one numbered report. The next prompt you send carries the report to the model. Zest fixes nothing by itself ([`/review`](review.md)). |
 | `/review <focus>` | The same, with the reviewer asked to start where the text says. The focus doesn't limit what is reviewed. At most 10,000 characters. |
 | `/export [<file>]` | Write the conversation as Markdown. See [Exporting the conversation](#exporting-the-conversation). |
-| `/allowlist-defaults` | Offer `ls (any arguments)`, `pwd` and `git status --porcelain` for the allowlist, those it lacks, and ask before adding them. Once per state folder, a notice names it after your answer to the first prompt for a command that one of the missing ones covers. |
+| `/allowlist-defaults` | Offer `ls *`, `pwd` and `git status --porcelain` for the allowlist, those it lacks, and ask before adding them. Once per state folder, a notice names it after your answer to the first prompt for a command that one of the missing ones covers. |
 | `/settings` | Open the list of [every setting](#settings), to read or change one. |
 | `/update` | Install the newest Zest release, as [`zest update`](#zest-update) does. The new version runs from the next start. |
 | `/reload` | Read `config.toml` and the theme again. A file that starting Zest would refuse changes nothing, and the error says why. What applies only to a new session, such as a changed extension, waits for `/new`. |
@@ -603,7 +603,7 @@ A question that takes a typed answer keeps what you type after the pause as its 
 
 ### Allowing a command for this session
 
-`s` at a *Run this command?* prompt asks *Run this command now, and don't ask again for this exact command in this session?*. Enter runs the command and lets the exact same command, word for word, run without asking for the rest of the session. Zest then says `allowed ["touch", "build/out"] for the rest of this session`.
+`s` at a *Run this command?* prompt asks *Run this command now, and don't ask again for this exact command in this session?*. Enter runs the command and lets the exact same command, word for word, run without asking for the rest of the session. Zest then says `allowed touch build/out for the rest of this session`.
 
 - It is offered for a single simple command that doesn't [always ask](#commands-that-always-ask), as `a` is, never for a compound one such as `make && make install`.
 - It lives only in the running Zest: nothing is written to the config file, and `/new`, `/resume` and quitting drop it. `/permissions` lists it under `session`.
@@ -620,7 +620,7 @@ These can only be run once or denied at their prompt. It offers no `a` or `s`, a
 - a command on your [`permissions.ask`](config.md#the-ask-list) list;
 - a command that names a filtered call's [saved original](extensions.md#output_filter), by its path or by a pattern that could match it.
 
-They ask also through a wrapper such as `env` or a shell such as `bash -c`. The prompt names the reason, such as `asks: git push always asks` or `asks: { prefix = ["docker"] } is on your ask list (permissions.ask)`.
+They ask also through a wrapper such as `env` or a shell such as `bash -c`. The prompt names the reason, such as `asks: git push always asks` or `asks: docker * is on your ask list (permissions.ask)`.
 
 **An allowlist entry you write in the config file yourself still lets a plain command it covers run without asking,** under autopilot too, such as `{ prefix = ["git", "push"] }`, as long as no [deny entry](config.md#the-deny-list) matches it. Only the prompts can't add one. No allowlist entry covers a command that names a saved original.
 

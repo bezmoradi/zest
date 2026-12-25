@@ -493,14 +493,14 @@ func (p *Policy) listed(req domain.ApprovalRequest) (domain.Decision, bool) {
 	}
 	if p.cfg.Allowlist != nil {
 		if entry, ok := p.cfg.Allowlist.Current().Match(req.Shell.Words); ok {
-			return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: entry.String()}, true
+			return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: entry.Typed()}, true
 		}
 	}
 	if alwaysAsks(req) {
 		return domain.Decision{}, false
 	}
 	if entry, ok := p.session.match(req.Shell.Words); ok {
-		return domain.Decision{Allowed: true, Source: domain.SourceSession, Detail: entry.String()}, true
+		return domain.Decision{Allowed: true, Source: domain.SourceSession, Detail: entry.Typed()}, true
 	}
 	return domain.Decision{}, false
 }

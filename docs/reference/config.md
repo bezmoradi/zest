@@ -259,16 +259,16 @@ Each entry is either an **exact** argument vector, `["git", "status", "--porcela
 
 A `bash` call runs without asking only when Zest's shell parser reads it as exactly one simple command: no `;`, `&&`, `||`, `|`, `&`, newline, comment, redirection, variable assignment, subshell, group, `if`, `for`, `case` or function, and every word a single unquoted literal with none of the characters above. Its words must then equal an exact entry, or start with all of a prefix entry's words (whole words; matching is case-sensitive). Anything else asks, and so does a command the parser can't read. A quoted word, such as `touch "a b"`, never matches.
 
-Allowlisted calls also run without a terminal, so a `--print` run whose calls were all allowlisted exits 0. In `--output jsonl` their `decision` has `source: "allowlist"` and the matching entry as `detail`.
+Allowlisted calls also run without a terminal, so a `--print` run whose calls were all allowlisted exits 0. In `--output jsonl` their `decision` has `source: "allowlist"` and the matching entry, as you type it for `zest permissions add`, as `detail`, such as `npm test` or `npm *`.
 
-At a command's approval prompt, `a` (always allow) offers the exact entry for that command, `p` shortens it to a prefix entry one word at a time, and `y` writes it. `p` goes back to the exact entry instead of offering a prefix that:
+At a command's approval prompt, `a` (always allow) offers the exact entry for that command, such as `npm test`, `p` shortens it to a prefix entry one word at a time, such as `npm test *` and then `npm *`, and `y` writes it. `p` goes back to the exact entry instead of offering a prefix that:
 
 - would also cover a [command that always asks](commands.md#commands-that-always-ask), such as `git` (which covers `git push`) or `touch` when `permissions.ask` holds a `touch` entry;
-- ends in a wrapper with no command after it, such as `{ prefix = ["env", "FOO=1"] }` or `["nice", "-n", "5"]`, since the command to run is then open;
-- reaches a shell, `eval`, `find` or a git command that can be given a command to run (`git submodule foreach`, `git bisect run`, `git rebase`), such as `["bash"]`, `["sh", "-c"]` or `["git", "rebase"]`. So `bash -c pwd` offers only its exact entry;
-- names only one of the programs [below](#programs-p-never-leaves-alone), which could then delete, write or send any file, with or without options and also behind a wrapper such as `env`, such as `["rm"]`, `["rm", "-rf"]`, `["cp"]`, `["sed", "-i"]` or `["curl", "-s"]`.
+- ends in a wrapper with no command after it, such as `env FOO=1 *` or `nice -n 5 *`, since the command to run is then open;
+- reaches a shell, `eval`, `find` or a git command that can be given a command to run (`git submodule foreach`, `git bisect run`, `git rebase`), such as `bash *`, `sh -c *` or `git rebase *`. So `bash -c pwd` offers only its exact entry;
+- names only one of the programs [below](#programs-p-never-leaves-alone), which could then delete, write or send any file, with or without options and also behind a wrapper such as `env`, such as `rm *`, `rm -rf *`, `cp *`, `sed -i *` or `curl -s *`.
 
-An entry you write yourself, such as `{ prefix = ["rm"] }`, isn't held to this. `/allowlist-defaults` offers `{ prefix = ["ls"] }`, `["pwd"]` and `["git", "status", "--porcelain"]`.
+An entry you write yourself, such as `{ prefix = ["rm"] }`, isn't held to this. `/allowlist-defaults` offers `ls *`, `pwd` and `git status --porcelain`.
 
 Zest writes the file atomically under a lock: it takes an advisory `flock` on a lock file beside it, named after it with `.lock` added (`config.toml.lock`; beside the real file when the path is a symbolic link), reads the file again, adds the entries and renames the new file into place, so two Zest processes adding entries at once both keep theirs. If another process still holds the lock after 10 seconds, nothing is added and the warning says the file is locked; at an approval prompt the command still runs once. The lock file is left in place, empty. Zest keeps the file's mode (0600 for a new file) and every byte outside the `allow` array, comments included, adds each entry on its own line at the end of the array, and loads the file again before using it.
 
@@ -283,7 +283,7 @@ Zest writes the file atomically under a lock: it takes an advisory `flock` on a 
 - the ones that publish or change the cloud: `npm`, `pnpm`, `yarn`, `cargo`, `docker`, `terraform`, `tofu`, `kubectl`, `helm`, `gh`, `aws`, `gcloud` and `az`
 - the ones that run any code or package: `source` and `.`, `python`, `node`, `perl`, `ruby`, `php`, `deno`, `bun`, `pipx`, `osascript`, `java`, `lua`, `luajit`, `npx`, `pnpx`, `bunx`, `uvx`, and `uv` and `poetry`, also as `uv run` and `poetry run`; a version in the name of an interpreter, such as `python3.12` or `lua5.4`, changes nothing
 
-A prefix that names more is offered, though it covers whatever follows: `{ prefix = ["rm", "build"] }` also covers `rm build ~/notes`, and `{ prefix = ["vim", "-c", "wq"] }` any file. Apart from these and the prefixes above, a program is offered by its name alone: one that only reads, such as `cat` or `grep`, which then reads any file you can read, and one Zest has no rule for, such as the formatters `gofmt` and `prettier`.
+A prefix that names more is offered, though it covers whatever follows: `rm build *` also covers `rm build ~/notes`, and `vim -c wq *` any file. Apart from these and the prefixes above, a program is offered by its name alone: one that only reads, such as `cat` or `grep`, which then reads any file you can read, and one Zest has no rule for, such as the formatters `gofmt` and `prettier`.
 
 ## The allowlist is a convenience, not a security boundary
 

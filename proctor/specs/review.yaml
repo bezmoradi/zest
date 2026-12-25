@@ -1470,7 +1470,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Always allow this command?", "[\"printf\", \"%s-ran\", \"rv12-${run.id}\"]"] }
+          contains: { $.stdout_text: ["Always allow this command?", "adds  printf %s-ran rv12-${run.id}\n"] }
       - id: add
         do: zest.run
         wait: 500ms

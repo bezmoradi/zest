@@ -53,7 +53,7 @@ scenarios:
             "$.stdout_json.records[?@.source=='no-approval-channel'].allowed": false
             "$.stdout_json.records[?@.source=='allowlist'].type": decision
             "$.stdout_json.records[?@.source=='allowlist'].allowed": true
-            "$.stdout_json.records[?@.source=='allowlist'].detail": '{ prefix = ["mkdir", "-p"] }'
+            "$.stdout_json.records[?@.source=='allowlist'].detail": 'mkdir -p *'
             "$.stdout_json.records[-1].type": run_end
             "$.stdout_json.records[-1].exit_code": 3
       - id: not-ran

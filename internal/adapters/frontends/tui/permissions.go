@@ -135,18 +135,10 @@ func (m *model) allowlistDefaultsCommand(args []string) tea.Cmd {
 	return m.openPrompt(&pendingApproval{kind: promptDefaults, id: id, defaults: missing})
 }
 
-func plainEntry(e permission.Entry) string {
-	text := strings.Join(e.Words, " ")
-	if e.Prefix {
-		return text + " (any arguments)"
-	}
-	return text
-}
-
 func plainEntries(entries []permission.Entry) string {
 	texts := make([]string, 0, len(entries))
 	for _, e := range entries {
-		texts = append(texts, plainEntry(e))
+		texts = append(texts, e.Typed())
 	}
 	return conversation.JoinAnd(texts)
 }

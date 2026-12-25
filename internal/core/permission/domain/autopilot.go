@@ -188,7 +188,7 @@ func AlwaysAsksWhy(calls [][]string, ask Asklist) string {
 		}
 	}
 	if e, ok := matchCalls(ask.Entries, calls); ok {
-		return e.String() + askListFromSettings
+		return e.Typed() + askListFromSettings
 	}
 	return ""
 }
@@ -213,7 +213,7 @@ func (e Entry) alwaysAskCovered(ask Asklist) string {
 
 func (a Asklist) Hold(calls [][]string) string {
 	if e, ok := matchCalls(a.Entries, calls); ok {
-		return autopilotAsks + e.String() + askListFromSettings
+		return autopilotAsks + e.Typed() + askListFromSettings
 	}
 	return ""
 }

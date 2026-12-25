@@ -45,7 +45,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["adds:", "[\"touch\", \"ae01-${run.id}-marker\"]", "/ae01-${run.id}/config.toml", "Add it to the allowlist and run? [y]es / [p]refix entry / [n]o or Enter, go back:"] }
+          contains: { $.stdout_text: ["adds:    touch ae01-${run.id}-marker\r\n", "/ae01-${run.id}/config.toml", "Add it to the allowlist and run? [y]es / [p]refix entry / [n]o or Enter, go back:"] }
       - id: prefix
         do: zest.stdin
         on: tty
@@ -78,7 +78,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          matches: { $.stdout_text: '(?s).*go back: n\r?\n.*adds:    \["touch", "ae01-${run.id}-marker"\].*go back: $' }
+          matches: { $.stdout_text: '(?s).*go back: n\r?\n.*adds:    touch ae01-${run.id}-marker\r\n.*go back: $' }
       - id: not-run-yet
         do: files.read
         with: { root: project, path: "ae01-${run.id}-marker" }
@@ -94,7 +94,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
-          contains: { $.stdout_text: ["added [\"touch\", \"ae01-${run.id}-marker\"] to the allowlist in ", "zest permissions remove allow takes it back\r\n", "Always allowed on the line for ${run.id}.", "zest-exit=0"] }
+          contains: { $.stdout_text: ["added touch ae01-${run.id}-marker to the allowlist in ", "zest permissions remove allow takes it back\r\n", "Always allowed on the line for ${run.id}.", "zest-exit=0"] }
       - id: config-after
         do: files.read
         with: { root: state, path: "ae01-${run.id}/config.toml" }
@@ -133,6 +133,79 @@ scenarios:
             - "$.entries[1].body.messages[2].content[0].is_error"
             - "$.entries[2].body.messages[4].content[0].is_error"
             - "$.entries[4].body.messages[2].content[0].is_error"
+
+  - id: r10-01-already-on-the-list
+    name: with --print on a terminal, an always-allow answer for a rule that reached the config file while the prompt waited says, with the rule as it is typed, that it is already in the allowlist, runs the command and leaves the file as it was
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch r1001-${run.id}-marker" } } } }
+            - { anthropic: { text: "Already listed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: tty
+        with: { command: tty-home, args: ["Make the marker for ${run.id}"], env: { ZEST_HOME: "${state}/r1001-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: prompt-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          contains: { $.stdout_text: ["touch r1001-${run.id}-marker", "Allow? [y]es once / [a]lways allow / "] }
+      - id: always
+        do: zest.stdin
+        on: tty
+        with: { text: "a\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: entry-shown
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Add it to the allowlist and run\? [^\n]*go back: $' }
+      - id: listed-meanwhile
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/r1001-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"touch\", \"r1001-${run.id}-marker\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: files.read
+        with: { root: state, path: "r1001-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: add
+        do: zest.stdin
+        on: tty
+        with: { text: "y\n" }
+        expect: { equal: { $.bytes: 2 } }
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+          contains: { $.stdout_text: ["\ntouch r1001-${run.id}-marker is already in the allowlist in ", "Already listed for ${run.id}."] }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "r1001-${run.id}-marker" }
+        expect: { equal: { $.exists: true } }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "r1001-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"touch\", \"r1001-${run.id}-marker\"]]\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
 
   - id: ae-05-home-ui-refuses
     name: in the UI with the session root at the home folder, /autopilot on says to start Zest in a project folder, autopilot stays off, and each edit asks and applies only with y
@@ -744,7 +817,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ Always allow this command?\n", "\"touch\", \"ae23-"] }
+          contains: { $.stdout_text: ["┃ Always allow this command?\n", "adds  touch ae23-"] }
       - id: back-n
         do: zest.run
         wait: 1s
@@ -769,7 +842,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ Always allow this command?\n", "\"touch\", \"ae23-"] }
+          contains: { $.stdout_text: ["┃ Always allow this command?\n", "adds  touch ae23-"] }
       - id: back-esc
         do: zest.run
         wait: 1s

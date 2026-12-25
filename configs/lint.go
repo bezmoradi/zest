@@ -77,9 +77,9 @@ func Lint(cfg Config, repositoryTop func(string) (string, error), homeOf func(st
 		}
 		first := filepath.Base(entry.Words[0])
 		if reason, ok := projectCodeWords[first]; ok {
-			warnings = append(warnings, fmt.Sprintf("permissions.allow entry %d, %s: %s %s, so this entry can run code the project or the model controls without asking", i+1, entry.String(), first, reason))
+			warnings = append(warnings, fmt.Sprintf("permissions.allow entry %d, %s: %s %s, so this entry can run code the project or the model controls without asking", i+1, entry.Typed(), first, reason))
 		} else if entry.OpensFileChanger() {
-			warnings = append(warnings, fmt.Sprintf("permissions.allow entry %d, %s: it lets every such command run without asking, whatever file it deletes, writes or sends, outside the project too; add the words you mean to allow, such as a file", i+1, entry.String()))
+			warnings = append(warnings, fmt.Sprintf("permissions.allow entry %d, %s: it lets every such command run without asking, whatever file it deletes, writes or sends, outside the project too; add the words you mean to allow, such as a file", i+1, entry.Typed()))
 		}
 	}
 	if len(cfg.User.Allow) > 0 {

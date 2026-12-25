@@ -6693,9 +6693,9 @@ scenarios:
         expect:
           equal: { $.count: 2, $.unmatched: 0 }
           contains:
-            "$.entries[1].body.messages[2].content[0].content": ["Not run (denied): the user's rule { prefix = [\"touch\"] } in permissions.deny"]
-            "$.entries[1].body.messages[2].content[1].content": ["Not run (denied): the user's rule { prefix = [\"touch\"] } in permissions.deny"]
-            "$.entries[1].body.messages[2].content[2].content": ["Not run (denied): the user's rule { prefix = [\"touch\"] } in permissions.deny"]
+            "$.entries[1].body.messages[2].content[0].content": ["Not run (denied): the user's rule touch * in permissions.deny"]
+            "$.entries[1].body.messages[2].content[1].content": ["Not run (denied): the user's rule touch * in permissions.deny"]
+            "$.entries[1].body.messages[2].content[2].content": ["Not run (denied): the user's rule touch * in permissions.deny"]
           absent: ["$.entries[1].body.messages[2].content[3].is_error"]
       - id: folder-kept
         do: files.read

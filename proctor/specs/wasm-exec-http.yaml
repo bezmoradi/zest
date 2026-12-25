@@ -27,7 +27,7 @@ tables:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 2 }
-          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"exit_code\":3,\"stderr\":\"\",\"stderr_omitted_bytes\":0,\"stdout\":\"hi-${run.id}\\n\",\"stdout_omitted_bytes\":0}", "\"code\":\"denied\",\"message\":\"the user's rule [\\\"touch\\\", \\\"ext102-${run.id}-denied\\\"] in permissions.deny", "\"code\":\"timed_out\"", "\"code\":\"bad_request\",\"message\":\"cwd \\\"../\\\" must stay inside the session root\"}", "\"code\":\"bad_request\",\"message\":\"unknown member /nope\"}"] }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["\"exit_code\":3,\"stderr\":\"\",\"stderr_omitted_bytes\":0,\"stdout\":\"hi-${run.id}\\n\",\"stdout_omitted_bytes\":0}", "\"code\":\"denied\",\"message\":\"the user's rule touch ext102-${run.id}-denied in permissions.deny", "\"code\":\"timed_out\"", "\"code\":\"bad_request\",\"message\":\"cwd \\\"../\\\" must stay inside the session root\"}", "\"code\":\"bad_request\",\"message\":\"unknown member /nope\"}"] }
     columns: [case]
     rows:
       - [ext-102]

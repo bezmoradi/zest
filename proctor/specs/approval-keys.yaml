@@ -1588,7 +1588,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["adds  { prefix = [\"touch\", \"ak17-${run.id}\"] }\n"] }
+          contains: { $.stdout_text: ["adds  touch ak17-${run.id} *\n"] }
           excludes: { $.stdout_text: ["your text:"] }
       - id: still-nothing-saved
         do: files.read
@@ -3549,7 +3549,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Always allow this command?", "\"w99\"]\n"] }
+          contains: { $.stdout_text: ["Always allow this command?", " w99\n"] }
       - id: prefix
         do: zest.run
         wait: 1s
@@ -3561,7 +3561,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["{ prefix = [\"echo\", \"w1\",", "\"w63\"] }\n"] }
+          contains: { $.stdout_text: ["adds  echo w1 w2", "w63 *\n"] }
       - id: shorter
         do: zest.run
         wait: 1s
@@ -3573,8 +3573,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\"w62\"] }\n"] }
-          excludes: { $.stdout_text: ["\"w63\""] }
+          contains: { $.stdout_text: [" w62 *\n"] }
+          excludes: { $.stdout_text: [" w63 *"] }
       - id: back
         do: zest.run
         wait: 1s

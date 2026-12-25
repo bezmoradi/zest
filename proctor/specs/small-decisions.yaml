@@ -310,7 +310,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains: { $.stdout_text: ["Always allow this command?", "[\"touch\", \"sd03-${run.id}-marker\"]"] }
+          matches: { $.stdout_text: '(?s).*Always allow this command\?.*adds(?:\x1b\[[0-9;:]*[mK]|[ ])*touch sd03-${run.id}-marker(?:\x1b\[[0-9;:]*[mK]|[ ])*[\r\n].*' }
       - id: add
         do: zest.stdin
         on: zest
@@ -347,7 +347,7 @@ scenarios:
         on: zest
         eventually: { within: 20s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*added(?:\x1b\[[0-9;:]*m|[ ])+\["touch", "sd03-${run.id}-marker"\](?:\x1b\[[0-9;:]*m|[ ])+to the allowlist.*◆(?:\x1b\[[0-9;:]*m|[ ])*Allowed after the lock for ${run.id}.*' }
+          matches: { $.stdout_text: '(?s).*added(?:\x1b\[[0-9;:]*m|[ ])+touch sd03-${run.id}-marker(?:\x1b\[[0-9;:]*m|[ ])+to the allowlist.*◆(?:\x1b\[[0-9;:]*m|[ ])*Allowed after the lock for ${run.id}.*' }
           excludes: { $.stdout_text: "couldn't add to the allowlist" }
       - id: run-ended
         do: zest.output
@@ -458,7 +458,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          contains: { $.stdout_text: ["Always allow this command?", "[\"touch\", \"sd04-${run.id}-marker\"]"] }
+          matches: { $.stdout_text: '(?s).*Always allow this command\?.*adds(?:\x1b\[[0-9;:]*[mK]|[ ])*touch sd04-${run.id}-marker(?:\x1b\[[0-9;:]*[mK]|[ ])*[\r\n].*' }
       - id: add
         do: zest.stdin
         on: zest

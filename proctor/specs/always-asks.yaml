@@ -264,7 +264,7 @@ scenarios:
         on: tty
         eventually: { within: 20s, every: 200ms }
         expect:
-          contains: { $.stdout_text: ["touch aa04-${run.id}-marker", "  why:     asks: { prefix = [\"touch\", \"aa04-${run.id}-marker\"] } is on your ask list (permissions.ask)\r\n", "Allow? [y]es once / [n]o or Enter:"] }
+          contains: { $.stdout_text: ["touch aa04-${run.id}-marker", "  why:     asks: touch aa04-${run.id}-marker * is on your ask list (permissions.ask)\r\n", "Allow? [y]es once / [n]o or Enter:"] }
           excludes: { $.stdout_text: "[a]lways" }
       - id: always
         do: zest.stdin
@@ -450,8 +450,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
+          matches: { $.stdout_text: '(?s).*adds:    git log -n 1 aa07-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: 'adds:    git *' }
       - id: key-1
         do: zest.stdin
         on: tty
@@ -464,8 +464,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}\r\n  allows:  any command that starts with git log -n 1 aa07-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
+          matches: { $.stdout_text: '(?s).*adds:    git log -n 1 aa07-${run.id}.*adds:    git log -n 1 aa07-${run.id} \*\r\n  allows:  any command that starts with git log -n 1 aa07-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: 'adds:    git *' }
       - id: key-2
         do: zest.stdin
         on: tty
@@ -478,8 +478,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}\r\n  allows:  any command that starts with git log -n 1\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
+          matches: { $.stdout_text: '(?s).*adds:    git log -n 1 aa07-${run.id}.*adds:    git log -n 1 aa07-${run.id} \*.*adds:    git log -n 1 \*\r\n  allows:  any command that starts with git log -n 1\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: 'adds:    git *' }
       - id: key-3
         do: zest.stdin
         on: tty
@@ -492,8 +492,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}\r\n  allows:  any command that starts with git log -n\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
+          matches: { $.stdout_text: '(?s).*adds:    git log -n 1 aa07-${run.id}.*adds:    git log -n 1 aa07-${run.id} \*.*adds:    git log -n 1 \*.*adds:    git log -n \*\r\n  allows:  any command that starts with git log -n\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: 'adds:    git *' }
       - id: key-4
         do: zest.stdin
         on: tty
@@ -506,8 +506,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}\r\n  allows:  any command that starts with git log\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
+          matches: { $.stdout_text: '(?s).*adds:    git log -n 1 aa07-${run.id}.*adds:    git log -n 1 aa07-${run.id} \*.*adds:    git log -n 1 \*.*adds:    git log -n \*.*adds:    git log \*\r\n  allows:  any command that starts with git log\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: 'adds:    git *' }
       - id: key-5
         do: zest.stdin
         on: tty
@@ -520,8 +520,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}.*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
+          matches: { $.stdout_text: '(?s).*adds:    git log -n 1 aa07-${run.id}.*adds:    git log -n 1 aa07-${run.id} \*.*adds:    git log -n 1 \*.*adds:    git log -n \*.*adds:    git log \*.*adds:    git log -n 1 aa07-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: 'adds:    git *' }
       - id: key-6
         do: zest.stdin
         on: tty
@@ -534,8 +534,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}.*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}\r\n  allows:  any command that starts with git log -n 1 aa07-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
+          matches: { $.stdout_text: '(?s).*adds:    git log -n 1 aa07-${run.id}.*adds:    git log -n 1 aa07-${run.id} \*.*adds:    git log -n 1 \*.*adds:    git log -n \*.*adds:    git log \*.*adds:    git log -n 1 aa07-${run.id}.*adds:    git log -n 1 aa07-${run.id} \*\r\n  allows:  any command that starts with git log -n 1 aa07-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: 'adds:    git *' }
       - id: key-7
         do: zest.stdin
         on: tty
@@ -548,8 +548,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}.*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}\r\n  allows:  any command that starts with git log -n 1\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
+          matches: { $.stdout_text: '(?s).*adds:    git log -n 1 aa07-${run.id}.*adds:    git log -n 1 aa07-${run.id} \*.*adds:    git log -n 1 \*.*adds:    git log -n \*.*adds:    git log \*.*adds:    git log -n 1 aa07-${run.id}.*adds:    git log -n 1 aa07-${run.id} \*.*adds:    git log -n 1 \*\r\n  allows:  any command that starts with git log -n 1\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: 'adds:    git *' }
       - id: key-8
         do: zest.stdin
         on: tty
@@ -562,8 +562,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}.*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}\r\n  allows:  any command that starts with git log -n\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
+          matches: { $.stdout_text: '(?s).*adds:    git log -n 1 aa07-${run.id}.*adds:    git log -n 1 aa07-${run.id} \*.*adds:    git log -n 1 \*.*adds:    git log -n \*.*adds:    git log \*.*adds:    git log -n 1 aa07-${run.id}.*adds:    git log -n 1 aa07-${run.id} \*.*adds:    git log -n 1 \*.*adds:    git log -n \*\r\n  allows:  any command that starts with git log -n\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: 'adds:    git *' }
       - id: key-9
         do: zest.stdin
         on: tty
@@ -576,8 +576,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}.*adds:    \["git", "log", "-n", "1", "aa07-${run.id}"\].*adds:    \{ prefix = \["git", "log", "-n", "1", "aa07-${run.id}"\] \}.*adds:    \{ prefix = \["git", "log", "-n", "1"\] \}.*adds:    \{ prefix = \["git", "log", "-n"\] \}.*adds:    \{ prefix = \["git", "log"\] \}\r\n  allows:  any command that starts with git log\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
+          matches: { $.stdout_text: '(?s).*adds:    git log -n 1 aa07-${run.id}.*adds:    git log -n 1 aa07-${run.id} \*.*adds:    git log -n 1 \*.*adds:    git log -n \*.*adds:    git log \*.*adds:    git log -n 1 aa07-${run.id}.*adds:    git log -n 1 aa07-${run.id} \*.*adds:    git log -n 1 \*.*adds:    git log -n \*.*adds:    git log \*\r\n  allows:  any command that starts with git log\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: 'adds:    git *' }
       - id: save
         do: zest.stdin
         on: tty
@@ -591,7 +591,7 @@ scenarios:
         expect:
           equal: { $.exited: true, $.exit_code: 0 }
           contains: { $.stdout_text: ["Logged for ${run.id}.", "zest-exit=0"] }
-          excludes: { $.stdout_text: 'adds:    { prefix = ["git"] }' }
+          excludes: { $.stdout_text: 'adds:    git *' }
       - id: config
         do: files.read
         with: { root: state, path: "aa07-${run.id}/config.toml" }
@@ -653,8 +653,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["touch", "aa08-${run.id}-other"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: 'adds:    { prefix = ["touch"] }' }
+          matches: { $.stdout_text: '(?s).*adds:    touch aa08-${run.id}-other\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: 'adds:    touch *' }
       - id: key-1
         do: zest.stdin
         on: tty
@@ -667,8 +667,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["touch", "aa08-${run.id}-other"\].*adds:    \{ prefix = \["touch", "aa08-${run.id}-other"\] \}\r\n  allows:  any command that starts with touch aa08-${run.id}-other\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: 'adds:    { prefix = ["touch"] }' }
+          matches: { $.stdout_text: '(?s).*adds:    touch aa08-${run.id}-other.*adds:    touch aa08-${run.id}-other \*\r\n  allows:  any command that starts with touch aa08-${run.id}-other\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: 'adds:    touch *' }
       - id: key-2
         do: zest.stdin
         on: tty
@@ -681,8 +681,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["touch", "aa08-${run.id}-other"\].*adds:    \{ prefix = \["touch", "aa08-${run.id}-other"\] \}.*adds:    \["touch", "aa08-${run.id}-other"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: 'adds:    { prefix = ["touch"] }' }
+          matches: { $.stdout_text: '(?s).*adds:    touch aa08-${run.id}-other.*adds:    touch aa08-${run.id}-other \*.*adds:    touch aa08-${run.id}-other\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: 'adds:    touch *' }
       - id: go-back
         do: zest.stdin
         on: tty
@@ -762,8 +762,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
+          matches: { $.stdout_text: '(?s).*adds:    env FOO=1 ls -la aa09-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: ['adds:    env FOO=1 *', 'adds:    env *'] }
       - id: key-1
         do: zest.stdin
         on: tty
@@ -776,8 +776,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}\r\n  allows:  any command that starts with env FOO=1 ls -la aa09-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
+          matches: { $.stdout_text: '(?s).*adds:    env FOO=1 ls -la aa09-${run.id}.*adds:    env FOO=1 ls -la aa09-${run.id} \*\r\n  allows:  any command that starts with env FOO=1 ls -la aa09-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: ['adds:    env FOO=1 *', 'adds:    env *'] }
       - id: key-2
         do: zest.stdin
         on: tty
@@ -790,8 +790,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}\r\n  allows:  any command that starts with env FOO=1 ls -la\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
+          matches: { $.stdout_text: '(?s).*adds:    env FOO=1 ls -la aa09-${run.id}.*adds:    env FOO=1 ls -la aa09-${run.id} \*.*adds:    env FOO=1 ls -la \*\r\n  allows:  any command that starts with env FOO=1 ls -la\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: ['adds:    env FOO=1 *', 'adds:    env *'] }
       - id: key-3
         do: zest.stdin
         on: tty
@@ -804,8 +804,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}\r\n  allows:  any command that starts with env FOO=1 ls\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
+          matches: { $.stdout_text: '(?s).*adds:    env FOO=1 ls -la aa09-${run.id}.*adds:    env FOO=1 ls -la aa09-${run.id} \*.*adds:    env FOO=1 ls -la \*.*adds:    env FOO=1 ls \*\r\n  allows:  any command that starts with env FOO=1 ls\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: ['adds:    env FOO=1 *', 'adds:    env *'] }
       - id: key-4
         do: zest.stdin
         on: tty
@@ -818,8 +818,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}.*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
+          matches: { $.stdout_text: '(?s).*adds:    env FOO=1 ls -la aa09-${run.id}.*adds:    env FOO=1 ls -la aa09-${run.id} \*.*adds:    env FOO=1 ls -la \*.*adds:    env FOO=1 ls \*.*adds:    env FOO=1 ls -la aa09-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: ['adds:    env FOO=1 *', 'adds:    env *'] }
       - id: key-5
         do: zest.stdin
         on: tty
@@ -832,8 +832,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}.*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}\r\n  allows:  any command that starts with env FOO=1 ls -la aa09-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
+          matches: { $.stdout_text: '(?s).*adds:    env FOO=1 ls -la aa09-${run.id}.*adds:    env FOO=1 ls -la aa09-${run.id} \*.*adds:    env FOO=1 ls -la \*.*adds:    env FOO=1 ls \*.*adds:    env FOO=1 ls -la aa09-${run.id}.*adds:    env FOO=1 ls -la aa09-${run.id} \*\r\n  allows:  any command that starts with env FOO=1 ls -la aa09-${run.id}\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: ['adds:    env FOO=1 *', 'adds:    env *'] }
       - id: key-6
         do: zest.stdin
         on: tty
@@ -846,8 +846,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}.*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}\r\n  allows:  any command that starts with env FOO=1 ls -la\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
+          matches: { $.stdout_text: '(?s).*adds:    env FOO=1 ls -la aa09-${run.id}.*adds:    env FOO=1 ls -la aa09-${run.id} \*.*adds:    env FOO=1 ls -la \*.*adds:    env FOO=1 ls \*.*adds:    env FOO=1 ls -la aa09-${run.id}.*adds:    env FOO=1 ls -la aa09-${run.id} \*.*adds:    env FOO=1 ls -la \*\r\n  allows:  any command that starts with env FOO=1 ls -la\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: ['adds:    env FOO=1 *', 'adds:    env *'] }
       - id: key-7
         do: zest.stdin
         on: tty
@@ -860,8 +860,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}.*adds:    \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\].*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la", "aa09-${run.id}"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls", "-la"\] \}.*adds:    \{ prefix = \["env", "FOO=1", "ls"\] \}\r\n  allows:  any command that starts with env FOO=1 ls\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: ['adds:    { prefix = ["env", "FOO=1"] }', 'adds:    { prefix = ["env"] }'] }
+          matches: { $.stdout_text: '(?s).*adds:    env FOO=1 ls -la aa09-${run.id}.*adds:    env FOO=1 ls -la aa09-${run.id} \*.*adds:    env FOO=1 ls -la \*.*adds:    env FOO=1 ls \*.*adds:    env FOO=1 ls -la aa09-${run.id}.*adds:    env FOO=1 ls -la aa09-${run.id} \*.*adds:    env FOO=1 ls -la \*.*adds:    env FOO=1 ls \*\r\n  allows:  any command that starts with env FOO=1 ls\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: ['adds:    env FOO=1 *', 'adds:    env *'] }
       - id: save
         do: zest.stdin
         on: tty
@@ -929,8 +929,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["bash", "-c", "pwd"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: ['adds:    { prefix = ["bash", "-c", "pwd"] }', 'adds:    { prefix = ["bash", "-c"] }', 'adds:    { prefix = ["bash"] }'] }
+          matches: { $.stdout_text: '(?s).*adds:    bash -c pwd\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: ['adds:    bash -c pwd *', 'adds:    bash -c *', 'adds:    bash *'] }
       - id: key-1
         do: zest.stdin
         on: tty
@@ -943,8 +943,8 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*adds:    \["bash", "-c", "pwd"\]\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: p\r\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
-          excludes: { $.stdout_text: ['adds:    { prefix = ["bash", "-c", "pwd"] }', 'adds:    { prefix = ["bash", "-c"] }', 'adds:    { prefix = ["bash"] }'] }
+          matches: { $.stdout_text: '(?s).*adds:    bash -c pwd\r\n[^\n]*\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: p\r\nAdd it to the allowlist and run\? \[y\]es / \[p\]refix entry / \[n\]o or Enter, go back: $' }
+          excludes: { $.stdout_text: ['adds:    bash -c pwd *', 'adds:    bash -c *', 'adds:    bash *'] }
       - id: save
         do: zest.stdin
         on: tty
@@ -1113,7 +1113,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["┃ ▶ touch aa12-${run.id}-b\n", "autopilot asks: { prefix = [\"touch\"] } is on your ask list"] }
+          contains: { $.stdout_text: ["┃ ▶ touch aa12-${run.id}-b\n", "autopilot asks: touch * is on your ask list"] }
       - id: ran
         do: files.read
         with: { root: project, path: "aa12-${run.id}-a" }
