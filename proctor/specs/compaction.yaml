@@ -1382,7 +1382,7 @@ tables:
       - [text, text, "\"150000\""]
       - [fraction, fraction, "60000.5"]
   - id: r4u-01-blank-summary-on-demand
-    name: a /compact whose summary is empty or only white space is a failed compaction, so the conversation stays as it was and the next request still holds it
+    name: a /compact whose summary is empty, or only white space and characters that show nothing, is a failed compaction, so the conversation stays as it was and the next request still holds it
     steps:
       - id: answer
         do: anthropic.respond
@@ -1500,8 +1500,9 @@ tables:
     rows:
       - [compact-empty, '""']
       - [compact-spaces, '" \n "']
+      - [r9m-07-compact-invisible, '"\u200b \u2060\ufeff\u00ad\u2800"']
   - id: r4u-02-blank-summary-automatic
-    name: a reply whose automatic compaction block holds an empty summary or only white space is a compaction without a summary, so Zest warns, sends every earlier message again and leaves the blank block out, since the API would drop what stands before it
+    name: a reply whose automatic compaction block holds an empty summary, or only white space and characters that show nothing, is a compaction without a summary, so Zest warns, sends every earlier message again and leaves the blank block out, since the API would drop what stands before it
     steps:
       - id: answer
         do: anthropic.respond
@@ -1565,3 +1566,4 @@ tables:
     rows:
       - [automatic-empty, '""']
       - [automatic-spaces, '" \n "']
+      - [r9m-07-automatic-invisible, '"\u200b \u2060\ufeff\u00ad\u2800"']

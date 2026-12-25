@@ -168,7 +168,7 @@ func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string)
 	}
 	resp := r.resp
 	summary := strings.TrimSpace(resp.Message.Text())
-	if resp.Stop.Kind != domain.StopFinished || summary == "" {
+	if resp.Stop.Kind != domain.StopFinished || wire.SaysNothing(summary) {
 		resp.Stop = domain.StopReason{Kind: domain.StopCompactionFailed, Raw: resp.Stop.Raw, Detail: "the model wrote no summary"}
 		return resp, nil
 	}
