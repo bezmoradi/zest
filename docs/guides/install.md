@@ -94,8 +94,10 @@ zest
 With no API key yet, Zest first opens the welcome screen, then the session. At the top of the session, Zest shows these notices, each only when it applies:
 
 - once per state folder, a notice that Zest isn't a sandbox (see [The security model](../security.md)); `zest --print` writes it on stderr instead;
-- once per state folder, when the key comes from `ANTHROPIC_API_KEY` rather than the key file, that it uses the variable, and that `zest key set` stores the key in the key file;
-- when `ANTHROPIC_BASE_URL` or `base_url` in the config file sends requests to an endpoint other than the provider's own, that endpoint, on every start.
+- once per state folder, when the key comes from the provider's variable, such as `ANTHROPIC_API_KEY`, rather than the key file, that it uses the variable, and that `zest key set` stores the key in the key file;
+- once per state folder, with [your ChatGPT plan](../reference/openai.md#your-chatgpt-plan), that Zest uses the plan, and where to see its usage;
+- when `base_url` in the config file or a variable such as `ANTHROPIC_BASE_URL` or `OLLAMA_HOST` sends requests to an endpoint other than the provider's own, that endpoint, on every start;
+- when a spending limit is set with Ollama or your ChatGPT plan, that it can't stop a run, since they report no cost, on every start.
 
 When a newer release exists, the [release check](#update)'s line follows as soon as GitHub answers. [Getting started](getting-started.md) goes on from here.
 
