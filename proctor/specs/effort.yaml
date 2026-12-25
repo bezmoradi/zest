@@ -293,7 +293,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
           matches: { $.stdout_text: '(?s).* Opus 5\.6 · \S*project .*' }
       - id: set
         do: zest.run
@@ -321,7 +321,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
           matches: { $.stdout_text: '(?s).* Opus 5\.6 \(max\) · \S*project .*' }
       - id: autopilot
         do: zest.run

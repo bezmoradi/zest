@@ -1534,7 +1534,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "Tabs ${run.id}"] }
@@ -1685,7 +1685,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "Echo it"] }
@@ -1761,7 +1761,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "Run it"] }

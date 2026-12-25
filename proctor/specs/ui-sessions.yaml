@@ -1661,7 +1661,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: first
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "First uis21 ${run.id}"] }
@@ -1707,14 +1707,14 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: size-shown
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
           matches: { $.stdout_text: '(?s).*\n✓ resumed session [0-9a-f-]+ · model [^\n]* · 123,456 tokens in context\n.*' }
       - id: quit-again
         do: zest.run
@@ -1738,14 +1738,14 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: size-below
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
           matches: { $.stdout_text: '(?s).*\n✓ resumed session [^\n]*\n  123,456 tokens in context\n.*' }
       - id: second
         do: zest.run
@@ -1815,7 +1815,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: first
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "First uis22 ${run.id}"] }
@@ -1944,7 +1944,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: first
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "First uis20 ${run.id}"] }
@@ -2112,7 +2112,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: first
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "First uis60 ${run.id}"] }
@@ -2181,7 +2181,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: first
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "First uis61 ${run.id}"] }
@@ -2231,7 +2231,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: delete
         do: zest.run
         with: { command: "fixture", args: ["remove", "zest-home/keys/uis61-${run.id}/sessions", "-"] }
@@ -2418,7 +2418,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: none
         do: zest.run
         with: { command: tmux, args: ["type", "r4u06-${run.id}", "/sessions"] }

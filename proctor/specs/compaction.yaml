@@ -853,7 +853,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: first
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "First c1914 ${run.id}"] }
@@ -939,7 +939,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
           matches: { $.stdout_text: '(?s).*Queued answer c1914 .*› /compact\n.*✓ conversation compacted.*' }
       - id: compact-twice-idle
         do: zest.run
@@ -1048,7 +1048,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: ask
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "Ask c60 ${run.id}"] }
@@ -1188,7 +1188,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: ask
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "First question r4u08 ${run.id}"] }
@@ -1428,7 +1428,7 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: ask
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "First question r4u01-${run.id}"] }

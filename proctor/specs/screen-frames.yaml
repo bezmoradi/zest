@@ -463,7 +463,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: no-copy
         do: zest.run
         with: { command: tmux-history, args: ["s-${run.id}"] }
@@ -1195,7 +1195,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=yes\n"] }
       - id: type-2
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/queue message 2 end"] }
@@ -1212,7 +1212,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=yes\n"] }
       - id: type-3
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/queue message 3 end"] }
@@ -1229,7 +1229,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=yes\n"] }
       - id: type-4
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/queue message 4 end"] }
@@ -1246,7 +1246,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=yes\n"] }
       - id: type-5
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/queue message 5 end"] }
@@ -1263,7 +1263,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=yes\n"] }
       - id: slash
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/"] }

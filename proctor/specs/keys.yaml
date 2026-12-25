@@ -1111,7 +1111,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: first
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "One proctor-dummy-key-not-a-secret k31 ${run.id}"] }
@@ -1171,7 +1171,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: paste
         do: zest.run
         with: { command: tmux, args: [paste, "s-${run.id}", "line one\nline two\nline three\nline four\nline five\nline six\nline seven proctor-dummy-key-not-a-secret\nline eight\nline nine\nline ten\nline eleven k31 ${run.id}"] }
@@ -1421,7 +1421,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: named
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "see @k42-${run.id}/a/shot-proctor-dummy-key-not-a-secret.png"] }
@@ -1625,7 +1625,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: first
         do: zest.run
         with: { command: "tmux", args: ["type", "s-${run.id}", "First k44"] }

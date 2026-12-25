@@ -896,7 +896,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", " autopilot off "] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n", " autopilot off "] }
           excludes: { $.stdout_text: ["/allowlist-defaults offers"] }
       - id: prompt
         do: zest.run
@@ -926,7 +926,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Told for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Told for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: no-offer
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -1128,7 +1128,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: open
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/permissions"] }

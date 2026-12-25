@@ -915,7 +915,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
           excludes: { $.stdout_text: ["/allowlist-defaults"] }
       - id: prompt
         do: zest.run
@@ -957,7 +957,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["▶ ls\n! /allowlist-defaults offers to let ls, pwd and git status --porcelain run without asking; git also\n  runs programs that the repository's .git/config names\n", "Listed for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["▶ ls\n! /allowlist-defaults offers to let ls, pwd and git status --porcelain run without asking; git also\n  runs programs that the repository's .git/config names\n", "Listed for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: stamp
         do: files.read
         with: { root: state, path: "keys/r9m08-${run.id}/allowlist-offer-shown" }
@@ -972,7 +972,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
           excludes: { $.stdout_text: ["Listed for ${run.id}."] }
       - id: prompt-again
         do: zest.run
@@ -1001,7 +1001,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Placed for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["Placed for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: not-again
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -1043,7 +1043,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Look around for ${run.id}"] }
@@ -1085,7 +1085,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✗ denied (user)\n! /allowlist-defaults offers to let ls, pwd and git status --porcelain run without asking; git also\n  runs programs that the repository's .git/config names\n", "Looked for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✗ denied (user)\n! /allowlist-defaults offers to let ls, pwd and git status --porcelain run without asking; git also\n  runs programs that the repository's .git/config names\n", "Looked for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1473,7 +1473,7 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "List it for ${run.id}"] }
@@ -1527,7 +1527,7 @@ tables:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["added { prefix = [\"ls\"] } to the allowlist", "Listed for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["added { prefix = [\"ls\"] } to the allowlist", "Listed for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: stamp
         do: files.read
         with: { root: state, path: "keys/r9m10-${run.id}-${row.key}/allowlist-offer-shown" }

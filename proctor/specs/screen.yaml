@@ -3801,7 +3801,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: before
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", gone] }
@@ -4263,7 +4263,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: chip-4
         do: zest.run
         with: { command: tmux, args: [paste, "s-${run.id}", "1\n2\n3\n4\n5"] }
@@ -4280,7 +4280,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: chip-5
         do: zest.run
         with: { command: tmux, args: [paste, "s-${run.id}", "1\n2\n3\n4\n5"] }
@@ -4297,7 +4297,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
 
   - id: scr-116-backslash-enter-keeps-the-selection
     name: "a backslash at the end of a selected line and Enter start a new line and keep the selected text, without the backslash"
@@ -4538,7 +4538,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: ask
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "Answer slowly for ${run.id}"] }

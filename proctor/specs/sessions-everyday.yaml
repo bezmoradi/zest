@@ -64,7 +64,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: type-only-server
         do: zest.run
         with: { command: tmux, args: ["type", "un109-${run.id}", "Save for ${run.id}"] }
@@ -223,7 +223,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: type-one
         do: zest.run
         with: { command: tmux, args: ["type", "un110-${run.id}", "First for ${run.id}"] }
@@ -473,7 +473,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: ["type", "un111-${run.id}", "Make one for ${run.id}"] }
@@ -631,7 +631,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: ["type", "sg46-${run.id}", "Touch for ${run.id}"] }
@@ -1090,7 +1090,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
       - id: type-prompt
         do: zest.run
         with: { command: tmux, args: ["type", "jny41-${run.id}", "Make a program for ${run.id}"] }
