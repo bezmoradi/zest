@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -54,7 +55,14 @@ func startableAfter(changed string, wasLoadable bool, cfg configs.Config) (still
 }
 
 func exploreModelProblem(cfg configs.Config) (what, detail string) {
-	if cfg.ExploreModel == "" || wiringOf(cfg).anyListed {
+	if cfg.ExploreModel == "" {
+		return "", ""
+	}
+	isNot := fmt.Sprintf("%s %q isn't a model of the %s provider", exploreModelKey, cfg.ExploreModel, cfg.Provider)
+	if wiringOf(cfg).anyListed {
+		if owner := builtInOwner(cfg); owner != "" {
+			return isNot, "; it is a model of " + owner
+		}
 		return "", ""
 	}
 	var ids []string
@@ -64,7 +72,19 @@ func exploreModelProblem(cfg configs.Config) (what, detail string) {
 		}
 		ids = append(ids, c.ID)
 	}
-	return fmt.Sprintf("%s %q isn't a model of the %s provider", exploreModelKey, cfg.ExploreModel, cfg.Provider), "; its models are " + strings.Join(ids, ", ")
+	return isNot, "; its models are " + strings.Join(ids, ", ")
+}
+
+func builtInOwner(cfg configs.Config) string {
+	if wiringOf(cfg).has(cfg.ExploreModel) {
+		return ""
+	}
+	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
+		if w := providerWirings[name]; name != cfg.Provider && !w.anyListed && w.has(cfg.ExploreModel) {
+			return w.label
+		}
+	}
+	return ""
 }
 
 func longestAnswerProblem(cfg configs.Config) (what, detail string) {

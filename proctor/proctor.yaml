@@ -3135,12 +3135,11 @@ drivers:
           timeout: 60s
           grace: 5s
           start: true
-          step_env: [ZEST_HOME]
+          step_env: [ZEST_HOME, BROWSER]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
-            BROWSER: /usr/bin/true
         mcp-cmd-browser:
           program: zest
           args: [mcp]

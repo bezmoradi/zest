@@ -111,7 +111,7 @@ Those that change the file keep every other byte of it. `zest config` alone prin
 | Command | What it does |
 |---|---|
 | `zest mcp list` | Start each MCP server in the config file and print whether it connected, its tools under the names the model sees with each one's fingerprint, and the tools left out, or why it is off. Exits 1 when a server is off, and 130 when a signal stops it. |
-| `zest mcp login <server>` | Sign in to a remote server: print the sign-in address, open it in the browser (`$BROWSER`, else `open` or `xdg-open`), wait up to 5 minutes, and save the tokens in `mcp-tokens.json`, mode 0600. With `client_id` in the server's table it asks for the client secret first, or reads it from stdin. |
+| `zest mcp login <server>` | Sign in to a remote server: print the sign-in address, open it in the browser (`$BROWSER`, else `open` or `xdg-open`), wait up to 5 minutes, and save the tokens in `mcp-tokens.json`, mode 0600. With `client_id` and `issuer` in the server's table it asks for the client secret first, or reads it from stdin; with `client_id` alone it exits 2 and names the `issuer` to add. |
 | `zest mcp logout <server>` | Forget the saved sign-in of a remote server. |
 
 A server name that isn't in the config file, or `login` for a server Zest starts, exits 2. [MCP servers](mcp.md) has the details.
@@ -489,7 +489,7 @@ A setting saved in `/settings` applies to the open session and to every session 
 | Builder, web search | From the next prompt |
 | Effort | From your next message |
 | Model, spending limit, `explore.model`, `model.max_output_tokens`, `agent.max_turns`, `agent.max_tool_calls`, `context.*`, `max_retries` of the provider in use | From the next request |
-| Provider, with its `api_key_env`, `key_source` and `base_url` when you switch to it | With the next `/new`, never inside a conversation |
+| Provider, or the way to connect to it (ChatGPT plan or API key), with its `api_key_env`, `key_source` and `base_url` when you switch to it | With the next `/new`, never inside a conversation |
 | `shell.*` except `shell.runner`, `read.*` | With the next `/new`, since a conversation keeps its shell and tools |
 | `api_key_env`, `key_source` and `base_url` of the provider in use, `shell.runner`, `isolate.image`, `telemetry.*` | After a restart of Zest, which sets them up as it starts |
 | `updates.check`, `sessions.retention_days` | At the next start of Zest, the only time it checks for a release and deletes old sessions |
@@ -502,7 +502,7 @@ A setting saved in `/settings` applies to the open session and to every session 
 
 ### How OpenAI and OpenRouter connect
 
-Choosing OpenAI or OpenRouter in the Provider list first asks how to connect, as the [welcome screen](#the-welcome-screen) does, also when that provider is in use already. With a saved ChatGPT sign-in the list shows its email address, and offers `Use another ChatGPT account` and `Sign out of ChatGPT` too. A changed way to connect takes effect from the next `/new`. `/provider openai` skips the question when OpenAI is usable as it is.
+Choosing OpenAI or OpenRouter in the Provider list first asks how to connect, as the [welcome screen](#the-welcome-screen) does, also when that provider is in use already. With a saved ChatGPT sign-in the list shows its email address, or that it has none, and offers `Use another ChatGPT account` and `Sign out of ChatGPT` too. A changed way to connect takes effect from the next `/new`. `/provider openai` skips the question when OpenAI is usable as it is.
 
 ### A provider without an API key
 

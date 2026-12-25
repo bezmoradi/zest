@@ -9,7 +9,7 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: leftover
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/sh01-${run.id}/.api-key-1234567890", "proctor-file-key-not-a-secret\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sh01-${run.id}/.api-key.tmp-1234567890", "proctor-file-key-not-a-secret\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: other
@@ -31,7 +31,7 @@ scenarios:
           equal: { $.exists: false }
       - id: leftover-gone
         do: files.read
-        with: { root: state, path: "keys/sh01-${run.id}/.api-key-1234567890" }
+        with: { root: state, path: "keys/sh01-${run.id}/.api-key.tmp-1234567890" }
         expect:
           equal: { $.exists: false }
       - id: other-kept
@@ -45,7 +45,7 @@ scenarios:
     steps:
       - id: leftover
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/sh02-${run.id}/.api-key-987654321", "proctor-file-key-not-a-secret\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sh02-${run.id}/.api-key.tmp-987654321", "proctor-file-key-not-a-secret\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: rm
@@ -57,7 +57,7 @@ scenarios:
           excludes: { $.stdout_text: proctor-file-key-not-a-secret }
       - id: leftover-gone
         do: files.read
-        with: { root: state, path: "keys/sh02-${run.id}/.api-key-987654321" }
+        with: { root: state, path: "keys/sh02-${run.id}/.api-key.tmp-987654321" }
         expect:
           equal: { $.exists: false }
 
@@ -66,7 +66,7 @@ scenarios:
     steps:
       - id: leftover
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/sh22[1]-${run.id}/.api-key-987654321", "proctor-file-key-not-a-secret\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sh22[1]-${run.id}/.api-key.tmp-987654321", "proctor-file-key-not-a-secret\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: rm
@@ -77,7 +77,7 @@ scenarios:
           contains: { $.stdout_text: ["Nothing to remove: there is no key file at", "Removed 1 leftover copy of the key"] }
       - id: leftover-gone
         do: files.read
-        with: { root: state, path: "keys/sh22[1]-${run.id}/.api-key-987654321" }
+        with: { root: state, path: "keys/sh22[1]-${run.id}/.api-key.tmp-987654321" }
         expect:
           equal: { $.exists: false }
 
@@ -86,7 +86,7 @@ scenarios:
     steps:
       - id: leftover
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/sh03-${run.id}/.api-key-555555555", "proctor-old-key-not-a-secret\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/sh03-${run.id}/.api-key.tmp-555555555", "proctor-old-key-not-a-secret\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: start

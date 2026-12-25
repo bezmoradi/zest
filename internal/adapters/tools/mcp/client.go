@@ -43,6 +43,7 @@ type Server struct {
 	URL          string
 	Headers      []Header
 	ClientID     string
+	Issuer       string
 	Tools        []string
 	StartTimeout time.Duration
 	CallTimeout  time.Duration

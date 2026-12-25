@@ -51,7 +51,7 @@ tables:
     steps:
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/r4q01-${row.what}-${run.id}/config.toml", "schema_version = 1\n[mcp.servers.app]\nurl = \"http://127.0.0.1:9/mcp\"\nclient_id = \"app\"\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/r4q01-${row.what}-${run.id}/config.toml", "schema_version = 1\n[mcp.servers.app]\nurl = \"http://127.0.0.1:9/mcp\"\nclient_id = \"app\"\nissuer = \"http://127.0.0.1:9\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: server
         do: zest.start
@@ -128,7 +128,7 @@ tables:
     steps:
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/r4q02-${row.what}-${run.id}/config.toml", "schema_version = 1\n[mcp.servers.app]\nurl = \"http://127.0.0.1:9/mcp\"\nclient_id = \"app\"\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/r4q02-${row.what}-${run.id}/config.toml", "schema_version = 1\n[mcp.servers.app]\nurl = \"http://127.0.0.1:9/mcp\"\nclient_id = \"app\"\nissuer = \"http://127.0.0.1:9\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: configured
         do: files.read
@@ -2139,7 +2139,7 @@ scenarios:
     steps:
       - id: config
         do: zest.run
-        with: { command: fixture, args: [write, "zest-home/keys/r4q13-${run.id}/config.toml", "schema_version = 1\n[mcp.servers.app]\nurl = \"http://127.0.0.1:9/mcp\"\nclient_id = \"app\"\n"] }
+        with: { command: fixture, args: [write, "zest-home/keys/r4q13-${run.id}/config.toml", "schema_version = 1\n[mcp.servers.app]\nurl = \"http://127.0.0.1:9/mcp\"\nclient_id = \"app\"\nissuer = \"http://127.0.0.1:9\"\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: server
         do: zest.start

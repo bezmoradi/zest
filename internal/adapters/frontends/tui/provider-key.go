@@ -38,6 +38,7 @@ type ProviderSaved struct {
 	Named        bool
 	WayChanged   bool
 	Plan         Plan
+	Model        string
 	ModelDropped bool
 	FirstModel   ModelChoice
 }
@@ -152,9 +153,11 @@ func (m *model) saveProvider(name string) {
 			m.chooseConnection(name)
 			return
 		}
-		signedIn := p.signedIn
+		signedIn, connect := p.signedIn, p.connect
 		m.panelLeft(p)
-		m.sayAccount(signedIn)
+		if connect != nil {
+			m.sayAccount(connect.way.Service, signedIn)
+		}
 		m.providerSaved(name, saved)
 	})
 }
@@ -274,6 +277,12 @@ func (m *model) providerSaved(name string, saved ProviderSaved) {
 		return
 	}
 	if name == m.cfg.Provider {
+		if m.wayNext && m.next != "" {
+			m.next = saved.Model
+		}
+		if m.next == m.session.Info.Model {
+			m.next = ""
+		}
 		m.wayNext = false
 		m.commitInfo([]span{{"provider ", m.th.muted}, {label, m.th.plain}, {savedLine(alreadyInUse), m.th.muted}})
 		return

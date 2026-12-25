@@ -301,20 +301,20 @@ func (a *ChatGPT) get(ctx context.Context, address string, into any) error {
 	return nil
 }
 
-func (a *ChatGPT) SignOut(ctx context.Context) (email, warning string, err error) {
+func (a *ChatGPT) SignOut(ctx context.Context) (was ChatGPTStatus, warning string, err error) {
 	err = a.update(ctx, func(l login) (login, bool, error) {
 		if !l.signedIn() {
 			return l, false, nil
 		}
 		limited, stop := context.WithTimeout(ctx, renewTimeout)
 		defer stop()
-		email, warning = l.Email, a.revokeWarning(limited, l)
+		was, warning = ChatGPTStatus{Email: l.Email, SignedIn: true}, a.revokeWarning(limited, l)
 		return l.withoutTokens(), true, nil
 	})
 	if err != nil {
-		return "", "", errors.Join(err, notCleared(warning))
+		return ChatGPTStatus{}, "", errors.Join(err, notCleared(warning))
 	}
-	return email, warning, nil
+	return was, warning, nil
 }
 
 func notCleared(warning string) error {

@@ -17,6 +17,8 @@ const (
 	headerWait   = 10 * time.Second
 	shutdownWait = 5 * time.Second
 	answeredPage = "Zest has your answer; you can close this tab.\n"
+	strayPage    = "This refusal holds no state, so Zest can't tell whether it answers the sign-in it is waiting for, and still waits. If it does, stop the sign-in in Zest."
+	strayNote    = "a refusal arrived without this sign-in's state, so Zest can't tell whether it is yours and still waits; if you refused, stop the sign-in"
 )
 
 type answer struct {
@@ -24,9 +26,15 @@ type answer struct {
 	page   chan error
 }
 
+type Screen struct {
+	Show func(address string) error
+	Note func(text string)
+}
+
 type question struct {
 	states  []string
 	answers chan answer
+	stray   func()
 }
 
 type Listener struct {
@@ -58,17 +66,27 @@ func (l *Listener) RedirectURL() string {
 	return l.redirect
 }
 
-func (l *Listener) Ask(ctx context.Context, address string, show func(address string) error) (url.Values, error) {
+func (l *Listener) Ask(ctx context.Context, address string, screen Screen, env []string) (url.Values, error) {
 	target, problem := signInAddress(address)
 	if problem != "" {
 		return nil, fmt.Errorf("the server's sign-in address %s, so Zest won't open it", problem)
 	}
-	asked := &question{states: target.Query()["state"], answers: make(chan answer, 1)}
-	l.setOpen(asked)
-	defer l.setOpen(nil)
-	if err := show(address); err != nil {
+	states := slices.DeleteFunc(target.Query()["state"], func(state string) bool { return state == "" })
+	if len(states) == 0 {
+		return nil, errors.New("the server's sign-in address holds no state, so Zest couldn't tell its answer from another page's and won't open it")
+	}
+	if err := screen.Show(address); err != nil {
 		return nil, err
 	}
+	asked := &question{states: states, answers: make(chan answer, 1), stray: sync.OnceFunc(func() { screen.Note(strayNote) })}
+	l.setOpen(asked)
+	defer l.setOpen(nil)
+	open, stop := context.WithCancel(ctx)
+	noted := openBrowser(open, address, env, screen.Note)
+	defer func() {
+		stop()
+		<-noted
+	}()
 	select {
 	case got := <-asked.answers:
 		l.mu.Lock()
@@ -114,18 +132,17 @@ func (l *Listener) accept(got answer) (refusal string, status int) {
 	if l.open == nil {
 		return "Zest isn't waiting for an answer to a sign-in.", http.StatusConflict
 	}
-	if !l.open.answeredBy(got.values) {
+	state := got.values.Get("state")
+	if state == "" && got.values.Get("error") != "" {
+		l.open.stray()
+		return strayPage, http.StatusForbidden
+	}
+	if !slices.Contains(l.open.states, state) {
 		return "This isn't an answer to the sign-in Zest is waiting for.", http.StatusForbidden
 	}
 	l.open.answers <- got
 	l.open = nil
 	return "", http.StatusOK
-}
-
-func (q *question) answeredBy(values url.Values) bool {
-	state := values.Get("state")
-	refusedWithoutState := state == "" && values.Get("error") != ""
-	return len(q.states) == 0 || slices.Contains(q.states, state) || refusedWithoutState
 }
 
 func (l *Listener) take(w http.ResponseWriter, r *http.Request) {

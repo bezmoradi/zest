@@ -564,7 +564,7 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 			return agentports.Workspace{}, err
 		}
 	}
-	if err := s.mcp.register(ctx, registry, s.sink); err != nil {
+	if err := s.mcp.register(ctx, commandEnv(cfg), registry, s.sink); err != nil {
 		return agentports.Workspace{}, err
 	}
 	if ws, err = withExplore(ctx, ws, cfg, root, s.sanitizer); err != nil {
@@ -599,16 +599,24 @@ func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error)
 	if err != nil {
 		return tui.Session{}, err
 	}
+	if change == nil {
+		return s.create(ctx, model)
+	}
+	restore := s.adoptProvider(change)
+	sess, err := s.create(ctx, change.cfg.Model)
+	if err != nil {
+		restore()
+		return tui.Session{}, err
+	}
+	sess.Provider = change.view
+	sess.Notices = append(change.notices, sess.Notices...)
+	return sess, nil
+}
+
+func (s *uiSessions) create(ctx context.Context, model string) (tui.Session, error) {
 	cfg := s.config()
 	cfg.Model = model
-	if change != nil {
-		cfg = change.cfg
-	}
-	client := s.currentProvider()
-	if change != nil {
-		client = change.provider
-	}
-	settings, notices := s.settingsFor(cfg, client, s.cwd)
+	settings, notices := s.settingsFor(cfg, s.currentProvider(), s.cwd)
 	sh, _, err := s.shellFor(ctx, s.cwd)
 	if err != nil {
 		return tui.Session{}, err
@@ -624,11 +632,6 @@ func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error)
 	sess, err := s.session(started, settings, false, false, notices)
 	if err != nil {
 		return tui.Session{}, withJournalClosed(started.Journal, err)
-	}
-	if change != nil {
-		s.adoptProvider(change)
-		sess.Provider = change.view
-		sess.Notices = append(change.notices, sess.Notices...)
 	}
 	return sess, nil
 }
@@ -784,6 +787,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		notices = append(notices, s.shells[s.root].outsideRepoNotices(s.sanitizer)...)
 	}
 	s.mu.Unlock()
+	s.mcp.closeReplaced(s.ctx)
 	deleted := &deletedWatch{store: s.store, sink: s.sink, logger: s.logger, session: started.Header.SessionID, seen: recordResume}
 	return tui.Session{
 		Info:          started.Info,

@@ -926,8 +926,8 @@ Specs use a fake issuer, so OpenAI's pages, its signature and its answers are co
 
 ### HC-408: Signing in to a real OpenRouter account
 
-- Steps: with a fresh `ZEST_HOME`, run `zest`, choose OpenRouter, then `Continue with OpenRouter`. Ask a question. Then over SSH from another computer, with another fresh `ZEST_HOME`, do the same and paste the code. Look at OpenRouter's keys page, and delete both keys there.
-- Expected: both sign-ins end in a working key; the keys page lists each with the label `Zest`; after the deletion the next request says that OpenRouter refused the key.
+- Steps: with a fresh `ZEST_HOME`, run `zest`, choose OpenRouter, then `Continue with OpenRouter`. Ask a question. Then over SSH from another computer, with another fresh `ZEST_HOME`, do the same and paste the code. Look at OpenRouter's keys page, and delete both keys there. Then run `zest key login` and refuse on OpenRouter's page.
+- Expected: both sign-ins end in a working key; the refusal ends the sign-in with its reason, or, if OpenRouter sends no `state` with it, Zest says that a refusal arrived and still waits until Ctrl+C; the keys page lists each with the label `Zest`; after the deletion the next request says that OpenRouter refused the key.
 
 ### HC-331: A day's cost against the provider's own bill
 
@@ -1127,8 +1127,8 @@ Run it also after each change to a tool description, a prompt's advice or a resu
 
 ### HC-70: A real remote server with sign-in
 
-- Steps: add a remote server that supports dynamic client registration (`url` only) and one that doesn't, such as GitHub's MCP server with `client_id` of an OAuth app you registered; run `zest mcp login <server>` for each, sign in in the browser, run `zest mcp list`, then use one tool from a session. A day later, after the access token expires, use it again. Then `zest mcp logout <server>`.
-- Expected: the browser opens the provider's sign-in page; the terminal says `signed in to <server>`; `mcp-tokens.json` in the config folder has mode 0600 and the client secret is in it, never in `config.toml`; the later use renews the token without asking and the file holds the new one; after logout the server is off with `run zest mcp login <server>`.
+- Steps: add a remote server that supports dynamic client registration (`url` only) and one that doesn't, such as GitHub's MCP server with `client_id` of an OAuth app you registered; run `zest mcp login <server>` for that one first without `issuer`, then add the line it prints; run `zest mcp login <server>` for each, sign in in the browser, run `zest mcp list`, then use one tool from a session. A day later, after the access token expires, use it again. Then `zest mcp logout <server>`.
+- Expected: the browser opens the provider's sign-in page; without `issuer`, Zest asks for no secret, exits 2 and names the address you registered the app at (for GitHub, `https://github.com/login/oauth`); the terminal says `signed in to <server>`; `mcp-tokens.json` in the config folder has mode 0600 and the client secret is in it, never in `config.toml`; the later use renews the token without asking and the file holds the new one; after logout the server is off with `run zest mcp login <server>`.
 
 ### HC-110: Fingerprints of a real server's tools
 

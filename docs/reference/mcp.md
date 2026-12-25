@@ -19,6 +19,7 @@ url = "https://mcp.example.com/mcp"
 [mcp.servers.github]
 url = "https://api.githubcopilot.com/mcp/"
 client_id = "Iv1.0123456789abcdef"
+issuer = "https://github.com/login/oauth"
 start_timeout_seconds = 60
 ```
 
@@ -30,6 +31,7 @@ start_timeout_seconds = 60
 | `cwd` | unset: your home folder | The folder a program server starts in: an absolute path of at most 4096 bytes. Give it only for a server that should work on one folder, and never point it at a project you don't trust: launchers such as `npx` and `uvx` take their settings and packages from the folder they start in. |
 | `url` | none | A remote server's streamable HTTP address, 1 to 2048 printable ASCII characters: `https`, or `http` only on this machine: `localhost` in any letter case or a loopback address, such as `127.0.0.1`, `[::1]` or `[::ffff:127.0.0.1]`, never a name that only resolves there; with no user name, password or fragment. |
 | `client_id` | unset: dynamic client registration | For a remote server whose sign-in has no dynamic client registration, such as GitHub's or Slack's: the client ID of the OAuth app you registered with it, 1 to 512 printable ASCII characters. `zest mcp login` then asks for the client secret. |
+| `issuer` | none | The sign-in server you registered that app with, as an address with the rules of `url`. `zest mcp login` needs it beside `client_id`, and sends the client secret to no other sign-in server ([Remote servers and sign-in](#remote-servers-and-sign-in)). |
 | `tools` | unset: every tool of the server | The tools the model is offered, by the server's own names (before Zest adds `<server>__`), such as `["search_issues", "get_issue"]`: at most 500 names of 1 to 128 printable ASCII characters, none twice. An empty list is refused: leave the key out to offer every tool. A listed name the server doesn't offer gives a notice when the server starts. Each call of a listed tool still asks, unless autopilot is on. |
 | `start_timeout_seconds` | `30` | How long the server may take to start and list its tools, 1 to 600. A server still not ready is off until you start Zest again. |
 | `call_timeout_seconds` | `120` | How long one tool call may take, 1 to 86400. |
@@ -47,7 +49,7 @@ A program server starts in your home folder, or the folder its `cwd` names, neve
 
 ### Starting
 
-Every server starts, at the same time as the others, when a session opens. In the interactive UI that is the first session; the servers then serve every session of that Zest. `/reload` doesn't restart servers: a changed `mcp.servers` takes effect when Zest starts again.
+Every server starts, at the same time as the others, when a session opens. In the interactive UI that is the first session; the servers then serve every session of that Zest. `/reload` doesn't restart servers: a changed `mcp.servers` takes effect when Zest starts again. One thing starts them again, with the next `/new` or `/resume`: an `api_key_env` that names a variable the running servers still have in their environment, so that no server keeps a provider's key.
 
 Each one has its own `start_timeout_seconds`, the renewal of an expired sign-in included. Ctrl+C while a session opens, or quitting then, stops waiting for them and stops them all at once, those that had connected included, with SIGTERM and then SIGKILL after 2 seconds; the next session that opens starts them again.
 
@@ -178,7 +180,7 @@ Zest's own API keys are hidden in what any server sends, a program server includ
 zest mcp login <server>
 ```
 
-signs in to a remote server with OAuth: Zest prints the sign-in address and opens it in your browser (the program `$BROWSER` names, split on spaces, with the address added; otherwise `open` on macOS and `xdg-open` elsewhere; it gets the environment a command gets, without the API key variables and `ZEST_*`), waits up to 5 minutes for the browser to come back to a one-time address on `127.0.0.1`, and checks the server works. Only an answer to this sign-in counts: a page that comes back from another one, or a tab you reload, says so and changes nothing. It uses PKCE and, unless the config gives `client_id`, registers Zest as a client by dynamic client registration. Zest opens only an `https` address, or `http` on this machine. The sign-in names the server by its `url` without the query, so a key in the query doesn't go to the sign-in's own addresses, unless the server's metadata names it with the query. No request Zest makes to a remote server or its sign-in carries a `Referer`, which would hold the address Zest came from, its query included.
+signs in to a remote server with OAuth: Zest prints the sign-in address and opens it in your browser (the program `$BROWSER` names, split on spaces, with the address added; otherwise `open` on macOS and `xdg-open` elsewhere; it gets the environment a command gets, without the API key variables and `ZEST_*`), says so at once when the browser doesn't open, waits up to 5 minutes for the browser to come back to a one-time address on `127.0.0.1`, and checks the server works. Only an answer to this sign-in counts: a page that comes back from another one, or a tab you reload, says so and changes nothing. A refusal that comes back without the `state` of this sign-in could be from any page: Zest says once that one arrived, shows none of its text and still waits, so press Ctrl+C if it was yours. It uses PKCE and, unless the config gives `client_id`, registers Zest as a client by dynamic client registration. Zest opens only an `https` address, or `http` on this machine. The sign-in names the server by its `url` without the query, so a key in the query doesn't go to the sign-in's own addresses, unless the server's metadata names it with the query. No request Zest makes to a remote server or its sign-in carries a `Referer`, which would hold the address Zest came from, its query included.
 
 Zest finds out how to name the server and where to sign in from metadata at the addresses the MCP specification lists, one after the other. What a request for it is answered with decides what happens next, the same for every `url` and each of these addresses:
 
@@ -194,7 +196,9 @@ With no metadata at any of them, Zest names the server by its `url` without the 
 
 `zest mcp login` checks that it can use the token file before anything else, so a damaged one stops it before the browser opens.
 
-With `client_id`, `zest mcp login` asks for the client secret on the terminal without echo (Ctrl+Z does nothing there, and Ctrl+C saves nothing and exits 130), or reads it from stdin when stdin isn't a terminal; press Enter for a client without one. In the terminal's background it exits 2 instead of asking. The secret goes into the token file, never into the config file.
+An app you registered by hand belongs to one sign-in server, and a server that names another one could collect its secret. So with `client_id`, Zest compares the sign-in server the MCP server names with `issuer` (a `/` at the end makes no difference) before it opens the browser or sends anything there. When they differ, the sign-in stops with exit code 1 and names both. Without `issuer`, `zest mcp login` asks for no secret, exits 2 and prints the line to add; add it only if that is where you registered the app.
+
+With `client_id` and `issuer`, `zest mcp login` asks for the client secret on the terminal without echo (Ctrl+Z does nothing there, and Ctrl+C saves nothing and exits 130), or reads it from stdin when stdin isn't a terminal; press Enter for a client without one. In the terminal's background it exits 2 instead of asking. The secret goes into the token file, never into the config file.
 
 ### The token file
 

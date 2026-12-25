@@ -24,11 +24,29 @@ const (
 	codeMaxText    = 4096
 )
 
+type Account struct {
+	Address string
+}
+
+func (a Account) As() string {
+	if a.Address == "" {
+		return ""
+	}
+	return " as " + a.Address
+}
+
+func (a Account) shown() string {
+	if a.Address == "" {
+		return "signed in, without an email address"
+	}
+	return a.Address
+}
+
 type SignIn struct {
 	Service  string
 	About    string
 	KeyAbout string
-	Account  string
+	Account  *Account
 	InUse    bool
 	Run      func(ctx context.Context, screen SignInScreen) (SignedIn, error)
 	Another  func(ctx context.Context, screen SignInScreen) (SignedIn, error)
@@ -56,11 +74,12 @@ type SignInScreen struct {
 }
 
 type SignedIn struct {
-	Key     string
-	Account string
-	Note    string
-	Models  []ModelChoice
-	Model   string
+	Key        string
+	Account    *Account
+	Note       string
+	Models     []ModelChoice
+	Model      string
+	ModelSaved bool
 }
 
 type signInRun struct {
@@ -70,7 +89,7 @@ type signInRun struct {
 	events  chan any
 	codes   chan string
 	address string
-	note    string
+	notes   []string
 	code    *lineField
 	copied  bool
 	ending  bool
@@ -124,7 +143,7 @@ func (r *signInRun) take(event any) (*signInDone, tea.Cmd) {
 	case signInAddress:
 		r.address = string(e)
 	case signInNote:
-		r.note = r.clean.Sanitize(string(e))
+		r.notes = append(r.notes, r.clean.Sanitize(string(e)))
 	case signInAsks:
 		r.code = &lineField{limit: codeMaxText}
 	case signInDone:
@@ -177,8 +196,8 @@ func (r *signInRun) lines(th theme, width int) []string {
 		lines = append(lines, wrapSpans([]span{{signInPaste, th.plain}}, width)...)
 		lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+r.code.view(width-2, th.plain.Reverse(true)))
 	}
-	if r.note != "" {
-		lines = append(lines, wrapSpans([]span{{r.note, th.warning}}, width)...)
+	for _, note := range r.notes {
+		lines = append(lines, wrapSpans([]span{{note, th.warning}}, width)...)
 	}
 	keys := signInKeys
 	if r.copied {
@@ -201,8 +220,8 @@ func (r *signInRun) addressRows(th theme, width int) []string {
 
 func wayChoices(way *SignIn, key string, clean contracts.Sanitizer) []settingChoice {
 	account, about := way.About, way.KeyAbout
-	if way.Account != "" {
-		account = clean.Reveal(way.Account)
+	if way.Account != nil {
+		account = clean.Reveal(way.Account.shown())
 	}
 	if key != "" {
 		about = key

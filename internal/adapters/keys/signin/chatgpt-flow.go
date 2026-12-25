@@ -1,6 +1,7 @@
 package signin
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -123,12 +124,16 @@ func (s *ChatGPTSignIn) accept(ctx context.Context, client string, got tokens, e
 		return fmt.Errorf("ChatGPT's ID token can't be trusted, so nothing was stored: %w", err)
 	}
 	if !s.fresh && who.Subject != s.before.Subject {
-		return fmt.Errorf("you signed in with another ChatGPT account than %s, so nothing changed; zest key login --another-account changes accounts", s.before.Email)
+		return fmt.Errorf("you signed in with another ChatGPT account than %s, so nothing changed; zest key login --another-account changes accounts", cmp.Or(s.before.Email, "the last one"))
 	}
 	next := login{HostID: s.before.HostID, Issuer: a.issuer, ClientID: client, Subject: who.Subject, Email: who.Email}
 	if !slices.Contains(strings.Fields(got.Scope), planScope) {
 		next.PlanDeclined = true
-		return errors.Join(fmt.Errorf("you are signed in to ChatGPT as %s, but it didn't let Zest use your plan; sign in again and allow it, or use an API key", who.Email), s.remember(ctx, next))
+		as := ""
+		if who.Email != "" {
+			as = " as " + who.Email
+		}
+		return errors.Join(fmt.Errorf("you are signed in to ChatGPT%s, but it didn't let Zest use your plan; sign in again and allow it, or use an API key", as), s.remember(ctx, next))
 	}
 	if got.Refresh == "" {
 		return errors.New("ChatGPT's answer holds no refresh token, so nothing was stored")
