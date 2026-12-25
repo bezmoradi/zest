@@ -31,6 +31,7 @@ const (
 )
 
 type KeyState struct {
+	Plan    string
 	Present bool
 	Source  string
 	Problem string
@@ -100,6 +101,7 @@ type Config struct {
 	Images       Images
 	Sanitizer    contracts.Sanitizer
 	HiddenKeys   func() []string
+	SignIn       string
 	Logger       contracts.Logger
 	Version      string
 	Models       []Model
@@ -365,14 +367,14 @@ func (a *Agent) initialize(params jsontext.Value) (any, error) {
 		Type:        "agent",
 		MethodID:    methodKey,
 		Name:        "Zest's API key",
-		Description: "Checks that Zest has " + article(a.cfg.Provider) + " " + a.cfg.Provider + " API key, from its key file (`zest key set`) or its environment variable.",
+		Description: "Checks that Zest has " + article(a.cfg.Provider) + " " + a.cfg.Provider + " API key, from its key file (`zest key set`) or its environment variable" + a.cfg.SignIn + ".",
 	}}
 	if a.terminalAuth {
 		methods = append(methods, authMethod{
 			Type:        "terminal",
 			MethodID:    methodTerminal,
 			Name:        "Set up Zest in a terminal",
-			Description: "Runs `zest acp setup`, which opens Zest's welcome screen to ask for the provider, its API key and the model.",
+			Description: "Runs `zest acp setup`, which opens Zest's welcome screen to ask for the provider, its API key or a browser sign-in, and the model.",
 			Args:        []string{setupArgument},
 		})
 	}
@@ -390,6 +392,9 @@ func (a *Agent) authState(ctx context.Context) authStatus {
 	key := a.cfg.Host.Key(ctx)
 	if !key.Present || a.loggedOut {
 		return authStatus{State: authStateNone}
+	}
+	if key.Plan != "" {
+		return authStatus{State: authStateOK, Accounts: []authAccount{{Label: key.Plan, Description: "Zest reads it from " + key.Source, Active: true}}}
 	}
 	return authStatus{State: authStateOK, Accounts: []authAccount{{Label: a.cfg.Provider + " API key", Description: "Zest reads it from " + key.Source, Active: true}}}
 }

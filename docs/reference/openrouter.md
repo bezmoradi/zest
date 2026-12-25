@@ -1,6 +1,6 @@
 # OpenRouter
 
-[OpenRouter](https://openrouter.ai) passes requests on to the models of many companies, with one key and one bill. Choose OpenRouter on the [welcome screen](commands.md#the-welcome-screen), or set the provider in the config file and give Zest a key, which you create on [OpenRouter's keys page](https://openrouter.ai/keys):
+[OpenRouter](https://openrouter.ai) passes requests on to the models of many companies, with one key and one bill. Choose OpenRouter on the [welcome screen](commands.md#the-welcome-screen), which offers a [sign-in in your browser](#sign-in-with-your-browser) or an API key. Or set the provider in the config file and give Zest a key, which you create on [OpenRouter's keys page](https://openrouter.ai/keys):
 
 ```toml
 schema_version = 1
@@ -14,7 +14,15 @@ export OPENROUTER_API_KEY=<your key>
 zest
 ```
 
-The Provider row of `/settings` does the same from a session, under the rules [the OpenAI page](openai.md) gives for a switch: it takes effect from the next `/new`, asks for a key when there is none, and removes a `model.id` of another provider. An API key is the only way in: Zest has no browser login for it.
+The Provider row of `/settings` does the same from a session, under the rules [the OpenAI page](openai.md) gives for a switch: it takes effect from the next `/new`, asks for a key when there is none, and removes a `model.id` of another provider.
+
+## Sign in with your browser
+
+`Continue with OpenRouter`, on the welcome screen and in `/settings`, and `zest key login` open OpenRouter's page, where you allow Zest in. OpenRouter then makes an ordinary API key with the label `Zest`, and Zest checks it and stores it exactly as a key you type. From then on nothing differs from a key of your own: `zest key rm` deletes it here, and [OpenRouter's keys page](https://openrouter.ai/keys) revokes it or gives it a spending limit.
+
+Zest waits up to 5 minutes. When no browser opens, open the address Zest shows yourself. Over SSH, the page shows a code instead, on whichever computer you open it: paste it in Zest.
+
+## Your key
 
 The welcome screen, `/settings` and `zest key set` store the key in a key file of its own, `openrouter-api-key` in Zest's config folder ([The API key](keys.md)). `[provider.openrouter]` takes `api_key_env`, `key_source`, `base_url`, `effort` and `max_retries` ([Config](config.md)); the default address is `https://openrouter.ai/api/v1`.
 

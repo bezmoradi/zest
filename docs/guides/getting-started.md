@@ -1,6 +1,6 @@
 # Getting started
 
-This guide assumes Zest is installed and has a key ([Installation](install.md)). Every command, flag and slash command it mentions is listed in [Commands](../reference/commands.md).
+This guide assumes Zest is installed and has a key or a sign-in ([Installation](install.md)). Every command, flag and slash command it mentions is listed in [Commands](../reference/commands.md).
 
 ## Before you start
 

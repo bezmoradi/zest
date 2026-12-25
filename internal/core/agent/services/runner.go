@@ -728,7 +728,7 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 		return domain.RunEnd{Reason: domain.EndContextLimit, Message: rn.contextLimitMessage(err.Error())}
 	}
 	msg := err.Error()
-	if perr != nil && perr.Kind == conversation.ErrorAuthentication {
+	if perr != nil && perr.Kind == conversation.ErrorAuthentication && (perr.Status != 0 || perr.StreamStarted) {
 		msg += keyRefusedHint
 	}
 	switch {

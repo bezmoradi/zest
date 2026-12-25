@@ -7,7 +7,7 @@ paths:
 
 # Security and secrets
 
-- **The API key** comes only from the key port. It never goes into the journal, logs, errors, diagnostics, config output or a child process's environment. Errors never include request headers.
+- **The API key** comes only from the key port. It never goes into the journal, logs, errors, diagnostics, config output or a child process's environment. Errors never include request headers. The tokens of the ChatGPT sign-in are keys under this rule, and go only to the issuer their file names and its API.
   - The one exception is a file whose name holds the key: the path lists of an `undo` record keep the name, since undoing again needs it, while the record's text, the screen and the model get it hidden.
   - The telemetry header variables (`OTEL_EXPORTER_OTLP_HEADERS` and its per-signal forms) are kept out the same way: the otel adapter lists them in `HeaderVariables`, and `cmd` passes them to `ChildEnv` with the key variables. Zest refuses to start when an `OTEL_EXPORTER_OTLP_*ENDPOINT` variable holds a user name or password, since children get those variables.
 - **Which keys are hidden.** Every key Zest has read so far (`cmd/zest/keys-read.go`), one read after the adapter was built included. In the text of an API error, not a key under 16 bytes, which could be an ordinary word (`KeysInProse`).

@@ -276,7 +276,7 @@ Tokens and cost of one model reply.
 | `cache_read_tokens` | integer | input tokens read from the prompt cache |
 | `cache_write_5m_tokens` | integer | input tokens written to the 5-minute cache; with OpenAI, the input tokens it reports as written to its cache; with Google Gemini, from January 12, 2027, the uncached input it charges as a cache write; with OpenRouter and Vercel AI Gateway, the input tokens they report as written to the cache |
 | `cache_write_1h_tokens` | integer | input tokens written to the 1-hour cache |
-| `cost_usd` | number | this reply's cost in US dollars |
+| `cost_usd` | number | this reply's cost in US dollars; 0 with [your ChatGPT plan](openai.md#your-chatgpt-plan), which isn't billed per reply |
 | `run_cost_usd` | number | the run's cost so far, this reply included |
 | `estimated` | boolean | `true` if the reply broke off and the counts are what arrived before it did |
 | `price_assumed` | boolean | `true` if the model isn't in Zest's price table and was counted at the table's highest price |

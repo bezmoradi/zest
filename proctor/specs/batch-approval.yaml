@@ -960,11 +960,15 @@ scenarios:
           answers:
             - anthropic:
                 content:
-                  - { tool_use: { name: bash, input: { command: "touch ba11-${run.id}-one" } } }
-                  - { tool_use: { name: bash, input: { command: "echo l01\necho l02\necho l03\necho l04\necho l05\necho l06\necho l07\necho l08\necho l09\necho l10\necho l11\necho l12\ntouch ba11-${run.id}-two" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ba11-one" } } }
+                  - { tool_use: { name: bash, input: { command: "echo l01\necho l02\necho l03\necho l04\necho l05\necho l06\necho l07\necho l08\necho l09\necho l10\necho l11\necho l12\ntouch ba11-two" } } }
             - { anthropic: { text: "Tall batch done ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ba11-${run.id}/kept.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: server
         do: zest.start
         as: tmux
@@ -972,7 +976,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "80", "12", "Run a tall batch ${run.id}"] }
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "12", "ba11-${run.id}", "Run a tall batch ${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: first-prompt
         do: zest.run
@@ -980,7 +984,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba11-${run.id}-one.*b +all 2.*' }
+          matches: { $.stdout_text: '(?s).*Run this command\?.*touch ba11-one.*b +all 2.*' }
       - id: batch-key
         do: zest.run
         wait: 1s
@@ -993,7 +997,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches: { $.stdout_text: '(?s).*Allow these 2 calls\?.*scroll to the end to approve.*read all 2 first.*' }
-          excludes: { $.stdout_text: ["touch ba11-${run.id}-two"] }
+          excludes: { $.stdout_text: ["touch ba11-two"] }
       - id: early-y
         do: zest.run
         wait: 1s
@@ -1001,7 +1005,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: not-run-before-scrolling
         do: files.read
-        with: { root: project, path: "ba11-${run.id}-one" }
+        with: { root: project, path: "ba11-${run.id}/ba11-one" }
         consistently: { for: 2s, every: 100ms }
         expect:
           equal: { $.exists: false }
@@ -1015,7 +1019,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["touch ba11-${run.id}-two"] }
+          contains: { $.stdout_text: ["touch ba11-two"] }
       - id: approve
         do: zest.run
         wait: 1s
@@ -1023,13 +1027,13 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: two-ran
         do: files.read
-        with: { root: project, path: "ba11-${run.id}-two" }
+        with: { root: project, path: "ba11-${run.id}/ba11-two" }
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exists: true, $.type: file }
       - id: one-ran
         do: files.read
-        with: { root: project, path: "ba11-${run.id}-one" }
+        with: { root: project, path: "ba11-${run.id}/ba11-one" }
         expect:
           equal: { $.exists: true, $.type: file }
       - id: run-ended

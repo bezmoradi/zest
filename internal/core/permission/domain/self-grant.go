@@ -27,6 +27,8 @@ var (
 		{group: "config", verbs: configVerbs, why: changesRulesWhy},
 		{group: "update", why: "it replaces the zest program"},
 		{group: "key", verbs: []string{"rm"}, why: "it deletes your saved API key"},
+		{group: "key", verbs: []string{"login"}, why: "it signs in to an account"},
+		{group: "key", verbs: []string{"logout"}, why: "it signs out of your account"},
 		{group: "sessions", verbs: []string{"rm"}, why: "it deletes a saved session"},
 		{group: "mcp", verbs: []string{"login"}, why: "it signs in to an MCP server"},
 		{group: "mcp", verbs: []string{"logout"}, why: "it deletes the sign-in of an MCP server"},

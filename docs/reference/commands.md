@@ -10,12 +10,12 @@ zest config set <key> <value>  set one key in the config file
 zest config unset <key>        remove one key from the config file
 zest config add|remove <list-key> <entry>  add or remove one entry of a list key
 zest permissions add|remove <allow|deny|ask> <rule>  add or remove a permission rule
-zest key set|status|rm      store, check or remove the API key
+zest key set|login|logout|status|rm  store, check or remove the API key, or sign in
 zest sessions list|rm <id>  list or delete saved sessions
 zest extension add|pin|on|off|clear|remove|list  add, trust, turn on or off, empty, remove or list WebAssembly extensions
 zest mcp list|login|logout  list MCP servers and their tools, or sign in to a remote one
 zest acp                    serve an editor over the Agent Client Protocol, version 2
-zest acp setup              set up the API key and the model, as an editor's sign-in
+zest acp setup              set up the API key or a sign-in, and the model, for an editor
 zest update                 replace this zest with the newest release, if there is one
 zest version                print Zest's version; zest --version does the same
 zest help [command]         print help for a command; --help or -h works on every command too
@@ -147,15 +147,16 @@ Opens the [welcome screen](#the-welcome-screen) on the terminal, for an editor's
 
 ## The welcome screen
 
-`zest` shows it when no API key is set up yet, and `zest acp setup` always does. It asks three things and writes each answer you change, as `zest key set` and `zest config set` would. In its lists Up and Down move, the digits jump to a row, and Enter chooses; Esc goes back a step.
+`zest` shows it when no API key is set up yet, and `zest acp setup` always does. It asks up to four things and writes each answer you change, as `zest key set` and `zest config set` would. In its lists Up and Down move, the digits jump to a row, and Enter chooses; Esc goes back a step.
 
 1. **Provider** (`provider.name`): Anthropic, Google Gemini, Grok (xAI), Ollama, OpenAI, OpenRouter or Vercel AI Gateway, with the one in use selected, Anthropic when none is set. Choosing another one saves it, and removes `model.id` unless it is one of that provider's models. Choosing the one already set writes nothing and shows `(kept)`.
-2. **API key.** Type or paste the key and press Enter. The screen shows only `********` and how many characters the key has.
+2. **Connect**, only for OpenAI and OpenRouter: `Continue with ChatGPT` ([your plan](openai.md#your-chatgpt-plan)) or `Continue with OpenRouter` ([a key made for Zest](openrouter.md#sign-in-with-your-browser)), or `Use an API key`. The first two open your browser and wait up to 5 minutes; the screen shows the address, which Tab copies in a terminal that allows it, and Esc goes back. A refusal, a timeout or a browser that doesn't open is said there, and you can choose again. After the ChatGPT sign-in the API key step is skipped, and the model list is your account's.
+3. **API key.** Type or paste the key and press Enter. The screen shows only `********` and how many characters the key has.
     - Zest first checks the key with one request that costs nothing (`GET /v1/models`, `GET /v1beta/models` for Google, and `/key`, `/credits` and `/api-key` after the base URL for OpenRouter, Vercel AI Gateway and Grok), then stores it: in the [provider's key file](keys.md) with mode 0600, or in the system keychain with `key_source = "keychain"`.
     - A key the provider refuses (status 401, or Google's 400 for a wrong key) shows `✗ Anthropic refused this key`, empties the field and stores nothing. A key with a space or a control character is refused too.
     - When the check can't finish, such as with no network, no answer within 10 seconds, another error status, or a gateway with no model list, the key is stored anyway, with `! API key  stored in the key file, not checked` and the reason.
     - When a key is already set, Enter on an empty field keeps it, without a check. When `key_source` is `env`, this step is skipped and the key is left to you.
-3. **Default model** (`model.id`): the provider's models in alphabetical order, with a word on each. Claude Opus 5.6 is preselected for Anthropic, Gemini Helium for Google, Grok 4.7 for Grok, and GPT-6.2 Sol for OpenAI, OpenRouter and Vercel AI Gateway. For Ollama, which needs no key, the list has the installed models. A `model.id` from the config file that isn't on the list comes first, marked `Set in the config file`. Choosing the model already set writes nothing, unless the provider changed on this screen.
+4. **Default model** (`model.id`): the provider's models in alphabetical order, with a word on each. Claude Opus 5.6 is preselected for Anthropic, Gemini Helium for Google, Grok 4.7 for Grok, and GPT-6.2 Sol for OpenAI, OpenRouter and Vercel AI Gateway. For Ollama, which needs no key, the list has the installed models. A `model.id` from the config file that isn't on the list comes first, marked `Set in the config file`. Choosing the model already set writes nothing, unless the provider changed on this screen.
 
 It ends with what it set, the spending limit, effort and theme in use, and that `/settings` changes them. Ctrl+C stops it with exit code 130: what it already wrote stays, and nothing more is written.
 
@@ -166,6 +167,8 @@ Zest reads the API key from the provider's [own key file](keys.md) in the config
 | Command | What it does |
 |---|---|
 | `zest key set` | Read the key from the terminal without echo and store it in the current provider's key file with mode 0600. It never reads an argument or standard input, and exits 2 without a terminal or in the terminal's background. |
+| `zest key login` | Sign in with your browser: to ChatGPT with OpenAI, to use [your plan](openai.md#your-chatgpt-plan), or to OpenRouter, for [a key of its own](openrouter.md#sign-in-with-your-browser). `--another-account` replaces the saved ChatGPT account. Exits 1 when the sign-in fails, and 2 with a provider that has none. |
+| `zest key logout` | Sign out of ChatGPT: ask OpenAI to end the sign-in and delete the saved tokens. |
 | `zest key status` | Say where the key comes from, without printing it. Exits 0 when a usable key exists, 2 when none does. |
 | `zest key rm` | Delete the current provider's stored key: its key file, or its keychain entry with `key_source = "keychain"`. Exits 0 whether or not there was one. |
 
@@ -497,9 +500,15 @@ A setting saved in `/settings` applies to the open session and to every session 
 
 **When saving takes time or fails.** While another process holds the lock of the config file, Zest waits up to 10 seconds in the background and goes on: the choice already holds in the open session. A provider, a rule or a setting that is always saved is saved before it applies, so its panel stays open until then; Esc stops the wait and nothing is written. When the file can't be written, a warning says so and why. When something else in the file is wrong, the choice is saved all the same, and a warning names what is still wrong. Leaving Zest waits for what is still being saved; Ctrl+C stops that wait.
 
+### How OpenAI and OpenRouter connect
+
+Choosing OpenAI or OpenRouter in the Provider list first asks how to connect, as the [welcome screen](#the-welcome-screen) does, also when that provider is in use already. With a saved ChatGPT sign-in the list shows its email address, and offers `Use another ChatGPT account` and `Sign out of ChatGPT` too. A changed way to connect takes effect from the next `/new`. `/provider openai` skips the question when OpenAI is usable as it is.
+
 ### A provider without an API key
 
 The Provider list of `/settings` marks a provider whose key Zest doesn't find with `no API key`, or `no usable API key` when it refuses the key file or the variable's value. A provider with `key_source = "keychain"` has no mark, since asking the system keychain can open an unlock prompt; Zest looks there only when you choose the provider.
+
+A provider whose way is a ChatGPT sign-in is marked `ChatGPT plan`, or `signed out of ChatGPT`.
 
 Choosing a provider without a key opens the [welcome screen](#the-welcome-screen)'s key field in the panel, and Enter checks the key and stores it as that screen does: in that provider's key file, or in the keychain when its `key_source` says so. Then Zest switches the provider: `✓ OpenAI key saved; OpenAI starts with the next /new`. No restart is needed.
 
@@ -635,6 +644,8 @@ The model could otherwise let its own commands run: `zest permissions add allow 
 |---|---|
 | any `zest permissions` command; `zest config set`, `unset`, `add` or `remove` on any key | `it changes Zest's own config or permissions` |
 | `zest update` | `it replaces the zest program` |
+| `zest key login` | `it signs in to an account` |
+| `zest key logout` | `it signs out of your account` |
 | `zest key rm` | `it deletes your saved API key` |
 | `zest sessions rm` | `it deletes a saved session` |
 | `zest mcp login` | `it signs in to an MCP server` |

@@ -12,6 +12,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/keys/env"
 	"github.com/bezmoradi/zest/internal/adapters/keys/file"
 	"github.com/bezmoradi/zest/internal/adapters/keys/keychain"
+	"github.com/bezmoradi/zest/internal/adapters/keys/signin"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
 	keyports "github.com/bezmoradi/zest/internal/core/keys/ports"
 	keyservices "github.com/bezmoradi/zest/internal/core/keys/services"
@@ -24,6 +25,8 @@ type keySources struct {
 	file       *file.Store
 	env        *env.Store
 	keychain   *keychain.Store
+	account    *accountKeys
+	refused    error
 }
 
 const envKeyStamp = "env-key-notice-shown"
@@ -31,14 +34,31 @@ const envKeyStamp = "env-key-notice-shown"
 const keychainSource = keychain.SourceName
 
 func newKeySources(cfg configs.Config) keySources {
-	return keySources{
+	wiring := wiringOf(cfg)
+	sources := keySources{
 		label:      providerLabel(cfg.Provider),
-		needed:     providerWirings[cfg.Provider].needsKey(),
+		needed:     wiring.needsKey(),
 		configured: cfg.KeySource,
-		file:       file.New(cfg.Paths.Config, providerWirings[cfg.Provider].keyFile),
+		file:       file.New(cfg.Paths.Config, wiring.keyFile),
 		env:        env.New(cfg.APIKeyEnv),
 		keychain:   keychain.New(cfg.Provider, cfg.APIKeyEnv),
 	}
+	if onPlan(cfg) {
+		var account *signin.ChatGPT
+		account, sources.refused = signin.NewChatGPT(cfg.Paths.Config, cfg.BaseURL)
+		sources.account = &accountKeys{account}
+	}
+	return sources
+}
+
+func (k keySources) selected(ctx context.Context) (keyports.KeyStore, error) {
+	if k.account == nil {
+		return keyservices.Select(ctx, k.configured, k.stores())
+	}
+	if k.refused != nil {
+		return nil, k.refused
+	}
+	return k.account, k.account.Check()
 }
 
 type noKey struct {
@@ -65,14 +85,21 @@ func (k keySources) writer() (keyports.KeyWriter, error) {
 	if !k.needed {
 		return nil, fmt.Errorf("%s needs no API key", k.label)
 	}
+	if k.account != nil {
+		return k.file, nil
+	}
 	return keyservices.Writer(k.configured, []keyports.KeyWriter{k.file, k.keychain})
 }
 
 func (k keySources) selectStore(ctx context.Context, cfg configs.Config) (keyports.KeyStore, error) {
-	store, err := keyservices.Select(ctx, k.configured, k.stores())
+	store, err := k.selected(ctx)
 	switch {
 	case err == nil:
 		return store, nil
+	case errors.Is(err, keydomain.ErrKeyMissing) && k.account != nil:
+		return nil, fmt.Errorf("%w; zest key login signs in, or %s", err, wayToKeyHint)
+	case k.account != nil:
+		return nil, err
 	case errors.Is(err, keydomain.ErrKeyMissing) && k.configured == "":
 		return nil, fmt.Errorf("%w; to add one, run plain zest, which opens the welcome screen, or zest key set, or set %s to your %s API key", err, cfg.APIKeyEnv, providerLabel(cfg.Provider))
 	case errors.Is(err, keydomain.ErrKeyMissing) && k.configured == k.env.Source():
@@ -90,6 +117,13 @@ func newKeyStore(ctx context.Context, cfg configs.Config, notices io.Writer) (ke
 	store, err := sources.selectStore(ctx, cfg)
 	if err != nil {
 		return nil, err
+	}
+	if sources.account != nil {
+		notice, err := firstPlanNotice(cfg)
+		if err == nil && notice != "" {
+			err = printNotice(notices, notice)
+		}
+		return store, err
 	}
 	if sources.configured != "" || store != keyports.KeyStore(sources.env) {
 		return store, nil
@@ -129,5 +163,14 @@ func hiddenKeys(ctx context.Context, cfg configs.Config) func() []string {
 		}
 	}
 	keysRead.add(keys...)
-	return keysRead.all
+	account, err := signin.NewChatGPT(cfg.Paths.Config, cfg.BaseURL)
+	if err != nil {
+		return keysRead.all
+	}
+	return func() []string {
+		if tokens, err := account.Tokens(); err == nil {
+			keysRead.add(tokens...)
+		}
+		return keysRead.all()
+	}
 }

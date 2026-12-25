@@ -158,6 +158,7 @@ type model struct {
 	next         string
 	sessionOnly  map[settingKind]string
 	providerNext string
+	wayNext      bool
 	home         string
 
 	width, height   int
@@ -520,6 +521,12 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 				m.panel.entry.paste(msg.Content)
 				return nil
 			}
+			if m.panel.connect != nil {
+				if m.panel.connect.run != nil {
+					m.panel.connect.run.paste(msg.Content)
+				}
+				return nil
+			}
 			switch {
 			case !m.panel.editing:
 				m.panel.filter.insert(msg.Content)
@@ -632,6 +639,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case undoPlannedMsg:
 		return m.onUndoPlanned(msg)
+	case signInEventMsg:
+		return m.onSignInEvent(msg)
 	case keyCheckedMsg:
 		m.onKeyChecked(msg)
 		return nil

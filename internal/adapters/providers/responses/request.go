@@ -46,6 +46,7 @@ type cacheBreakpoint struct {
 type functionCall struct {
 	Type      string `json:"type"`
 	CallID    string `json:"call_id"`
+	Namespace string `json:"namespace,omitzero"`
 	Name      string `json:"name"`
 	Arguments string `json:"arguments"`
 }
@@ -64,6 +65,13 @@ type apiTool struct {
 	Strict      bool           `json:"strict"`
 }
 
+type toolNamespace struct {
+	Type        string `json:"type"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Tools       []any  `json:"tools"`
+}
+
 type reasoning struct {
 	Effort string `json:"effort"`
 }
@@ -74,7 +82,7 @@ type apiRequest struct {
 	Input           []any      `json:"input"`
 	Tools           []any      `json:"tools,omitzero"`
 	ToolChoice      any        `json:"tool_choice,omitzero"`
-	MaxOutputTokens int        `json:"max_output_tokens"`
+	MaxOutputTokens int        `json:"max_output_tokens,omitzero"`
 	Reasoning       *reasoning `json:"reasoning,omitzero"`
 	Include         []string   `json:"include"`
 	Store           bool       `json:"store"`
@@ -161,11 +169,13 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 		input = append(input, message)
 	}
 	body := apiRequest{
-		Model:           req.Model,
-		Input:           input,
-		MaxOutputTokens: opts.facts.longestAnswer(req.MaxOutputTokens),
-		Include:         []string{"reasoning.encrypted_content"},
-		Stream:          true,
+		Model:   req.Model,
+		Input:   input,
+		Include: []string{"reasoning.encrypted_content"},
+		Stream:  true,
+	}
+	if !s.noOutputLimit {
+		body.MaxOutputTokens = opts.facts.longestAnswer(req.MaxOutputTokens)
 	}
 	if s.systemInstructions {
 		body.Instructions = req.System
@@ -186,8 +196,11 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 			}
 			body.Tools = append(body.Tools, apiTool{Type: "function", Name: spec.Name, Description: spec.Description, Parameters: schema})
 		}
+		if s.namespace != "" {
+			body.Tools = []any{toolNamespace{Type: "namespace", Name: s.namespace, Description: "Zest's tools", Tools: body.Tools}}
+		}
 		restricts := opts.features[featureAllowedTools]
-		if s.searchTool != "" && opts.facts.search && (req.WebNow() || (restricts && req.WebAtStart())) {
+		if s.searchTool != "" && opts.facts.search && !opts.noSearch && (req.WebNow() || (restricts && req.WebAtStart())) {
 			body.Tools = append(body.Tools, webSearchTool{Type: s.searchTool})
 		}
 		switch {
@@ -358,7 +371,7 @@ func (s *Service) appendAssistant(out []any, model string, m domain.Message) []a
 		blocks = blocks[:len(blocks)-1]
 	}
 	for _, b := range blocks {
-		if b.Provider.Provider == s.Name && b.Provider.Model == model && len(b.Provider.Raw) > 0 {
+		if b.Provider.Provider == s.blockOrigin() && b.Provider.Model == model && len(b.Provider.Raw) > 0 {
 			out = append(out, jsontext.Value(b.Provider.Raw))
 			continue
 		}
@@ -366,7 +379,7 @@ func (s *Service) appendAssistant(out []any, model string, m domain.Message) []a
 		case domain.BlockText:
 			out = append(out, inputMessage{Role: "assistant", Content: b.Text})
 		case domain.BlockToolCall:
-			out = append(out, functionCall{Type: "function_call", CallID: b.ToolCall.ID, Name: b.ToolCall.Name, Arguments: string(b.ToolCall.Input)})
+			out = append(out, functionCall{Type: "function_call", CallID: b.ToolCall.ID, Namespace: s.namespace, Name: b.ToolCall.Name, Arguments: string(b.ToolCall.Input)})
 		}
 	}
 	return out

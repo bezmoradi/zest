@@ -1,6 +1,7 @@
 package responses
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -30,6 +31,10 @@ type Service struct {
 	failureKind func(e apiError) (domain.ErrorKind, bool)
 	keyRefusal  func(status int, answer []byte) string
 
+	origin             string
+	namespace          string
+	noOutputLimit      bool
+	explain            func(e apiError) (kind domain.ErrorKind, message string, ok bool)
 	systemInstructions bool
 	noToolChoice       bool
 	countsCuts         bool
@@ -45,6 +50,10 @@ type ModelChoice struct {
 	ID       string
 	Name     string
 	Strength string
+}
+
+func (s *Service) blockOrigin() string {
+	return cmp.Or(s.origin, s.Name)
 }
 
 func (s *Service) ListsModels() bool {

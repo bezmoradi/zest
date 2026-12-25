@@ -17,6 +17,8 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/classifiers/shellparse"
 	"github.com/bezmoradi/zest/internal/adapters/keys/env"
 	"github.com/bezmoradi/zest/internal/adapters/keys/file"
+	"github.com/bezmoradi/zest/internal/adapters/keys/signin"
+	"github.com/bezmoradi/zest/internal/adapters/providers/responses"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	execution "github.com/bezmoradi/zest/internal/core/execution/domain"
@@ -33,7 +35,7 @@ func configSources(path string) configs.Sources {
 		Getenv:     os.Getenv,
 		File:       path,
 		Providers:  providerDecoders(),
-		KeySources: keySourceNames(),
+		KeySources: keySourceNames,
 		OwnTools:   ownToolNames(),
 		Startable:  startableAfter,
 	}
@@ -51,8 +53,12 @@ func loadConfig(path string) (configs.Config, error) {
 	return configs.Load(configSources(path))
 }
 
-func keySourceNames() []string {
-	return []string{file.New("", "").Source(), env.New("").Source(), keychainSource}
+func keySourceNames(provider string) []string {
+	names := []string{file.New("", "").Source(), env.New("").Source(), keychainSource}
+	if provider == responses.OpenAI.Name {
+		names = append(names, signin.ChatGPTSource)
+	}
+	return names
 }
 
 func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader, locate configLocator, sources func() configs.Sources) *cobra.Command {

@@ -32,14 +32,16 @@ loopback)
 	CGO_ENABLED=0 go build -C "$here/../tools/acpclient" -trimpath -o "$shared/bin/zest-acp-client.part" .
 	CGO_ENABLED=0 go build -C "$here/../tools/splitproxy" -trimpath -o "$shared/bin/zest-split-proxy.part" .
 	CGO_ENABLED=0 go build -C "$here/../tools/tlsecho" -trimpath -o "$shared/bin/zest-tls-echo.part" .
+	CGO_ENABLED=0 go build -C "$here/../tools/loginfake" -trimpath -o "$shared/bin/zest-login-fake.part" .
 	mv -f "$shared/bin/zest.part" "$shared/bin/zest"
 	mv -f "$shared/bin/zest-jsonl-check.part" "$shared/bin/zest-jsonl-check"
 	mv -f "$shared/bin/zest-mcp-fake.part" "$shared/bin/zest-mcp-fake"
 	mv -f "$shared/bin/zest-acp-client.part" "$shared/bin/zest-acp-client"
 	mv -f "$shared/bin/zest-split-proxy.part" "$shared/bin/zest-split-proxy"
 	mv -f "$shared/bin/zest-tls-echo.part" "$shared/bin/zest-tls-echo"
+	mv -f "$shared/bin/zest-login-fake.part" "$shared/bin/zest-login-fake"
 	"$here/wasm.sh" "$shared/wasm"
-	echo "prepare: built $("$shared/bin/zest" version), zest-jsonl-check, zest-mcp-fake, zest-acp-client, zest-split-proxy and zest-tls-echo into $shared/bin, and the WebAssembly test modules into $shared/wasm"
+	echo "prepare: built $("$shared/bin/zest" version), zest-jsonl-check, zest-mcp-fake, zest-acp-client, zest-split-proxy, zest-tls-echo and zest-login-fake into $shared/bin, and the WebAssembly test modules into $shared/wasm"
 	;;
 *)
 	fail "ZEST_PROCTOR_TOPOLOGY is '$ZEST_PROCTOR_TOPOLOGY'; it must be loopback or container"

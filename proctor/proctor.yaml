@@ -3858,6 +3858,46 @@ drivers:
             OTHER_PROVIDER_KEY: proctor-other-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+  logins:
+    official: cli
+    policy:
+      defaults:
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL, GOOGLE_GEMINI_BASE_URL]
+        fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
+      commands:
+        fake:
+          program: /bin/sh
+          args: [-c, 'folder=$1; shift; exec zest-login-fake --home "$0/$folder" --upstream "$OPENAI_BASE_URL" "$@"', "${instance.dir}/run/zest-home/keys"]
+          kind: act
+          targets: [model]
+          extra_args: 13
+          dir: "${instance.dir}/run/project"
+          timeout: 180s
+          grace: 5s
+          start: true
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        home:
+          program: /bin/sh
+          args: [-c, 'ZEST_HOME="$0/$1"; shift; mkdir -p "$ZEST_HOME"; ANTHROPIC_BASE_URL=http://127.0.0.1:9; GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:9; HTTPS_PROXY=http://127.0.0.1:9; export ZEST_HOME ANTHROPIC_BASE_URL GOOGLE_GEMINI_BASE_URL HTTPS_PROXY; unset OPENAI_BASE_URL; [ -n "$${BROWSER:-}" ] || export BROWSER="zest-mcp-fake browse"; [ "$BROWSER" != unset ] || unset BROWSER; twice=; [ "$1" != twice ] || { twice=1; shift; }; case "$1" in zest | zest-acp-client) ;; *) echo "home: runs only zest or zest-acp-client, not $1" >&2; exit 64;; esac; [ -n "$twice" ] || exec "$@"; "$@" >"$ZEST_HOME/first" 2>&1 & other=$!; code=0; "$@" >"$ZEST_HOME/second" 2>&1 || code=$?; wait "$other" || code=$?; cat "$ZEST_HOME/first" "$ZEST_HOME/second"; exit "$code"', "${instance.dir}/run/zest-home/keys"]
+          kind: act
+          targets: [model]
+          extra_args: 10
+          dir: "${instance.dir}/run/project"
+          timeout: 170s
+          step_env: [BROWSER, SSH_CONNECTION, OPENAI_API_KEY, OPENROUTER_API_KEY]
+          fixed_env:
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        visit:
+          program: zest-mcp-fake
+          args: [browse]
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 40s
   telemetry:
     official: cli
     policy:
@@ -4321,6 +4361,10 @@ drivers:
   github: { official: fake, policy: { mode: http, file: environments/sims/github.yaml } }
   files: { official: fs, policy: { roots: [project, state, hostile] } }
 relations:
+  - act: { driver: logins, target: model }
+    shows:
+      - { driver: anthropic, target: routes }
+      - { driver: files, target: root/state }
   - act: { driver: zest, target: model }
     shows:
       - { driver: anthropic, target: routes }

@@ -1,6 +1,6 @@
 # The API key
 
-Zest needs an API key for the provider in use: Anthropic's by default, or that of the provider `provider.name` names. Each provider has its own key, except [Ollama](ollama.md), which needs none. Zest reads the key from one of three places:
+Zest needs an API key for the provider in use: Anthropic's by default, or that of the provider `provider.name` names. Each provider has its own key, except [Ollama](ollama.md), which needs none. With OpenAI, Zest can use [your ChatGPT plan](openai.md#your-chatgpt-plan) instead of a key, and with [OpenRouter](openrouter.md#sign-in-with-your-browser) a browser sign-in makes the key for you. Zest reads the key from one of three places:
 
 | Source | Anthropic | OpenAI | Google Gemini | Notes |
 |---|---|---|---|---|
@@ -31,6 +31,7 @@ api_key_env = "ANTHROPIC_API_KEY"
 ```
 
 - `key_source` is `"file"`, `"env"` or `"keychain"`. When it is set, Zest uses only that source: with `"file"` and no key file, Zest stops with exit code 2 even if the variable is set, with `"env"` it ignores the key file, and with `"keychain"` it reads only the keychain entry (see [The system keychain](#the-system-keychain)). Unset (the default), Zest uses the key file if it exists, else the variable, as above.
+- With OpenAI, `key_source` can also be `"chatgpt"`: Zest then uses the saved [ChatGPT sign-in](openai.md#your-chatgpt-plan) and neither the key file nor the variable. `zest key set` and `zest key rm` still work on the key file, and say that Zest uses the plan.
 - `api_key_env` names the variable the `env` source reads. Default: the provider's variable above. It must be a variable name: letters, digits and underscores, not starting with a digit.
 - `zest key set`, the welcome screen and `zest key rm` work on the current provider's key file, or on its keychain entry with `key_source = "keychain"`, so with `key_source = "env"` they say the source can't store a key, and plain `zest` never opens the welcome screen.
 - `zest key status` and `zest config show` say which source is in use; neither prints the key.
@@ -62,11 +63,15 @@ What the keychain does and doesn't protect:
 
 ```text
 zest key set      read the key from the terminal without echo and store it in the provider's key file or keychain entry
+zest key login    sign in with your browser: to ChatGPT with OpenAI, or for a key of its own with OpenRouter
+zest key logout   sign out of ChatGPT
 zest key status   say where the key comes from: the key file, the keychain entry or the variable
 zest key rm       delete the provider's key file or keychain entry
 ```
 
 - `zest key set` reads from the controlling terminal (`/dev/tty`), never from an argument or from standard input, so the key stays out of your shell history and the process list. It turns echo off before it shows the prompt and discards anything typed before then. Ctrl+Z does nothing at the prompt, since suspending Zest there would let the shell turn the echo back on and show the rest of the key. It writes a temporary file with mode `0600` in the config folder, flushes it to disk and renames it over the key file, so a crash leaves either the old file or the new one, and replacing a public key file makes it private. When the key is shorter than 16 characters, it stores it and says how short it is, since a key that short is most likely a paste that went wrong; a placeholder for a local gateway can be that short. Before it writes, it deletes any `.api-key-*` file (`.openai-api-key-*` for OpenAI) in the config folder: a copy of the key that an interrupted `zest key set` left behind. Ctrl+C stores nothing and exits 130; an empty answer stores nothing and exits 2, and so does `zest key set` without a terminal or in the terminal's background.
+- `zest key login` works for the current provider when it is OpenAI or OpenRouter, and exits 2 with another one. It prints the address, opens your browser and waits up to 5 minutes. It exits 1 when the sign-in fails, and then changes nothing about how Zest connects. `--another-account` signs in with another ChatGPT account.
+- `zest key logout` asks OpenAI to end the ChatGPT sign-in and deletes the tokens here. It doesn't change `key_source`, so Zest asks for a new sign-in until you choose an API key. With OpenRouter it names `zest key rm`.
 - `zest key status` exits 0 when a usable key exists, and 2 with the same message a run would give when none does or the key file is refused. It never prints the key.
 - `zest key rm` exits 0 whether or not there was a key to delete. It also deletes those leftover copies and says how many it removed; if one can't be deleted, it exits 1. Afterwards Zest falls back to the variable, if it is set.
 
@@ -79,7 +84,7 @@ zest key rm       delete the provider's key file or keychain entry
 
 In what follows Zest hides only a value of 16 characters or more, so a placeholder such as `ollama`, set for a local gateway, never rewrites that word in your prompt. A tool's result is the exception: there it hides a value of any length, except in Zest's own words about a call it refused or didn't run.
 
-The keys it looks for are the key in the key file of each provider, the key in the system keychain for each provider whose `key_source` is `"keychain"`, and the value of a key variable: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` and one `api_key_env` names in any `[provider.*]` table, whichever provider is in use. A key you type later, such as in `/settings`, counts from then on.
+The keys it looks for are the key in the key file of each provider, the two tokens of the ChatGPT sign-in, the key in the system keychain for each provider whose `key_source` is `"keychain"`, and the value of a key variable: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` and one `api_key_env` names in any `[provider.*]` table, whichever provider is in use. A key you type later, such as in `/settings`, counts from then on.
 
 - **A tool's result.** Zest replaces each copy with `[Zest's API key, hidden]` before the model, the screen or the session journal gets the result. It looks before it cuts, so a key that would straddle the cut is hidden whole and a saved full copy holds the placeholder too:
   - a command's output, a background command's and a hook's included, as it arrives;

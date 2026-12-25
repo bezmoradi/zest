@@ -56,14 +56,18 @@ func (c *errorCode) UnmarshalJSON(raw []byte) error {
 
 func readFailure(raw []byte) (apiError, bool) {
 	var body struct {
-		Error jsontext.Value `json:"error"`
-		Code  errorCode      `json:"code"`
-		Type  string         `json:"error_type"`
+		Error  jsontext.Value `json:"error"`
+		Code   errorCode      `json:"code"`
+		Type   string         `json:"error_type"`
+		Detail jsontext.Value `json:"detail"`
 	}
 	if json.Unmarshal(raw, &body) != nil {
 		return apiError{}, false
 	}
 	var e apiError
+	if len(body.Error) == 0 && body.Detail.Kind() == '"' {
+		return e, json.Unmarshal(body.Detail, &e.Message) == nil && e.Message != ""
+	}
 	if body.Error.Kind() == '"' {
 		e.Code = body.Code
 		return e, json.Unmarshal(body.Error, &e.Message) == nil && e.Message != ""
@@ -96,6 +100,11 @@ var kindsByCode = map[errorCode]domain.ErrorKind{
 }
 
 func (s *Service) streamFailure(e apiError) *domain.ProviderError {
+	if s.explain != nil {
+		if kind, message, known := s.explain(e); known {
+			return &domain.ProviderError{Kind: kind, Message: message}
+		}
+	}
 	code, message := string(e.Code), e.Message
 	kind, named := s.kindOf(e)
 	switch {
@@ -173,6 +182,12 @@ func (a *Adapter) statusError(res *http.Response, model, requestID string, hidde
 	}
 	pe := &domain.ProviderError{Status: status, RequestID: requestID, Message: message, CustomEndpoint: a.custom}
 	retry := false
+	if a.service.explain != nil {
+		if kind, message, known := a.service.explain(refusal); known {
+			pe.Kind, pe.Message = kind, message
+			return attemptResult{err: pe, retry: pe.Unavailable(), wait: wire.RetryAfter(res.Header)}
+		}
+	}
 	kind, named := domain.ErrorKind(0), false
 	if a.service.failureKind != nil {
 		kind, named = a.service.failureKind(refusal)

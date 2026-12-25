@@ -20,9 +20,14 @@ type signInPage struct {
 	browser   *browserlogin.Browser
 }
 
-func (p *signInPage) show(address string) error {
+func (p *signInPage) print(address string) error {
 	text := fmt.Sprintf("To sign in to %s, open this address; Zest tries to open it in your browser and waits up to %.0f minutes:\n%s\n", p.service, signInWait.Minutes(), p.sanitizer.Sanitize(address))
-	if _, err := io.WriteString(p.stdout, text); err != nil {
+	_, err := io.WriteString(p.stdout, text)
+	return err
+}
+
+func (p *signInPage) show(address string) error {
+	if err := p.print(address); err != nil {
 		return err
 	}
 	browser, err := browserlogin.Open(address, p.env)

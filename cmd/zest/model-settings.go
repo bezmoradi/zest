@@ -54,11 +54,11 @@ func startableAfter(changed string, wasLoadable bool, cfg configs.Config) (still
 }
 
 func exploreModelProblem(cfg configs.Config) (what, detail string) {
-	if cfg.ExploreModel == "" || providerWirings[cfg.Provider].anyListed {
+	if cfg.ExploreModel == "" || wiringOf(cfg).anyListed {
 		return "", ""
 	}
 	var ids []string
-	for _, c := range providerWirings[cfg.Provider].models() {
+	for _, c := range wiringOf(cfg).models() {
 		if c.id == cfg.ExploreModel {
 			return "", ""
 		}
@@ -68,7 +68,7 @@ func exploreModelProblem(cfg configs.Config) (what, detail string) {
 }
 
 func longestAnswerProblem(cfg configs.Config) (what, detail string) {
-	wiring := providerWirings[cfg.Provider]
+	wiring := wiringOf(cfg)
 	if wiring.longest == 0 || cfg.MaxOutputTokens <= wiring.longest {
 		return "", ""
 	}
@@ -76,7 +76,7 @@ func longestAnswerProblem(cfg configs.Config) (what, detail string) {
 }
 
 func effortProblem(cfg configs.Config) (what, detail string) {
-	levels := providerWirings[cfg.Provider].efforts
+	levels := wiringOf(cfg).efforts
 	if problem := conversation.EffortProblem(cfg.Model, cfg.Effort, levels(cfg.Model)); problem != "" {
 		return problem, ""
 	}

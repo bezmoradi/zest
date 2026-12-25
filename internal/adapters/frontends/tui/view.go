@@ -519,7 +519,7 @@ func (m *model) contextFlag() (span, bool) {
 
 func (m *model) costItem() string {
 	if m.opening != nil || m.cfg.CostUnseen {
-		return ""
+		return m.cfg.Plan.Name
 	}
 	limit := m.cfg.MaxRunCostMicroUSD
 	if m.run == nil || limit <= 0 {

@@ -1193,7 +1193,7 @@ scenarios:
         with: { command: config-home, args: ["check"], env: { ZEST_HOME: "${state}/cfg/kn15-source-number-${run.id}" } }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          contains: { $.stderr_text: ["provider.openai.key_source must be a string, got 5: write \"file\", \"env\" or \"keychain\"\n"] }
+          contains: { $.stderr_text: ["provider.openai.key_source must be a string, got 5: write \"file\", \"env\", \"keychain\" or \"chatgpt\"\n"] }
       - id: url-empty
         do: zest.run
         with: { command: fixture, args: ["write", "zest-home/cfg/kn15-url-empty-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nbase_url = \"\"\n"] }

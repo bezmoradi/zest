@@ -1518,7 +1518,7 @@ tables:
       - [cfg-11-provider-key-unknown, provider-key-unknown, 'api_key', "schema_version = 1\n\n[provider.anthropic]\napi_key = \"sk-not-a-real-key\"\n"]
       - [cfg-11-provider-key-case, provider-key-case, 'Base_URL', "schema_version = 1\n\n[provider.anthropic]\nBase_URL = \"https://example.com\"\n"]
       - [cfg-11-key-source-unknown, key-source-unknown, 'key_source', "schema_version = 1\n\n[provider.anthropic]\nkey_source = \"vault\"\n"]
-      - [cfg-11-other-key-source-unknown, other-key-source-unknown, 'provider\.openai\.key_source must be \"file\", \"env\" or \"keychain\", got \"vault\"', "schema_version = 1\n\n[provider.openai]\nkey_source = \"vault\"\n"]
+      - [cfg-11-other-key-source-unknown, other-key-source-unknown, 'provider\.openai\.key_source must be \"file\", \"env\", \"keychain\" or \"chatgpt\", got \"vault\"', "schema_version = 1\n\n[provider.openai]\nkey_source = \"vault\"\n"]
       - [cfg-11-key-env-bad, key-env-bad, 'api_key_env', "schema_version = 1\n\n[provider.anthropic]\napi_key_env = \"1 KEY\"\n"]
       - [cfg-11-base-url-http, base-url-http, 'base_url', "schema_version = 1\n\n[provider.anthropic]\nbase_url = \"http://example.com\"\n"]
       - [cfg-11-base-url-user, base-url-user, 'base_url', "schema_version = 1\n\n[provider.anthropic]\nbase_url = \"https://user:pass@example.com\"\n"]
