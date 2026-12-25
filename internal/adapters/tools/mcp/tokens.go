@@ -12,7 +12,7 @@ import (
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
 
-	"github.com/bezmoradi/zest/internal/adapters/browserlogin"
+	"github.com/bezmoradi/zest/internal/adapters/privatefile"
 )
 
 const (
@@ -67,11 +67,11 @@ type wireSignIn struct {
 }
 
 type TokenFile struct {
-	file *browserlogin.PrivateFile
+	file *privatefile.File
 }
 
 func NewTokenFile(dir string) *TokenFile {
-	return &TokenFile{file: browserlogin.NewPrivateFile(filepath.Join(dir, TokenFileName), "the MCP token file")}
+	return &TokenFile{file: privatefile.New(filepath.Join(dir, TokenFileName), "the MCP token file", privatefile.Limit{Bytes: 1 << 20, Words: "1 MiB"})}
 }
 
 func (f *TokenFile) Path() string {

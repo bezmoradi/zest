@@ -4,13 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 
+	"github.com/bezmoradi/zest/internal/adapters/privatefile"
 	"github.com/bezmoradi/zest/internal/core/keys/domain"
 	"github.com/bezmoradi/zest/internal/core/keys/ports"
 )
@@ -24,13 +23,16 @@ const byteOrderMark = "\ufeff"
 
 type Store struct {
 	path     string
+	file     *privatefile.File
 	leftover string
 }
 
 var _ ports.KeyWriter = (*Store)(nil)
 
 func New(dir, name string) *Store {
-	return &Store{path: filepath.Join(dir, name), leftover: "." + name + "-*"}
+	path := filepath.Join(dir, name)
+	limit := privatefile.Limit{Bytes: maxBytes, Words: fmt.Sprintf("%d bytes, so it can't hold just a key", maxBytes)}
+	return &Store{path: path, file: privatefile.New(path, "the key file", limit), leftover: "." + name + "-*"}
 }
 
 func (s *Store) Source() string {
@@ -45,58 +47,22 @@ func (s *Store) Describe() string {
 	return "the key file " + s.path
 }
 
-func (s *Store) Load(context.Context) (_ domain.Key, err error) {
-	f, err := os.OpenFile(s.path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			return domain.Key{}, domain.Missing("there is no key file at " + s.path)
-		case errors.Is(err, syscall.ELOOP):
-			return domain.Key{}, domain.Refused(fmt.Sprintf("the key file %s is a symbolic link; Zest reads only a regular file", s.path))
-		}
-		return domain.Key{}, fmt.Errorf("reading the key file: %w", err)
+func (s *Store) Load(context.Context) (domain.Key, error) {
+	data, found, err := s.file.Read()
+	if _, refused := errors.AsType[*privatefile.RefusedError](err); refused {
+		return domain.Key{}, domain.Refused(err.Error())
 	}
-	defer func() {
-		if cerr := f.Close(); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("closing the key file: %w", cerr))
-		}
-	}()
-	if err := s.checkPrivate(f); err != nil {
+	if err != nil {
 		return domain.Key{}, err
 	}
-	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
-	if err != nil {
-		return domain.Key{}, fmt.Errorf("reading the key file: %w", err)
-	}
-	if len(data) > maxBytes {
-		return domain.Key{}, domain.Refused(fmt.Sprintf("the key file %s is larger than %d bytes, so it can't hold just a key", s.path, maxBytes))
+	if !found {
+		return domain.Key{}, domain.Missing("there is no key file at " + s.path)
 	}
 	key, err := domain.NewKey(strings.TrimSpace(strings.TrimPrefix(string(data), byteOrderMark)))
 	if err != nil {
 		return domain.Key{}, domain.Refused(fmt.Sprintf("the key file %s: %v", s.path, err))
 	}
 	return key, nil
-}
-
-func (s *Store) checkPrivate(f *os.File) error {
-	info, err := f.Stat()
-	if err != nil {
-		return fmt.Errorf("reading the key file: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return domain.Refused(fmt.Sprintf("the key file %s is not a regular file", s.path))
-	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok {
-		return domain.Refused(fmt.Sprintf("can't tell who owns the key file %s", s.path))
-	}
-	if uid := os.Getuid(); int64(stat.Uid) != int64(uid) {
-		return domain.Refused(fmt.Sprintf("the key file %s belongs to user ID %d, not to you (user ID %d)", s.path, stat.Uid, uid))
-	}
-	if perm := info.Mode().Perm(); perm&0o077 != 0 {
-		return domain.Refused(fmt.Sprintf("the key file %s can be read or changed by other users (mode %04o); chmod 600 makes it private", s.path, perm))
-	}
-	return nil
 }
 
 func (s *Store) Save(_ context.Context, key domain.Key) error {

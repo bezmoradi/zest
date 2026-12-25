@@ -60,6 +60,7 @@ components:
   hide:                  { in: internal/adapters/hide }
   process-group:         { in: internal/adapters/procgroup }
   browser-login:         { in: internal/adapters/browserlogin }
+  private-file:          { in: internal/adapters/privatefile }
   files:                 { in: internal/adapters/files/** }
   sanitizers:            { in: internal/adapters/sanitizers/** }
   keys:                  { in: internal/adapters/keys/** }
@@ -126,7 +127,7 @@ deps:
   changes:
     mayDependOn: [agent-domain, agent-ports, execution-domain, permission-domain]
   tools-adapters:
-    mayDependOn: [tool-input, contain, hide, process-group, browser-login, agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
+    mayDependOn: [tool-input, contain, hide, process-group, browser-login, private-file, agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
     canUse: [udiff, mcp-sdk]
   files:
     mayDependOn: [contain, execution-domain, execution-ports]
@@ -134,7 +135,7 @@ deps:
     mayDependOn: [contracts]
     canUse: [ansi]
   keys:
-    mayDependOn: [keys-domain, keys-ports]
+    mayDependOn: [private-file, keys-domain, keys-ports]
     canUse: [go-keyring]
   journals:
     mayDependOn: [session-domain, session-ports, conversation-domain, instructions-domain]

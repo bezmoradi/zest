@@ -26,7 +26,8 @@ Each folder directly under `internal/adapters/` is a category, such as `provider
 | `contain` | `contain` | The path checks the shell, file, classifier and read adapters and `cmd/zest` share: whether a path is inside a folder, by name, by name in any letter case or by file identity, and a path with its symbolic links resolved |
 | `hide` | `hide` | Replacing Zest's API keys in a stream or a whole text before the shell, read, search and MCP adapters cut it |
 | `procgroup` | `process-group` | Ending a process group for the shell and MCP adapters, and saying whether one is still there |
-| `browserlogin` | `browser-login` | What every sign-in through a browser needs: waiting on 127.0.0.1 for the browser's answer, opening the browser, and a token file only the user can read. The MCP adapter and `cmd/zest` use it |
+| `browserlogin` | `browser-login` | What every sign-in through a browser needs: waiting on 127.0.0.1 for the browser's answer, and opening the browser. The MCP adapter and `cmd/zest` use it |
+| `privatefile` | `private-file` | Reading a file that holds secrets only when it is a regular file of the user's that nobody else can read, for the key store and MCP's sign-ins, and changing one under a lock |
 
 `hide`:
 
@@ -45,4 +46,8 @@ Each folder directly under `internal/adapters/` is a category, such as `provider
 - A login calls `Listen` with its callback path, builds its address from `RedirectURL`, waits in `Ask`, reads the answer with `Refusal`, and calls `Close`. What differs between services stays with the caller: the address, state, nonce and PKCE, the exchange of the code, and the file's format.
 - A callback counts only while `Ask` waits, and only with a state of the address `Ask` opened. Any other gets a 4xx page and is never kept for a later `Ask`, so neither a stray page nor a reloaded tab ends or spoils a sign-in. A refusal without a state counts too, since a service may refuse without sending it back, and without a state in the address every callback counts.
 - `Ask` returns every value the browser brought, since a service may add its own. Call `Refusal` first, then compare the state yourself before you use the code.
-- `PrivateFile.Update` holds the file's lock while its function runs. Renew a token inside it, after looking at what the file holds now, so that two Zests never use one refresh token twice.
+
+`privatefile`:
+
+- `File.Update` holds the file's lock while its function runs. Renew a token inside it, after looking at what the file holds now, so that two Zests never use one refresh token twice.
+- The key store shares only `Read`. A key is replaced whole, so it needs no lock, and its leftover copies have a name, a count and messages of their own.
