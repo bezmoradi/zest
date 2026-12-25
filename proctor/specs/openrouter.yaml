@@ -1445,6 +1445,16 @@ scenarios:
         wait: 300ms
         with: {"command": "tmux", "args": ["keys", "o18-${run.id}", "Enter"]}
         expect: {"equal": {"$.exit_code": 0}}
+      - id: connect
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["o18-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Connect", "› Continue with OpenRouter", "  Use an API key"]}}
+      - id: by-key
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "o18-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
       - id: key-step
         do: zest.run
         with: {"command": "tmux-screen", "args": ["o18-${run.id}"]}

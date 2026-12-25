@@ -1597,7 +1597,7 @@ scenarios:
           equal: { $.count: 0, $.unmatched: 0 }
 
   - id: oa-24-foreign-error-bodies
-    name: with OpenAI, a 400 whose body is plain text or JSON in another shape shows a one-line excerpt of it, a body that echoes the Authorization header never shows the key, and the web tools line is added for an endpoint set through OPENAI_BASE_URL while web is on
+    name: with OpenAI, a 400 whose body is plain text or JSON in another shape shows a one-line excerpt of it, one that holds only a detail shows its text, a body that echoes the Authorization header never shows the key, and the web tools line is added for an endpoint set through OPENAI_BASE_URL while web is on
     steps:
       - id: state
         do: zest.run
@@ -1619,7 +1619,8 @@ scenarios:
           route: responses
           answers:
             - { status: 400, headers: { x-request-id: "req-oa24-${run.id}" }, text: "gateway said:\n  authorization: Bearer proctor-dummy-key-not-a-secret\n  web_search is not allowed for ${run.id}\n" }
-            - { status: 400, json: { detail: "model not allowed for ${run.id}" } }
+            - { status: 400, json: { reason: "model not allowed for ${run.id}" } }
+            - { status: 400, json: { detail: "plan not allowed for ${run.id}" } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
       - id: plain
@@ -1629,12 +1630,19 @@ scenarios:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: "invalid request (HTTP 400): Bad Request (the body isn't the API's error format): gateway said: authorization: Bearer [Zest's API key, hidden] web_search is not allowed for ${run.id} [request-id req-oa24-${run.id}]\nthis endpoint may not support the provider's web tools; zest config set web.enabled false turns them off\n" }
           excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
-      - id: detail
+      - id: other-shape
         do: zest.run
-        with: { command: openai-home, args: [zest, --print, "Meet a detail body for ${run.id}"], env: { ZEST_HOME: "${state}/oa24-${run.id}" } }
+        with: { command: openai-home, args: [zest, --print, "Meet another shape for ${run.id}"], env: { ZEST_HOME: "${state}/oa24-${run.id}" } }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
-          contains: { $.stderr_text: "Bad Request (the body isn't the API's error format): {\"detail\":\"model not allowed for ${run.id}\"}" }
+          contains: { $.stderr_text: "Bad Request (the body isn't the API's error format): {\"reason\":\"model not allowed for ${run.id}\"}" }
+      - id: detail-text
+        do: zest.run
+        with: { command: openai-home, args: [zest, --print, "Meet a body with only a detail for ${run.id}"], env: { ZEST_HOME: "${state}/oa24-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: "invalid request (HTTP 400): plan not allowed for ${run.id}" }
+          excludes: { $.stderr_text: "isn't the API's error format" }
       - id: log
         do: files.read
         with: { root: state, path: "oa24-${run.id}/logs/zest.log" }
@@ -1645,7 +1653,7 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }
         expect:
-          equal: { $.count: 2, "$.entries[0].status": 400, "$.entries[1].status": 400, "$.entries[0].body.tools[?@.type=='web_search'].type": web_search }
+          equal: { $.count: 3, "$.entries[0].status": 400, "$.entries[1].status": 400, "$.entries[0].body.tools[?@.type=='web_search'].type": web_search }
 
   - id: oa-25-done-without-completed
     name: with OpenAI, a stream that ends with data [DONE] before its response.completed event is a malformed response naming what was missing, not a dropped connection, and isn't sent again

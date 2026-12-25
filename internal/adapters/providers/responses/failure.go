@@ -56,10 +56,9 @@ func (c *errorCode) UnmarshalJSON(raw []byte) error {
 
 func readFailure(raw []byte) (apiError, bool) {
 	var body struct {
-		Error jsontext.Value `json:"error"`
-		Code  errorCode      `json:"code"`
-		Type  string         `json:"error_type"`
-
+		Error  jsontext.Value `json:"error"`
+		Code   errorCode      `json:"code"`
+		Type   string         `json:"error_type"`
 		Detail jsontext.Value `json:"detail"`
 	}
 	if json.Unmarshal(raw, &body) != nil {
