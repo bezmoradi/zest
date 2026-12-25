@@ -6976,7 +6976,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["› /\n  Commands\n  ▸ /allowlist-defaults ", "\n\n  Skills\n    /deploy-r5n          Deploys it\n"] }
           excludes: { $.stdout_text: ["Skill:"] }
-          matches: { $.stdout_text: '(?s).*\n    /update +[^\n]+\n\n  Skills\n    /deploy-r5n +Deploys it\.\n    /zest +[^\n]+\n    /zz-r5n +Comes last\.\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    /update +[^\n]+\n\n  Skills\n    /deploy-r5n +Deploys it\n    /zest +[^\n]+\n    /zz-r5n +Comes last\n.*' }
       - id: up
         do: zest.run
         wait: 300ms
