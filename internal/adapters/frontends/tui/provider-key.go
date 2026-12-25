@@ -12,7 +12,6 @@ import (
 )
 
 const (
-	providerNameKey = "provider.name"
 	keyFieldChecks  = "checking"
 	keyFieldRefused = "%s refused this key"
 	keyFieldMaxText = 4096
@@ -136,6 +135,7 @@ func (m *model) saveProvider(name string) {
 		return err
 	}, func() {
 		if saved.Key != nil {
+			p.typed = false
 			p.entry = &providerKeyEntry{keyField: newKeyField(m.providerLabel(name), *saved.Key, m.cfg.Sanitizer), provider: name}
 			p.entry.problem = m.sanitize(saved.KeyProblem)
 			return
@@ -222,7 +222,7 @@ func (m *model) providerKeyStored(p *settingsPanel, saved ProviderSaved, err err
 		m.noteProvider(e.provider)
 	}
 	if p.kind == settingProvider {
-		m.openSetting(settingProvider)
+		m.openSetting(settingOfKind(settingProvider))
 		p.pick = pickOf(p.choices, e.provider)
 	}
 	p.problem = e.label + " key saved, but not the switch to " + e.label + ": " + m.sanitize(err.Error())
@@ -263,7 +263,7 @@ func (m *model) providerKeyLines() []string {
 	if saving || e.checking {
 		hint = panelKeyBusy
 	}
-	lines := wrapSpans([]span{{settingLabels[settingProvider], th.strong}, {separator + hint, th.muted}}, m.width)
+	lines := wrapSpans([]span{{settingOfKind(settingProvider).name, th.strong}, {separator + hint, th.muted}}, m.width)
 	lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+shown)
 	if m.runAsks() {
 		lines = append(lines, wrapSpans([]span{{panelKeyAsked, th.warning}}, m.width)...)

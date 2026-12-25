@@ -1269,10 +1269,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Read-only"] }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
       - id: row
         do: zest.run
-        with: { command: tmux, args: ["repeat", "s-${run.id}", "6", "Down"] }
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "read-only"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: pick-off
         do: zest.run

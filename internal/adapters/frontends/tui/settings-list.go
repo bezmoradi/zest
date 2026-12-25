@@ -1,0 +1,301 @@
+package tui
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+const (
+	panelRowsKeys    = "type to filter · ↑↓ to move · Enter to change · Esc to close"
+	panelFilterKeys  = "↑↓ to move · Enter to change · Esc to clear"
+	panelNoMatch     = "nothing matches"
+	panelElsewhere   = "/permissions, /hooks and /extensions hold the rest"
+	filterMax        = 32
+	settingLabel     = 26
+	settingLabelSlim = 22
+	slimWindow       = 60
+	shortWindow      = 20
+	roomyRows        = 8
+	fewestRows       = 3
+	groupIndent      = "  "
+)
+
+type settingRow struct {
+	setting
+	value string
+}
+
+func byName(a, b string) int {
+	return strings.Compare(strings.ToLower(a), strings.ToLower(b))
+}
+
+func (m *model) settingsCommand(args []string, rest string) {
+	if m.cfg.Settings == nil {
+		m.commitUsage("/settings isn't available in this session")
+		return
+	}
+	if len(args) == 0 {
+		m.openSettings()
+		return
+	}
+	name, path := strings.CutPrefix(rest, settingPathMark)
+	s, ok := findSetting(func(s setting) bool { return strings.EqualFold(s.name, strings.TrimSpace(name)) })
+	if !path || !ok {
+		m.commitUsage("usage: /settings, with no arguments; to change one, type its name, such as /command-timeout 300")
+		return
+	}
+	m.openDirect(s)
+}
+
+func (m *model) openSettings() {
+	p := &settingsPanel{filter: lineField{limit: filterMax}, at: settingsTable[0].key}
+	if err := m.readSettings(p); err != nil {
+		m.commitFailure(err, "")
+		return
+	}
+	m.panel = p
+}
+
+func (m *model) readSettings(p *settingsPanel) error {
+	p.values, p.unread = map[string]ConfigKey{}, ""
+	keys, err := m.cfg.Settings.ConfigKeys()
+	if err != nil {
+		p.unread = m.sanitize(err.Error())
+		return nil
+	}
+	for _, k := range keys {
+		if _, named := settingOfKey(k.Key, m.cfg.Provider); !named {
+			return fmt.Errorf("%s has no name in /settings; this is a bug in Zest", k.Key)
+		}
+		p.values[k.Key] = k
+	}
+	return nil
+}
+
+func (m *model) hasScreen(kind settingKind) bool {
+	switch kind {
+	case settingKey:
+		return false
+	case settingEffort:
+		return m.cfg.Effort != nil
+	case settingTheme:
+		return m.cfg.Themes != nil
+	case settingBuilder:
+		return m.session.Builder != nil
+	case settingReadOnly:
+		return m.session.ReadOnly != nil
+	case settingProvider:
+		return len(m.cfg.Providers) > 1
+	case settingNotify:
+		return m.cfg.Notifier != nil
+	}
+	return true
+}
+
+func (m *model) settingValue(s setting) (string, bool) {
+	if !m.hasScreen(s.kind) {
+		p := m.panel
+		if p.unread != "" {
+			return cantBeRead, true
+		}
+		k, ok := p.values[s.keyFor(m.cfg.Provider)]
+		return m.valueShown(s, k), ok
+	}
+	switch s.kind {
+	case settingModel:
+		return m.modelName(m.session.Info.Model), true
+	case settingEffort:
+		level := effortLabel(m.cfg.Effort.Effort())
+		return m.reveal(strings.ToUpper(level[:1]) + level[1:]), true
+	case settingLimit:
+		return m.limitInForce(), true
+	case settingTheme:
+		return m.reveal(m.theme.Name()), true
+	case settingAutopilot, settingReadOnly:
+		return m.modeRow(s.kind), true
+	case settingBuilder:
+		return onOff(m.builderOn), true
+	case settingVerbosity:
+		return m.cfg.Verbosity, true
+	case settingWeb:
+		return m.webRow(), true
+	case settingProvider:
+		return m.providerRow(), true
+	}
+	return m.cfg.Notify.setting, true
+}
+
+func (m *model) settingRows() []settingRow {
+	text := m.panel.filter.text()
+	var rows []settingRow
+	for _, s := range settingsTable {
+		if text != "" && s.match(strings.TrimRight(text, " ")) == matchNone {
+			continue
+		}
+		if value, ok := m.settingValue(s); ok {
+			rows = append(rows, settingRow{setting: s, value: value})
+		}
+	}
+	return rows
+}
+
+func (p *settingsPanel) row(rows []settingRow) int {
+	return max(slices.IndexFunc(rows, func(r settingRow) bool { return r.key == p.at }), 0)
+}
+
+func (m *model) settingsKey(k tea.KeyPressMsg) {
+	p := m.panel
+	rows := m.settingRows()
+	switch stroke := k.Keystroke(); stroke {
+	case "esc", "ctrl+c":
+		if p.filter.text() == "" {
+			m.panel = nil
+			return
+		}
+		p.filter.set("")
+	case "up", "down":
+		if len(rows) == 0 {
+			return
+		}
+		step := 1
+		if stroke == "up" {
+			step = len(rows) - 1
+		}
+		p.at = rows[(p.row(rows)+step)%len(rows)].key
+	case "enter":
+		if len(rows) > 0 {
+			chosen := rows[p.row(rows)].setting
+			p.at = chosen.key
+			p.filter.set("")
+			m.openSetting(chosen)
+		}
+	case "left", "right", "home", "end", "delete":
+	default:
+		p.filter.key(k)
+		m.filterEdited()
+	}
+}
+
+func (m *model) filterEdited() {
+	p := m.panel
+	text := strings.TrimLeft(p.filter.text(), " ")
+	if text != p.filter.text() {
+		p.filter.set(text)
+	}
+	rows := m.settingRows()
+	if text == "" || len(rows) == 0 {
+		return
+	}
+	text = strings.TrimRight(text, " ")
+	p.at = slices.MinFunc(rows, func(a, b settingRow) int { return cmp.Compare(a.match(text), b.match(text)) }).key
+}
+
+func (m *model) settingsHead() []string {
+	th, p := m.th, m.panel
+	if p.filter.text() == "" {
+		return wrapSpans([]span{{"Settings", th.strong}, {separator + panelRowsKeys, th.muted}}, m.width)
+	}
+	return wrapSpans([]span{{"Settings", th.strong}, {separator + "filter: ", th.muted}, {p.filter.text(), th.plain}, {" ", th.plain.Reverse(true)}, {separator + panelFilterKeys, th.muted}}, m.width)
+}
+
+func (m *model) settingsLines() []string {
+	th, p := m.th, m.panel
+	head := m.settingsHead()
+	var problems []string
+	for _, problem := range []string{p.unread, p.problem} {
+		if problem != "" {
+			problems = append(problems, problemRows(th, problem, m.width)...)
+		}
+	}
+	rows := m.settingRows()
+	if len(rows) == 0 {
+		return append(append(head, th.muted.Render(groupIndent+panelNoMatch)), problems...)
+	}
+	at := p.row(rows)
+	about := m.settingAbout(rows[at])
+	closing := wrapSpans([]span{{"Saved in " + shortPath(m.reveal(m.cfg.Settings.File()), m.home) + separator + panelElsewhere, th.muted}}, m.width-len(groupIndent))
+	room := m.settingsRoom() - len(head) - len(problems)
+	roomy := room-len(about)-len(closing)-2 >= min(roomyRows, len(rows)+1)
+	switch {
+	case roomy:
+		room -= len(about) + len(closing) + 2
+		head = append(head, "")
+	case room-len(about) >= fewestRows:
+		room -= len(about)
+	default:
+		about = nil
+	}
+	shown, top := newRowList(len(rows), m.settingDraw(rows, at, room)).steady(at, p.top, room)
+	p.top = top
+	lines := append(head, shown...)
+	if roomy {
+		lines = append(lines, "")
+	}
+	lines = append(lines, about...)
+	if roomy {
+		for _, line := range closing {
+			lines = append(lines, groupIndent+line)
+		}
+	}
+	return append(lines, problems...)
+}
+
+func (m *model) settingsRoom() int {
+	whole := m.approvalRoom()
+	if whole < shortWindow {
+		return whole
+	}
+	lastNotice := whole / 4
+	return whole - lastNotice
+}
+
+func (m *model) settingDraw(rows []settingRow, at, room int) func(int) []string {
+	th := m.th
+	return func(i int) []string {
+		r := rows[i]
+		lead, style := span{groupIndent + "  ", th.plain}, th.plain
+		if i == at {
+			lead, style = span{groupIndent + glyphUser + " ", th.accentRegular}, th.accentRegular
+		}
+		line := fit(spans(lead, span{r.name + strings.Repeat(" ", m.settingLabel()-cellWidth(r.name)), style}, span{r.value, th.plain}), m.width)
+		if room < 2 || i > 0 && rows[i-1].heading == r.heading {
+			return []string{line}
+		}
+		return []string{m.groupHeading(r.heading), line}
+	}
+}
+
+func (m *model) groupHeading(text string) string {
+	return fit(spans(span{groupIndent, m.th.plain}, span{text, m.th.strong}), m.width)
+}
+
+func (m *model) settingLabel() int {
+	if m.width < slimWindow {
+		return settingLabelSlim
+	}
+	return settingLabel
+}
+
+func (m *model) settingAbout(r settingRow) []string {
+	width := max(m.width-len(groupIndent), 1)
+	text := r.about
+	if len(groupIndent)*2+m.settingLabel()+cellWidth(r.value) > m.width {
+		text += " Now: " + r.value
+	}
+	lines := wrapLines(text, width)
+	height := 0
+	for _, s := range settingsTable {
+		height = max(height, len(wrapLines(s.about, width)))
+	}
+	for i, line := range lines {
+		lines[i] = groupIndent + m.th.muted.Render(line)
+	}
+	for len(lines) < height {
+		lines = append(lines, "")
+	}
+	return lines
+}

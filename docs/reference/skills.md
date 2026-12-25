@@ -85,9 +85,9 @@ An [image](images.md) attached to the line, as a chip or a path among the argume
 
 The session shows the line you typed and `loaded skill <name>`; `--print` writes `» loaded skill <name>` to stderr, and `--output jsonl` gives the typed line as the `user_message` text. The journal keeps both the line you typed and the text sent, so the prompt history, the session list, a resumed session's transcript and `/export` show what you typed, and a resumed session sends the model the same text again.
 
-Typing `/` lists the skill commands after Zest's own commands, each with `Skill:` and its description. During a run, a skill command waits in the queue like a prompt.
+Typing `/` lists the skill commands under the heading Skills, after Zest's own commands, each with its description. During a run, a skill command waits in the queue like a prompt.
 
-A skill whose `name` is one of Zest's own commands, such as `help`, can't be started this way: `/help` stays Zest's, `--print "/help"` exits 2 and sends nothing, `/skills` says why, and the model can still load the skill. Neither can a skill whose name breaks the naming rule. A word after `/` that names no skill is sent as typed with `--print`, and is an unknown command in the session.
+A skill whose `name` is one of Zest's own commands, such as `help`, can't be started this way: `/help` stays Zest's, `--print "/help"` exits 2 and sends nothing, `/skills` says why, and the model can still load the skill. The same holds for `/autopilot`, `/effort`, `/model`, `/read-only`, `/theme` and `/verbosity`. Any other [setting](commands.md#settings), such as Shell, gives way to a skill of its name: `/shell` starts the skill, also in `--print` and in an editor, and the `/` list shows the setting beside it as `/settings > Shell`, which you can choose there or type. A skill whose name breaks the naming rule can't be started this way either. A word after `/` that names no skill is sent as typed with `--print`, and is an unknown command in the session.
 
 A skill with `disable-model-invocation: true` is a command only: Zest leaves it out of the list the model sees and of the skill tool, so only you can start it, and its instructions tell the model to read its files and run its scripts with `bash`, which asks as usual. `/skills` marks it `command only`.
 

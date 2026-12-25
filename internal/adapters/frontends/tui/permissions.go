@@ -68,10 +68,6 @@ func (m *model) toggleAutopilot() {
 
 func (m *model) autopilotCommand(args []string) {
 	switcher := m.session.Autopilot
-	if len(args) == 0 {
-		m.openPicker(settingAutopilot)
-		return
-	}
 	if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
 		m.commitUsage("usage: /autopilot [on|off]")
 		return

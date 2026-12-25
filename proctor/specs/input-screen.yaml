@@ -982,7 +982,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /\n", "\n› /\n▸ /allowlist-defaults "] }
+          contains: { $.stdout_text: ["cursor-row=› /\n", "\n› /\n  Commands\n  ▸ /allowlist-defaults "] }
       - id: clear
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
@@ -1112,7 +1112,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /\n▸ /allowlist-defaults " }
+          contains: { $.stdout_text: "\n› /\n  Commands\n  ▸ /allowlist-defaults " }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
@@ -1146,7 +1146,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /\n▸ /allowlist-defaults " }
+          contains: { $.stdout_text: "\n› /\n  Commands\n  ▸ /allowlist-defaults " }
 
   - id: ins-16-path-first-is-a-prompt
     name: a prompt whose first word is a file path, such as a dropped Markdown file, goes to the model as typed instead of being refused as an unknown command, while a / and a name alone is still a command
@@ -1303,7 +1303,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› /re\n▸ /read-only ", "\n  /reload ", "\n  /resume ", "\n  /retry "] }
+          contains: { $.stdout_text: ["\n› /re\n▸ /reload ", "\n  /resume ", "\n  /retry "] }
       - id: clear-again
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
@@ -2340,7 +2340,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n▸ /verbosity " }
+          contains: { $.stdout_text: "\n▸ /settings > Verbosity " }
       - id: tab
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Tab] }
@@ -2794,13 +2794,13 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /th\n", "\n▸ /theme  "] }
+          contains: { $.stdout_text: ["cursor-row=› /th\n", "\n▸ /settings > Theme  "] }
       - id: slash-regular
         do: zest.run
         with: { command: tmux-colors, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n\x1b\[38;2;161;178;195m▸ /theme(?:\x1b\[[0-9;]*m)* .*' }
+          matches: { $.stdout_text: '(?s).*\n\x1b\[38;2;161;178;195m▸ /settings > Theme(?:\x1b\[[0-9;]*m)* .*' }
       - id: hint-typed
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "eme "] }
@@ -3218,22 +3218,22 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\n› /\n▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowlist\n  /autopilot           Run most commands and edits without asking, or ask again\n"
-              - "\n  /model               Switch the model for this session or as the default\n"
-              - "\n  /verbosity           How much of each tool call the conversation shows\n"
+              - "\n› /\n  Commands\n  ▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowlist\n    /clear               Clear the screen; the session goes on, and /new starts a new one\n"
+              - "\n    /queue               During a run, hold a message until the run ends, as Alt+Enter does\n"
+              - "\n    /shells              The background shells the model started, and stop one\n"
           excludes: { $.stdout_text: ["[on|off]", "[<id>]", "[minimal|normal|verbose]", "<message>"] }
       - id: colors
         do: zest.run
         with: { command: tmux-colors, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m▸ (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*/allowlist-defaults {2}(?:\x1b\[(?:0|39)?m)+Offer ls, pwd and git status --porcelain for the allowlist(?:\x1b\[[0-9;]*m)*\n.*' }
+          matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m  ▸ (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*/allowlist-defaults {2}(?:\x1b\[(?:0|39)?m)+Offer ls, pwd and git status --porcelain for the allowlist(?:\x1b\[[0-9;]*m)*\n.*' }
       - id: colors-other
         do: zest.run
         with: { command: tmux-colors, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n {2}(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;142;145;135m/autopilot {11}(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*Run most commands.*' }
+          matches: { $.stdout_text: '(?s).*\n {4}(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;142;145;135m/clear(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m| )+Clear the screen.*' }
 
   - id: ins-36-argument-hint
     name: when the input is exactly a command that takes arguments and one space, its arguments show dimmed after the cursor and go away once anything follows the space; a command without arguments shows none
@@ -3363,16 +3363,46 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Autopilot        off" }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
+      - id: to-autopilot
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: to-autopilot-row
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  › Autopilot                 off\n"] }
       - id: panel-colors
         do: zest.run
         with: { command: tmux-colors, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m› (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*Autopilot {8}(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*off.*' }
+          matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m  › (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*Autopilot(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)* {17}(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*off.*' }
+      - id: clear
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: to-model
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "model"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: to-model-row
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  › Model                     "] }
       - id: list
         do: zest.run
-        with: { command: tmux, args: [keys, "s-${run.id}", Down, Down, Down, Enter] }
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: listed
         do: zest.run
@@ -3475,7 +3505,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n▸ /allowlist-defaults " }
+          contains: { $.stdout_text: "\n  ▸ /allowlist-defaults " }
       - id: up
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Up] }
@@ -3486,7 +3516,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n▸ /zest " }
+          contains: { $.stdout_text: "\n  ▸ /zest " }
           excludes: { $.stdout_text: "▸ /allowlist-defaults" }
       - id: down
         do: zest.run
@@ -3498,7 +3528,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n▸ /allowlist-defaults " }
+          contains: { $.stdout_text: "\n  ▸ /allowlist-defaults " }
           excludes: { $.stdout_text: "▸ /zest" }
 
   - id: ins-42-theme-hint-sees-new-theme-file
@@ -6525,6 +6555,14 @@ scenarios:
   - id: ins-79-keys-that-change-nothing
     name: "spaces alone send nothing, Tab in a sentence and the Option letters without a meaning leave the text as it is, a slash word with no match opens no list, Ctrl+C clears the input with the / or @ list open, Ctrl+D in a draft deletes forward and never quits, and 2, y and @alice go to the model as typed"
     steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ins79-${run.id}.txt", "ins79\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "ins79-${run.id}.txt" }
+        expect: { equal: { $.text: "ins79\n" } }
       - id: answer
         do: anthropic.respond
         as: answer
@@ -6687,7 +6725,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Tab completes · Esc closes"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n› @\n▸ "]}}
       - id: clear-at
         do: zest.run
         wait: 300ms
@@ -6697,7 +6735,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": ["Tab completes"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": ["▸ "]}}
       - id: two
         do: zest.run
         with: {"command": "tmux", "args": ["type", "s-${run.id}", "2"]}
@@ -10631,7 +10669,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["ins191-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n▸ /read-only"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n▸ /reload"] } }
       - id: slash-down
         do: zest.run
         wait: 300ms
@@ -10641,7 +10679,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["ins191-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n▸ /reload"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n▸ /resume"] } }
       - id: slash-clear
         do: zest.run
         wait: 300ms
@@ -10660,7 +10698,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["ins191-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n▸ /read-only"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n▸ /reload"] } }
       - id: slash-clear-again
         do: zest.run
         wait: 300ms
@@ -10760,7 +10798,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Builder · ↑↓ to move · Enter to choose · Esc to go back" }
+          contains: { $.stdout_text: "API key source · " }
 
   - id: r4v-01-arrows-in-a-long-text
     name: "20 presses of Left and a letter, right behind each other in an input that holds 1,001 lines of one long word each, show within seconds, with the cursor and the letter where they belong"

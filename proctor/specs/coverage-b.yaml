@@ -2057,11 +2057,11 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: settings
         do: zest.run
-        with: { command: "tmux-screen", args: ["tb18-${run.id}"] }
+        with: { command: tmux-screen, args: ["tb18-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› Autopilot        off\n", "\n  Spending limit   no limit\n  Theme            calm\n", "\n  Advanced         less common settings\n", "\n↑↓ to move · Enter to change · Esc to\nclose\n"] }
+          contains: { $.stdout_text: ["\nSettings · type to filter · ↑↓ to move ·\nEnter to change · Esc to close\n\n  Model and provider\n  › API address           http", "\n    API key source        the key file,…\n", "\n  Working\n    Autopilot             off\n"] }
       - id: press-escape
         do: zest.run
         wait: 300ms
@@ -3017,7 +3017,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Autopilot", "cursor-visible=0\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "cursor-visible=0\n"] }
       - id: press-escape
         do: zest.run
         wait: 300ms
@@ -3198,11 +3198,23 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: panel
         do: zest.run
-        with: { command: "tmux-screen", args: ["tb29-${run.id}"] }
+        with: { command: tmux-screen, args: ["tb29-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Autopilot", "Web search"] }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
+      - id: web-row
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "tb29-${run.id}", "web search"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: web-row-row
+        do: zest.run
+        with: { command: tmux-screen, args: ["tb29-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  › Web search                on\n"] }
       - id: narrow
         do: zest.run
         with: { command: "tmux", args: ["resize", "tb29-${run.id}", "50", "30"] }
@@ -3215,7 +3227,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)[^W]*\n  Web search +on\n[^W]*' }
+          matches: { $.stdout_text: '(?s)[^W]*\n  Working\n  › Web search +on\n[^W]*' }
       - id: wide
         do: zest.run
         with: { command: "tmux", args: ["resize", "tb29-${run.id}", "100", "40"] }
@@ -3228,13 +3240,12 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)[^W]*\n  Web search +on\n[^W]*' }
+          matches: { $.stdout_text: '(?s)[^W]*\n  Working\n  › Web search +on\n[^W]*' }
       - id: press-escape
         do: zest.run
         wait: 300ms
-        with: { command: "tmux", args: ["keys", "tb29-${run.id}", "Escape"] }
-        expect:
-          equal: { $.exit_code: 0 }
+        with: { command: tmux, args: ["keys", "tb29-${run.id}", "C-u", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: type-make-it
         do: zest.run
         wait: 300ms

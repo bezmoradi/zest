@@ -6,10 +6,6 @@ import (
 	"fmt"
 )
 
-func (m *model) builderRow() string {
-	return onOff(m.builderOn)
-}
-
 func (m *model) applyBuilder(value string, save bool) error {
 	if m.cfg.Settings == nil {
 		return errors.New("builder mode can't be changed in this session")

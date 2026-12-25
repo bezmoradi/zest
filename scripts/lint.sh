@@ -152,10 +152,11 @@ required) repocheck required ;;
 pins) repocheck pins ;;
 instructions) repocheck instructions "$instructions_max_bytes" ;;
 changelog) repocheck changelog ;;
+settings) repocheck settings ;;
 suites) check_suites ;;
 go) check_go ;;
 *)
-	echo "usage: scripts/lint.sh tests|spelling|actionlint|zizmor|shell|markdown|links|secrets|comments|required|pins|instructions|changelog|suites|go" >&2
+	echo "usage: scripts/lint.sh tests|spelling|actionlint|zizmor|shell|markdown|links|secrets|comments|required|pins|instructions|changelog|settings|suites|go" >&2
 	exit 2
 	;;
 esac

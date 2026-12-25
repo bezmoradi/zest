@@ -98,7 +98,15 @@ func (m *model) saveInPanel(note string, work func(ctx context.Context) error, d
 	p := m.panel
 	var job *saveJob
 	job = m.saveInPanelOr(note, work, done, func(err error) {
-		if job.ctx.Err() == nil {
+		stopped := job.ctx.Err() != nil
+		switch {
+		case p.typed && stopped:
+			m.panelLeft(p)
+			m.commitInfo([]span{{panelTypedStop, m.th.muted}})
+		case p.typed:
+			m.panelLeft(p)
+			m.commitFailure(err, "")
+		case !stopped:
 			p.problem = m.sanitize(err.Error())
 		}
 	})

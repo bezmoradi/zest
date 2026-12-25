@@ -17,10 +17,6 @@ const (
 )
 
 func (m *model) readOnlyCommand(args []string) tea.Cmd {
-	if len(args) == 0 {
-		m.openPicker(settingReadOnly)
-		return nil
-	}
 	if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
 		m.commitUsage(readOnlyUsage)
 		return nil

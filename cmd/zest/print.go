@@ -151,7 +151,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitUsage, err
 	}
 	if name := slashWord(prompt.text); tui.BuiltIn(name) {
-		return agentdomain.ExitUsage, fmt.Errorf("/%s is a command of Zest's own and works only in a session, not under --print; nothing was sent", name)
+		return agentdomain.ExitUsage, onlyInSession(name)
 	}
 	if err := agentdomain.CheckPromptSize(agentdomain.Prompt{Text: prompt.text, Images: preparedImages(attached)}, 0, provider.ContextWindow(cfg.Model), cfg.Model); err != nil {
 		return agentdomain.ExitUsage, err
@@ -360,6 +360,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	if name := slashWord(prompt.text); name != "" {
 		if _, _, known := started.Skills.Command(prompt.text); !known {
+			if tui.SettingName(name) {
+				return agentdomain.ExitUsage, onlyInSession(name)
+			}
 			if err := printNotice(stderr, fmt.Sprintf("no skill is named %s, so the prompt goes to the model as typed", name)); err != nil {
 				return agentdomain.ExitError, err
 			}
@@ -437,6 +440,10 @@ func slashWord(prompt string) string {
 		return ""
 	}
 	return m[1]
+}
+
+func onlyInSession(name string) error {
+	return fmt.Errorf("/%s is a command of Zest's own and works only in a session, not under --print; nothing was sent", name)
 }
 
 func sentPrompt(ctx context.Context, started agentservices.Session, line string) (agentdomain.Prompt, error) {

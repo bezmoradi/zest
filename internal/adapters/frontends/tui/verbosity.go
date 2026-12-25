@@ -21,8 +21,6 @@ func verbosityChoices() []settingChoice {
 
 func (m *model) verbosityCommand(args []string) {
 	switch len(args) {
-	case 0:
-		m.openPicker(settingVerbosity)
 	case 1:
 		if !m.listed(verbosityChoices(), args[0], "verbosity") {
 			return

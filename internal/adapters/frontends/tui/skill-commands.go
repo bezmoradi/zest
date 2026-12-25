@@ -23,6 +23,11 @@ var builtInNames = func() map[string]bool {
 		name, _, _ := strings.Cut(strings.TrimPrefix(c.key, "/"), " ")
 		names[name] = true
 	}
+	for _, s := range settingsTable {
+		if s.reserved {
+			names[s.typed()] = true
+		}
+	}
 	return names
 }()
 
@@ -71,6 +76,14 @@ func (m *model) commitSkillStarted(name string) {
 
 func (m *model) slashItems() []slashCommand {
 	items := slices.Clip(listedCommands)
+	for _, s := range settingsTable {
+		items = append(items, m.settingItem(s))
+	}
+	return append(items, m.skillItems()...)
+}
+
+func (m *model) skillItems() []slashCommand {
+	var items []slashCommand
 	for _, e := range m.session.Skills.Entries {
 		if !e.Command {
 			continue
@@ -78,8 +91,9 @@ func (m *model) slashItems() []slashCommand {
 		name := m.reveal(e.Name)
 		items = append(items, slashCommand{
 			key:   "/" + name + " [<arguments>]",
-			about: "Skill: " + m.sanitize(e.Description),
+			about: m.sanitize(e.Description),
 			fill:  "/" + name,
+			skill: true,
 		})
 	}
 	return items

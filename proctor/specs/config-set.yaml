@@ -787,32 +787,11 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Advanced  " }
-      - id: to-advanced
-        do: zest.run
-        with: { command: tmux, args: ["keys", "cs40-${run.id}", "Up"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: on-advanced
-        do: zest.run
-        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
-        eventually: { within: 15s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Advanced  " }
-      - id: open-advanced
-        do: zest.run
-        with: { command: tmux, args: ["keys", "cs40-${run.id}", "Enter"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: advanced-open
-        do: zest.run
-        with: { command: tmux-screen, args: ["cs40-${run.id}"] }
-        eventually: { within: 15s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› model.id   " }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
       - id: to-shell
         do: zest.run
-        with: { command: tmux, args: ["repeat", "cs40-${run.id}", "20", "Down"] }
+        wait: 300ms
+        with: { command: tmux, args: ["type", "cs40-${run.id}", "shell"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: on-shell
         do: zest.run
@@ -820,7 +799,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› shell.executable  " }
+          contains: { $.stdout_text: ["  › Shell                     bash\n"] }
       - id: open-shell
         do: zest.run
         with: { command: tmux, args: ["keys", "cs40-${run.id}", "Enter"] }
@@ -831,7 +810,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "shell.executable · now \"bash\"" }
+          contains: { $.stdout_text: ["Enter to save, ", "shell.executable · The bash that runs the model's commands.\n", "› bash\n"] }
       - id: clear
         do: zest.run
         with: { command: tmux, args: ["repeat", "cs40-${run.id}", "4", "BSpace"] }
@@ -842,8 +821,8 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "shell.executable · now" }
-          excludes: { $.stdout_text: "now bash\n" }
+          contains: { $.stdout_text: ["shell.executable · The bash"] }
+          excludes: { $.stdout_text: ["› bash\n"] }
       - id: type-shell
         do: zest.run
         with: { command: tmux, args: ["type", "cs40-${run.id}", "${project}/cs40-${run.id}/bash"] }
@@ -961,32 +940,11 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Advanced  " }
-      - id: to-advanced
-        do: zest.run
-        with: { command: tmux, args: ["keys", "cs41-${run.id}", "Up"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: on-advanced
-        do: zest.run
-        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
-        eventually: { within: 15s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Advanced  " }
-      - id: open-advanced
-        do: zest.run
-        with: { command: tmux, args: ["keys", "cs41-${run.id}", "Enter"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: advanced-open
-        do: zest.run
-        with: { command: tmux-screen, args: ["cs41-${run.id}"] }
-        eventually: { within: 15s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› model.id   " }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
       - id: to-shell
         do: zest.run
-        with: { command: tmux, args: ["repeat", "cs41-${run.id}", "20", "Down"] }
+        wait: 300ms
+        with: { command: tmux, args: ["type", "cs41-${run.id}", "shell"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: on-shell
         do: zest.run
@@ -994,7 +952,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› shell.executable  " }
+          contains: { $.stdout_text: ["  › Shell                     bash\n"] }
       - id: open-shell
         do: zest.run
         with: { command: tmux, args: ["keys", "cs41-${run.id}", "Enter"] }
@@ -1005,7 +963,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "shell.executable · now \"bash\"" }
+          contains: { $.stdout_text: ["Enter to save, ", "shell.executable · The bash that runs the model's commands.\n", "› bash\n"] }
       - id: clear
         do: zest.run
         with: { command: tmux, args: ["repeat", "cs41-${run.id}", "4", "BSpace"] }
@@ -1016,8 +974,8 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "shell.executable · now" }
-          excludes: { $.stdout_text: "now bash\n" }
+          contains: { $.stdout_text: ["shell.executable · The bash"] }
+          excludes: { $.stdout_text: ["› bash\n"] }
       - id: type-silent
         do: zest.run
         with: { command: tmux, args: ["type", "cs41-${run.id}", "${home}/cs41-${run.id}/silent"] }
@@ -1044,8 +1002,8 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["shell.executable · now \"bash\"", "/silent"] }
-          excludes: { $.stdout_text: "checking that it works" }
+          contains: { $.stdout_text: ["shell.executable · The bash", "/silent"] }
+          excludes: { $.stdout_text: ["checking that it works"] }
       - id: nothing-written
         do: files.read
         with: { root: state, path: "keys/cs41-${run.id}/config.toml" }
@@ -1363,10 +1321,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  Provider         Anthropic\n" }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
       - id: to-provider
         do: zest.run
-        with: { command: tmux, args: ["repeat", "s-${run.id}", "5", "Down"] }
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "provider"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: on-provider
         do: zest.run
@@ -1374,7 +1333,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› Provider         Anthropic\n" }
+          contains: { $.stdout_text: ["  › Provider                  Anthropic\n"] }
       - id: open-provider
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
@@ -1385,7 +1344,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Anthropic\n  OpenAI\n" }
+          contains: { $.stdout_text: "› Anthropic\n  OpenAI      no API key\n" }
       - id: pick-openai
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
@@ -1396,7 +1355,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✗ explore.model \"claude-haiku-5-5\" isn't a model of the openai provider, so\n  unset explore.model first; nothing was written\n", "› OpenAI\n"] }
+          contains: { $.stdout_text: ["✗ explore.model \"claude-haiku-5-5\" isn't a model of the openai provider, so\n  unset explore.model first; nothing was written\n", "› OpenAI      no API key\n"] }
       - id: provider-unwritten
         do: files.read
         with: { root: state, path: "keys/cs61-${run.id}/config.toml" }
@@ -1411,54 +1370,35 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› Provider         Anthropic\n" }
-      - id: to-advanced
+          contains: { $.stdout_text: ["  › Provider                  Anthropic\n"] }
+      - id: close
         do: zest.run
-        with: { command: tmux, args: ["repeat", "s-${run.id}", "6", "Down"] }
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: on-advanced
+      - id: closed
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
+        eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› Advanced " }
-      - id: open-advanced
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Ask Zest to do something\n"] }
+      - id: typed
         do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "/provider openai"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /provider openai\n"] }
+      - id: typed-enter
+        do: zest.run
+        wait: 300ms
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: advanced
-        do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› model.id " }
-      - id: to-name
-        do: zest.run
-        with: { command: tmux, args: ["repeat", "s-${run.id}", "3", "Down"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: on-name
-        do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› provider.name " }
-      - id: open-name
-        do: zest.run
-        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
-        expect: { equal: { $.exit_code: 0 } }
-      - id: name-open
-        do: zest.run
-        with: { command: tmux-screen, args: ["s-${run.id}"] }
-        eventually: { within: 20s, every: 200ms }
-        expect:
-          equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "provider.name · " }
-      - id: name-openai
-        do: zest.run
-        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: name-refused
         do: zest.run

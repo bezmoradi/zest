@@ -323,7 +323,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/model(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Switch the model for this session or as the default.*' }
+          matches: { $.stdout_text: '(?s).*/settings(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Change any setting, or type its name, as in /model.*' }
           excludes: { $.stdout_text: choose the model for the next /new }
       - id: second-prompt
         do: zest.stdin
@@ -716,7 +716,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/model(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Switch the model for this session or as the default.*' }
+          matches: { $.stdout_text: '(?s).*/settings(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Change any setting, or type its name, as in /model.*' }
           excludes: { $.stdout_text: /model save }
       - id: exit
         do: zest.stdin

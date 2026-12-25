@@ -428,16 +428,33 @@ func (s uiSettings) StartReadOnly(on bool) {
 }
 
 func (s uiSettings) ConfigKeys() ([]tui.ConfigKey, error) {
-	keys := configs.SettableKeys(s.src)
-	out := make([]tui.ConfigKey, 0, len(keys))
-	for _, key := range keys {
-		setting, err := configs.GetValue(s.src, key)
-		if err != nil {
+	cfg, err := loadConfig(s.src.File)
+	if err != nil {
+		return nil, err
+	}
+	running := cfg
+	if cfg.Provider != s.provider {
+		if running, err = cfg.WithProvider(s.src, s.provider); err != nil {
 			return nil, err
 		}
-		out = append(out, tui.ConfigKey{Key: key, Value: setting.Value, Note: setting.Note, Edit: editableValue(setting.Value), Choices: configs.KeyChoices(s.src, key)})
 	}
-	return out, nil
+	settable := configs.SettableKeys(s.src)
+	var keys []tui.ConfigKey
+	add := func(from configs.Config, providersOwn bool) {
+		for _, setting := range from.Settings() {
+			if setting.Key != providerKey && strings.HasPrefix(setting.Key, "provider.") != providersOwn || !slices.Contains(settable, setting.Key) {
+				continue
+			}
+			keys = append(keys, tui.ConfigKey{Key: setting.Key, Value: editableValue(setting.Value), Note: setting.Note})
+		}
+	}
+	add(cfg, false)
+	add(running, true)
+	return append(keys, tui.ConfigKey{Key: configs.TelemetryHeadersKey, Value: strings.Join(cfg.Telemetry.HeaderNames(), ", ")}), nil
+}
+
+func (s uiSettings) KeyChoices(key string) []string {
+	return configs.KeyChoices(s.src, key)
 }
 
 func editableValue(value string) string {

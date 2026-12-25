@@ -222,6 +222,7 @@ func runACP(ctx context.Context, opts acpOptions, load configLoader, stdin io.Re
 		},
 
 		TerminalCommand: tui.BuiltIn,
+		SettingName:     tui.SettingName,
 		ResumeCommand:   host.resumeCommand,
 	})
 	logger.Info(ctx, "acp started", "isolate", opts.isolate)

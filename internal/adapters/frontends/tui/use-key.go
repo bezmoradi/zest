@@ -9,6 +9,7 @@ import (
 
 const (
 	modelKey         = "model.id"
+	providerNameKey  = "provider.name"
 	exploreModelKey  = "explore.model"
 	builderKey       = "agent.builder"
 	autopilotKey     = "agent.autopilot"
@@ -26,27 +27,9 @@ type keyUse struct {
 
 var betweenRuns = []string{modelKey, exploreModelKey, builderKey, readOnlyKey, webKey}
 
-var modeKeys = map[settingKind]string{
-	settingAutopilot: autopilotKey,
-	settingReadOnly:  readOnlyKey,
-}
-
-var rowOfKey = map[string]settingKind{
-	modelKey:       settingModel,
-	runCostKey:     settingLimit,
-	builderKey:     settingBuilder,
-	"ui.theme":     settingTheme,
-	"ui.notify":    settingNotify,
-	"ui.verbosity": settingVerbosity,
-}
-
 func (m *model) useKey(key, value string) {
-	kind, ok := rowOfKey[key]
-	if key == m.effortKey() {
-		kind, ok = settingEffort, true
-	}
-	if ok {
-		delete(m.sessionOnly, kind)
+	if s, ok := settingOfKey(key, m.cfg.Provider); ok {
+		delete(m.sessionOnly, s.kind)
 	}
 	now, err := m.cfg.Settings.UseKey(key)
 	if err != nil {
@@ -64,11 +47,8 @@ func (m *model) useKey(key, value string) {
 }
 
 func (m *model) keyBesideProblem(key, value string, problem error) {
-	for kind, name := range modeKeys {
-		on := value == "true"
-		if key != name || !tightens(kind, on) {
-			continue
-		}
+	s, _ := settingOfKey(key, m.cfg.Provider)
+	if kind, on := s.kind, value == "true"; isMode(kind) && tightens(kind, on) {
 		m.startMode(kind, on)
 		if err := m.switchMode(kind, on); err != nil {
 			m.commitFailure(err, "")
