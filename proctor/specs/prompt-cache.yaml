@@ -766,6 +766,127 @@ scenarios:
         with: { root: state, path: "r9c17-${run.id}/sessions", depth: 1 }
         expect: { equal: { $.count: 4 } }
 
+  - id: r9c-18-openai-web-off-keeps-the-tools
+    name: "with OpenAI, web access turned off in a conversation leaves the tool list as it was and names the tools the model may still call, which are all but the web search"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/r9c18-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "r9c18-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n" } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c18-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { openai_responses: { text: "First r9c18.", usage: { input_tokens: 100, output_tokens: 10 } } }
+            - { openai_responses: { text: "Second r9c18.", usage: { input_tokens: 100, output_tokens: 10 } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c18-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c18-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: openai-home, args: [zest-acp-client, "${state}/r9c18-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c18-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+        save: { sid: $.stdout_json.got.new.result.sessionId }
+      - id: web-off
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c18-${run.id}/config.toml"
+            - |-
+              schema_version = 1
+              
+              [provider]
+              name = "openai"
+              
+              [web]
+              enabled = false
+              
+        expect: { equal: { $.exit_code: 0 } }
+      - id: web-off-written
+        do: files.read
+        with: { root: state, path: "r9c18-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: again-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c18-${run.id}/again.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/resume", "params": {"sessionId": "${sid}", "cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new"},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "${sid}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3", "after": "r3"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-script-written
+        do: files.read
+        with: { root: state, path: "r9c18-${run.id}/again.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: again
+        do: zest.run
+        with: { command: openai-home, args: [zest-acp-client, "${state}/r9c18-${run.id}/again.json", acp], env: { ZEST_HOME: "${state}/r9c18-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.tools[12].type": web_search
+            "$.entries[1].body.tools[12].type": web_search
+            "$.entries[1].body.tool_choice.type": allowed_tools
+            "$.entries[1].body.tool_choice.mode": auto
+            "$.entries[1].body.tool_choice.tools[0]": { type: function, name: bash }
+          length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 13, "$.entries[1].body.tool_choice.tools": 12 }
+          absent: ["$.entries[0].body.tool_choice"]
+          excludes: { "$.entries[1].body.tool_choice": web_search }
+
   - id: r9c-20-first-adjudicator-writes-the-cache
     name: "with several serious findings the first adjudicator starts alone and the others say that they wait for it, so they read the instructions they share from the prompt cache; once its answer begins the others are asked and the review finishes with all checked"
     steps:

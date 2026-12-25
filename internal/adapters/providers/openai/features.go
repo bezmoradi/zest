@@ -11,10 +11,11 @@ import (
 )
 
 const (
-	featureBreakpoint = "prompt_cache_breakpoint"
+	featureBreakpoint   = "prompt_cache_breakpoint"
+	featureAllowedTools = "allowed_tools"
 )
 
-var features = []string{featureBreakpoint}
+var features = []string{featureBreakpoint, featureAllowedTools}
 
 type bodyOptions struct {
 	effort    string

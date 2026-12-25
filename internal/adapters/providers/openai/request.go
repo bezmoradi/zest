@@ -68,12 +68,23 @@ type apiRequest struct {
 	Model           string     `json:"model"`
 	Input           []any      `json:"input"`
 	Tools           []any      `json:"tools,omitzero"`
-	ToolChoice      string     `json:"tool_choice,omitzero"`
+	ToolChoice      any        `json:"tool_choice,omitzero"`
 	MaxOutputTokens int        `json:"max_output_tokens"`
 	Reasoning       *reasoning `json:"reasoning,omitzero"`
 	Include         []string   `json:"include"`
 	Store           bool       `json:"store"`
 	Stream          bool       `json:"stream"`
+}
+
+type functionName struct {
+	Type string `json:"type"`
+	Name string `json:"name"`
+}
+
+type allowedTools struct {
+	Type  string         `json:"type"`
+	Mode  string         `json:"mode"`
+	Tools []functionName `json:"tools"`
 }
 
 type compactionData struct {
@@ -124,14 +135,26 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 			}
 			body.Tools = append(body.Tools, apiTool{Type: "function", Name: spec.Name, Description: spec.Description, Parameters: schema})
 		}
-		if req.WebNow() {
+		restricts := opts.features[featureAllowedTools]
+		if req.WebNow() || (restricts && req.WebAtStart()) {
 			body.Tools = append(body.Tools, webSearchTool{Type: webSearchName})
 		}
-		if req.NoToolUse || opts.summarize {
+		switch {
+		case req.NoToolUse || opts.summarize:
 			body.ToolChoice = "none"
+		case restricts && req.WebAtStart() && !req.WebNow():
+			body.ToolChoice = withoutWeb(req.Tools)
 		}
 	}
 	return json.Marshal(body)
+}
+
+func withoutWeb(tools []domain.ToolSpec) allowedTools {
+	allowed := allowedTools{Type: featureAllowedTools, Mode: "auto"}
+	for _, spec := range tools {
+		allowed.Tools = append(allowed.Tools, functionName{Type: "function", Name: spec.Name})
+	}
+	return allowed
 }
 
 func lastSummary(messages []domain.Message) (int, string) {

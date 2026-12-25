@@ -92,6 +92,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The adjudicators of a [`/review`](docs/reference/review.md) with several serious findings cost less: the first starts alone and the others as soon as its answer begins, so they read the instructions they share from the prompt cache instead of each paying to write them.
 - With OpenAI, an answer you stop costs what it did, not several times more: OpenAI reports no usage for it, so Zest counts the part of the conversation the last finished request sent as read from the prompt cache, the rest by its length, and an image by its size in pixels instead of the length of its file.
 - With OpenAI, the system prompt ends with a cache breakpoint, so a new session in the same project, and the first request after a compaction, can read the prompt and the tools from the prompt cache.
+- With OpenAI, turning web access off or on again no longer makes the next request read the whole conversation at full price: the tool list stays the same, and Zest names the tools the model may call.
 
 ## 0.5.1 (2026-12-24)
 
