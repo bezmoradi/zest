@@ -48,7 +48,7 @@ The terminal UI says so and why. After a turn that failed or that you stopped, n
 - a [`turn_end` hook](hooks.md#a-check-that-didnt-finish) that didn't finish counts only in the last round; one that still fails after it sent the model back 3 times is a final answer and ends the wait with 1;
 - a signal while Zest waits gives 130.
 
-**A shell that prints nothing:** Zest tells the model once after 2 minutes and again after each further 10 minutes (`shell.watch_notice_seconds` and `shell.watch_repeat_seconds`, which the `shell_watch` description states as set). The model can then check the shell, stop it, or stop watching it with `watch: false`, which leaves it running. `shell_stop` stops watching too. A shell nobody watches, such as a dev server, never wakes the model.
+**A shell that prints nothing:** Zest tells the model once after 2 minutes and again after each further 10 minutes (`shell.watch_notice_seconds` and `shell.watch_repeat_seconds`, which the `shell_watch` description states as set). The model can then check the shell, stop it, or stop watching it with `watch: false`, which leaves it running. `shell_stop` stops watching too. A watch that starts later counts the silence before it and sends nothing for the times already past: watched first after 5 quiet minutes, a shell has its next notice at 12. A shell nobody watches, such as a dev server, never wakes the model.
 
 ## Limits
 
