@@ -128,8 +128,10 @@ func (m *model) settingValue(s setting) (string, bool) {
 		return m.webRow(), true
 	case settingProvider:
 		return m.providerRow(), true
+	case settingNotify:
+		return m.cfg.Notify.setting, true
 	}
-	return m.cfg.Notify.setting, true
+	return errUnknownSetting.Error(), true
 }
 
 func (m *model) settingRows() []settingRow {
