@@ -231,7 +231,7 @@ func (m *model) typedChoices(s setting) []string {
 	case s.kind == settingModel:
 		choices, _ := m.modelChoices()
 		return m.choiceValues(choices)
-	case s.kind == settingEffort && m.cfg.Effort != nil:
+	case s.kind == settingEffort:
 		return m.cfg.EffortLevels(m.session.Info.Model)
 	case s.kind == settingTheme && m.cfg.Themes != nil:
 		return m.themeNames
@@ -359,9 +359,6 @@ func (m *model) exploreModel() string {
 
 func (m *model) modelAndEffort(id string) string {
 	name := m.friendlyModel(id)
-	if m.cfg.Effort == nil {
-		return name
-	}
 	level := m.cfg.Effort.Effort()
 	if level == "" {
 		return name + separator + "default effort"
@@ -414,10 +411,6 @@ func (m *model) modelCommand(args []string) tea.Cmd {
 }
 
 func (m *model) effortCommand(args []string) {
-	if m.cfg.Effort == nil {
-		m.commitUsage("/effort isn't available with this provider")
-		return
-	}
 	switch len(args) {
 	case 1:
 		if !m.listed(m.effortChoices(), args[0], "effort") {

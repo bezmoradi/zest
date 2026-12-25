@@ -20,11 +20,9 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	"github.com/bezmoradi/zest/internal/adapters/tools/reportfindings"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
-	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
 	"github.com/bezmoradi/zest/internal/core/contracts"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
-	conversationports "github.com/bezmoradi/zest/internal/core/conversation/ports"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	"github.com/bezmoradi/zest/internal/core/permission/services"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
@@ -370,7 +368,7 @@ func (h *acpHost) startShell(ctx context.Context, root string, started chan stru
 type acpWorkspace struct {
 	agentservices.Session
 	core     *agentservices.Sessions
-	provider conversationports.Provider
+	provider wiredProvider
 	client   *mcp.Client
 	notices  []string
 	saved    *savedOutputFolder
@@ -598,10 +596,6 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		info.Model = h.flagModel
 		w.notices = append(w.notices, note)
 	}
-	effort, ok := w.provider.(agentports.EffortSwitch)
-	if !ok {
-		return fail(fmt.Errorf("the provider %s can't change its effort level", h.cfg.Provider))
-	}
 	var entries []session.Entry
 	if resumed {
 		loaded, err := h.store.Transcript(w.Header.SessionID)
@@ -632,7 +626,7 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 		Reviewer:      loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID, deleted: deleted},
 		Autopilot:     policy,
 		Model:         runner,
-		Effort:        effort,
+		Effort:        w.provider,
 		Entries:       entries,
 		Usage:         w.State.Usage,
 		Notices:       append(notices, w.notices...),

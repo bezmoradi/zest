@@ -401,9 +401,6 @@ func (m *model) statusLine(runKeys bool) string {
 }
 
 func (m *model) chosenEffort() string {
-	if m.cfg.Effort == nil {
-		return ""
-	}
 	return m.reveal(m.cfg.Effort.Effort())
 }
 

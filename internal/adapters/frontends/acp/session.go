@@ -101,9 +101,7 @@ func (s *sess) attach(id string, host Session) {
 	defer s.mu.Unlock()
 	s.id, s.host = id, host
 	s.model = host.Info.Model
-	if host.Effort != nil {
-		s.effort = host.Effort.Effort()
-	}
+	s.effort = host.Effort.Effort()
 	s.costMicro = host.Usage.CostMicroUSD
 	for _, e := range host.Entries {
 		switch {

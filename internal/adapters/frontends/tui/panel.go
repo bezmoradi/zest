@@ -604,7 +604,7 @@ func (m *model) settingChanged(kind settingKind, value string) bool {
 	case settingModel:
 		return value != m.session.Info.Model || m.next != ""
 	case settingEffort:
-		return m.cfg.Effort != nil && value != m.cfg.Effort.Effort()
+		return value != m.cfg.Effort.Effort()
 	case settingTheme:
 		return value != m.theme.Name()
 	case settingNotify:
@@ -776,10 +776,8 @@ func (m *model) applyModel(id string, save bool) error {
 }
 
 func (m *model) useModel(id string) error {
-	if m.cfg.Effort != nil {
-		if err := m.takesEffort(id, m.cfg.Effort.Effort()); err != nil {
-			return fmt.Errorf("couldn't switch the model: %w; change it with /effort first", err)
-		}
+	if err := m.takesEffort(id, m.cfg.Effort.Effort()); err != nil {
+		return fmt.Errorf("couldn't switch the model: %w; change it with /effort first", err)
 	}
 	if err := m.session.Model.SetModel(m.parent, id); err != nil {
 		return fmt.Errorf("couldn't switch the model: %w", err)
@@ -808,7 +806,7 @@ func (m *model) useEffort(level string) error {
 }
 
 func (m *model) applyEffort(level string, save bool) error {
-	if m.cfg.Effort == nil || m.cfg.Settings == nil {
+	if m.cfg.Settings == nil {
 		return errors.New("the effort can't be changed in this session")
 	}
 	when := " from the next request"

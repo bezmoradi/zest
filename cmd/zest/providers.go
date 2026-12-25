@@ -226,22 +226,10 @@ func newGemini(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logg
 
 type wiredProvider interface {
 	conversationports.Provider
+	agentports.EffortSwitch
 	ListsModel(ctx context.Context, id string) (bool, error)
 	ChecksKey(ctx context.Context) error
 	Retune(t wire.Tuning) error
-}
-
-var (
-	_ agentports.EffortSwitch = (*anthropic.Adapter)(nil)
-	_ agentports.EffortSwitch = (*responses.Adapter)(nil)
-	_ agentports.EffortSwitch = (*gemini.Adapter)(nil)
-)
-
-func effortSwitch(provider conversationports.Provider) agentports.EffortSwitch {
-	if s, ok := provider.(agentports.EffortSwitch); ok {
-		return s
-	}
-	return nil
 }
 
 func tuningOf(cfg configs.Config) wire.Tuning {
@@ -311,7 +299,7 @@ func providerKeyVariables(cfg configs.Config) []string {
 	return slices.DeleteFunc(vars, func(name string) bool { return name == "" })
 }
 
-func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (conversationports.Provider, error) {
+func newProvider(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, sanitizer contracts.Sanitizer, stderr io.Writer) (wiredProvider, error) {
 	provider, err := buildProvider(cfg, keys, logger, tracer, false)
 	if err != nil {
 		return nil, err

@@ -79,7 +79,7 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 		FindModel:    findModel(wiring, provider),
 		Settings:     s.settings(cfg.Provider),
 		EffortLevels: wiring.efforts,
-		Effort:       effortSwitch(provider),
+		Effort:       provider,
 		Attach:       attach,
 		CostUnseen:   wiring.countless,
 		Plan:         wiring.plan,

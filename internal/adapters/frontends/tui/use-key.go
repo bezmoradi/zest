@@ -94,7 +94,7 @@ func (m *model) useNow(key string, now InUse) error {
 		if m.session.Explore == nil {
 			return errors.New("the explore model can't be changed in this session")
 		}
-		if m.cfg.Effort != nil && now.ExploreModel != "" {
+		if now.ExploreModel != "" {
 			if err := m.takesEffort(now.ExploreModel, m.cfg.Effort.Effort()); err != nil {
 				return err
 			}
@@ -107,9 +107,6 @@ func (m *model) useNow(key string, now InUse) error {
 		m.cfg.PromptHistory = now.PromptHistory
 		m.trimHistory()
 	case m.effortKey():
-		if m.cfg.Effort == nil {
-			return errors.New("the effort can't be changed in this session")
-		}
 		return m.useEffort(now.Effort)
 	}
 	return nil

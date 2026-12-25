@@ -257,7 +257,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		ModelName:     modelDisplayName,
 		Settings:      sessions.settings(cfg.Provider),
 		EffortLevels:  wiringOf(cfg).efforts,
-		Effort:        effortSwitch(provider),
+		Effort:        provider,
 		Update: func(ctx context.Context, notify, progress func(string) error) (tui.UpdateOutcome, error) {
 			return updateZest(ctx, os.Getenv, notify, progress)
 		},
