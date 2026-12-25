@@ -2090,3 +2090,44 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: [remove, "project/r9c22-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: r9c-24-openai-refusal-that-stays
+    name: "with OpenAI, a refusal that names a request field, and stays when Zest leaves that field out because the word is in a tool's schema, ends the run with the API's own message after two requests"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/r9c24-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[[tools]]\nname = \"note\"\ndescription = \"Keeps a note.\"\ncommand = [\"/bin/echo\", \"{allowed_tools}\"]\n\n[tools.inputs]\nallowed_tools = \"The tools to note.\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "r9c24-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[[tools]]\nname = \"note\"\ndescription = \"Keeps a note.\"\ncommand = [\"/bin/echo\", \"{allowed_tools}\"]\n\n[tools.inputs]\nallowed_tools = \"The tools to note.\"\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "Invalid schema for function 'note': 'allowed_tools' is not a permitted property name.", "code": null, "param": null}}}
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "Invalid schema for function 'note': 'allowed_tools' is not a permitted property name.", "code": null, "param": null}}}
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "Invalid schema for function 'note': 'allowed_tools' is not a permitted property name.", "code": null, "param": null}}}
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "Invalid schema for function 'note': 'allowed_tools' is not a permitted property name.", "code": null, "param": null}}}
+            - {"openai_responses": {"text": "Too late.", "usage": {"input_tokens": 100, "output_tokens": 10}}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest", "--print", "Note ${run.id}"], "env": {"ZEST_HOME": "${state}/r9c24-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "'allowed_tools' is not a permitted property name."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}

@@ -41,22 +41,23 @@ type Config struct {
 }
 
 type Adapter struct {
-	service   *Service
-	catalogue *Catalogue
-	server    domain.Server
-	endpoint  string
-	base      string
-	keys      keyports.KeyStore
-	client    *http.Client
-	effort    atomic.Pointer[string]
-	logger    contracts.Logger
-	tracer    contracts.Tracer
-	tuning    atomic.Pointer[wire.Tuning]
-	sanitizer contracts.Sanitizer
-	hideKeys  func(text string) string
-	custom    bool
-	refused   sync.Map
-	told      sync.Map
+	service       *Service
+	catalogue     *Catalogue
+	server        domain.Server
+	endpoint      string
+	base          string
+	keys          keyports.KeyStore
+	client        *http.Client
+	effort        atomic.Pointer[string]
+	logger        contracts.Logger
+	tracer        contracts.Tracer
+	tuning        atomic.Pointer[wire.Tuning]
+	sanitizer     contracts.Sanitizer
+	hideKeys      func(text string) string
+	custom        bool
+	refused       sync.Map
+	searchRefused atomic.Bool
+	told          sync.Map
 }
 
 var _ ports.Provider = (*Adapter)(nil)

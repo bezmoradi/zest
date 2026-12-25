@@ -16,11 +16,12 @@ const (
 	PlanName     = "ChatGPT plan"
 	PlanUsageURL = "https://chatgpt.com/settings/usage"
 
-	planCode    = "subscription_sharing_"
-	planListed  = "list"
-	planSignIn  = "ChatGPT didn't accept Zest's sign-in: zest key login signs in again"
-	planNoScope = "ChatGPT didn't let Zest use your plan: zest key login --another-account asks for that permission again, or use an API key"
-	planTool    = "tools"
+	planCode     = "subscription_sharing_"
+	planListed   = "list"
+	planSignIn   = "ChatGPT didn't accept Zest's sign-in: zest key login signs in again"
+	planNoScope  = "ChatGPT didn't let Zest use your plan: zest key login --another-account asks for that permission again, or use an API key"
+	planTool     = "tools"
+	planNoSearch = "your " + PlanName + " doesn't allow web search in Zest, so the model works without it"
 )
 
 var ChatGPT = &Service{
@@ -41,6 +42,7 @@ var ChatGPT = &Service{
 	readModels:     planModels,
 	installed:      planInstalled,
 	explain:        planRefusal,
+	searchRefusal:  planSearchRefusal,
 }
 
 type planModel struct {
@@ -131,4 +133,11 @@ func planRefusal(e apiError) (domain.ErrorKind, string, bool) {
 		return domain.ErrorPermission, planNoScope, true
 	}
 	return 0, "", false
+}
+
+func planSearchRefusal(message string) string {
+	if strings.Contains(message, `"`+planTool) || strings.Contains(message, webSearchName) {
+		return planNoSearch
+	}
+	return ""
 }

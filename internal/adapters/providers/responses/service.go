@@ -39,6 +39,7 @@ type Service struct {
 	noToolChoice       bool
 	countsCuts         bool
 	signIn             string
+	searchRefusal      func(message string) (notice string)
 	readAddress        func(value string) string
 	checkAddress       func(base string) error
 	prepare            func(ctx context.Context, a *Adapter, model string) (Model, *domain.ProviderError)

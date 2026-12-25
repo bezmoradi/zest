@@ -283,6 +283,21 @@ func (f *fake) admits(w http.ResponseWriter, r *http.Request) bool {
 	return valid
 }
 
+func (f *fake) refusesSearch() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.counts["no-search"]++
+	f.note("search refused", nil)
+	return f.counts["no-search"] <= mostSearchRefusals
+}
+
+func (f *fake) refusesLaterLists() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.counts["later-lists-refused"]++
+	return f.failing("later-lists-refused") && f.counts["later-lists-refused"] > 1
+}
+
 func onPlan(r *http.Request) bool {
 	return strings.HasPrefix(bearer(r), accessStart)
 }
@@ -364,7 +379,7 @@ func (f *fake) responses(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if f.failing("no-search") && bytes.Contains(data, []byte(`{"type":"web_search"}`)) {
+	if f.failing("no-search") && bytes.Contains(data, []byte(`{"type":"web_search"}`)) && f.refusesSearch() {
 		planRefused(w, http.StatusBadRequest, "subscription_sharing_unsupported_capability", "tools")
 		return
 	}

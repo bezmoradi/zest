@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -17,8 +16,6 @@ const (
 	featureEffort       = "configuration_update"
 
 	defaultEffort = "medium"
-
-	noSearchNotice = "your ChatGPT plan doesn't allow web search in Zest, so the model works without it"
 )
 
 var features = []string{featureBreakpoint, featureAllowedTools, featureEffort}
@@ -72,8 +69,9 @@ func (a *Adapter) exchange(ctx context.Context, req domain.Request, opts bodyOpt
 		return domain.Response{}, pe
 	}
 	opts.facts, opts.effort, opts.features = facts, a.Effort(), a.usable(req.Model)
-	_, opts.noSearch = a.refused.Load(webSearchName)
+	opts.noSearch = a.searchRefused.Load()
 	var without []string
+	var searchNotice string
 	for {
 		body, err := a.service.buildBody(req, opts)
 		if err != nil {
@@ -91,43 +89,44 @@ func (a *Adapter) exchange(ctx context.Context, req domain.Request, opts bodyOpt
 			if _, told := a.told.LoadOrStore(facts.tight, true); facts.tight != "" && !told {
 				r.resp.Notice = facts.tight
 			}
-			if slices.Contains(without, webSearchName) {
-				r.resp.Notice = noSearchNotice
+			if searchNotice != "" {
+				a.searchRefused.Store(true)
+				r.resp.Notice = searchNotice
 			}
 			r.resp.EffortResent = !opts.features[featureEffort] && req.Effort != (domain.Effort{}) && domain.EffortJustChanged(req.Messages)
 			return r.resp, nil
 		}
-		feature, pe := refusedFeature(err, body)
-		if feature == "" && a.refusesSearch(err, body) {
-			feature = webSearchName
-			errors.As(err, &pe)
-			opts.noSearch = true
-		}
-		if feature == "" {
+		pe, ok := errors.AsType[*domain.ProviderError](err)
+		if !ok || pe.Status != http.StatusBadRequest || pe.Kind != domain.ErrorInvalidRequest {
 			return domain.Response{}, err
 		}
-		opts.features[feature] = false
-		without = append(without, feature)
+		feature := opts.refusedFeature(pe.Message, body)
+		if feature != "" {
+			opts.features[feature] = false
+			without = append(without, feature)
+		} else if searchNotice = a.service.refusedSearch(pe.Message, opts, body); searchNotice != "" {
+			feature, opts.noSearch = webSearchName, true
+		} else {
+			return domain.Response{}, err
+		}
 		a.trace(req.Trace, "decision", "decision", "send again without "+feature, "reason", "the API endpoint refused it", "status", pe.Status)
 		a.logger.Warn(ctx, "the API endpoint refused a request feature; sending the request again without", "feature", feature, "status", pe.Status, "request_id", pe.RequestID)
 	}
 }
 
-func (a *Adapter) refusesSearch(err error, body []byte) bool {
-	var pe *domain.ProviderError
-	return a.service.namespace != "" && errors.As(err, &pe) && pe.Status == http.StatusBadRequest && pe.Kind == domain.ErrorInvalidRequest &&
-		(strings.Contains(pe.Message, `"`+planTool) || strings.Contains(pe.Message, webSearchName)) && bytes.Contains(body, []byte(`{"type":"`+webSearchName+`"}`))
+func (s *Service) refusedSearch(message string, opts bodyOptions, body []byte) (notice string) {
+	if s.searchRefusal == nil || opts.noSearch || !bytes.Contains(body, []byte(`{"type":"`+s.searchTool+`"}`)) {
+		return ""
+	}
+	return s.searchRefusal(message)
 }
 
-func refusedFeature(err error, body []byte) (string, *domain.ProviderError) {
-	var pe *domain.ProviderError
-	if !errors.As(err, &pe) || pe.Status != http.StatusBadRequest || pe.Kind != domain.ErrorInvalidRequest {
-		return "", nil
-	}
+func (o bodyOptions) refusedFeature(message string, body []byte) string {
+	message = strings.ToLower(message)
 	for _, feature := range features {
-		if strings.Contains(strings.ToLower(pe.Message), feature) && bytes.Contains(body, []byte(`"`+feature+`"`)) {
-			return feature, pe
+		if o.features[feature] && strings.Contains(message, feature) && bytes.Contains(body, []byte(`"`+feature+`"`)) {
+			return feature
 		}
 	}
-	return "", nil
+	return ""
 }
