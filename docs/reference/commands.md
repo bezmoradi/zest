@@ -167,7 +167,7 @@ Zest reads the API key from the provider's [own key file](keys.md) in the config
 | Command | What it does |
 |---|---|
 | `zest key set` | Read the key from the terminal without echo and store it in the current provider's key file with mode 0600. It never reads an argument or standard input, and exits 2 without a terminal or in the terminal's background. |
-| `zest key login` | Sign in with your browser: to ChatGPT with OpenAI, to use [your plan](openai.md#your-chatgpt-plan), or to OpenRouter, for [a key of its own](openrouter.md#sign-in-with-your-browser). `--another-account` replaces the saved ChatGPT account. Exits 1 when the sign-in fails, 130 on Ctrl+C, and 2 with a provider that has none or with `key_source = "env"`. |
+| `zest key login` | Sign in with your browser: to ChatGPT with OpenAI, to use [your plan](openai.md#your-chatgpt-plan), or to OpenRouter, for [a key of its own](openrouter.md#sign-in-with-your-browser). `--another-account` replaces the saved ChatGPT account. Exits 1 when the sign-in fails, 130 on Ctrl+C, and 2 with a provider that has none, or with OpenRouter and `key_source = "env"`. |
 | `zest key logout` | Sign out of ChatGPT: ask OpenAI to end the sign-in and delete the saved tokens. Exits 2 with another provider. |
 | `zest key status` | Say where the key comes from, without printing it. Exits 0 when a usable key exists, 2 when none does. |
 | `zest key rm` | Delete the current provider's stored key: its key file, or its keychain entry with `key_source = "keychain"`. Exits 0 whether or not there was one. |

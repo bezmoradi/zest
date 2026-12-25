@@ -62,7 +62,7 @@ func newKeyCommand(stdout, stderr io.Writer, exitCode *int, load configLoader, s
 		Short: "Sign out of the account zest key login signed in to",
 		Args:  exactArgs(0, "zest key logout takes no arguments"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return logoutKey(cmd.Context(), stdout, exitCode, load, sources())
+			return logoutKey(cmd.Context(), stdout, exitCode, load)
 		},
 	})
 	cmd.AddCommand(&cobra.Command{

@@ -164,11 +164,11 @@ func loginKey(ctx context.Context, stdout, stderr io.Writer, exitCode *int, load
 	if err != nil {
 		return err
 	}
-	writer, err := newKeySources(cfg).writer()
-	if err != nil {
-		return usageError{err.Error()}
-	}
+	writer, unwritable := newKeySources(cfg).writer()
 	way := signInWayOf(cfg, src)
+	if unwritable != nil && cfg.Provider != responses.OpenAI.Name {
+		return usageError{unwritable.Error()}
+	}
 	if way == nil {
 		return usageError{providerLabel(cfg.Provider) + " has no browser sign-in; zest key set stores an API key"}
 	}
@@ -222,24 +222,24 @@ func printPlanLogin(stdout io.Writer, cfg configs.Config, result tui.SignedIn) e
 	return err
 }
 
-func logoutKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader, src configs.Sources) error {
+func logoutKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
 	cfg, err := load()
 	if err != nil {
 		return err
 	}
-	switch way := signInWayOf(cfg, src); {
-	case way == nil:
-		return usageError{providerLabel(cfg.Provider) + " has no browser sign-in; zest key rm deletes the stored API key"}
-	case way.SignOut != nil:
-		said, err := way.SignOut(ctx)
+	switch cfg.Provider {
+	case responses.OpenAI.Name:
+		said, err := signOutOfPlan(ctx, cfg)
 		if err != nil {
 			*exitCode = agentdomain.ExitError
 			return err
 		}
 		_, err = fmt.Fprintf(stdout, "%s.\n%s", strings.ToUpper(said[:1])+newSanitizer().Sanitize(said[1:]), planReminder(cfg))
 		return err
+	case responses.OpenRouter.Name:
+		return usageError{"signing in to " + providerLabel(cfg.Provider) + " stored an ordinary API key: zest key rm deletes it here, and " + providerLabel(cfg.Provider) + "'s own settings revoke it"}
 	}
-	return usageError{"signing in to " + providerLabel(cfg.Provider) + " stored an ordinary API key: zest key rm deletes it here, and " + providerLabel(cfg.Provider) + "'s own settings revoke it"}
+	return usageError{providerLabel(cfg.Provider) + " has no browser sign-in; zest key rm deletes the stored API key"}
 }
 
 func signInOffer(cfg configs.Config) string {
