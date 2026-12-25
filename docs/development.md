@@ -322,6 +322,8 @@ The specs use helper programs of their own under `proctor/tools/`, each a Go mod
 
 It has bash (the bash tool needs it), util-linux `script` and tmux, which the screen specs (`proctor/specs/screen.yaml` and others that use the `tmux` commands) run Zest in, so they can check the cursor position and what a resize leaves on screen. A loopback run needs tmux on this machine too. The zest container sits on an internal Docker network, so Zest under test can reach the simulator but not the internet.
 
+`proctor/env/build-image.sh` labels each image with the checkout it was built from (`zest-proctor.checkout`). After a build it removes the untagged images of earlier builds of that checkout, and the images of checkouts that are gone. It leaves alone an image without the label, an image a container uses, volumes and the build cache.
+
 The specs without `--autopilot` expect no approval channel. Proctor starts every command without a controlling terminal, also in a run started from one, so they need nothing for that. The suites need the version in each `proctor.yaml`.
 
 ### Instances
