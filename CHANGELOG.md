@@ -121,6 +121,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - When the provider doesn't answer the check of a key you type, the welcome screen and `/settings` say that; before, they spoke of a model list you never asked for.
 - In a `--trace` file, the system prompt with Google Gemini, Grok and Ollama is written once and each request names it by its hash, as with Anthropic; before, every request held it in full ([trace.md](docs/reference/trace.md)).
 - Where Zest knows no cost, as with a ChatGPT plan, Ollama or a model without a listed price, the lines that end an explore helper, a build or a [`/review`](docs/reference/review.md), and the line about an extension's request to the model, no longer say `$0.00`. With a ChatGPT plan or Ollama, the table of a running review has no cost column.
+- While `zest mcp login` waits for the browser, it says at once when the browser doesn't open, and a refusal that comes back without the sign-in's `state`, which any page can send, no longer ends it: Zest says once that one arrived and still waits ([mcp.md](docs/reference/mcp.md#remote-servers-and-sign-in)).
 - A variable that `api_key_env` names after Zest started is kept from commands from the next session after `/reload` or a change of provider, and from MCP servers, which then start again; before, the first session still passed it on, and MCP servers kept it until you quit. The first session of a new provider also gets images at that provider's size ([keys.md](docs/reference/keys.md#the-keys-other-protections)).
 
 ## 0.5.1 (2026-12-24)

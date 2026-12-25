@@ -4139,3 +4139,141 @@ scenarios:
         do: files.read
         with: {"root": "state", "path": "keys/sg42-${run.id}/fake.log"}
         expect: {"equal": {"$.type": "file"}, "matches": {"$.text": "(?s).*(?:api path=\"/v1/models\" valid=\"yes\"\n){2}.*"}}
+
+  - id: sg-43a-chatgpt-refusal-without-a-state
+    name: "a refusal without the sign-in's state, which any page could send, doesn't end the browser sign-in to chatgpt: Zest says once, in its own words, that it still waits, and the right answer then signs in"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg43a-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"", "--fail", "refusal-without-state"]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: login
+        do: logins.run
+        with: {"command": "home", "args": ["sg43a-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stderr_text": "(?:zest: using [^\n]*\n)*zest: a refusal arrived without this sign-in's state, so Zest can't tell whether it is yours and still waits; if you refused, stop the sign-in\n"}, "contains": {"$.stdout_text": "Signed in to ChatGPT as person@example.com."}, "excludes": {"$.stdout_text": ["call +1", "0100", "access_denied"], "$.stderr_text": ["call +1", "0100", "access_denied"]}}
+      - id: s04
+        do: files.read
+        with: {"root": "state", "path": "keys/sg43a-${run.id}/fake.log"}
+        expect: {"equal": {"$.type": "file"}, "matches": {"$.text": "(?s).*refused without a state status=\"403\"\nrefused without a state status=\"403\"\n.*"}}
+
+  - id: sg-43b-openrouter-refusal-without-a-state
+    name: "a refusal without the sign-in's state, which any page could send, doesn't end the browser sign-in to openrouter: Zest says once, in its own words, that it still waits, and the right answer then signs in"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg43b-${run.id}", "--config", "\\n[provider]\\nname = \"openrouter\"\\n[provider.openrouter]\\nbase_url = \"FAKE/openrouter/v1\"", "--fail", "refusal-without-state"]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: login
+        do: logins.run
+        with: {"command": "home", "args": ["sg43b-${run.id}", "zest", "key", "login"]}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stderr_text": "(?:zest: using [^\n]*\n)*zest: a refusal arrived without this sign-in's state, so Zest can't tell whether it is yours and still waits; if you refused, stop the sign-in\n"}, "contains": {"$.stdout_text": "Signed in to OpenRouter; stored the API key in"}, "excludes": {"$.stdout_text": ["call +1", "0100", "access_denied"], "$.stderr_text": ["call +1", "0100", "access_denied"]}}
+      - id: s04
+        do: files.read
+        with: {"root": "state", "path": "keys/sg43b-${run.id}/fake.log"}
+        expect: {"equal": {"$.type": "file"}, "matches": {"$.text": "(?s).*refused without a state status=\"403\"\nrefused without a state status=\"403\"\n.*"}}
+
+  - id: sg-43c-settings-refusal-without-a-state
+    name: "in /settings, a refusal without the sign-in's state leaves the sign-in waiting and shows that in Zest's own words"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sg43c-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"", "--fail", "refusal-without-state,wrong-state"]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-login", "sg43c-${run.id}", "110", "40", "sg43c-${run.id}", "BROWSER=zest-mcp-fake browse", "OPENAI_API_KEY=proctor-dummy-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s05
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg43c-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: s06
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg43c-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: s07
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sg43c-${run.id}", "/provider"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s08
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sg43c-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s09
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg43c-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› OpenAI"]}}
+      - id: s10
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sg43c-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s11
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg43c-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Use an API key"]}}
+      - id: s12
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg43c-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s13
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg43c-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with ChatGPT"]}}
+      - id: s14
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg43c-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s15
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg43c-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["waiting for your browser", "a refusal arrived without this sign-in's state"]}, "excludes": {"$.stdout_text": ["call +1", "access_denied"]}}
+      - id: s16
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sg43c-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s17
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sg43c-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with ChatGPT"]}, "excludes": {"$.stdout_text": "waiting for your browser"}}
+      - id: s18
+        do: files.read
+        with: {"root": "state", "path": "keys/sg43c-${run.id}/chatgpt-login.json"}
+        expect: {"equal": {"$.type": "file"}, "excludes": {"$.text": ["proctor-plan-access", "proctor-plan-refresh"]}}

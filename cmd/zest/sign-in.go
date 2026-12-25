@@ -21,7 +21,6 @@ import (
 
 const (
 	codePrompt  = "Code (input is hidden): "
-	openItSelf  = "; open the address yourself"
 	keyWayAbout = "Paste one you already have"
 )
 
@@ -98,20 +97,13 @@ func browserAnswer(ctx context.Context, cfg configs.Config, service, path string
 	}()
 	wait, stop := context.WithTimeout(ctx, signInWait)
 	defer stop()
-	values, err := listener.Ask(wait, address(listener.RedirectURL()), func(address string) error {
-		screen.Show(address)
-		browser, err := browserlogin.Open(address, commandEnv(cfg))
-		if err != nil {
-			screen.Note("couldn't open a browser (" + err.Error() + ")" + openItSelf)
+	values, err := listener.Ask(wait, address(listener.RedirectURL()), browserlogin.Screen{
+		Show: func(address string) error {
+			screen.Show(address)
 			return nil
-		}
-		go func() {
-			if err := browser.Wait(wait); err != nil {
-				screen.Note(err.Error() + openItSelf)
-			}
-		}()
-		return nil
-	})
+		},
+		Note: screen.Note,
+	}, commandEnv(cfg))
 	if ended := browserlogin.Ended(wait, service); err != nil && ended != nil {
 		return nil, ended
 	}
@@ -141,10 +133,14 @@ func (c *commandScreen) problem() error {
 	return errors.Join(c.errs...)
 }
 
+func (c *commandScreen) note(text string) {
+	c.keep(printNotice(c.page.stderr, c.page.sanitizer.Sanitize(text)))
+}
+
 func (c *commandScreen) screen(command string) tui.SignInScreen {
 	return tui.SignInScreen{
 		Show: func(address string) { c.keep(c.page.print(address)) },
-		Note: func(text string) { c.keep(printNotice(c.page.stderr, c.page.sanitizer.Sanitize(text))) },
+		Note: c.note,
 		Code: func(ctx context.Context) (string, error) {
 			tty, err := openTerminal(command+" reads the code from a terminal", "")
 			if err != nil {
@@ -182,7 +178,7 @@ func loginKey(ctx context.Context, stdout, stderr io.Writer, exitCode *int, load
 	if err := configs.MakePrivateIfPresent(cfg.Paths.Config); err != nil {
 		return err
 	}
-	command := &commandScreen{page: signInPage{service: way.Service, env: commandEnv(cfg), stdout: stdout, stderr: stderr, sanitizer: newSanitizer()}}
+	command := &commandScreen{page: signInPage{service: way.Service, stdout: stdout, stderr: stderr, sanitizer: newSanitizer()}}
 	result, err := run(ctx, command.screen("zest key login"))
 	if err = errors.Join(err, command.problem()); err != nil {
 		if ctx.Err() != nil {

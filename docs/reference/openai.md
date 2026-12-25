@@ -26,7 +26,7 @@ With a ChatGPT plan that OpenAI lets other apps use, Zest can work on that plan 
 zest key login
 ```
 
-Your browser opens OpenAI's sign-in page, and Zest waits up to 5 minutes for the answer. When no browser opens, open the address Zest shows yourself, on the same computer. Over SSH Zest says that ChatGPT needs a browser on this computer: sign in from a terminal on the computer itself, or use an API key.
+Your browser opens OpenAI's sign-in page, and Zest waits up to 5 minutes for the answer. When no browser opens, Zest says so; open the address it shows yourself, on the same computer. If a refusal comes back without the sign-in's `state`, Zest can't tell whether it is yours: it says so once and still waits, so stop the sign-in if you refused. Over SSH Zest says that ChatGPT needs a browser on this computer: sign in from a terminal on the computer itself, or use an API key.
 
 - **One way at a time.** `provider.openai.key_source = "chatgpt"` makes the plan the way Zest connects; the sign-in sets it. Zest never changes from the plan to an API key or back by itself: not at the plan's limit, not when the sign-in has ended, and not because `OPENAI_API_KEY` is set. To use an API key, choose it in `/settings` or run `zest config unset provider.openai.key_source`; the saved sign-in stays, so choosing the plan again needs no browser.
 - **What it costs.** The status line shows `ChatGPT plan` instead of a dollar amount, and `/status` links to [your usage](https://chatgpt.com/settings/usage). OpenAI doesn't tell Zest what a request uses of the plan, so `agent.max_run_cost_usd` can't stop a run, which Zest says at the start when it is set, and [JSON Lines](jsonl.md) has a cost of 0. `agent.max_turns` works.

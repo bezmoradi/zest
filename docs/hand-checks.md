@@ -905,8 +905,8 @@ Specs use a fake issuer, so OpenAI's pages, its signature and its answers are co
 
 ### HC-408: Signing in to a real OpenRouter account
 
-- Steps: with a fresh `ZEST_HOME`, run `zest`, choose OpenRouter, then `Continue with OpenRouter`. Ask a question. Then over SSH from another computer, with another fresh `ZEST_HOME`, do the same and paste the code. Look at OpenRouter's keys page, and delete both keys there.
-- Expected: both sign-ins end in a working key; the keys page lists each with the label `Zest`; after the deletion the next request says that OpenRouter refused the key.
+- Steps: with a fresh `ZEST_HOME`, run `zest`, choose OpenRouter, then `Continue with OpenRouter`. Ask a question. Then over SSH from another computer, with another fresh `ZEST_HOME`, do the same and paste the code. Look at OpenRouter's keys page, and delete both keys there. Then run `zest key login` and refuse on OpenRouter's page.
+- Expected: both sign-ins end in a working key; the refusal ends the sign-in with its reason, or, if OpenRouter sends no `state` with it, Zest says that a refusal arrived and still waits until Ctrl+C; the keys page lists each with the label `Zest`; after the deletion the next request says that OpenRouter refused the key.
 
 ### HC-331: A day's cost against the provider's own bill
 

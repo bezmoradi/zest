@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/browserlogin"
 	"github.com/bezmoradi/zest/internal/adapters/sanitizers/ansi"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
@@ -166,16 +167,17 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 	}
 	wait, cancel := context.WithTimeout(ctx, signInWait)
 	defer cancel()
-	page := &signInPage{service: "the MCP server " + name, env: commandEnv(cfg), stdout: stdout, stderr: stderr, sanitizer: sanitizer}
+	command := &commandScreen{page: signInPage{service: "the MCP server " + name, stdout: stdout, stderr: stderr, sanitizer: sanitizer}}
 	result, err := mcp.SignIn(wait, mcp.SignInConfig{
 		Server:       mcpServer(server),
 		Tokens:       tokens,
 		ClientSecret: secret,
 		Version:      zestVersion,
 		Escapes:      ansi.NextInEscape,
-		Show:         page.show,
+		Screen:       browserlogin.Screen{Show: command.page.print, Note: command.note},
+		Env:          commandEnv(cfg),
 	})
-	if werr := page.reportBrowser(); werr != nil {
+	if werr := command.problem(); werr != nil {
 		*exitCode = agentdomain.ExitError
 		return errors.Join(err, werr)
 	}

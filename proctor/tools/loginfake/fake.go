@@ -165,12 +165,31 @@ func back(w http.ResponseWriter, r *http.Request, callback string, values url.Va
 	http.Redirect(w, r, callback+"?"+values.Encode(), http.StatusFound)
 }
 
+func (f *fake) refuseWithoutState(callback string) {
+	if !f.failing("refusal-without-state") {
+		return
+	}
+	for range 2 {
+		status := "none"
+		resp, err := http.Get(callback + "?" + url.Values{"error": {"access_denied"}, "error_description": {"call +1 555 0100"}}.Encode())
+		if err == nil {
+			status = strconv.Itoa(resp.StatusCode)
+			err = resp.Body.Close()
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "zest-login-fake: %v\n", err)
+		}
+		f.note("refused without a state", map[string]string{"status": status})
+	}
+}
+
 func (f *fake) keyPage(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	q := r.URL.Query()
 	callback := q.Get("callback_url")
 	f.note("key page", map[string]string{"callback": yes(callback != ""), "label": q.Get("key_label"), "method": q.Get("code_challenge_method"), "state": yes(q.Get("state") != "")})
+	f.refuseWithoutState(callback)
 	f.issued++
 	code := fmt.Sprintf("proctor-key-code-%d", f.issued)
 	f.codes[code] = grant{challenge: q.Get("code_challenge")}
@@ -178,7 +197,7 @@ func (f *fake) keyPage(w http.ResponseWriter, r *http.Request) {
 	case callback == "":
 		say(w, "your code: "+code+"\n")
 	case f.failing("denied"):
-		back(w, r, callback, url.Values{"error": {"access_denied"}, "error_description": {"The user said no"}})
+		back(w, r, callback, url.Values{"error": {"access_denied"}, "error_description": {"The user said no"}, "state": {q.Get("state")}})
 	case f.failing("wrong-state"):
 		back(w, r, callback, url.Values{"code": {code}, "state": {"another"}})
 	default:

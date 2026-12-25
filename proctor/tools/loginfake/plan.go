@@ -109,6 +109,7 @@ func (f *fake) authorize(w http.ResponseWriter, r *http.Request) {
 	f.note("authorize", facts)
 	f.allowed = f.allowed || q.Get("prompt") == "consent"
 	callback, state := q.Get("redirect_uri"), q.Get("state")
+	f.refuseWithoutState(callback)
 	if f.failing("denied") {
 		back(w, r, callback, url.Values{"error": {"access_denied"}, "state": {state}})
 		return

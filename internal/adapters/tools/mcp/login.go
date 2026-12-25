@@ -25,7 +25,8 @@ type SignInConfig struct {
 	Server       Server
 	Tokens       *TokenFile
 	ClientSecret string
-	Show         func(address string) error
+	Screen       browserlogin.Screen
+	Env          []string
 	Version      string
 	Escapes      hide.Escapes
 }
@@ -74,7 +75,7 @@ func SignIn(ctx context.Context, cfg SignInConfig) (res SignInResult, err error)
 		RequestRefreshToken: true,
 		AuthorizationCodeFetcher: func(ctx context.Context, args *auth.AuthorizationArgs) (*auth.AuthorizationResult, error) {
 			once.asked = true
-			values, err := browser.Ask(ctx, args.URL, cfg.Show)
+			values, err := browser.Ask(ctx, args.URL, cfg.Screen, cfg.Env)
 			if err != nil {
 				return nil, err
 			}
