@@ -7214,3 +7214,505 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 0 } }
+  - id: r5n-16-unset-after-this-session-only
+    name: "unset takes back the default also for a setting that was changed for this session only and that the config file doesn't hold: the model, effort, spending limit, verbosity, notifications and builder mode go back at once, a line says so, and the file stays as it was"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/r5n16-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nsettings_scope = \"session\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/r5n16-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[ui]\nsettings_scope = \"session\"\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "r5n16-${run.id}", "110", "96", "r5n16-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: model
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n16-${run.id}", "/model claude-sonnet-5-5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /model claude-sonnet-5-5\n"] }
+      - id: model-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: [" this session only\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: effort
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n16-${run.id}", "/effort low"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /effort low\n"] }
+      - id: effort-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› /effort low\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: limit
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n16-${run.id}", "/spending-limit 5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /spending-limit 5\n"] }
+      - id: limit-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› /spending-limit 5\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: verbosity
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n16-${run.id}", "/verbosity verbose"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: verbosity-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /verbosity verbose\n"] }
+      - id: verbosity-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: verbosity-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› /verbosity verbose\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: notify
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n16-${run.id}", "/notifications off"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notify-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /notifications off\n"] }
+      - id: notify-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notify-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› /notifications off\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: builder
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n16-${run.id}", "/builder on"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: builder-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /builder on\n"] }
+      - id: builder-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: builder-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› /builder on\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: changed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n16-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: changed-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /settings\n"] }
+      - id: changed-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: changed-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Model                     Claude Sonnet 5.5\n", "Effort                    Low\n", "Spending limit            $5 per run\n", "Verbosity                 verbose\n", "Notifications             off\n", "Builder                   on\n"] }
+      - id: closed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n16-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: model-unset
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n16-${run.id}", "/model unset"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-unset-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /model unset\n"] }
+      - id: model-unset-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-unset-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ model.id isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: effort-unset
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n16-${run.id}", "/effort unset"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-unset-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /effort unset\n"] }
+      - id: effort-unset-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: effort-unset-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ provider.anthropic.effort isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: limit-unset
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n16-${run.id}", "/spending-limit unset"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-unset-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /spending-limit unset\n"] }
+      - id: limit-unset-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: limit-unset-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ agent.max_run_cost_usd isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: verbosity-unset
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n16-${run.id}", "/verbosity unset"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: verbosity-unset-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /verbosity unset\n"] }
+      - id: verbosity-unset-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: verbosity-unset-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ ui.verbosity isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: notify-unset
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n16-${run.id}", "/notifications unset"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notify-unset-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /notifications unset\n"] }
+      - id: notify-unset-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notify-unset-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ ui.notify isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: builder-unset
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n16-${run.id}", "/builder unset"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: builder-unset-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /builder unset\n"] }
+      - id: builder-unset-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: builder-unset-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ agent.builder isn't set in the config file, so its default applies to this session again\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: default
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n16-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: default-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /settings\n"] }
+      - id: default-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: default-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n16-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Model                     Claude Opus 5.6\n", "Effort                    The model's default\n", "Spending limit            no limit\n", "Verbosity                 minimal\n", "Notifications             auto\n", "Builder                   off\n"] }
+      - id: file-untouched
+        do: files.read
+        with: { root: state, path: "keys/r5n16-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[ui]\nsettings_scope = \"session\"\n" } }
+  - id: r5n-17-keys-that-edit-no-filter
+    name: "in a filtered /settings list a key that doesn't change the filter, such as Tab or Page Up, leaves the selection where Down put it, so Enter opens the selected setting; typing more still selects the best match"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/r5n17-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/r5n17-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "r5n17-${run.id}", "100", "50", "r5n17-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n17-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something\n"] }
+      - id: settings
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n17-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n17-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /settings\n"] }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n17-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n17-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
+      - id: filter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n17-${run.id}", "paste"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: filter-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n17-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  › Paste chip characters"] }
+      - id: down
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n17-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: down-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n17-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  › Paste chip lines"] }
+      - id: others
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n17-${run.id}", "Tab", "PageUp"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: others-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n17-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  › Paste chip lines"] }
+      - id: open
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n17-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n17-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["ui.paste_chip_lines · "] }
+      - id: back
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n17-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n17-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
+      - id: again
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n17-${run.id}", "paste chip"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n17-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  › Paste chip characters"] }

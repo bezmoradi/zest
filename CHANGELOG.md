@@ -76,6 +76,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/autopilot`, `/effort`, `/model`, `/read-only`, `/theme` and `/verbosity` are no longer in the `/` list and `/help`: they are settings, and they work as before when you type them.
 - `/settings` no longer takes a model ID its Model list doesn't show; `zest config set model.id <id>` does. In the home folder, `/settings` refuses to turn autopilot on, as Shift+Tab does; before, the `Advanced` list saved it.
 - Every setting can be typed by its name after `/`, in lowercase with hyphens: `/command-timeout` opens its screen, `/command-timeout 300` saves the value as `zest config set` does, and `/command-timeout unset` takes back the default. The `/` list suggests a setting while you type a word of its name, such as `/settings > Command timeout` for `/timeout`. A skill with such a name, for example `shell`, keeps it, and the setting stands beside it.
+- A themes folder that can't be read is reported while you type only when the `/` list suggests Theme; before, a bare `/` reported it too ([themes.md](docs/reference/themes.md)).
 - The `/` list has the headings `Commands` and `Skills`, and a skill's description no longer starts with `Skill:`.
 - `zest`'s built-in guide for the model names each setting as `/settings` does, with its description.
 - An [extension](docs/reference/extensions.md) whose compile you cancelled, as by Ctrl+C during `/new`, no longer keeps its module in memory until Zest ends.

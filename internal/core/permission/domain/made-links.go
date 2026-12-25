@@ -148,8 +148,8 @@ func (s Spot) linking(name string, args []string, call Call) (linking, bool) {
 	case name == linkProgram:
 		given = moveOptions.joinedArguments(args)
 		out.hard = !hasFlag(args, 's', "--symbolic")
-	case name == linkOnly && len(args) == 2:
-		given, out.hard = arguments{operands: args}, true
+	case name == linkOnly && len(operands(args)) == 2:
+		given, out.hard = arguments{operands: operands(args)}, true
 	case name == copyProgram && hasFlag(args, 'l', "--link"):
 		given, out.hard = copyOptions.joinedArguments(args), true
 	case name == copyProgram && hasFlag(args, 's', "--symbolic-link"):

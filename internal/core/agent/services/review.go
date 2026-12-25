@@ -565,7 +565,7 @@ func (rv *reviewRun) adjudicate(change domain.ReviewChange, findings []domain.Re
 			continue
 		}
 		if rv.ctx.Err() != nil {
-			judged[i] = domain.Adjudication{Missing: "the review stopped first"}
+			judged[i] = domain.Adjudication{Missing: domain.NotAdjudicated}
 			continue
 		}
 		serious[i] = rv.addRow(domain.AdjudicatorRow, "adjudicator: "+domain.OneLine(f.Title))

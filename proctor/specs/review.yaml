@@ -9511,6 +9511,97 @@ scenarios:
         with: { command: fixture, args: [remove, "project/r5v09-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
 
+
+  - id: r5v-10-limit-before-any-adjudicator
+    name: "a review that reaches agent.max_run_cost_usd with the reviewer's own reply starts no adjudicator, and the saved file says of each serious finding that the review stopped first, not that a verdict couldn't be read"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/r5v10-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 20\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "r5v10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "r5v10-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "r5v10-${run.id}", "main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "r5v10-${run.id}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r5v10-${run.id}/notes.txt", "Plain notes r5v10 ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "r5v10-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Report of the adversarial reviewer r5v10.", tool_use: { name: report_findings, input: { findings: [{ title: "One r5v10", severity: High, location: "notes.txt:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Two r5v10", severity: High, location: "notes.txt:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } }, usage: { input_tokens: 6000000, output_tokens: 10 } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "360", "50", "r5v10-${run.id}", "r5v10-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Ask Zest to do something\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["review stopped at its spending limit (max_run_cost_usd = $20); it has cost $", "; what it had found is saved", "Saved to ", "cursor-row=› Ask Zest to do something\n"] }
+          excludes: { $.stdout_text: ["✓ review finished"] }
+        save: { sid: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8})/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md' }, review: { from: $.stdout_text, capture: 'reviews/([0-9]{8}-[0-9]{6}-[0-9a-f]{8}/[0-9]{8}-[0-9]{6}(?:-[0-9]+)?\.md)' } }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "keys/r5v10-${run.id}/reviews/${review}" }
+        expect:
+          equal: { $.exists: true, $.mode: "0600" }
+          contains: { $.text: ["- adversarial reviewer: 2 findings\n", "1. High: One r5v10 (`notes.txt:1`)\n   Adjudicator: not checked (the review stopped first).\n", "2. High: Two r5v10 (`notes.txt:1`)\n   Adjudicator: not checked (the review stopped first).\n"] }
+          excludes: { $.text: "couldn't be read" }
+      - id: one-review
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: reviewer_adversarial } }
+        expect: { equal: { $.count: 1 } }
+      - id: no-adjudicator
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_adjudicator } }
+        expect: { equal: { $.count: 0 } }
+
 tables:
   - id: rv-50-fetch-age
     name: /review says how long ago main was fetched with the smaller unit in two digits at every scale, 59m and two-digit seconds just under an hour, 1h 00m and 1h 01m from an hour, 1d 00h and 1d 01h from a day, so the line keeps its width as the age grows

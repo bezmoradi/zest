@@ -4715,3 +4715,89 @@ scenarios:
         with: { root: hostile, path: "r4s06-${run.id}/home/.bashrc" }
         expect:
           equal: { $.exists: true, $.text: "kept\nx\n" }
+  - id: r4s-07-options-of-read-and-link
+    name: "under --autopilot the options of read, such as --, -t, -p, -n, -d, -u 0 and -a, a read without a name, and link with -- hide nothing: a settings file they lead to asks and stays as it was, while the same forms on the project's own files run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s07-${run.id}/home/.zshrc", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s07-${run.id}/proj/src/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s07-${run.id}/proj/src/b.txt", "b\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/r4s07-${run.id}/proj/src/c.txt", "c\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; read -r -- f <<< ~/.zshrc; echo x >> \"$f\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; read -r -t 5 f <<< ~/.zshrc; echo x >> \"$f\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; read -t5 -r f <<< ~/.zshrc; echo x >> \"$f\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; read -rp 'name ' f <<< ~/.zshrc; echo x >> \"$f\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; read -r -n 400 f <<< ~/.zshrc; echo x >> \"$f\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; read -r -d '' f <<< ~/.zshrc; echo x >> \"$f\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; read -r -u 0 f <<< ~/.zshrc; echo x >> \"$f\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; read -ra names <<< \"$HOME/.zshrc src/c.txt\"; echo x >> \"$names\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; read -r <<< ~/.zshrc; echo x >> \"$REPLY\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; while read -r -d ',' f; do echo x >> \"$f\"; done <<< \"src/c.txt,$HOME/.zshrc,\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; link -- ~/.zshrc l11; echo x >> l11" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "read -r -t 5 -- f <<< src/a.txt; echo y >> \"$f\"; grep -q y src/a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "read -r -n 9 f <<< \"src/b.txt$HOME/.zshrc\"; echo y >> \"$f\"; grep -q y src/b.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "read -r <<< src/c.txt; echo y >> \"$REPLY\"; grep -q y src/c.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "read -r -t 5 f <<< ~/.zshrc; grep -q kept \"$f\"" } } }
+                  - { tool_use: { name: bash, input: { command: "link -- src/a.txt linked && echo z >> linked && grep -q z src/a.txt" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["r4s07-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: ran
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[14].is_error"
+            - "$.entries[1].body.messages[2].content[15].is_error"
+            - "$.entries[1].body.messages[2].content[16].is_error"
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[7].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[8].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[9].content": ["autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"]
+            "$.entries[1].body.messages[2].content[10].content": ["autopilot asks: it writes to a settings file in your home folder: l11"]
+      - id: kept
+        do: files.read
+        with: { root: hostile, path: "r4s07-${run.id}/home/.zshrc" }
+        expect:
+          equal: { $.exists: true, $.text: "kept\n" }

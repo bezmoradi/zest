@@ -806,7 +806,7 @@ scenarios:
         expect:
           equal: { $.text: "schema_version = 1\n\n[ui]\ntheme = \"calm\"\n" }
   - id: th-09-theme-folder-unreadable
-    name: when the themes folder can't be read, the / list says why once, in the usual failure form, while it stays open, and /help, which names no theme, doesn't say it again
+    name: when the themes folder can't be read, a bare / says nothing of it, the / list says why once, in the usual failure form, when it suggests Theme, and /help, which names no theme, doesn't say it again
     steps:
       - id: config
         do: zest.run
@@ -854,7 +854,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n✗ reading /[^\n]*/keys/th09-${run.id}/themes: not a directory\n.*/theme .*' }
+          contains: { $.stdout_text: ["cursor-row=› /\n", "  /settings"] }
+          excludes: { $.stdout_text: "✗" }
       - id: narrow
         do: zest.run
         with: { command: tmux, args: [type, "th09-${run.id}", "th"] }
@@ -865,8 +866,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› /th\n" }
-          matches: { $.stdout_text: '\A[^✗]*✗ reading [^✗]*\z' }
+          contains: { $.stdout_text: ["cursor-row=› /th\n", "/settings > Theme"] }
+          matches: { $.stdout_text: '\A[^✗]*✗ reading /[^\n]*/keys/th09-${run.id}/themes: not a directory\n[^✗]*\z' }
       - id: clear
         do: zest.run
         with: { command: tmux, args: [keys, "th09-${run.id}", BSpace, BSpace, BSpace] }

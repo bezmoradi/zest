@@ -245,12 +245,17 @@ func (m *model) writeKey(p *settingsPanel, value string) {
 }
 
 func (m *model) keyUnset(key string, wrote bool) {
-	if wrote {
+	s, _ := settingOfKey(key, m.cfg.Provider)
+	_, sessionOnly := m.sessionOnly[s.kind]
+	switch {
+	case wrote:
 		m.commitDone([]span{{key, m.th.plain}, {" removed from the config file, so its default applies", m.th.muted}})
-	} else {
+	case sessionOnly:
+		m.commitDone([]span{{key, m.th.plain}, {" isn't set in the config file, so its default applies to this session again", m.th.muted}})
+	default:
 		m.commitInfo([]span{{key + " isn't set in the config file, so nothing was written", m.th.muted}})
 	}
-	if wrote || key == autopilotKey || key == readOnlyKey {
+	if wrote || sessionOnly || key == autopilotKey || key == readOnlyKey {
 		m.useKey(key, "false")
 	}
 }

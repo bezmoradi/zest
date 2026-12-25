@@ -45,7 +45,7 @@ It doesn't fall back to the default, so a mistake in a theme is seen at once rat
 
 The picker selects the current theme and names the folder theme files go in; Up and Down move, Enter chooses and Esc closes it. A choice, or `/theme <name>`, saves the theme as `ui.theme` in `config.toml` for new sessions, as `/settings` does, or keeps it for this session only when you pick `this session only` in the question a changed theme asks ([Session-only or saved](commands.md#session-only-or-saved)). `/theme <name>` takes only a name the picker lists and refuses any other at once, naming the themes that can be used. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already on screen and in the terminal's scrollback keep the colors they were drawn with until the window's width changes, when Zest prints the conversation again in the current theme.
 
-When the themes folder can't be read, such as when `themes` is a file, the `/theme` picker and `/theme` with more than one name say why each time, and the `/` list says it once while you type.
+When the themes folder can't be read, such as when `themes` is a file, the `/theme` picker and `/theme` with more than one name say why each time, and the `/` list says it once when it suggests Theme.
 
 ## The format
 

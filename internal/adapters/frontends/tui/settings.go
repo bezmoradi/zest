@@ -164,6 +164,8 @@ func (m *model) reload(used keyUse) {
 		if r.Limits.MaxRunCostMicroUSD != m.cfg.MaxRunCostMicroUSD {
 			kept = append(kept, limitChosen(m.cfg.MaxRunCostMicroUSD)+" (the file says "+dollarsPerRun(r.Limits.MaxRunCostMicroUSD)+")")
 		}
+	} else if r.Limits.MaxRunCostMicroUSD != m.cfg.MaxRunCostMicroUSD && !slices.Contains(r.NextRequest, runCostKey) {
+		r.NextRequest = append(r.NextRequest, runCostKey)
 	}
 	if len(kept) > 0 {
 		rows = append(rows, m.reloadRow("kept for this session only: ", kept))

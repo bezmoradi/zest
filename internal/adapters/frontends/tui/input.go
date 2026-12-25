@@ -89,6 +89,9 @@ func (m *model) syncMenu() {
 	case len(items) > 0:
 		named := slices.IndexFunc(items, func(c slashCommand) bool { return c.name() == typed })
 		m.menuFor, m.menuSel, m.menuTop = typed, max(named, 0), 0
+		if !slices.ContainsFunc(items, func(c slashCommand) bool { return c.setting != nil && c.setting.kind == settingTheme }) {
+			return
+		}
 	case !strings.HasPrefix(typed, "/theme "):
 		m.menuFor = ""
 		return

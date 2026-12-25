@@ -216,7 +216,10 @@ func (r ReviewReport) writeItem(s *strings.Builder, it numbered, show func(strin
 		switch {
 		case !ok || a.Verdict == "":
 			why := "its verdict couldn't be read"
-			if ok && a.Missing != "" {
+			switch {
+			case !ok:
+				why = NotAdjudicated
+			case a.Missing != "":
 				why = a.Missing
 			}
 			fmt.Fprintf(s, "%sAdjudicator: not checked (%s).\n", indent, proseLine(why))
@@ -316,6 +319,8 @@ func (f ReviewFinding) PathAndLine() (path string, line int, ok bool) {
 	line, err := strconv.Atoi(m[2])
 	return m[1], line, err == nil
 }
+
+const NotAdjudicated = "the review stopped first"
 
 const NoSuchFile = "which doesn't exist: no such file"
 

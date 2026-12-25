@@ -1254,7 +1254,7 @@ func (w *walker) runsHere(words []string, origins []domain.Origin, stdin domain.
 	case "shift":
 		w.shifts(words)
 	case "read":
-		w.reads(words[1:], "dinNptu", "REPLY", stdin, w.readFrom(w.readInLoop))
+		w.reads(words[1:], "dinNptu", unnamedRead, stdin, w.readFrom(w.readInLoop))
 		w.readGiven(words[1:])
 	case "mapfile", "readarray":
 		w.reads(words[1:], "dnOsucC", "MAPFILE", stdin, w.readFrom(w.changeTo))

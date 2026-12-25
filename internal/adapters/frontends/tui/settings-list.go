@@ -175,8 +175,11 @@ func (m *model) settingsKey(k tea.KeyPressMsg) {
 		}
 	case "left", "right", "home", "end", "delete":
 	default:
+		before := p.filter.text()
 		p.filter.key(k)
-		m.filterEdited()
+		if p.filter.text() != before {
+			m.filterEdited()
+		}
 	}
 }
 

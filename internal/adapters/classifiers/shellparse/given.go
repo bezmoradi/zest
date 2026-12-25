@@ -12,16 +12,24 @@ import (
 )
 
 const (
-	fieldMark  = "\x02"
-	allValues  = "@"
-	readsPlain = "rse"
-	maxGiven   = 1 << 16
+	fieldMark   = "\x02"
+	allValues   = "@"
+	readsPlain  = "rse"
+	unnamedRead = "REPLY"
+	maxGiven    = 1 << 16
 )
 
 var valueParam = regexp.MustCompile(`^\$(?:(\w+|@)|\{(\w+|@)(?:\[(\d+|@)\])?\})$`)
 
 func (w *walker) holds(name string, values ...string) {
-	known := name != homeVariable && !domain.Unread(name) && !domain.SetByShell(name) && slices.ContainsFunc(values, func(value string) bool { return !domain.Unread(value) })
+	if name == homeVariable || domain.Unread(name) || domain.SetByShell(name) {
+		values = nil
+	}
+	w.keeps(name, values...)
+}
+
+func (w *walker) keeps(name string, values ...string) {
+	known := slices.ContainsFunc(values, func(value string) bool { return !domain.Unread(value) })
 	if !w.script.WrittenOut {
 		w.valued = w.valued || known
 		return
@@ -236,18 +244,75 @@ func (w *walker) sometimes(read func()) {
 	w.given = before.Either(w.effort, before, w.given)
 }
 
-func (w *walker) readGiven(args []string) {
-	var names []string
-	for _, arg := range args {
-		switch letters, option := strings.CutPrefix(arg, "-"); {
-		case option && (letters == "" || strings.Trim(letters, readsPlain) != ""):
-			return
-		case !option:
-			names = append(names, arg)
+type readCall struct {
+	names []string
+	array string
+	until string
+	most  int
+}
+
+func followedRead(args []string) (readCall, bool) {
+	call := readCall{until: "\n", most: -1}
+	for i := 0; i < len(args); i++ {
+		letters, option := strings.CutPrefix(args[i], "-")
+		if !option || letters == "" {
+			call.names = args[i:]
+			break
+		}
+		if letters == "-" {
+			call.names = args[i+1:]
+			break
+		}
+		letters = strings.TrimLeft(letters, readsPlain)
+		if letters == "" {
+			continue
+		}
+		letter, value := letters[0], letters[1:]
+		if value == "" && i+1 < len(args) {
+			i++
+			value = args[i]
+		}
+		if !call.takes(letter, value) {
+			return readCall{}, false
 		}
 	}
-	line, known := w.lines.next()
+	return call, true
+}
+
+func (c *readCall) takes(letter byte, value string) bool {
+	switch letter {
+	case 'a':
+		c.array = value
+	case 'd':
+		c.until = "\x00"
+		if value != "" {
+			c.until = value[:1]
+		}
+		return !domain.Unread(value)
+	case 'n':
+		most, err := strconv.Atoi(value)
+		c.most = most
+		return err == nil && most > 0
+	case 'u':
+		return value == "0"
+	case 'p', 't':
+	default:
+		return false
+	}
+	return true
+}
+
+func (w *walker) readGiven(args []string) {
+	call, followed := followedRead(args)
+	if !followed {
+		return
+	}
+	line, known := w.lines.next(call.until, call.most)
 	if !known {
+		return
+	}
+	if len(call.names) == 0 && call.array == "" {
+		w.keeps(unnamedRead, line)
 		return
 	}
 	separators := usualSeparators
@@ -261,9 +326,13 @@ func (w *walker) readGiven(args []string) {
 		return -1
 	}, separators)
 	line = strings.Trim(line, blanks)
-	for i, name := range names {
+	if call.array != "" {
+		w.holds(call.array, strings.FieldsFunc(line, func(r rune) bool { return strings.ContainsRune(separators, r) })...)
+		return
+	}
+	for i, name := range call.names {
 		value := line
-		if at := strings.IndexAny(line, separators); at >= 0 && i+1 < len(names) {
+		if at := strings.IndexAny(line, separators); at >= 0 && i+1 < len(call.names) {
 			value, line = line[:at], strings.TrimLeft(line[at+1:], blanks)
 		} else {
 			line = ""
@@ -276,13 +345,17 @@ func linesIn(input domain.Origin) unreadLines {
 	return unreadLines{rest: strings.TrimSuffix(input.Text, "\n") + "\n", known: input.Text != ""}
 }
 
-func (l *unreadLines) next() (string, bool) {
+func (l *unreadLines) next(until string, most int) (string, bool) {
 	if !l.known || l.rest == "" {
 		return "", false
 	}
-	line, rest, _ := strings.Cut(l.rest, "\n")
+	line, rest, _ := strings.Cut(l.rest, until)
+	if letters := []rune(line); most > 0 && most <= len(letters) {
+		line = string(letters[:most])
+		rest = l.rest[len(line):]
+	}
 	l.rest = rest
-	return line, true
+	return strings.TrimSuffix(line, "\n"), true
 }
 
 func (w *walker) eachLine(read func()) {
