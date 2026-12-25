@@ -486,6 +486,9 @@ func (m *model) statusLeftItems(c statusLeft) []span {
 	if m.readOnly {
 		items = append(items, span{readOnlyText, th.accentRegular})
 	}
+	if m.keepsDraft() {
+		items = append(items, span{draftKeptText, th.accentRegular})
+	}
 	if !c.autopilot {
 		return items
 	}

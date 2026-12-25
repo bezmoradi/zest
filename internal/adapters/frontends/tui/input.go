@@ -117,8 +117,15 @@ func (m *model) menuKey(stroke string, items []slashCommand) (tea.Cmd, bool) {
 	case "tab":
 		m.setInput(items[m.menuSel].tabFill())
 	case "esc":
+		if m.aside != nil {
+			return m.escape(), true
+		}
 		m.menuClosed = m.input.Value()
 	case "enter":
+		if m.aside != nil && items[m.menuSel].needsArgument() {
+			m.setInput(items[m.menuSel].tabFill())
+			break
+		}
 		m.setInput(items[m.menuSel].fill)
 		return m.submit(false), true
 	default:
@@ -242,6 +249,9 @@ func (m *model) rememberPrompt(prompt pastPrompt) {
 	if m.histPos > 0 {
 		m.histPos++
 	}
+	if m.aside != nil && m.aside.histPos > 0 {
+		m.aside.histPos++
+	}
 	m.trimHistory()
 }
 
@@ -262,16 +272,24 @@ func (m *model) setRecalled(text string, paths []string, named []pastedText) {
 }
 
 func (m *model) inputDrafts() []draft {
-	text := m.typedText()
-	if text == "" || m.showsPastPrompt() {
+	return m.draftsOf(m.inputNow())
+}
+
+func (m *model) draftsOf(s inputState) []draft {
+	text := typedForm.Replace(s.value)
+	if text == "" || s.showsPastPrompt() {
 		return nil
 	}
-	d := draft{text: text, chips: m.pastes, paths: m.promptPaths(text)}
-	d.named = m.stillNamed(m.recalledNamed, d.paths)
+	d := draft{text: text, chips: s.pastes, paths: s.promptPaths(text)}
+	d.named = m.stillNamed(s.recalledNamed, d.paths)
 	if m.run != nil {
 		d.run = m.runs
 	}
 	return []draft{d}
+}
+
+func (m *model) draftsElsewhere() []draft {
+	return slices.Concat(m.drafts, m.cleared, m.asideDrafts())
 }
 
 func (m *model) putDraftAway() {
@@ -318,7 +336,11 @@ func (m *model) draftsOfRun() []draft {
 }
 
 func (m *model) showsPastPrompt() bool {
-	return m.histPos > 0 && m.input.Value() == m.recalled
+	return m.inputNow().showsPastPrompt()
+}
+
+func (s inputState) showsPastPrompt() bool {
+	return s.histPos > 0 && s.value == s.recalled
 }
 
 func (m *model) recall(older bool) (tea.Cmd, bool) {
@@ -443,6 +465,7 @@ func (m *model) afterRun(finished bool) tea.Cmd {
 }
 
 func (m *model) giveQueueBack(found []stillNamed) tea.Cmd {
+	m.leaveCommand()
 	m.leavePastPrompt()
 	drafts := m.draftsOfRun()
 	for _, d := range drafts {
@@ -565,7 +588,7 @@ func (m *model) chipTaken(label string) bool {
 	if strings.Contains(m.input.Value(), label) || hasLabel(m.pastes, label) {
 		return true
 	}
-	return slices.ContainsFunc(slices.Concat(m.drafts, m.cleared), func(d draft) bool { return hasLabel(d.chips, label) })
+	return slices.ContainsFunc(m.draftsElsewhere(), func(d draft) bool { return hasLabel(d.chips, label) })
 }
 
 func (m *model) expandPastes(text string) string {

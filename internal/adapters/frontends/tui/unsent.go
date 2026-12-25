@@ -101,6 +101,7 @@ func (m *model) unsent() []draft {
 	m.typeBehind(m.late)
 	m.late = nil
 	m.unsteered()
+	m.leaveCommand()
 	if len(m.queued) > 0 {
 		found := make([]stillNamed, 0, len(m.queued))
 		for _, q := range m.queued {
@@ -187,7 +188,7 @@ func (m *model) waitingTexts() []draft {
 			text: m.asMessage(q.shown), chips: slices.Concat(q.pastes, q.att.chips), named: q.att.byPath, paths: agentdomain.PromptImagePaths(q.shown),
 		})
 	}
-	return slices.Concat(texts, m.drafts, m.inputDrafts())
+	return slices.Concat(texts, m.drafts, m.asideDrafts(), m.inputDrafts())
 }
 
 func (m *model) promptSent() {

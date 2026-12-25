@@ -147,6 +147,9 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 	if stroke != "ctrl+c" {
 		m.quitArm = time.Time{}
 	}
+	if m.isShortcut(k) {
+		return m.openCommands()
+	}
 	if items := m.menuItems(); len(items) > 0 {
 		if cmd, done := m.menuKey(stroke, items); done {
 			return cmd
@@ -162,7 +165,7 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+c":
 		return m.interrupt()
 	case "esc":
-		return nil
+		return m.escape()
 	case "ctrl+d":
 		if m.run == nil && m.input.Value() == "" {
 			if m.undoing != "" {

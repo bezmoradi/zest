@@ -154,6 +154,7 @@ type settingsPanel struct {
 	top        int
 	field      lineField
 	text       bool
+	pressing   bool
 	problem    string
 	scope      *scopeQuestion
 	key        string
@@ -475,6 +476,9 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	if ruleKind(p.kind) && m.rulesKey(stroke) {
 		return nil
+	}
+	if p.pressing {
+		return m.shortcutPressed(k)
 	}
 	if stroke == "esc" || stroke == "ctrl+c" {
 		m.panelDone()
@@ -1064,6 +1068,8 @@ func (m *model) panelLines() []string {
 	} else {
 		keys := panelListKeys
 		switch {
+		case p.pressing:
+			keys = m.shortcutHead()
 		case p.scope != nil && p.scope.alone:
 			keys = panelScopeKeys + " · Esc to close"
 		case p.scope != nil:

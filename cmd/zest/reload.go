@@ -152,7 +152,7 @@ var reloadKeys = map[string]reloadKey{
 
 var namedApart = map[string]bool{"OtherKeyEnvs": true, "ProviderKeySources": true, "Telemetry": true}
 
-var reloadedApart = map[string]bool{"Model": true, "Theme": true, "Notify": true, "SettingsScope": true, "Verbosity": true, "User": true, "Paths": true, "ContextUsage": true, "Suggestions": true, "HighlightCode": true, "PasteChipLines": true, "PasteChipChars": true, "ResumedMessages": true}
+var reloadedApart = map[string]bool{"Model": true, "Theme": true, "Notify": true, "SettingsScope": true, "Verbosity": true, "User": true, "Paths": true, "ContextUsage": true, "Suggestions": true, "HighlightCode": true, "PasteChipLines": true, "PasteChipChars": true, "ResumedMessages": true, "CommandsKey": true}
 
 func displayOf(cfg configs.Config) tui.Display {
 	return tui.Display{
@@ -162,6 +162,7 @@ func displayOf(cfg configs.Config) tui.Display {
 		PasteChipLines:  cfg.PasteChipLines,
 		PasteChipChars:  cfg.PasteChipChars,
 		ResumedMessages: cfg.ResumedMessages,
+		CommandsKey:     cfg.CommandsKey,
 	}
 }
 

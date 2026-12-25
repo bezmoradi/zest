@@ -131,7 +131,7 @@ func (m *model) insertImages(found []conversation.Prepared) {
 
 func (m *model) nextImageNumber(text string) int {
 	last := max(m.lastImage, highestNumber(m.pastes), highestLabel(text))
-	for _, d := range slices.Concat(m.drafts, m.cleared) {
+	for _, d := range m.draftsElsewhere() {
 		last = max(last, highestNumber(d.chips), highestLabel(d.text))
 	}
 	for _, q := range m.queued {

@@ -288,6 +288,7 @@ type model struct {
 	cleared       []draft
 	runs          int
 	recalled      string
+	aside         *inputState
 
 	queued      []queuedPrompt
 	pastes      []pastedText
@@ -417,6 +418,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	before := m.input.Value()
 	cmd := tea.Batch(m.update(msg), m.releaseBehind(), m.releaseHeld(), m.goOnIfLifted(), m.wakeAfterTheList(), m.startSave())
+	m.bringBackAside()
 	m.noteEdit(before)
 	m.refreshPlaceholder()
 	m.syncMenu()
