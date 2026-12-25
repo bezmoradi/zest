@@ -224,7 +224,7 @@ scenarios:
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\nscreen:\nzest v[0-9]+\.[0-9]+\.[0-9]+[^\n]*\n! .*\n[^\n]* Opus 5\.6 \(default\) · .*' }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n  zest v[0-9]+\.[0-9]+\.[0-9]+[^\n]*\n! .*\n[^\n]* Opus 5\.6 \(default\) · .*' }
           excludes: { $.stdout_text: ["· root ", "model claude-opus-5-6"] }
 
   - id: scr-005-slash-list
@@ -923,7 +923,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)(?:[^─¤\n][^¤\n]*\n|\n)*[^─¤\n]*¤[^¤\n]*\n(?:[^─¤\n][^¤\n]*\n|\n)*─{46}\n› rz-${run.id}\n─{46}\n [^\n]*\n\n*' }
+          matches: { $.stdout_text: '(?s)(?:[^─¤\n][^¤\n]*\n|\n)*[^─¤\n]*¤[^¤\n]*\n(?:[^─¤\n][^¤\n]*\n|\n)*─{46}\n› rz-${run.id}\n─{46}\n {2,}Opus 5\.6[^\n]*\n\n*' }
       - id: widen-47
         do: zest.run
         with: { command: tmux, args: [resize, "z-${run.id}", "47", "16"] }
@@ -1106,7 +1106,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)(?:[^─¤\n][^¤\n]*\n|\n)*[^─¤\n]*¤[^¤\n]*\n(?:[^─¤\n][^¤\n]*\n|\n)*─{90}\n› rz-${run.id}\n─{90}\n [^\n]*\n\n*' }
+          matches: { $.stdout_text: '(?s)(?:[^─¤\n][^¤\n]*\n|\n)*[^─¤\n]*¤[^¤\n]*\n(?:[^─¤\n][^¤\n]*\n|\n)*─{90}\n› rz-${run.id}\n─{90}\n  [^\s─][^\n]*\n\n*' }
       - id: cursor
         do: zest.run
         with: { command: tmux-screen, args: ["z-${run.id}"] }
@@ -1158,7 +1158,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)\n*─{70}\n› Describe a task or hit / for commands\n─{70}\n [^\n]*\n\n*' }
+          matches: { $.stdout_text: '(?s)\n*─{70}\n› Describe a task or hit / for commands\n─{70}\n  [^\s─][^\n]*\n\n*' }
           excludes: { $.stdout_text: ["¤", "zest v"] }
       - id: request
         do: anthropic.received
@@ -1601,7 +1601,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) 1[0-9]s · Ctrl\+C to stop\n  queued: Queued for ${run.id}\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) 1[0-9]s · Ctrl\+C to stop\n  queued: Queued for ${run.id}\n.*' }
       - id: handed-off
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -1615,7 +1615,7 @@ scenarios:
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) (?:[1-5][0-9]s|[0-9]+m [0-5][0-9]s) · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) (?:[1-5][0-9]s|[0-9]+m [0-5][0-9]s) · Ctrl\+C to stop\n.*' }
       - id: second-done
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -1639,7 +1639,7 @@ scenarios:
         eventually: { within: 5s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) [0-2]s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) [0-2]s · Ctrl\+C to stop\n.*' }
       - id: fresh-done
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -1707,7 +1707,7 @@ scenarios:
         consistently: { for: 2s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) [0-9]+s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) [0-9]+s · Ctrl\+C to stop\n.*' }
           excludes: { $.stdout_text: ["▰", "▱"] }
       - id: frame-1
         do: zest.run
@@ -1715,42 +1715,42 @@ scenarios:
         eventually: { within: 5s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n•·· [0-9]+s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  •·· [0-9]+s · Ctrl\+C to stop\n.*' }
       - id: frame-2
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 5s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n••· [0-9]+s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  ••· [0-9]+s · Ctrl\+C to stop\n.*' }
       - id: frame-3
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 5s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n••• [0-9]+s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  ••• [0-9]+s · Ctrl\+C to stop\n.*' }
       - id: frame-4
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 5s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n·•• [0-9]+s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  ·•• [0-9]+s · Ctrl\+C to stop\n.*' }
       - id: frame-5
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 5s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n··• [0-9]+s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  ··• [0-9]+s · Ctrl\+C to stop\n.*' }
       - id: frame-6
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 5s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n··· [0-9]+s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  ··· [0-9]+s · Ctrl\+C to stop\n.*' }
       - id: answered
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -2198,9 +2198,9 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "too narrow" }
+          contains: { $.stdout_text: "\n  too narrow: …\n" }
           excludes: { $.stdout_text: ["Describe a task", "for commands"] }
-          matches: { $.stdout_text: '(?s).*\nscreen:\n\n*too narrow: w[a-z]*…\n\n*' }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n\n*  too narrow: …\n\n*' }
       - id: wide
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "100", "40"] }
@@ -2603,49 +2603,49 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) 0s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) 0s · Ctrl\+C to stop\n.*' }
       - id: nine
         do: zest.run
         with: { command: tmux-screen, args: ["e-${run.id}"] }
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) 9s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) 9s · Ctrl\+C to stop\n.*' }
       - id: ten
         do: zest.run
         with: { command: tmux-screen, args: ["e-${run.id}"] }
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) 10s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) 10s · Ctrl\+C to stop\n.*' }
       - id: fifty-nine
         do: zest.run
         with: { command: tmux-screen, args: ["e-${run.id}"] }
         eventually: { within: 55s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) 59s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) 59s · Ctrl\+C to stop\n.*' }
       - id: minute
         do: zest.run
         with: { command: tmux-screen, args: ["e-${run.id}"] }
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) 1m 00s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) 1m 00s · Ctrl\+C to stop\n.*' }
       - id: minute-nine
         do: zest.run
         with: { command: tmux-screen, args: ["e-${run.id}"] }
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) 1m 09s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) 1m 09s · Ctrl\+C to stop\n.*' }
       - id: minute-ten
         do: zest.run
         with: { command: tmux-screen, args: ["e-${run.id}"] }
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) 1m 10s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) 1m 10s · Ctrl\+C to stop\n.*' }
       - id: answered
         do: zest.run
         with: { command: tmux-screen, args: ["e-${run.id}"] }
@@ -2780,14 +2780,14 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "too narrow: w" }
+          contains: { $.stdout_text: "\n  too narrow:…\n" }
       - id: still-narrow
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         consistently: { for: 1500ms, every: 250ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "too narrow: w" }
+          contains: { $.stdout_text: "\n  too narrow:…\n" }
           excludes: { $.stdout_text: ["xq7", "Describe a task"] }
       - id: wide
         do: zest.run
@@ -3166,7 +3166,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", " read-only · autopilot off "] }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\n  read-only · autopilot off "] }
       - id: plain
         do: zest.run
         with: { command: tmux-colors, args: ["m-${run.id}"] }
@@ -3230,7 +3230,7 @@ scenarios:
         eventually: { within: 5s, every: 100ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) stopping\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  (?:•··|••·|•••|·••|··•|···) stopping\n.*' }
       - id: stopped
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }

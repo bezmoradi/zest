@@ -55,7 +55,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n  autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
       - id: switch-on
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", BTab] }
@@ -66,7 +66,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n  autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
       - id: prompt
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "Chain two for ${run.id}"] }
@@ -131,7 +131,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n  autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
 
   - id: ap-08-print-runs-routine-git
     name: under --autopilot everyday git work runs without asking, git add, a commit whose message comes from $(cat <<'EOF' … EOF) with a quoted delimiter, git switch -c, git checkout -b, git stash, git fetch and git pull, since the quoted here-document runs nothing and its text is known, and the commit gets that text as its message

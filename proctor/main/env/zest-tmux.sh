@@ -57,7 +57,7 @@ busy() {
 		return
 		;;
 	esac
-	if printf '%s\n' "$2" | grep -qE '^(•··|••·|•••|·••|··•|···) |/undo is (working|stopping)|/undo: [0-9]+ of [0-9]+;|/fork is undoing'; then
+	if printf '%s\n' "$2" | grep -qE '^  (•··|••·|•••|·••|··•|···) |/undo is (working|stopping)|/undo: [0-9]+ of [0-9]+;|/fork is undoing'; then
 		echo yes
 	else
 		echo no

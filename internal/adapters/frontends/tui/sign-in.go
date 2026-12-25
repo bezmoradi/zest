@@ -190,20 +190,20 @@ func (r *signInRun) lines(th theme, width int) []string {
 	if r.address == "" || r.ending {
 		return nil
 	}
-	lines := wrapSpans([]span{{strings.Replace(signInOpen, "%s", r.clean.Reveal(r.service), 1), th.plain}}, width)
+	lines := inMargin([]span{{strings.Replace(signInOpen, "%s", r.clean.Reveal(r.service), 1), th.plain}}, width)
 	lines = append(lines, r.addressRows(th, width)...)
 	if r.code != nil {
-		lines = append(lines, wrapSpans([]span{{signInPaste, th.plain}}, width)...)
+		lines = append(lines, inMargin([]span{{signInPaste, th.plain}}, width)...)
 		lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+r.code.view(width-2, th.plain.Reverse(true)))
 	}
 	for _, note := range r.notes {
-		lines = append(lines, wrapSpans([]span{{note, th.warning}}, width)...)
+		lines = append(lines, inMargin([]span{{note, th.warning}}, width)...)
 	}
 	keys := signInKeys
 	if r.copied {
 		keys = signInCopied
 	}
-	return append(lines, wrapSpans([]span{{keys, th.muted}}, width)...)
+	return append(lines, inMargin([]span{{keys, th.muted}}, width)...)
 }
 
 func (r *signInRun) addressRows(th theme, width int) []string {
@@ -211,8 +211,8 @@ func (r *signInRun) addressRows(th theme, width int) []string {
 	style := th.accentRegular.Hyperlink(rest, linkID(rest))
 	var rows []string
 	for len(rest) > 0 {
-		cut := min(width, len(rest))
-		rows = append(rows, style.Render(rest[:cut]))
+		cut := min(max(width-len(sideMargin), 1), len(rest))
+		rows = append(rows, sideMargin+style.Render(rest[:cut]))
 		rest = rest[cut:]
 	}
 	return rows

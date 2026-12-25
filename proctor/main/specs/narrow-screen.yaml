@@ -107,7 +107,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\nModel · ↑↓ to move · Enter to choose ·\nEsc to close\n  Claude Fable 5.2    The most capable\n  Claude Haiku 5.5    The fastest and\n                      cheapest\n  Claude Opus 5.5     The Opus before\n                      5.6\n› Claude Opus 5.6     Very capable\n  Claude Sonnet 5.5   The Sonnet before\n                      5.6\n  Claude Sonnet 5.6   Balanced\n"
+              - "\n  Model · ↑↓ to move · Enter to choose ·\n  Esc to close\n  Claude Fable 5.2    The most capable\n  Claude Haiku 5.5    The fastest and\n                      cheapest\n  Claude Opus 5.5     The Opus before\n                      5.6\n› Claude Opus 5.6     Very capable\n  Claude Sonnet 5.5   The Sonnet before\n                      5.6\n  Claude Sonnet 5.6   Balanced\n"
           excludes: { $.stdout_text: ["per million"] }
       - id: close
         do: zest.run
@@ -436,7 +436,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\nEdit rules · ↑↓ to move · Enter to choose · Esc to close\n› Add a rule\nEnter on an entry removes it after asking; saved in the config file, then\nreloaded as /reload does\n"
+              - "\n  Edit rules · ↑↓ to move · Enter to choose · Esc to close\n› Add a rule\n  Enter on an entry removes it after asking; saved in the config file, then\n  reloaded as /reload does\n"
       - id: add
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
@@ -449,7 +449,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\nAdd a rule\nA command, such as npm test, or npm * for every npm command · Enter to go on ·\nEsc to go back\n›"
+              - "\n  Add a rule\n  A command, such as npm test, or npm * for every npm command · Enter to go on ·\n  Esc to go back\n›"
 
   - id: nw-07-model-lists-stack-below-70-columns
     name: on a 36-column window the /model picker and the welcome screen's model list put each model's description on a row of its own under its name
@@ -617,7 +617,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Shell up ${run.id}\..*─{80}\n autopilot on {2,}Opus 5\.6 · [^\n]+ · 1 shell · \$[0-9]\.[0-9]{2}\n.*|.*Shell up ${run.id}\..*─{80}\n autopilot on {2,}Opus 5\.6 · [^\n]+ · 1 shell · \$[0-9]\.[0-9]{2}\n.*' }
+          matches: { $.stdout_text: '(?s).*Shell up ${run.id}\..*─{80}\n  autopilot on {2,}Opus 5\.6 · [^\n]+ · 1 shell · \$[0-9]\.[0-9]{2}\n.*|.*Shell up ${run.id}\..*─{80}\n  autopilot on {2,}Opus 5\.6 · [^\n]+ · 1 shell · \$[0-9]\.[0-9]{2}\n.*' }
       - id: to-46
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "46", "20"] }
@@ -628,7 +628,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{46}\n[^\n]*\n─{46}\n autopilot on {2,}Opus 5\.6 · 1 shell · \$[0-9]\.[0-9]{2}\n\n*' }
+          matches: { $.stdout_text: '(?s).*\n─{46}\n[^\n]*\n─{46}\n  autopilot on {2,}Opus 5\.6 · 1 shell · \$[0-9]\.[0-9]{2}\n\n*' }
       - id: to-40
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "40", "20"] }
@@ -639,7 +639,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{40}\n[^\n]*\n─{40}\n autopilot on {2,}Opus 5\.6 · \$[0-9]\.[0-9]{2}\n\n*' }
+          matches: { $.stdout_text: '(?s).*\n─{40}\n[^\n]*\n─{40}\n  autopilot on {2,}Opus 5\.6 · \$[0-9]\.[0-9]{2}\n\n*' }
       - id: to-34
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "34", "20"] }
@@ -650,18 +650,18 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{34}\n[^\n]*\n─{34}\n autopilot on {2,}Opus 5\.6 · \$[0-9]\.[0-9]{2}\n\n*' }
-      - id: to-24
+          matches: { $.stdout_text: '(?s).*\n─{34}\n[^\n]*\n─{34}\n  autopilot on {2,}Opus 5\.6 · \$[0-9]\.[0-9]{2}\n\n*' }
+      - id: to-26
         do: zest.run
-        with: { command: tmux, args: [resize, "s-${run.id}", "24", "20"] }
+        with: { command: tmux, args: [resize, "s-${run.id}", "26", "20"] }
         expect: { equal: { $.exit_code: 0 } }
-      - id: at-24
+      - id: at-26
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{24}\n[^\n]*\n─{24}\n autopilot on {2,}Opus 5\.6\n\n*' }
+          matches: { $.stdout_text: '(?s).*\n─{26}\n[^\n]*\n─{26}\n  autopilot on {2,}Opus 5\.6\n\n*' }
       - id: to-20
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "20", "20"] }
@@ -672,7 +672,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n─{20}\n[^\n]*\n─{20}\n autopilot on\n\n*' }
+          matches: { $.stdout_text: '(?s).*\n─{20}\n[^\n]*\n─{20}\n  autopilot on\n\n*' }
       - id: sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1052,7 +1052,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n[•·]{3} [0-9]+s · Ctrl\+C to\n    stop\n─{22}\n› Describe a task\n─{22}\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  [•·]{3} [0-9]+s · Ctrl\+C to\n      stop\n─{22}\n› Describe a task\n─{22}\n.*' }
       - id: stop
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
@@ -1213,3 +1213,24 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["› Describe a task"] }
+
+  - id: nw-17-long-version-wraps
+    name: in a window of 24 columns the first line of the session, zest and its version, wraps under itself, two columns from the left edge, when the version is longer than the window
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "24", "60"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task\n" }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n  zest[^\n]*\n(?:  [^\s][^\n]*\n)*! .*' }

@@ -2547,7 +2547,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Answered hk36 for ${run.id}." }
-          matches: { $.stdout_text: '(?s).*\n[•·]{3} running the turn_end hook sleep 4 [0-9]+s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  [•·]{3} running the turn_end hook sleep 4 [0-9]+s · Ctrl\+C to stop\n.*' }
       - id: ended
         do: zest.run
         with: { command: tmux-screen, args: ["hk36-${run.id}"] }
@@ -2631,7 +2631,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "Answered hk37 for ${run.id}." }
-          matches: { $.stdout_text: '(?s).*\n[•·]{3} running the turn_end hook sh -c ''sleep 8''\n    hk37-${run.id} [0-9]+s · Ctrl\+C to stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  [•·]{3} running the turn_end hook sh -c ''sleep 8''\n      hk37-${run.id} [0-9]+s · Ctrl\+C to stop\n.*' }
       - id: ended
         do: zest.run
         with: { command: tmux-screen, args: ["hk37-${run.id}"] }
@@ -2715,7 +2715,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["busy=yes\n", "Answered hk38 for ${run.id}."] }
-          matches: { $.stdout_text: '(?s).*\n[•·]{3} running the turn_end hook sh -c ''sleep 8''\n    hk38-${run.id} [0-9]+s ·\s+Ctrl\+C\s+to\s+stop\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  [•·]{3} running the turn_end hook sh -c ''sleep 8''\n      hk38-${run.id} [0-9]+s ·\s+Ctrl\+C\s+to\s+stop\n.*' }
       - id: status
         do: zest.run
         with: { command: tmux, args: [type, "hk38-${run.id}", "/status"] }

@@ -392,7 +392,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Add an extension\nThe path of the .wasm module · Enter to go on · Esc to go back\n›"] }
+          contains: { $.stdout_text: ["Add an extension\n  The path of the .wasm module · Enter to go on · Esc to go back\n›"] }
       - id: key-7
         do: zest.run
         wait: 300ms
@@ -421,7 +421,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\nName\n", "\n› door-tool-exec\n"] }
+          contains: { $.stdout_text: ["\n  Name\n", "\n› door-tool-exec\n"] }
       - id: key-12
         do: zest.run
         wait: 300ms

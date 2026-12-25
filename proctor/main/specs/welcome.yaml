@@ -1256,7 +1256,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n? API key\n" }
-          matches: { $.stdout_text: '(?s)\n*Welcome to Zest\n(?:[^W]|W[^e])*' }
+          matches: { $.stdout_text: '(?s)\n*  Welcome to Zest\n(?:[^W]|W[^e])*' }
   - id: wl-14-resize-keeps-the-welcome
     name: "after the welcome screen of a first run, resizing the window in the session prints what the welcome screen settled again, above the session's version line, with every startup notice below it, such as the one that Zest isn't a sandbox"
     steps:
@@ -1313,7 +1313,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\n  zest ", "› Describe a task or hit / for commands\n"] }
       - id: narrower
         do: zest.run
         with: { command: tmux, args: ["resize", "w14-${run.id}", "70", "40"] }
@@ -1324,7 +1324,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest\n\n✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "\n! Zest isn't a sandbox: commands can reach anything your account can.\n  Review each one, or use zest --isolate\n", "\n! using the API endpoint "] }
+          contains: { $.stdout_text: ["  Welcome to Zest\n\n✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  No spending limit · effort: the model's default · theme: default\n  Change these later with /settings.\n  zest ", "\n! Zest isn't a sandbox: commands can reach anything your account can.\n  Review each one, or use zest --isolate\n", "\n! using the API endpoint "] }
           excludes: { $.stdout_text: "/allowlist-defaults" }
 
   - id: wl-15-steps-leave-no-copy
@@ -1413,7 +1413,7 @@ scenarios:
         consistently: { for: 1s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)\n*Welcome to Zest\n\n✓ Provider Anthropic \(kept\)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5\.6 \(kept\)\n(?:[^W]|W[^e])*' }
+          matches: { $.stdout_text: '(?s)\n*  Welcome to Zest\n\n✓ Provider Anthropic \(kept\)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5\.6 \(kept\)\n(?:[^W]|W[^e])*' }
 
   - id: wl-16-short-window-leaves-no-copy
     name: "in a window as tall as the welcome screen's model step, going back with Esc leaves no copy of the model step in the scrollback"
@@ -1511,7 +1511,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\nscreen:\n\n*too narrow: w[a-z]*…\n\n*' }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n\n*  too narrow: wid…\n\n*' }
       - id: wide
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "60", "20"] }
@@ -1589,4 +1589,4 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  Spending limit $0.50 per run · effort: the model's default · theme: default\n  Change these later with /settings.\nzest ", "› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  Spending limit $0.50 per run · effort: the model's default · theme: default\n  Change these later with /settings.\n  zest ", "› Describe a task or hit / for commands\n"] }

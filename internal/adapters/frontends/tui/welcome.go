@@ -570,7 +570,7 @@ func (w *welcome) View() tea.View {
 
 func (w *welcome) lines() []string {
 	th := w.th
-	lines := []string{spans(span{welcomeTitle, th.strong}), ""}
+	lines := []string{spans(span{sideMargin, th.plain}, span{welcomeTitle, th.strong}), ""}
 	var problem []string
 	if w.problem != "" && w.step != stepDone {
 		problem = problemRows(th, w.problem, w.width)

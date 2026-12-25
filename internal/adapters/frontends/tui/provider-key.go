@@ -321,10 +321,10 @@ func (m *model) providerKeyLines() []string {
 	if saving || e.checking {
 		hint = panelKeyBusy
 	}
-	lines := wrapSpans([]span{{settingOfKind(settingProvider).name, th.strong}, {separator + hint, th.muted}}, m.width)
+	lines := inMargin([]span{{settingOfKind(settingProvider).name, th.strong}, {separator + hint, th.muted}}, m.width)
 	lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+shown)
 	if m.runAsks() {
-		lines = append(lines, wrapSpans([]span{{panelKeyAsked, th.warning}}, m.width)...)
+		lines = append(lines, inMargin([]span{{panelKeyAsked, th.warning}}, m.width)...)
 	}
 	if e.problem != "" {
 		lines = append(lines, problemRows(th, e.problem, m.width)...)

@@ -396,6 +396,10 @@ func keyRows(parts []span, sepStyle lipgloss.Style, width int) []string {
 	return append(rows, wrapSpans(row, width)...)
 }
 
+func inMargin(parts []span, width int) []string {
+	return barred(sideMargin, wrapSpans(parts, width-len(sideMargin)))
+}
+
 func barred(bar string, rows []string) []string {
 	for i, row := range rows {
 		rows[i] = bar + row

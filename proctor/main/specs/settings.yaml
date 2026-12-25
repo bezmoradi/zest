@@ -570,7 +570,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! autopilot is on: most commands and edits run without asking\n", "\n autopilot on (Shift+Tab to turn off)  ", "cursor-row=› Describe a task or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! autopilot is on: most commands and edits run without asking\n", "\n  autopilot on (Shift+Tab to turn off)  ", "cursor-row=› Describe a task or hit / for commands\n"] }
       - id: model-type
         do: zest.run
         with: { command: tmux, args: [type, "st3-${run.id}", /model] }
@@ -2285,7 +2285,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter\nto choose · Esc to go back\n› Continue with ChatGPT\n"] }
+          contains: { $.stdout_text: ["Connect to OpenAI · ↑↓ to move · Enter\n  to choose · Esc to go back\n› Continue with ChatGPT\n"] }
       - id: by-key
         do: zest.run
         wait: 300ms
@@ -2297,7 +2297,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Connect to OpenAI · ↑↓ to move · Enter\nto choose · Esc to go back\n  Continue with ChatGPT\n    Use your Plus or Pro plan; opens the\n    browser\n› Use an API key\n    Pay per use\nanother way to connect takes effect from\nthe next /new\n✗ OpenAI's API key comes only from\n  $ST12_NO_KEY: set it and start Zest\n  again\n" }
+          contains: { $.stdout_text: "Connect to OpenAI · ↑↓ to move · Enter\n  to choose · Esc to go back\n  Continue with ChatGPT\n    Use your Plus or Pro plan; opens the\n    browser\n› Use an API key\n    Pay per use\n  another way to connect takes effect\n  from the next /new\n✗ OpenAI's API key comes only from\n  $ST12_NO_KEY: set it and start Zest\n  again\n" }
       - id: nothing-written
         do: files.read
         with: { root: state, path: "keys/st12-${run.id}/config.toml" }
@@ -2365,7 +2365,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Web search · ↑↓ to move · Enter to choose · Esc to go back", "  off\n› on\n  unset   remove the key from the file, so its default applies\nweb search and page reads change from the next prompt\n"] }
+          contains: { $.stdout_text: ["Web search · ↑↓ to move · Enter to choose · Esc to go back", "  off\n› on\n  unset   remove the key from the file, so its default applies\n  web search and page reads change from the next prompt\n"] }
       - id: pick
         do: zest.run
         with: { command: tmux, args: [keys, "st13-${run.id}", Up, Enter] }
@@ -2979,7 +2979,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\nSpending limit per run in US dollars, 0 for no limit · Enter to save · Esc to go\nback\n›\n" }
+          contains: { $.stdout_text: "\n  Spending limit per run in US dollars, 0 for no limit · Enter to save · Esc to\n  go back\n›\n" }
       - id: negative
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "-5"] }
@@ -2995,7 +2995,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› -5\nagent.max_run_cost_usd · Stop a run that has cost this many US dollars\n✗ agent.max_run_cost_usd must be a number of dollars from 0 (no limit) to 10000,\n  got -5; nothing was written\n" }
+          contains: { $.stdout_text: "\n› -5\n  agent.max_run_cost_usd · Stop a run that has cost this many US dollars\n✗ agent.max_run_cost_usd must be a number of dollars from 0 (no limit) to 10000,\n  got -5; nothing was written\n" }
       - id: hundred
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", BSpace, BSpace] }
@@ -3015,7 +3015,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\nSpending limit $100 per run · ↑↓ and Enter · Esc to go back\n› save as the default for this session and new ones\n" }
+          contains: { $.stdout_text: "\n  Spending limit $100 per run · ↑↓ and Enter · Esc to go back\n› save as the default for this session and new ones\n" }
       - id: hundred-save
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
@@ -3061,7 +3061,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\nSpending limit $2.50 per run · ↑↓ and Enter · Esc to go back\n" }
+          contains: { $.stdout_text: "\n  Spending limit $2.50 per run · ↑↓ and Enter · Esc to go back\n" }
       - id: cents-save
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
@@ -3192,7 +3192,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\nNo spending limit · ↑↓ and Enter · Esc to go back\n› save as the default for this session and new ones\n" }
+          contains: { $.stdout_text: "\n  No spending limit · ↑↓ and Enter · Esc to go back\n› save as the default for this session and new ones\n" }
       - id: save
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
@@ -4203,7 +4203,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Anthropic\n  Google Gemini       no API key\n  Grok (xAI)          no API key\n  Ollama              needs no key\n  OpenAI              no API key\n  OpenRouter          no API key\n  Vercel AI Gateway   no API key\na new provider takes effect from the next /new\n"] }
+          contains: { $.stdout_text: ["› Anthropic\n  Google Gemini       no API key\n  Grok (xAI)          no API key\n  Ollama              needs no key\n  OpenAI              no API key\n  OpenRouter          no API key\n  Vercel AI Gateway   no API key\n  a new provider takes effect from the next /new\n"] }
       - id: pick
         do: zest.run
         wait: 300ms
@@ -4451,7 +4451,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Provider · Paste your Anthropic API key\nand press Enter · Esc to go back\n›"] }
+          contains: { $.stdout_text: ["\n  Provider · Paste your Anthropic API\n  key and press Enter · Esc to go back\n›"] }
       - id: paste-key
         do: zest.run
         wait: 300ms
@@ -5806,7 +5806,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Command timeout · now 2 minutes\nIn seconds · Enter to save, an empty value removes the key so its default applies · Esc to\ngo back\n› 120", "shell.timeout_seconds · Stop a command that runs longer than this\n"] }
+          contains: { $.stdout_text: ["Command timeout · now 2 minutes\n  In seconds · Enter to save, an empty value removes the key so its default applies · Esc\n  to go back\n› 120", "shell.timeout_seconds · Stop a command that runs longer than this\n"] }
       - id: clear
         do: zest.run
         wait: 300ms
@@ -5959,7 +5959,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter · ↑↓ to move ·\nEnter to change · Esc to close\n  Model and provider\n  › API address "] }
+          contains: { $.stdout_text: ["  Settings · type to filter · ↑↓ to move\n  · Enter to change · Esc to close\n  Model and provider\n  › API address "] }
       - id: down
         do: zest.run
         wait: 300ms

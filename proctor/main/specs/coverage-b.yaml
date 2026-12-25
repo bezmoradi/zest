@@ -697,7 +697,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\n    20[0-9-]+ [0-9:]+ UTC\n    Opus 5\.6\n    Two prompt\n  [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\n    20[0-9-]+ [0-9:]+ UTC\n    Opus 5\.6\n    One prompt\nsessions started in .*' }
+          matches: { $.stdout_text: '(?s).*\n› [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\n    20[0-9-]+ [0-9:]+ UTC\n    Opus 5\.6\n    Two prompt\n  [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\n    20[0-9-]+ [0-9:]+ UTC\n    Opus 5\.6\n    One prompt\n  sessions started in .*' }
       - id: press-down
         do: zest.run
         wait: 300ms
@@ -2030,7 +2030,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\nTheme · ↑↓ to move · Enter to choose ·\nEsc to close\n  broken          can't be used: it\n                  isn't valid JSON: it\n                  ends too early\n  calm            built-in, dark and\n                  light\n› default         built-in, dark and\n                  light\n  high-contrast   built-in, dark and\n                  light\n"] }
+          contains: { $.stdout_text: ["\n  Theme · ↑↓ to move · Enter to choose ·\n  Esc to close\n  broken          can't be used: it\n                  isn't valid JSON: it\n                  ends too early\n  calm            built-in, dark and\n                  light\n› default         built-in, dark and\n                  light\n  high-contrast   built-in, dark and\n                  light\n"] }
       - id: press-up-enter
         do: zest.run
         wait: 300ms
@@ -2061,7 +2061,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\nSettings · type to filter · ↑↓ to move ·\nEnter to change · Esc to close\n\n  Model and provider\n  › API address           http", "\n    API key source        key file, els…\n", "\n  Working\n    Autopilot             off\n"] }
+          contains: { $.stdout_text: ["\n  Settings · type to filter · ↑↓ to move\n  · Enter to change · Esc to close\n\n  Model and provider\n  › API address           http", "\n    API key source        key file, els…\n", "\n  Working\n    Autopilot             off\n"] }
       - id: press-escape
         do: zest.run
         wait: 300ms
@@ -2092,7 +2092,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\nEdit hooks · ↑↓ to move · Enter to\nchoose · Esc to close\n› Add a hook\n"] }
+          contains: { $.stdout_text: ["\n  Edit hooks · ↑↓ to move · Enter to\n  choose · Esc to close\n› Add a hook\n"] }
       - id: press-escape-2
         do: zest.run
         wait: 300ms
@@ -2123,7 +2123,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\nEdit rules · ↑↓ to move · Enter to\nchoose · Esc to close\n› Add a rule\n"] }
+          contains: { $.stdout_text: ["\n  Edit rules · ↑↓ to move · Enter to\n  choose · Esc to close\n› Add a rule\n"] }
       - id: press-escape-3
         do: zest.run
         wait: 300ms
@@ -2154,7 +2154,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\nExtensions · ↑↓ to move · Enter to\nchoose · Esc to close\n› Add an extension\n"] }
+          contains: { $.stdout_text: ["\n  Extensions · ↑↓ to move · Enter to\n  choose · Esc to close\n› Add an extension\n"] }
 
   - id: tb-21-instructions-changed-in-mid-session
     name: "an AGENTS.md changed while a session is open reaches the model from the next /new, not before"
@@ -2811,7 +2811,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["                 './scripts/guard-with-a\n                 -long-name.sh --strict\n                 --explain' · timeout 60\n                 s · tools bash, edit\n", "\nEdit hooks · ↑↓ to move · Enter to\nchoose · Esc to close\n› Add a hook\n"] }
+          contains: { $.stdout_text: ["                 './scripts/guard-with-a\n                 -long-name.sh --strict\n                 --explain' · timeout 60\n                 s · tools bash, edit\n", "\n  Edit hooks · ↑↓ to move · Enter to\n  choose · Esc to close\n› Add a hook\n"] }
 
   - id: tb-27-receiver-that-stalls
     name: "a telemetry receiver that takes the connection and never answers holds the end of a run for a few seconds at most: the answer is printed, the exit code is 0 and one line says so"

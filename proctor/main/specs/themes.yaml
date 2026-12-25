@@ -498,7 +498,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\nTheme · ↑↓ to move · Enter to choose · Esc to close\n  calm            built-in, dark and light\n  cut             can't be used: it isn't valid JSON: it ends too early\n› default         built-in, dark and light\n  high-contrast   built-in, dark and light\n  Upper           can't be used: its file name isn't a theme name, which is 1 to\n                  64 lowercase letters, digits and hyphens, starting with a\n                  letter or digit, followed by .json\n  unset           remove the key from the file, so its default applies\ntheme files go in "
+              - "\n  Theme · ↑↓ to move · Enter to choose · Esc to close\n  calm            built-in, dark and light\n  cut             can't be used: it isn't valid JSON: it ends too early\n› default         built-in, dark and light\n  high-contrast   built-in, dark and light\n  Upper           can't be used: its file name isn't a theme name, which is 1 to\n                  64 lowercase letters, digits and hyphens, starting with a\n                  letter or digit, followed by .json\n  unset           remove the key from the file, so its default applies\n  theme files go in "
           excludes: { $.stdout_text: ["unknown key", "to…", "a…"] }
       - id: close
         do: zest.run
