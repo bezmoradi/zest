@@ -3728,7 +3728,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Touched twice for ${run.id}.", "allowed [\"touch\","] }
+          contains: { $.stdout_text: ["Touched twice for ${run.id}.", "allowed touch ak38-${run.id}"] }
           excludes: { $.stdout_text: ["Run this command"] }
       - id: ran
         do: files.read
