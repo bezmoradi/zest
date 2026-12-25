@@ -62,6 +62,7 @@ type bgShell struct {
 	end     string
 	exit    domain.ShellExit
 	stopped string
+	left    error
 }
 
 func NewBackground(runner *Runner, onPanic func()) *Background {
@@ -151,12 +152,17 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell, out *outputPipe) {
 		left, stopErr = outlives(s.pgid)
 	}
 	var leftovers map[int]string
+	var stillLeft error
 	if left {
 		var nameErr error
 		leftovers, nameErr = groupMembers(s.pgid)
-		stopErr = errors.Join(nameErr, b.runner.stopGroup(s.pgid, &s.termAt))
+		cause := b.runner.stopGroup(s.pgid, &s.termAt)
+		if cause != nil {
+			stillLeft, leftovers = leftRunning("what "+s.id+" started", s.pgid, cause), nil
+		}
+		stopErr = nameErr
 	}
-	s.empty.Store(!left || stopErr == nil)
+	s.empty.Store(!left || stillLeft == nil)
 	adopted, finishErr := b.runner.finished(s.pgid)
 	end := "ended"
 	var exit domain.ShellExit
@@ -180,7 +186,10 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell, out *outputPipe) {
 	if s.stopped != "" {
 		end = s.stopped
 	}
-	s.end, s.exit = end, exit
+	if stillLeft != nil {
+		end += ", but " + stillLeft.Error()
+	}
+	s.end, s.exit, s.left = end, exit, stillLeft
 	s.dropReadOutput()
 	s.mu.Unlock()
 	if s.ended != nil {
@@ -323,7 +332,7 @@ func (b *Background) stop(s *bgShell, why string) (domain.ShellOutput, error) {
 	}
 	s.mu.Unlock()
 	if !running {
-		return s.read(), nil
+		return s.read(), s.leftover()
 	}
 	var err error
 	if !s.empty.Load() {
@@ -331,14 +340,31 @@ func (b *Background) stop(s *bgShell, why string) (domain.ShellOutput, error) {
 	}
 	if err == nil {
 		<-s.done
-		return s.read(), nil
+		return s.read(), s.leftover()
 	}
 	select {
 	case <-s.done:
+		if left := s.leftover(); left != nil {
+			return s.read(), left
+		}
 		return s.read(), fmt.Errorf("stopping %s (process group %d): %w", s.id, s.pgid, err)
 	case <-time.After(stuckWait):
 	}
 	return s.read(), s.leftRunning(err)
+}
+
+func (s *bgShell) leftover() error {
+	s.mu.Lock()
+	left := s.left
+	s.mu.Unlock()
+	if left == nil {
+		return nil
+	}
+	alive, err := procgroup.Alive(s.pgid)
+	if err == nil && !alive {
+		return nil
+	}
+	return errors.Join(left, err)
 }
 
 func (s *bgShell) leftRunning(cause error) error {

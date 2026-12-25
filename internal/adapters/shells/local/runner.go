@@ -376,8 +376,11 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	if left && termAt.Load() == 0 {
 		left, leftErr = outlives(pgid)
 	}
+	stopped := left
 	if left {
-		leftErr = r.stopGroup(pgid, &termAt)
+		if leftErr = r.stopGroup(pgid, &termAt); leftErr != nil {
+			stopped, leftErr = false, leftRunning("what the command started", pgid, leftErr)
+		}
 	}
 	adopted, finishErr := r.finished(pgid)
 	cleanupErr := errors.Join(leftErr, finishErr)
@@ -412,7 +415,7 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 			result.TimedOut = true
 		}
 	}
-	result.StoppedLeftovers = (left || len(adopted) > 0) && !cancelled.Load()
+	result.StoppedLeftovers = (stopped || len(adopted) > 0) && !cancelled.Load()
 	if plan.marker != "" {
 		if err := domain.StartFailure(result, plan.marker); err != nil {
 			return domain.RunResult{}, errors.Join(err, cleanupErr)

@@ -588,12 +588,12 @@ Proctor can't make the cleanup after a command fail: that needs a leftover proce
 Proctor has no program that Zest may not signal, which takes one that runs as another user, such as `sudo`'s.
 
 - Steps: on Linux or macOS, with passwordless `sudo` for `sleep`, in a scratch project, run `zest` with the model simulator answering a `bash` call with `command: "sudo -n sleep 120"` and `background: true`, then a `shell_stop` call for `bg1`, then a text reply, and answer `y` at the prompt. Then type `/shells`, and quit.
-- Expected: `shell_stop` fails within about 6 seconds with `bg1 still runs, since Zest couldn't stop its process group N (…)`, which names what is left and how to end it; `/shells` still lists `bg1` as running; and Zest quits within about 6 seconds and says the same on stderr, while `sleep 120` still runs.
+- Expected: `shell_stop` fails within about 6 seconds with `bg1 still runs, since Zest couldn't stop its process group N (…)`, which names what is left and how to end it; `/shells` still lists `bg1` as running; and Zest quits within about 6 seconds and says the same on stderr, while `sleep 120` still runs. Do it again with `sudo -n sleep 120; echo done`: `shell_stop` fails with `what bg1 started still runs, since Zest couldn't stop its process group N (…)`, also when it is called a second time; `/shells` lists `bg1` as `stopped by shell_stop, but what bg1 started still runs`; and the session's end says so too. End the `sleep` with the command it names, and a further `shell_stop` succeeds.
 
 ### HC-451: A command that Zest can't kill doesn't hold it up past its time limit
 
 - Steps: as HC-450, with `shell.timeout_seconds = 5` in the config file and a `bash` call with `command: "sudo -n sleep 40"` without `background`, then a text reply. Do it again and press Ctrl+C while the command runs.
-- Expected: about 6 seconds after the limit the run goes on, and the result the model gets says `exit code: none, it still runs`, `timed out after 5 s, but Zest couldn't stop the command` and how to end it; after Ctrl+C the same with `cancelled: the run was cancelled, but Zest couldn't stop the command`.
+- Expected: about 6 seconds after the limit the run goes on, and the result the model gets says `exit code: none, it still runs`, `timed out after 5 s, but Zest couldn't stop the command` and how to end it; after Ctrl+C the same with `cancelled: the run was cancelled, but Zest couldn't stop the command`. With `sudo -n sleep 40; echo done` the result says `timed out: the command was stopped after 5 s` and `what the command started still runs`, names `sleep` or `sudo` and says how to end it. With `sudo -n sleep 40 & echo hi` it says the same without `so Zest stopped it`, and the next command's result says nothing about it.
 
 ### HC-248: A force quit doesn't signal a background shell that has already ended
 
