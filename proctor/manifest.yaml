@@ -225,6 +225,8 @@ specifications:
     path: specs/acp.yaml
   - id: input-screen
     path: specs/input-screen.yaml
+  - id: input-text
+    path: specs/input-text.yaml
   - id: no-limits
     path: specs/no-limits.yaml
   - id: review
