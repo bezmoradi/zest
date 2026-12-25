@@ -6262,6 +6262,30 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✗ update check maybe isn't on the list; choose on or off\n", "cursor-row=› Ask Zest to do something\n"] }
+      - id: key-source
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r5n07-${run.id}", "/api-key-source nope"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-source-typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n07-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /api-key-source nope\n"] }
+      - id: key-source-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r5n07-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: key-source-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["r5n07-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✗ API key source nope isn't on the list; choose file, env or keychain\n", "cursor-row=› Ask Zest to do something\n"] }
       - id: unset
         do: zest.run
         wait: 300ms

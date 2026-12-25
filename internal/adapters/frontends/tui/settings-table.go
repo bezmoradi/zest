@@ -94,6 +94,17 @@ func (s setting) typed() string {
 	return strings.ToLower(strings.ReplaceAll(s.name, " ", "-"))
 }
 
+func (s setting) inSentence() string {
+	first, rest, spaced := strings.Cut(s.name, " ")
+	if first == strings.ToUpper(first) {
+		return s.name
+	}
+	if !spaced {
+		return strings.ToLower(first)
+	}
+	return strings.ToLower(first) + " " + rest
+}
+
 func (s setting) keyFor(provider string) string {
 	if rest, ok := strings.CutPrefix(s.key, currentProvider); ok {
 		return "provider." + provider + "." + rest

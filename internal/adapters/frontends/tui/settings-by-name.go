@@ -2,7 +2,6 @@ package tui
 
 import (
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -78,7 +77,7 @@ func (m *model) settingCommand(s setting, args []string, value string) tea.Cmd {
 
 func (m *model) keyCommand(s setting, value string) tea.Cmd {
 	if words := m.settingWords(s); len(words) > 0 {
-		if !m.listed(words, value, strings.ToLower(s.name)) {
+		if !m.listed(words, value, s.inSentence()) {
 			return nil
 		}
 		value = m.cfg.Settings.KeyChoices(s.keyFor(m.cfg.Provider))[pickOf(words, value)]
@@ -119,7 +118,7 @@ func (m *model) limitCommand(dollars string) {
 }
 
 func (m *model) switchCommand(s setting, value string) {
-	if !m.listed(m.settingWords(s), value, strings.ToLower(s.name)) {
+	if !m.listed(m.settingWords(s), value, s.inSentence()) {
 		return
 	}
 	var err error
