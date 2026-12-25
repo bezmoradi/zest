@@ -121,7 +121,7 @@ check_suites() {
 golangci() {
 	run_as=$1 module=$2
 	echo "golangci-lint: $module, $run_as"
-	(cd "$module" && GOWORK=off go run -exec "env $run_as" "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$golangci_version" run --config "$root/.golangci.yml" ./...) || missed="$missed
+	(cd "$module" && GOWORK=off go run -exec "env $run_as" "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$golangci_version" run --allow-parallel-runners --config "$root/.golangci.yml" ./...) || missed="$missed
   $module, $run_as"
 }
 
