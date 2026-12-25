@@ -2061,7 +2061,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\nSettings · type to filter · ↑↓ to move ·\nEnter to change · Esc to close\n\n  Model and provider\n  › API address           http", "\n    API key source        the key file,…\n", "\n  Working\n    Autopilot             off\n"] }
+          contains: { $.stdout_text: ["\nSettings · type to filter · ↑↓ to move ·\nEnter to change · Esc to close\n\n  Model and provider\n  › API address           http", "\n    API key source        key file, els…\n", "\n  Working\n    Autopilot             off\n"] }
       - id: press-escape
         do: zest.run
         wait: 300ms

@@ -116,7 +116,7 @@ func (m *model) useAutopilot(on bool) error {
 		return err
 	}
 	if on && !before {
-		m.commitWarning(permission.AutopilotOnNotice)
+		m.commitNotice(permission.AutopilotOnNotice)
 	}
 	return nil
 }

@@ -80,6 +80,9 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A session that starts with autopilot on says so in one line, `autopilot is on (config file): most commands and edits run without asking`, instead of a paragraph; so do `--print` and an editor.
 - The empty input says `Ask Zest to do something or hit / for commands`, and the line under it no longer repeats `/ for commands`, which leaves it more room.
 - The line under the input shows an effort you chose in parentheses after the model, such as `Opus 5.6 (max)`, instead of after a dot.
+- Under OpenAI, `/model`, `/settings` and the welcome screen also offer GPT-6.1 Terra and GPT-6 Luna, which is meant for small tasks and costs a twentieth of GPT-6.2 Sol ([openai.md](docs/reference/openai.md#models-and-prices)).
+- The `@` list also finds folders, and paths that hold the letters you typed with others between them, so `@gopp` finds `gopamin/proctor/`; Tab on a folder goes on inside it.
+- Turning autopilot on in a session says it in one line, `autopilot is on: most commands and edits run without asking`, as the start of a session does.
 - `/help` names Option+Return, the Mac's Alt+Enter, for queueing a prompt.
 - On a narrow window the line under the input no longer shows a cut piece of the folder, such as `…jects`: it leaves out leading folders, and the whole folder when its last name doesn't fit.
 - The `/` list has the headings `Commands` and `Skills`, with an empty line between them, and a skill's description no longer starts with `Skill:`. It is shortened to what the skill does, so that it fits its row; `/skills` shows the whole text.

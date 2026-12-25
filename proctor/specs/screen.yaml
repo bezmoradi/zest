@@ -2890,7 +2890,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "cursor-row=› /model [gpt-6.2-sol|gpt-6.3-astra]\n" }
+          contains: { $.stdout_text: "cursor-row=› /model [gpt-6-luna|gpt-6.1-terra|gpt-6.2-sol|gpt-6.3-astra]\n" }
           excludes: { $.stdout_text: [claude-, "[<id>]"] }
       - id: slash-clear
         do: zest.run
@@ -2910,7 +2910,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "✗ usage: /model [gpt-6.2-sol|gpt-6.3-astra], with at most one model ID\n" }
+          contains: { $.stdout_text: "✗ usage: /model [gpt-6-luna|gpt-6.1-terra|gpt-6.2-sol|gpt-6.3-astra], with at most one model ID\n" }
       - id: effort-typed
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/effort one two"] }

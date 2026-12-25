@@ -570,7 +570,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["autopilot: on. Commands and edits now run without asking", "\n autopilot on (Shift+Tab to turn off)  ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+          contains: { $.stdout_text: ["! autopilot is on: most commands and edits run without asking\n", "\n autopilot on (Shift+Tab to turn off)  ", "cursor-row=› Ask Zest to do something or hit / for commands\n"] }
       - id: model-type
         do: zest.run
         with: { command: tmux, args: [type, "st3-${run.id}", /model] }
@@ -1719,7 +1719,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter", "    Model                     Claude Sonnet 5.5\n    Provider                  Anthropic\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "    Model                     Claude Sonnet 5.5          The model Zest uses for this session and new ones.\n    Provider                  Anthropic                  Whose models Zest uses.\n"] }
       - id: list-open
         do: zest.run
         wait: 300ms
@@ -1777,7 +1777,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ provider OpenAI from the next /new, and saved for new sessions; model.id is removed, so OpenAI's default model is used\n", "  › Provider                  OpenAI, from the next /new\n"] }
+          contains: { $.stdout_text: ["✓ provider OpenAI from the next /new, and saved for new sessions; model.id is removed, so OpenAI's default model is used\n", "  › Provider                  OpenAI, from the next /n…  Whose models Zest uses.\n"] }
           excludes: { $.stdout_text: "· ↑↓ and Enter ·" }
       - id: saved
         do: files.read
@@ -1942,7 +1942,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter", "    Provider                  Anthropic\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "    Provider                  Anthropic                  Whose models Zest uses.\n"] }
       - id: list-open
         do: zest.run
         wait: 300ms
@@ -2054,7 +2054,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter", "    Provider                  Anthropic\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "    Provider                  Anthropic                  Whose models Zest uses.\n"] }
       - id: list-open
         do: zest.run
         wait: 300ms
@@ -2169,7 +2169,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter", "    Provider                  OpenAI, from the next /new\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "    Provider                  OpenAI, from the next /n…  Whose models Zest uses.\n"] }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "st11-${run.id}", Escape] }
@@ -2548,7 +2548,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter", "    Effort                    The model's default\n", "    Model                     GPT-6.2 Sol\n    Provider                  OpenAI\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "    Effort                    The model's default        How much work the model puts into each answer.\n", "    Model                     GPT-6.2 Sol                The model Zest uses for this session and new ones.\n    Provider                  OpenAI                     Whose models Zest uses.\n"] }
       - id: left-on-top
         do: zest.run
         wait: 300ms
@@ -2560,7 +2560,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["    API key variable          ANTHROPIC_API_KEY\n  › Effort                    The model's default\n", "Enter to change · Esc to close\n"] }
+          contains: { $.stdout_text: ["    API key variable          ANTHROPIC_API_KEY          The environment variable that can hold the API key.\n  › Effort                    The model's default        How much work the model puts into each answer.\n", "Enter to change · Esc to close\n"] }
       - id: effort-open
         do: zest.run
         with: { command: tmux, args: [keys, "st14-${run.id}", Enter] }
@@ -2584,7 +2584,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*Model · ↑↓ to move · Enter to choose · Esc to go back\n› GPT-6\.2 Sol [^\n]*\n  GPT-6\.3 Astra [^\n]*\n.*' }
+          matches: { $.stdout_text: '(?s).*Model · ↑↓ to move · Enter to choose · Esc to go back\n  GPT-6 Luna [^\n]*\n  GPT-6\.1 Terra [^\n]*\n› GPT-6\.2 Sol [^\n]*\n  GPT-6\.3 Astra [^\n]*\n.*' }
       - id: models-left
         do: zest.run
         wait: 300ms
@@ -2608,7 +2608,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Provider                  OpenAI\n"] }
+          contains: { $.stdout_text: ["  › Provider                  OpenAI                     Whose models Zest uses.\n"] }
       - id: to-theme
         do: zest.run
         wait: 300ms
@@ -2620,7 +2620,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Theme                     default\n"] }
+          contains: { $.stdout_text: ["  › Theme                     default                    The colors Zest draws with.\n"] }
       - id: themes-open
         do: zest.run
         wait: 300ms
@@ -2643,7 +2643,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Theme                     default\n", "Enter to change · Esc to close"] }
+          contains: { $.stdout_text: ["  › Theme                     default                    The colors Zest draws with.\n", "Enter to change · Esc to close"] }
           excludes: { $.stdout_text: "Esc to go back" }
       - id: to-limit
         do: zest.run
@@ -2656,7 +2656,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Spending limit            no limit\n"] }
+          contains: { $.stdout_text: ["  › Spending limit            no limit                   Stop a run that has cost this many US dollars.\n"] }
       - id: limit-open
         do: zest.run
         wait: 300ms
@@ -2691,7 +2691,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Spending limit            no limit\n", "Enter to change · Esc to close"] }
+          contains: { $.stdout_text: ["  › Spending limit            no limit                   Stop a run that has cost this many US dollars.\n", "Enter to change · Esc to close"] }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "st14-${run.id}", Escape] }
@@ -4197,7 +4197,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ OpenAI key saved; OpenAI starts with the next /new; model.id is removed, so OpenAI's default model is used\n", "  › Provider                  OpenAI, from the next /new\n"] }
+          contains: { $.stdout_text: ["✓ OpenAI key saved; OpenAI starts with the next /new; model.id is removed, so OpenAI's default model is used\n", "  › Provider                  OpenAI, from the next /n…  Whose models Zest uses.\n"] }
           excludes: { $.stdout_text: ["proctor-new-openai", "couldn't check"] }
       - id: key-file
         do: files.read
@@ -7881,7 +7881,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n! autopilot is on (config file): most commands and edits run without asking\n\n"] }
+          contains: { $.stdout_text: ["\n! autopilot is on (config file): most commands and edits run without asking\n"] }
   - id: r6n-04-settings-rows-say-what-they-are
     name: "in a window of 115 columns or more each row of /settings shows the setting's name, its value and what it is; a value too long for its column is cut there and whole under the list; in a narrower window only the selected setting's description shows, under the list"
     steps:

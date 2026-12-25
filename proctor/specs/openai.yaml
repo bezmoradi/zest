@@ -1513,6 +1513,8 @@ scenarios:
             "$.stdout_json.got.new.result.configOptions[0].configId": model
           any:
             "$.stdout_json.got.new.result.configOptions[0].options":
+              - { value: gpt-6-luna, description: "The cheapest, for small tasks; $0.10 per million input tokens, $0.50 per million output tokens" }
+              - { value: gpt-6.1-terra, description: "Fast, at half Sol's price; $1 per million input tokens, $5 per million output tokens" }
               - { value: gpt-6.2-sol, description: "Very capable; $2 per million input tokens, $10 per million output tokens" }
               - { value: gpt-6.3-astra, description: "The most capable, at four times Sol's price; $8 per million input tokens, $40 per million output tokens" }
           absent: [$.stdout_json.error]
@@ -1834,6 +1836,120 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: responses } }
         expect: { equal: { $.count: 2 } }
+
+  - id: oa-52-terra-price
+    name: "GPT-6.1 Terra answers under its own ID and its four prices, input, cache write, cached input and output, are counted from the price table, with no price notice"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/oa52-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa52-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n\n[model]\nid = "gpt-6.1-terra"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa52-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: project-made
+        do: files.read
+        with: { root: project, path: "oa52-${run.id}" }
+        expect: { equal: { $.type: folder } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Priced model for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.1-terra","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Priced model for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":3000000,"input_tokens_details":{"cached_tokens":1000000,"cache_write_tokens":1000000},"output_tokens":1000000}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa52-${run.id}", "Priced model for ${run.id}"], env: { ZEST_HOME: "${state}/oa52-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          any:
+            $.stdout_json.records: { type: usage, input_tokens: 1000000, cache_read_tokens: 1000000, cache_write_5m_tokens: 1000000, output_tokens: 1000000, cost_usd: 7.3, price_assumed: false }
+          excludes: { $.stderr_text: "isn't in Zest's price table" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1 }
+
+  - id: oa-53-luna-price
+    name: "GPT-6 Luna answers under its own ID and its four prices, input, cache write, cached input and output, are counted from the price table, with no price notice"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/oa53-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/oa53-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n\n[model]\nid = "gpt-6-luna"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "oa53-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: project-made
+        do: files.read
+        with: { root: project, path: "oa53-${run.id}" }
+        expect: { equal: { $.type: folder } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Priced model for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6-luna","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Priced model for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":3000000,"input_tokens_details":{"cached_tokens":1000000,"cache_write_tokens":1000000},"output_tokens":1000000}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: ["oa53-${run.id}", "Priced model for ${run.id}"], env: { ZEST_HOME: "${state}/oa53-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          any:
+            $.stdout_json.records: { type: usage, input_tokens: 1000000, cache_read_tokens: 1000000, cache_write_5m_tokens: 1000000, output_tokens: 1000000, cost_usd: 0.735, price_assumed: false }
+          excludes: { $.stderr_text: "isn't in Zest's price table" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1 }
 
 tables:
   - id: oa-07-base-url-refused

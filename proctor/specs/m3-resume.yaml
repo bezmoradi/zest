@@ -44,7 +44,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+on.*' }
+          matches: { $.stdout_text: '(?s).*autopilot(?:\x1b\[[0-9;:]*m|[ ])+is(?:\x1b\[[0-9;:]*m|[ ])+on.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -80,7 +80,7 @@ scenarios:
         with: { command: print-home, args: [--continue, "Edit after resuming for ${run.id}"], env: { ZEST_HOME: "${state}/r14-${run.id}" } }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Edited after resume for ${run.id}.\n" }
-          excludes: { $.stderr_text: ["--autopilot is on", "autopilot: on", "autopilot still asks"] }
+          excludes: { $.stderr_text: ["--autopilot is on", "autopilot is on", "autopilot still asks"] }
       - id: edited
         do: files.read
         with: { root: project, path: "r14-${run.id}.txt" }
@@ -135,7 +135,7 @@ scenarios:
         with: { command: print-home, args: [--continue, "Edit without the flag for ${run.id}"], env: { ZEST_HOME: "${state}/r14f-${run.id}" } }
         expect:
           equal: { $.exit_code: 3, $.stdout_text: "Asked after resume for ${run.id}.\n" }
-          excludes: { $.stderr_text: ["--autopilot is on", "autopilot: on", "autopilot still asks"] }
+          excludes: { $.stderr_text: ["--autopilot is on", "autopilot is on", "autopilot still asks"] }
       - id: not-written
         do: files.read
         with: { root: project, path: "r14f-${run.id}.txt" }
@@ -186,7 +186,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+on.*' }
+          matches: { $.stdout_text: '(?s).*autopilot(?:\x1b\[[0-9;:]*m|[ ])+is(?:\x1b\[[0-9;:]*m|[ ])+on.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -229,7 +229,7 @@ scenarios:
         expect:
           equal: { $.exited: false }
           matches: { $.stdout_text: '(?s).*Ask Zest to do something or hit / for commands.*' }
-          excludes: { $.stdout_text: "autopilot: on" }
+          excludes: { $.stdout_text: "autopilot is on" }
       - id: status
         do: zest.stdin
         on: resumed

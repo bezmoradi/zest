@@ -263,7 +263,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n✓ autopilot: off\n" }
+          contains: { $.stdout_text: "\n✓ autopilot is off\n" }
           matches: { $.stdout_text: '(?s).*\n─{200}\n autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 · ~/ins03 · \$0\.00\n.*' }
 
   - id: ins-04-warning-colors
@@ -1527,7 +1527,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["autopilot: on. Commands and edits now run without asking, except the few autopilot still asks for", "\n autopilot on (Shift+Tab to turn off)  "] }
+          contains: { $.stdout_text: ["! autopilot is on: most commands and edits run without asking\n", "\n autopilot on (Shift+Tab to turn off)  "] }
       - id: status
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /status] }
@@ -1553,7 +1553,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n✓ autopilot: off\n", "\n autopilot off (Shift+Tab to turn on)  "] }
+          contains: { $.stdout_text: ["\n✓ autopilot is off\n", "\n autopilot off (Shift+Tab to turn on)  "] }
       - id: help
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", /help] }
@@ -1747,7 +1747,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n! autopilot: on. Commands and edits now run without asking" }
+          contains: { $.stdout_text: "\n! autopilot is on: most commands and edits run without asking\n" }
       - id: edits-off
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/autopilot off"] }
@@ -1762,7 +1762,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n✓ autopilot: off\n" }
+          contains: { $.stdout_text: "\n✓ autopilot is off\n" }
       - id: effort
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", "/effort low"] }
@@ -1918,7 +1918,7 @@ scenarios:
         on: zest
         eventually: { within: 5s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[[0-9;]*38;2;46;139;87[0-9;]*m✓ .*autopilot: off.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[[0-9;]*38;2;46;139;87[0-9;]*m✓ .*autopilot is off.*' }
       - id: exit
         do: zest.stdin
         on: zest
@@ -2162,7 +2162,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "▸ docs/manual.md\n" }
+          contains: { $.stdout_text: "▸ docs/\n  docs/manual.md\n" }
       - id: esc
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
@@ -3428,7 +3428,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Autopilot                 off\n"] }
+          contains: { $.stdout_text: ["  › Autopilot                 off                        Run most commands and edits without asking.\n"] }
       - id: panel-colors
         do: zest.run
         with: { command: tmux-colors, args: ["s-${run.id}"] }
@@ -6219,7 +6219,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› look at @many/1\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\\n)?)  [0-9,]+ more files · Tab completes · Esc closes(?s:\\n.*)"}, "excludes": {"$.stdout_text": ["files only"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› look at @many/1\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\\n)?)  [0-9,]+ more · Tab completes · Esc closes(?s:\\n.*)"}, "excludes": {"$.stdout_text": ["files only"]}}
       - id: clear-whole
         do: zest.run
         wait: 300ms
@@ -6252,7 +6252,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› look at @many/1\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)  [0-9,]+ more files · first 20,000 files only · Tab completes · Esc closes(?s:\n.*)"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› look at @many/1\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)  [0-9,]+ more · first 20,000 files only · Tab completes · Esc closes(?s:\n.*)"}}
       - id: none
         do: zest.run
         with: {"command": "tmux", "args": ["type", "s-${run.id}", "zz"]}
@@ -11022,3 +11022,183 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› one two three4q\n" }
+
+  - id: r6n-05-at-folders-and-loose-matches
+    name: "the @ list also finds folders, and paths that hold the typed letters in order with others between them, exact ones first and then those whose letters begin names; Tab on a folder fills it in without a space, so the list goes on inside it, and quotes a name with a space"
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r6n05-${run.id}/gopamin/proctor/spec.yaml", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1-written
+        do: files.read
+        with: { root: project, path: "r6n05-${run.id}/gopamin/proctor/spec.yaml" }
+        expect: { equal: { $.exists: true } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r6n05-${run.id}/gopamin/api/page.go", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2-written
+        do: files.read
+        with: { root: project, path: "r6n05-${run.id}/gopamin/api/page.go" }
+        expect: { equal: { $.exists: true } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r6n05-${run.id}/my notes/a.md", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3-written
+        do: files.read
+        with: { root: project, path: "r6n05-${run.id}/my notes/a.md" }
+        expect: { equal: { $.exists: true } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r6n05-${run.id}/zz.txt", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4-written
+        do: files.read
+        with: { root: project, path: "r6n05-${run.id}/zz.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/r6n05-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/r6n05-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "r6n05-${run.id}", "100", "30", "r6n05-${run.id}", "r6n05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["r6n05-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+      - id: loose
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r6n05-${run.id}", "see @gopp"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: loose-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r6n05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› see @gopp\n▸ gopamin/proctor/\n  gopamin/api/page.go\n  gopamin/proctor/spec.yaml\n"] }
+      - id: into
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r6n05-${run.id}", "Tab"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: into-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r6n05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› see @gopamin/proctor/\n▸ gopamin/proctor/spec.yaml\n"] }
+      - id: file
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r6n05-${run.id}", "Tab"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r6n05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor=32,", "cursor-row=› see @gopamin/proctor/spec.yaml\n─"] }
+      - id: clear
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r6n05-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r6n05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+      - id: exact
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r6n05-${run.id}", "@api"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exact-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r6n05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› @api\n▸ gopamin/api/\n  gopamin/api/page.go\n─"] }
+      - id: clear-exact
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r6n05-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-exact-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r6n05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+      - id: none
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r6n05-${run.id}", "@gopz"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: none-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r6n05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› @gopz\n─"] }
+      - id: clear-none
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r6n05-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-none-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r6n05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
+      - id: spaced
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "r6n05-${run.id}", "@myn"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: spaced-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r6n05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› @myn\n▸ my notes/\n  my notes/a.md\n─"] }
+      - id: quoted
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "r6n05-${run.id}", "Tab"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quoted-done
+        do: zest.run
+        with: { command: tmux-screen, args: ["r6n05-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor=14,", "cursor-row=› @\"my notes/\"\n─"] }

@@ -324,7 +324,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+on.*' }
+          matches: { $.stdout_text: '(?s).*autopilot(?:\x1b\[[0-9;:]*m|[ ])+is(?:\x1b\[[0-9;:]*m|[ ])+on.*' }
       - id: mode-on-again
         do: zest.stdin
         on: zest
@@ -342,7 +342,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
+          matches: { $.stdout_text: '(?s).*autopilot(?:\x1b\[[0-9;:]*m|[ ])+is(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
       - id: mode-on-last
         do: zest.stdin
         on: zest
@@ -409,7 +409,7 @@ scenarios:
         expect:
           equal: { $.exited: false }
           matches: { $.stdout_text: '(?s).*Ask Zest to do something or hit / for commands.*' }
-          excludes: { $.stdout_text: "autopilot: on" }
+          excludes: { $.stdout_text: "autopilot is on" }
       - id: resumed-exit
         do: zest.stdin
         on: resumed
@@ -508,7 +508,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
+          matches: { $.stdout_text: '(?s).*autopilot(?:\x1b\[[0-9;:]*m|[ ])+is(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
       - id: exit
         do: zest.stdin
         on: zest

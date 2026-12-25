@@ -916,7 +916,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ Provider OpenAI\n✓ API key  works, stored in the key file\n? Model    ↑↓ to move · Enter to choose\n", "› 1 GPT-6.2 Sol", "  2 GPT-6.3 Astra"] }
+          contains: { $.stdout_text: ["✓ Provider OpenAI\n✓ API key  works, stored in the key file\n? Model    ↑↓ to move · Enter to choose\n", "    1 GPT-6 Luna", "    2 GPT-6.1 Terra", "› 3 GPT-6.2 Sol", "    4 GPT-6.3 Astra"] }
           excludes: { $.stdout_text: [Claude, proctor-openai-welcome] }
       - id: choose
         do: zest.run

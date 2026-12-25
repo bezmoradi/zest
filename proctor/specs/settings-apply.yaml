@@ -121,7 +121,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["set80-${run.id}"]}
         eventually: {"within": "15s", "every": "200ms"}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ autopilot: off, and saved for new sessions\n", "  › Autopilot                 off\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ autopilot: off, and saved for new sessions\n", "  › Autopilot                 off                        Run most commands and edits without asking.\n"]}}
       - id: off-written
         do: files.read
         with: {"root": "state", "path": "keys/set80-${run.id}/config.toml"}
@@ -306,7 +306,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Autopilot                 off\n"] }
+          contains: { $.stdout_text: ["  › Autopilot                 off                        Run most commands and edits without asking.\n"] }
       - id: on
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "set81-${run.id}", "Enter"]}
@@ -333,7 +333,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["set81-${run.id}"]}
         eventually: {"within": "15s", "every": "200ms"}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["autopilot: on, and saved for new sessions. Commands and edits now run without asking", "  › Autopilot                 on\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["autopilot: on, and saved for new sessions: most commands and edits run without asking\n", "  › Autopilot                 on                         Run most commands and edits without asking.\n"]}}
       - id: new-close
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "set81-${run.id}", "Escape"]}
@@ -1021,7 +1021,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["set85-${run.id}"]}
         eventually: {"within": "15s", "every": "200ms"}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ web search off from the next prompt, and saved for new sessions\n", "  › Web search                off\n"]}, "excludes": {"$.stdout_text": "restart"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ web search off from the next prompt, and saved for new sessions\n", "  › Web search                off                        Let the model search the web and read pages.\n"]}, "excludes": {"$.stdout_text": "restart"}}
       - id: close
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "set85-${run.id}", "Escape"]}
@@ -1269,7 +1269,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["autopilot: on, and saved for new sessions. Commands and edits now run without asking"] }
+          contains: { $.stdout_text: ["autopilot: on, and saved for new sessions: most commands and edits run without asking\n"] }
           excludes: { $.stdout_text: ["waits for"] }
       - id: retries
         do: zest.run
@@ -1578,7 +1578,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["set87-${run.id}"]}
         eventually: {"within": "15s", "every": "200ms"}
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ autopilot: off\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ autopilot is off\n"]}}
       - id: release
         do: zest.run
         with: {"command": "fixture", "args": ["write", "project/set87-${run.id}/release", "go\n"]}
@@ -1675,7 +1675,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Autopilot                 off\n"] }
+          contains: { $.stdout_text: ["  › Autopilot                 off                        Run most commands and edits without asking.\n"] }
       - id: save-open
         do: zest.run
         wait: 300ms
@@ -1746,7 +1746,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Autopilot                 off, this session only\n"] }
+          contains: { $.stdout_text: ["  › Autopilot                 off, this session only     Run most commands and edits without asking.\n"] }
       - id: keys-open
         do: zest.run
         with: {"command": "tmux", "args": ["keys", "set88-${run.id}", "Enter"]}
@@ -1774,7 +1774,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter", "  › Autopilot                 off, this session only\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "  › Autopilot                 off, this session only     Run most commands and edits without asking.\n"] }
       - id: close
         do: zest.run
         wait: 300ms
@@ -2517,7 +2517,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["    Provider                  OpenAI, from the next /new\n", "Enter to change · Esc to close\n"] }
+          contains: { $.stdout_text: ["    Provider                  OpenAI, from the next /n…  Whose models Zest uses.\n", "Enter to change · Esc to close\n"] }
       - id: to-effort
         do: zest.run
         wait: 300ms

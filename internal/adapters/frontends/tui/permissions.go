@@ -85,9 +85,9 @@ func (m *model) autopilotCommand(args []string) {
 	case err != nil:
 		m.commitError("couldn't switch autopilot: " + m.sanitize(err.Error()))
 	case on:
-		m.commitWarning(permission.AutopilotOnNotice)
+		m.commitNotice(permission.AutopilotOnNotice)
 	default:
-		m.commitDone([]span{{"autopilot: off", m.th.plain}})
+		m.commitDone([]span{{"autopilot is off", m.th.plain}})
 	}
 }
 

@@ -184,7 +184,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*project(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+folder.*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
+          matches: { $.stdout_text: '(?s).*project(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+folder.*autopilot(?:\x1b\[[0-9;:]*m|[ ])+is(?:\x1b\[[0-9;:]*m|[ ])+off.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -266,7 +266,7 @@ scenarios:
           equal: { $.count: 2, $.unmatched: 0 }
 
   - id: ae-06-autopilot-confirmation
-    name: in the UI, /autopilot on says commands and edits now run without asking and /undo takes back only their file changes in the project, so commit first
+    name: in the UI, /autopilot on says in one line that most commands and edits run without asking
     steps:
       - id: start
         do: zest.start
@@ -290,7 +290,7 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*autopilot:(?:\x1b\[[0-9;:]*m|[ ])+on.*/undo(?:\x1b\[[0-9;:]*m|[ ])+takes(?:\x1b\[[0-9;:]*m|[ ])+back(?:\x1b\[[0-9;:]*m|[ ])+only(?:\x1b\[[0-9;:]*m|[ ])+their(?:\x1b\[[0-9;:]*m|[ ])+file(?:\x1b\[[0-9;:]*m|[ ])+changes(?:\x1b\[[0-9;:]*m|[ ])+in(?:\x1b\[[0-9;:]*m|[ ])+the(?:\x1b\[[0-9;:]*m|[ ])+project,(?:\x1b\[[0-9;:]*m|[ ])+so(?:\x1b\[[0-9;:]*m|[ ])+commit(?:\x1b\[[0-9;:]*m|[ ])+first.*' }
+          matches: { $.stdout_text: '(?s).*autopilot(?:\x1b\[[0-9;:]*m|[ ])+is(?:\x1b\[[0-9;:]*m|[ ])+on:(?:\x1b\[[0-9;:]*m|[ ])+most(?:\x1b\[[0-9;:]*m|[ ])+commands(?:\x1b\[[0-9;:]*m|[ ])+and(?:\x1b\[[0-9;:]*m|[ ])+edits(?:\x1b\[[0-9;:]*m|[ ])+run(?:\x1b\[[0-9;:]*m|[ ])+without(?:\x1b\[[0-9;:]*m|[ ])+asking.*' }
       - id: exit
         do: zest.stdin
         on: zest

@@ -17,6 +17,8 @@ type price struct {
 var priceTable = map[string]price{
 	"gpt-6.3-astra": {input: 8_000_000, cached: 400_000, written: 10_000_000, output: 40_000_000},
 	"gpt-6.2-sol":   {input: 2_000_000, cached: 100_000, written: 2_500_000, output: 10_000_000},
+	"gpt-6.1-terra": {input: 1_000_000, cached: 50_000, written: 1_250_000, output: 5_000_000},
+	"gpt-6-luna":    {input: 100_000, cached: 10_000, written: 125_000, output: 500_000},
 }
 
 type ModelChoice struct {
@@ -31,6 +33,8 @@ func ModelChoices() []ModelChoice {
 	choices := []ModelChoice{
 		{ID: "gpt-6.3-astra", Name: "GPT-6.3 Astra", Strength: "The most capable, at four times Sol's price"},
 		{ID: "gpt-6.2-sol", Name: "GPT-6.2 Sol", Strength: "Very capable"},
+		{ID: "gpt-6.1-terra", Name: "GPT-6.1 Terra", Strength: "Fast, at half Sol's price"},
+		{ID: "gpt-6-luna", Name: "GPT-6 Luna", Strength: "The cheapest, for small tasks"},
 	}
 	for i, c := range choices {
 		p := priceTable[c.ID]

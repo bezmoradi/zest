@@ -175,7 +175,7 @@ func (m *model) modeChosen(kind settingKind, on bool, when, tail string) {
 	switch {
 	case when == alreadyInUse:
 	case kind == settingAutopilot && on:
-		m.commitWarning(shown + tail + ". " + permission.AutopilotOnEffect)
+		m.commitNotice(shown + tail + permission.AutopilotOnEffect)
 		return
 	case kind == settingReadOnly && on:
 		tail += m.runningShellsNote()
