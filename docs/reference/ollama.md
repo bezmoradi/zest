@@ -42,7 +42,7 @@ Zest reaches Ollama at `http://localhost:11434/v1`. If `OLLAMA_HOST` is set, Zes
 
 ## What it costs
 
-Nothing for a model on your computer: the status line shows no cost, and [JSON Lines](jsonl.md) has 0. What a cloud model uses of your Ollama account, Ollama doesn't tell Zest, so its answers have `cost_unknown`. Either way `agent.max_run_cost_usd` can't stop a run; Zest says so at the start when it is set. `agent.max_turns` works.
+Nothing for a model on your computer: the status line and the lines that end an explore helper, a build or a review show no cost, and [JSON Lines](jsonl.md) has 0. What a cloud model uses of your Ollama account, Ollama doesn't tell Zest, so its answers have `cost_unknown`. Either way `agent.max_run_cost_usd` can't stop a run; Zest says so at the start when it is set. `agent.max_turns` works.
 
 ## How it differs from OpenAI
 

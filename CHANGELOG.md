@@ -119,6 +119,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - With Anthropic, `/compact`, a compaction Zest asks for by itself and turning web access off no longer change the request's beta headers, which could make the API miss its prompt cache: Zest sends them from the first request, and goes on without one that an endpoint refuses.
 - In a `--trace` file, a message that carries a cache mark in one request stands in it as an object with its `hash` and the mark, so each message is still written once.
 - In a `--trace` file, the system prompt with Google Gemini, Grok and Ollama is written once and each request names it by its hash, as with Anthropic; before, every request held it in full ([trace.md](docs/reference/trace.md)).
+- Where Zest knows no cost, as with a ChatGPT plan, Ollama or a model without a listed price, the lines that end an explore helper, a build or a [`/review`](docs/reference/review.md), and the line about an extension's request to the model, no longer say `$0.00`. With a ChatGPT plan or Ollama, the table of a running review has no cost column.
 
 ## 0.5.1 (2026-12-24)
 

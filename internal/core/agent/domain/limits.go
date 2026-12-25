@@ -154,6 +154,13 @@ func (b *Budget) WakeRefusal() string {
 	return wakeHeld + ": since your last message, Zest has " + why + ". Your next message brings the model the news and starts a new count; /shells lists the commands."
 }
 
+func CostAfter(separator string, microUSD int64) string {
+	if microUSD == 0 {
+		return ""
+	}
+	return separator + FormatRoundedDollars(microUSD)
+}
+
 func FormatRoundedDollars(microUSD int64) string {
 	cents := (microUSD + 5_000) / 10_000
 	return fmt.Sprintf("$%d.%02d", cents/100, cents%100)

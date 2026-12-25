@@ -283,7 +283,7 @@ scenarios:
           answers:
             - { anthropic: { tool_use: { name: explore, input: { question: "Where is gamma for ${run.id}?" } } } }
             - { anthropic: { tool_use: { name: read, input: { path: src/main.txt } } } }
-            - { anthropic: { text: "gamma is on line 3 for ${run.id}." } }
+            - { anthropic: { text: "gamma is on line 3 for ${run.id}.", usage: { input_tokens: 812, output_tokens: 9 } } }
             - { anthropic: { text: "UI explore done for ${run.id}." } }
             - { anthropic: { tool_use: { name: explore, input: { question: "Where is alpha for ${run.id}?" } } } }
             - { anthropic: { tool_use: { name: search, input: { pattern: alpha, path: src } } } }
