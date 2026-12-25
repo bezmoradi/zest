@@ -4752,7 +4752,7 @@ scenarios:
           excludes: { "$.entries[2].body.messages[-1].content[0].content": "exit 1" }
 
   - id: hk-89-read-only-start-with-guards
-    name: "a session that starts read-only, with --read-only or resumed as it was left, says that no hook runs, so the before_tool guards are off too, while one with only a turn_end hook says nothing of guards"
+    name: "a session that starts read-only, with --read-only or resumed as it was left, says that no hook runs, so the before_tool guards are off too, while one with only a turn_end hook says that no hook runs and nothing of guards; turning it on with /read-only or /settings says the same"
     steps:
       - id: config
         do: zest.run
@@ -4857,7 +4857,81 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["hk89-${run.id}c"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "read-only · ", "busy=no\n"] }, excludes: { $.stdout_text: ["before_tool guards"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "read-only mode is on: no hook runs while it is on\n", "read-only · ", "busy=no\n"] }, excludes: { $.stdout_text: ["before_tool guards"] } }
+      - id: start-off
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "hk89-${run.id}ce", "200", "40", "hk89-${run.id}", "hk89-${run.id}-end"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: switch-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk89-${run.id}ce"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n› (?:Describe a task|continue).*' } }
+      - id: switch
+        do: zest.run
+        with: { command: tmux, args: ["type", "hk89-${run.id}ce", "/read-only on"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: switch-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "hk89-${run.id}ce", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: switched
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk89-${run.id}ce"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["read-only: on; no hook runs while it is on\n"] }, excludes: { $.stdout_text: ["before_tool guards"] } }
+      - id: start-list
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "hk89-${run.id}d", "200", "40", "hk89-${run.id}", "hk89-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk89-${run.id}d"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n› (?:Describe a task|continue).*' } }
+      - id: list
+        do: zest.run
+        with: { command: tmux, args: ["type", "hk89-${run.id}d", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "hk89-${run.id}d", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk89-${run.id}d"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Settings · type to filter"] } }
+      - id: row
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "hk89-${run.id}d", "read-only"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: row-there
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk89-${run.id}d"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› Read-only"] } }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: ["keys", "hk89-${run.id}d", "Enter", "Down", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk89-${run.id}d"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› this session only\n"] } }
+      - id: choose
+        do: zest.run
+        with: { command: tmux, args: ["keys", "hk89-${run.id}d", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: chosen
+        do: zest.run
+        with: { command: tmux-screen, args: ["hk89-${run.id}d"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["read-only: on, this session only; no hook runs while it is on, so your before_tool guards are off too"] } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

@@ -16,7 +16,7 @@ const (
 	readOnlyUsage    = "usage: /read-only [on|off]"
 	readOnlyCommands = "never run: read-only mode is on"
 	readOnlyEdits    = "never applied: read-only mode is on"
-	hooksOffWhile    = "no hook runs while it is on, so your before_tool guards are off too"
+	hooksOffWhile    = "no hook runs while it is on"
 	readOnlyFixed    = "read-only mode can't be switched in this session"
 )
 
@@ -49,10 +49,20 @@ func (m *model) askLeave(leave func() tea.Cmd) tea.Cmd {
 }
 
 func (m *model) hooksOffNote() string {
-	if !m.hasGuards() {
+	switch {
+	case len(m.session.Hooks) == 0:
 		return ""
+	case m.hasGuards():
+		return hooksOffWhile + ", so your before_tool guards are off too"
 	}
-	return "; " + hooksOffWhile
+	return hooksOffWhile
+}
+
+func (m *model) hooksOffTail() string {
+	if note := m.hooksOffNote(); note != "" {
+		return "; " + note
+	}
+	return ""
 }
 
 func (m *model) hasGuards() bool {
@@ -69,7 +79,7 @@ func (m *model) switchReadOnly(on bool) {
 		m.commitDone([]span{{"read-only: off", m.th.plain}})
 		return
 	}
-	m.commitDone([]span{{"read-only: on" + m.hooksOffNote() + m.runningShellsNote(), m.th.plain}})
+	m.commitDone([]span{{"read-only: on" + m.hooksOffTail() + m.runningShellsNote(), m.th.plain}})
 }
 
 func (m *model) runningShellsNote() string {

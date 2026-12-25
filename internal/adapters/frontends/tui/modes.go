@@ -178,7 +178,7 @@ func (m *model) modeChosen(kind settingKind, on bool, when, tail string) {
 		m.commitNotice(shown + tail + permission.AutopilotOnEffect)
 		return
 	case kind == settingReadOnly && on:
-		tail += m.runningShellsNote()
+		tail += m.hooksOffTail() + m.runningShellsNote()
 	}
 	m.commitChoice(when, span{shown, m.th.plain}, span{tail, m.th.muted})
 }
