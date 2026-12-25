@@ -147,7 +147,7 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 		Use:   "extension",
 		Short: "Add, pin, turn on or off, clear, remove or list Wasm extensions",
 		Long:  extensionLong,
-		Args:  exactArgs(0, extensionUsage),
+		Args:  subcommandArgs(extensionUsage),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},

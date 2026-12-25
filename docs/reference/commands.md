@@ -44,7 +44,7 @@ With `--print`, it runs one request and exits. Where the request comes from:
 
 Flags count only before the first prompt word; everything from it on is prompt text. So `zest -p explain what --model does` asks about `--model`, and `zest "fix it" --print` opens the session with `fix it --print` as its prompt. `zest version`, `zest config` and the other commands below take their flags anywhere.
 
-A single word that is a slip in the name of `config`, `update`, `version`, `sessions`, `permissions` or `extension` opens no session. Zest refuses it with exit code 2 and `zest: unknown command "…"; did you mean "permissions"?`. The same goes for such a word before one of that command's subcommands, as in `zest permission add …`. Any longer prompt is sent, such as `zest permission denied on build, fix it`, and so is a single word with `--print`. A mistyped flag or help topic is refused with the one it almost spells.
+A single word that is a slip in the name of `config`, `update`, `version`, `sessions`, `permissions` or `extension` opens no session. Zest refuses it with exit code 2 and `zest: unknown command "…"; did you mean "permissions"?`. The same goes for such a word before one of that command's subcommands, as in `zest permission add …`. Any longer prompt is sent, such as `zest permission denied on build, fix it`, and so is a single word with `--print`. A slip in a subcommand's name is refused with the subcommands there are and the one it almost spells: `zest: zest sessions takes list or rm <id>; did you mean "zest sessions list"?`. A mistyped flag or help topic is refused with the one it almost spells.
 
 | Flag | What it does |
 |---|---|

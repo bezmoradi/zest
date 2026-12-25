@@ -60,7 +60,7 @@ func newConfigCommand(stdout, stderr io.Writer, exitCode *int, load configLoader
 		Use:   "config",
 		Short: "Show, locate, check, read or change the config file",
 		Long:  "Zest reads one config file: config.toml in its config folder, or the file\n--config names. It never reads config from the project.",
-		Args:  exactArgs(0, "zest config takes show, path, check, get, set, unset, add or remove"),
+		Args:  subcommandArgs("zest config takes show, path, check, get, set, unset, add or remove"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
