@@ -277,7 +277,7 @@ func editLine(name, text string) string {
 }
 
 func (m *model) commandToInput(line string, loaded *loadedPrompt) {
-	if m.aside == nil && m.cfg.Display.CommandsKey != "" && m.input.Value() != "" {
+	if m.aside == nil && m.input.Value() != "" {
 		before := m.inputNow()
 		m.aside = &before
 	} else {
@@ -504,7 +504,9 @@ func (m *model) editNamed(name, text string) string {
 func (m *model) unknownPrompt(name string, prompts []savedPrompt) string {
 	names := make([]string, 0, len(prompts))
 	for _, p := range prompts {
-		names = append(names, p.name)
+		if validPromptName(p.name) {
+			names = append(names, p.name)
+		}
 	}
 	refused := "no saved prompt is named " + m.revealLine(name)
 	if near, ok := conversation.Closest(name, names); ok {
