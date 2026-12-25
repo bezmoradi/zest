@@ -903,6 +903,8 @@ When several apply, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
 
 ### Processes a command leaves running
 
+A command that Zest isn't allowed to stop, such as one running `sudo`, holds it up for about 6 seconds after its time limit or your Ctrl+C. Zest then goes on, and the result says that the command still runs, names its process group and says how to end it.
+
 A process a `bash` call leaves running with `&`, also under `nohup`, is stopped when the call's command ends, and the result tells the model so, so it doesn't take the process for running; under `--isolate` the process ends with its container and the result doesn't mention it. A dev server has to run as a [background command](background-shells.md).
 
 ## Environment variables

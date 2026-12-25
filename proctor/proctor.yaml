@@ -2627,7 +2627,7 @@ drivers:
               slow)
               mkdir -p "$d/h"
               i=1
-              while [ "$i" -le 20 ]; do ln "$d/a/$3.png" "$d/h/$i.png"; i=$((i + 1)); done
+              while [ "$i" -le 40 ]; do ln "$d/a/$3.png" "$d/h/$i.png"; i=$((i + 1)); done
               head -c 600 "$d/a/$3.png" >"$d/h/cut.png"
               cd "$d" && pwd
               ;;

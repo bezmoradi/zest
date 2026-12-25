@@ -590,6 +590,11 @@ Proctor has no program that Zest may not signal, which takes one that runs as an
 - Steps: on Linux or macOS, with passwordless `sudo` for `sleep`, in a scratch project, run `zest` with the model simulator answering a `bash` call with `command: "sudo -n sleep 120"` and `background: true`, then a `shell_stop` call for `bg1`, then a text reply, and answer `y` at the prompt. Then type `/shells`, and quit.
 - Expected: `shell_stop` fails within about 6 seconds with `bg1 still runs, since Zest couldn't stop its process group N (…)`, which names what is left and how to end it; `/shells` still lists `bg1` as running; and Zest quits within about 6 seconds and says the same on stderr, while `sleep 120` still runs.
 
+### HC-451: A command that Zest can't kill doesn't hold it up past its time limit
+
+- Steps: as HC-450, with `shell.timeout_seconds = 5` in the config file and a `bash` call with `command: "sudo -n sleep 40"` without `background`, then a text reply. Do it again and press Ctrl+C while the command runs.
+- Expected: about 6 seconds after the limit the run goes on, and the result the model gets says `exit code: none, it still runs`, `timed out after 5 s, but Zest couldn't stop the command` and how to end it; after Ctrl+C the same with `cancelled: the run was cancelled, but Zest couldn't stop the command`.
+
 ### HC-248: A force quit doesn't signal a background shell that has already ended
 
 Proctor can't make the operating system hand an ended shell's process group number to another program.

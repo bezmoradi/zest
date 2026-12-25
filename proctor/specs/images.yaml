@@ -4577,7 +4577,7 @@ scenarios:
         expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}}
       - id: type
         do: zest.run
-        with: {"command": "tmux", "args": ["type", "s-${run.id}", "compare h/1.png h/2.png h/3.png h/4.png h/5.png h/6.png h/7.png h/8.png h/9.png h/10.png h/11.png h/12.png h/13.png h/14.png h/15.png h/16.png h/17.png h/18.png h/19.png h/20.png"]}
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "compare h/1.png h/2.png h/3.png h/4.png h/5.png h/6.png h/7.png h/8.png h/9.png h/10.png h/11.png h/12.png h/13.png h/14.png h/15.png h/16.png h/17.png h/18.png h/19.png h/20.png h/21.png h/22.png h/23.png h/24.png h/25.png h/26.png h/27.png h/28.png h/29.png h/30.png h/31.png h/32.png h/33.png h/34.png h/35.png h/36.png h/37.png h/38.png h/39.png h/40.png"]}
         expect: {"equal": {"$.exit_code": 0}}
       - id: enter
         do: zest.run

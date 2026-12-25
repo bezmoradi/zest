@@ -347,12 +347,16 @@ func (s *bgShell) leftRunning(cause error) error {
 		s.stopped = ""
 	}
 	s.mu.Unlock()
-	members, err := groupMembers(s.pgid)
-	what := ""
+	return leftRunning(s.id, s.pgid, cause)
+}
+
+func leftRunning(what string, pgid int, cause error) error {
+	members, err := groupMembers(pgid)
+	named := ""
 	if len(members) > 0 {
-		what = " (" + someNames(slices.Collect(maps.Values(members))) + ")"
+		named = " (" + someNames(slices.Collect(maps.Values(members))) + ")"
 	}
-	return errors.Join(fmt.Errorf("%s still runs, since Zest couldn't stop its process group %d%s: %w; end it yourself, such as with sudo kill -KILL -- -%d", s.id, s.pgid, what, cause, s.pgid), err)
+	return errors.Join(fmt.Errorf("%s still runs, since Zest couldn't stop its process group %d%s: %w; end it yourself, such as with sudo kill -KILL -- -%d", what, pgid, named, cause, pgid), err)
 }
 
 func (b *Background) forget(id string) {

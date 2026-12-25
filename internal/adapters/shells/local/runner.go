@@ -356,7 +356,20 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 	held := errors.Join(readErr, stdoutPipe.closeWriter(), stderrPipe.closeWriter())
 
 	stoppedFirst, gateErr := release(pgid, launched, gateWrite, plan.feed, held)
-	waitErr := cmd.Wait()
+	waited := make(chan error, 1)
+	go func() { waited <- cmd.Wait() }()
+	waitErr, ended := awaitStopped(runCtx, waited)
+	if !ended {
+		if cause := r.stopGroup(pgid, &termAt); cause != nil {
+			go r.finishLater(ctx, pgid, waited)
+			outErr := waitOutputs(time.Now(), stdoutPipe, stderrPipe)
+			result := domain.RunResult{Stdout: stdout.result(), Stderr: stderr.result(), Duration: time.Since(started), StillRuns: true}
+			result.Cancelled = ctx.Err() != nil
+			result.TimedOut = !result.Cancelled
+			return result, fmt.Errorf("%w: %w", domain.ErrCleanupFailed, errors.Join(leftRunning("the command", pgid, cause), stoppedFirst, gateErr, outErr))
+		}
+		waitErr = <-waited
+	}
 	left, leftErr := r.leftBehind(pgid)
 	outErr := waitOutputs(drainDeadline(&termAt), stdoutPipe, stderrPipe)
 	duration := time.Since(started)
@@ -409,6 +422,30 @@ func (r *Runner) Run(ctx context.Context, opts domain.RunOptions, launched func(
 		return result, fmt.Errorf("%w: %w", domain.ErrCleanupFailed, cleanupErr)
 	}
 	return result, nil
+}
+
+func awaitStopped(ctx context.Context, waited <-chan error) (err error, ended bool) {
+	select {
+	case err := <-waited:
+		return err, true
+	case <-ctx.Done():
+	}
+	select {
+	case err := <-waited:
+		return err, true
+	case <-time.After(defaultGrace + stuckWait):
+		return nil, false
+	}
+}
+
+func (r *Runner) finishLater(ctx context.Context, pgid int, waited <-chan error) {
+	err := <-waited
+	if _, exited := errors.AsType[*exec.ExitError](err); exited {
+		err = nil
+	}
+	if _, ferr := r.finished(pgid); ferr != nil || err != nil {
+		r.cfg.Warn(context.WithoutCancel(ctx), "a command Zest couldn't stop ended, but cleaning up after it failed", "error", errors.Join(err, ferr))
+	}
 }
 
 func release(pgid int, launched func(domain.Launch) error, gate io.WriteCloser, feed []byte, held error) (stoppedFirst, err error) {
