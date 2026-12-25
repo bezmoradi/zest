@@ -849,6 +849,119 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 2, $.unmatched: 0 } }
+  - id: r6c-01-print-written-name-of-more-compressors
+    name: "under --autopilot lzma, pigz, compress, zstd, lz4 and their unpackers are judged by the file they write, as gzip is: the second name lz4 takes, zstd -o and --output-dir-flat and a file --rm removes count, while the same on project files, to standard output, or only reading a settings file runs"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r6c01-${run.id}/work/kept.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r6c01-${run.id}/work/repo/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r6c01-${run.id}/work/data/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r6c01-${run.id}/home/.config/r6c.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "no-such/unlzma -k ~/.r6c.lzma" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lzma -k ~/.r6c" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unpigz -k ~/.r6c.gz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/pigz -p 4 -k ~/.r6c" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/uncompress .git/config.Z" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/compress ~/.r6c" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -d ~/.r6c.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unzstd ~/.config/r6c.tzst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstdmt ~/.r6c" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd --rm ~/.r6c -o out.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -do ~/.r6c data/a.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -d data/config.zst --output-dir-flat .git" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lz4 -d data/a.lz4 ~/.r6c" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unlz4 .git/config.lz4" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lz4 -m data/a.txt ~/.r6c" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lz4 --rm ~/.r6c out.lz4" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -r --rm repo" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -k data/a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -d data/a.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -do out.txt ~/.r6c.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd ~/.r6c -o out.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -dc ~/.r6c.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -t ~/.r6c.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -d ~/.r6c.zst --output-dir-flat data" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lz4 -d ~/.r6c.lz4 out.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lz4 ~/.r6c out.lz4" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lz4 data/a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unlz4 -c ~/.r6c.lz4" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unlzma -c ~/.r6c.lzma" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/uncompress data/a.Z" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/compress -b 12 data/a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/pigz -k data/a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -r data" } } }
+            - { anthropic: { text: "Judged for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["r6c01-${run.id}", work, "Judge these for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Judged for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "no-such/unlzma -k ~/.r6c.lzma\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/lzma -k ~/.r6c\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c.lzma;"
+              - "no-such/unpigz -k ~/.r6c.gz\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/pigz -p 4 -k ~/.r6c\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c.gz;"
+              - "no-such/uncompress .git/config.Z\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: .git/config;"
+              - "no-such/compress ~/.r6c\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/zstd -d ~/.r6c.zst\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/unzstd ~/.config/r6c.tzst\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.config/r6c.tar;"
+              - "no-such/zstdmt ~/.r6c\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c.zst;"
+              - "no-such/zstd --rm ~/.r6c -o out.zst\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/zstd -do ~/.r6c data/a.zst\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/zstd -d data/config.zst --output-dir-flat .git\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: .git/config;"
+              - "no-such/lz4 -d data/a.lz4 ~/.r6c\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/unlz4 .git/config.lz4\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: .git/config;"
+              - "no-such/lz4 -m data/a.txt ~/.r6c\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c.lz4;"
+              - "no-such/lz4 --rm ~/.r6c out.lz4\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/zstd -r --rm repo\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: repo/.git;"
+          excludes:
+            $.stderr_text:
+              - "no-such/zstd -k data/a.txt\n  denied"
+              - "no-such/zstd -d data/a.zst\n  denied"
+              - "no-such/zstd -do out.txt ~/.r6c.zst\n  denied"
+              - "no-such/zstd ~/.r6c -o out.zst\n  denied"
+              - "no-such/zstd -dc ~/.r6c.zst\n  denied"
+              - "no-such/zstd -t ~/.r6c.zst\n  denied"
+              - "no-such/zstd -d ~/.r6c.zst --output-dir-flat data\n  denied"
+              - "no-such/lz4 -d ~/.r6c.lz4 out.txt\n  denied"
+              - "no-such/lz4 ~/.r6c out.lz4\n  denied"
+              - "no-such/lz4 data/a.txt\n  denied"
+              - "no-such/unlz4 -c ~/.r6c.lz4\n  denied"
+              - "no-such/unlzma -c ~/.r6c.lzma\n  denied"
+              - "no-such/uncompress data/a.Z\n  denied"
+              - "no-such/compress -b 12 data/a.txt\n  denied"
+              - "no-such/pigz -k data/a.txt\n  denied"
+              - "no-such/zstd -r data\n  denied"
+      - id: kept
+        do: files.read
+        with: { root: project, path: "r6c01-${run.id}/work/kept.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
 
   - id: ap-40-builds-formatters-and-installs-run
     name: "under --autopilot package installs, builds, tests and formatters run without asking, while a delete outside the project beside them asks"

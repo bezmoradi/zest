@@ -10,18 +10,31 @@ import (
 const unpackedArchive = ".tar"
 
 type compressor struct {
-	adds    string
-	unpacks bool
+	adds       string
+	unpacks    bool
+	keeps      bool
+	namesPairs bool
 }
 
 var (
 	compressors = map[string]compressor{
-		"bunzip2": {adds: ".bz2", unpacks: true},
-		"bzip2":   {adds: ".bz2"},
-		"gunzip":  {adds: ".gz", unpacks: true},
-		"gzip":    {adds: ".gz"},
-		"unxz":    {adds: ".xz", unpacks: true},
-		"xz":      {adds: ".xz"},
+		"bunzip2":    {adds: ".bz2", unpacks: true},
+		"bzip2":      {adds: ".bz2"},
+		"compress":   {adds: ".Z"},
+		"gunzip":     {adds: ".gz", unpacks: true},
+		"gzip":       {adds: ".gz"},
+		"lz4":        {adds: ".lz4", keeps: true, namesPairs: true},
+		"lzma":       {adds: ".lzma"},
+		"pigz":       {adds: ".gz"},
+		"uncompress": {adds: ".Z", unpacks: true},
+		"unlz4":      {adds: ".lz4", unpacks: true, keeps: true, namesPairs: true},
+		"unlzma":     {adds: ".lzma", unpacks: true},
+		"unpigz":     {adds: ".gz", unpacks: true},
+		"unxz":       {adds: ".xz", unpacks: true},
+		"unzstd":     {adds: ".zst", unpacks: true, keeps: true},
+		"xz":         {adds: ".xz"},
+		"zstd":       {adds: ".zst", keeps: true},
+		"zstdmt":     {adds: ".zst", keeps: true},
 	}
 	compressorOptions = options{
 		short: table(map[option][]byte{
@@ -33,12 +46,29 @@ var (
 			optUnpacks: {"decompress", "uncompress"}, optValue: {"check", "format", "memlimit", "threads"},
 		}),
 	}
-	strippedSuffixes = []string{".gz", "-gz", ".z", "-z", "_z", ".bz2", ".bz", ".xz", ".lzma"}
-	archiveSuffixes  = []string{".tgz", ".taz", ".tbz", ".tbz2", ".txz", ".tlz"}
+	keeperOptions = options{
+		short: table(map[option][]byte{
+			optCheck: []byte("t"), optEach: []byte("m"), optKeeps: []byte("k"), optPacks: []byte("z"), optRecurses: []byte("r"), optScreen: []byte("c"), optTarget: []byte("o"), optUnpacks: []byte("d"), optValue: []byte("D"),
+			optAttached: []byte("BMTbei"),
+		}),
+		long: table(map[option][]string{
+			optCheck: {"list", "test"}, optEach: {"multiple"}, optFolder: {"output-dir-flat", "output-dir-mirror"}, optKeeps: {"keep"}, optPacks: {"compress"}, optRemoves: {"rm"}, optScreen: {"stdout", "to-stdout"},
+			optUnpacks: {"decompress", "uncompress"}, optValue: {"filelist", "patch-from"},
+		}),
+	}
+	strippedSuffixes = []string{".gz", "-gz", ".z", "-z", "_z", ".bz2", ".bz", ".xz", ".lzma", ".zst", ".lz4"}
+	archiveSuffixes  = []string{".tgz", ".taz", ".tbz", ".tbz2", ".txz", ".tlz", ".tzst", ".tlz4"}
 )
 
+func (c compressor) options() options {
+	if c.keeps {
+		return keeperOptions
+	}
+	return compressorOptions
+}
+
 func (c compressor) writes(args []string) []string {
-	given := compressorOptions.joinedArguments(args)
+	given := c.options().joinedArguments(args)
 	if given.has(optScreen) || given.has(optCheck) && !given.has(optUnpacks) && !given.has(optPacks) {
 		return nil
 	}
@@ -47,13 +77,26 @@ func (c compressor) writes(args []string) []string {
 		unpacks = (unpacks || option.kind == optUnpacks) && option.kind != optPacks
 	}
 	removes := !given.has(optKeeps) || given.has(optRecurses)
+	if c.keeps {
+		removes = given.has(optRemoves)
+	}
 	suffix := given.last(optSuffix)
-	var out []string
-	for _, file := range given.operands {
+	files, out := given.operands, given.values(optTarget)
+	if c.namesPairs && len(files) == 2 && !given.has(optEach) && !given.has(optRecurses) {
+		files, out = files[:1], files[1:]
+	}
+	if len(out) > 0 {
+		if removes {
+			out = append(slices.Clone(out), files...)
+		}
+		return out
+	}
+	folder := given.last(optFolder)
+	for _, file := range files {
 		switch {
 		case file == loneDash:
 		case unpacks:
-			out = append(out, unpackedName(file, suffix))
+			out = append(out, placed(unpackedName(file, suffix), folder))
 			if (given.has(optStoredName) || Unread(suffix)) && !Unread(file) {
 				out = append(out, filepath.Dir(file))
 			}
@@ -61,12 +104,22 @@ func (c compressor) writes(args []string) []string {
 				out = append(out, file)
 			}
 		case removes:
-			out = append(out, file, packedName(file, cmp.Or(suffix, c.adds)))
+			out = append(out, file, placed(packedName(file, cmp.Or(suffix, c.adds)), folder))
 		default:
-			out = append(out, packedName(file, cmp.Or(suffix, c.adds)))
+			out = append(out, placed(packedName(file, cmp.Or(suffix, c.adds)), folder))
 		}
 	}
 	return out
+}
+
+func placed(file, folder string) string {
+	switch {
+	case folder == "":
+		return file
+	case Unread(file) || Unread(folder):
+		return folder
+	}
+	return filepath.Join(folder, filepath.Base(file))
 }
 
 func packedName(file, suffix string) string {
@@ -106,7 +159,7 @@ func endsWithOne(name string, suffixes []string) int {
 
 func (s Spot) compressorHold(c compressor, args []string, call Call) string {
 	written := c.writes(s.withFilesMatched(args, call))
-	given := compressorOptions.joinedArguments(args)
+	given := c.options().joinedArguments(args)
 	recurses := given.has(optRecurses)
 	if hold := s.writesHold(slices.Values(written), call); hold != "" || !recurses && !given.has(optStoredName) && !Unread(given.last(optSuffix)) {
 		return hold
