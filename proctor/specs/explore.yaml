@@ -202,8 +202,8 @@ scenarios:
             "$.entries[2].body.messages[2].content[0].is_error": true
             "$.entries[3].body.messages[4].content[0].is_error": true
           contains:
-            "$.entries[2].body.messages[2].content[0].content": "is in Zest's own config and state folders"
-            "$.entries[3].body.messages[4].content[0].content": "is in Zest's own config and state folders"
+            "$.entries[2].body.messages[2].content[0].content": ["Zest's own config and state folders", "so the read tool never reads it"]
+            "$.entries[3].body.messages[4].content[0].content": ["Zest's own config and state folders", "so the search tool never searches it"]
           excludes:
             "$.entries[2].body.messages[2].content[0].content": "needed approval"
             "$.entries[3].body.messages[4].content[0].content": ["needed approval", "r4p06 line 7"]
