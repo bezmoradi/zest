@@ -71,7 +71,7 @@ The provider's result blocks, encrypted search results included, are kept in the
 
 ## Cost
 
-A search costs $10 per 1,000 ($0.01 each) with Anthropic and OpenAI. [Grok](grok.md) and [OpenRouter](openrouter.md) report what an answer cost, its searches included, and [Vercel](vercel.md) lists a price for each model. The result text also counts as input tokens, now and in every later request. A failed search costs nothing with Anthropic and OpenAI. Anthropic charges nothing for a page read beyond its tokens: a 10 kB page is about 2,500 input tokens, a large PDF can be over 100,000. Zest adds each search's cost to the reply's cost, the run's cost and the session's, and so to `agent.max_run_cost_usd`; the limit is checked between requests, so the searches of one reply can take a run slightly past it.
+A search costs $10 per 1,000 ($0.01 each) with Anthropic and OpenAI. [Grok](grok.md) and [OpenRouter](openrouter.md) report what an answer cost, its searches included, and [Vercel](vercel.md) lists a price for each model. The result text also counts as input tokens, now and in every later request. A failed search costs nothing with Anthropic and OpenAI. With [your ChatGPT plan](openai.md#your-chatgpt-plan) Zest counts no cost for a search. Anthropic charges nothing for a page read beyond its tokens: a 10 kB page is about 2,500 input tokens, a large PDF can be over 100,000. Zest adds each search's cost to the reply's cost, the run's cost and the session's, and so to `agent.max_run_cost_usd`; the limit is checked between requests, so the searches of one reply can take a run slightly past it.
 
 ## What leaves your machine
 
