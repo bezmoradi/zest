@@ -291,3 +291,5 @@ specifications:
     path: specs/coverage-a.yaml
   - id: coverage-c
     path: specs/coverage-c.yaml
+  - id: most-used
+    path: specs/most-used.yaml

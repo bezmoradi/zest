@@ -110,6 +110,7 @@ type Config struct {
 	Theme         Theme
 	Themes        Themes
 	Reload        func() (Reloaded, error)
+	Uses          agentports.CommandUses
 	SaveModel     func(ctx context.Context, id string) error
 	Models        []ModelChoice
 	FindModel     FindModel

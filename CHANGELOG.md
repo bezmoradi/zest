@@ -148,6 +148,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/undo` no longer says that files are as they were before when a change is still there but isn't one it covers, such as a new mode on an ignored folder; it says what it covers.
 - When Zest can't save the session just as a command starts, as on a full disk, the error starts with `recording the session journal`, without the internal words `bash tool: launch hook`.
 - [`/review`](docs/reference/review.md) of uncommitted work tells its reviewer to compare with `HEAD` throughout; before, its instructions also spoke of the main branch, so it could have reviewed the branch's commits too.
+- The `/` list starts with a group `Most used`: up to three commands, settings or skills you ran at least three times in the last 30 days, the most used first and already selected, so `/` and Enter run it. Zest saves only their names and the times, in `command-uses.json` in its state folder ([commands.md](docs/reference/commands.md#the-list-of-commands)).
 
 ## 0.5.1 (2026-12-24)
 

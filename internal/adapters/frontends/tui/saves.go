@@ -20,6 +20,7 @@ type saveJob struct {
 	stop    context.CancelFunc
 	work    func(ctx context.Context) error
 	done    func(err error)
+	slow    string
 	started bool
 }
 
@@ -32,7 +33,7 @@ type slowSaveMsg struct{ job *saveJob }
 
 func (m *model) save(work func(ctx context.Context) error, done func(err error)) *saveJob {
 	ctx, stop := context.WithCancel(m.parent)
-	job := &saveJob{ctx: ctx, stop: stop, work: work, done: done}
+	job := &saveJob{ctx: ctx, stop: stop, work: work, done: done, slow: slowSaveNotice}
 	m.saves = append(m.saves, job)
 	return job
 }
@@ -65,7 +66,7 @@ func (m *model) onSaved(msg savedMsg) {
 
 func (m *model) onSlowSave(msg slowSaveMsg) {
 	if slices.Contains(m.saves, msg.job) && (m.panel == nil || m.panel.note != connectLeave) {
-		m.commitInfo([]span{{slowSaveNotice, m.th.muted}})
+		m.commitInfo([]span{{msg.job.slow, m.th.muted}})
 	}
 }
 

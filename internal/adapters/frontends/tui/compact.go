@@ -15,13 +15,18 @@ func (m *model) retryCommand(args []string) tea.Cmd {
 	}
 	runner := m.session.Runner
 	if err := runner.CanRetry(); err != nil {
-		m.commitWrapped(span{"  ", m.th.plain}, m.sanitize(err.Error()), m.th.muted)
+		m.commitNothingToDo(err)
 		return nil
 	}
 	m.commitInfo([]span{{"sending the last request again", m.th.muted}})
 	return m.startWork(unlabeledRun, func(ctx context.Context) tea.Msg {
 		return runDoneMsg{end: runner.Retry(ctx)}
 	})
+}
+
+func (m *model) commitNothingToDo(err error) {
+	m.refused = true
+	m.commitWrapped(span{"  ", m.th.plain}, m.sanitize(err.Error()), m.th.muted)
 }
 
 func (m *model) compactCommand(text string) tea.Cmd {
@@ -32,7 +37,7 @@ func (m *model) compactCommand(text string) tea.Cmd {
 	}
 	runner := m.session.Runner
 	if err := runner.CanCompact(); err != nil {
-		m.commitWrapped(span{"  ", m.th.plain}, m.sanitize(err.Error()), m.th.muted)
+		m.commitNothingToDo(err)
 		return nil
 	}
 	return m.startWork("compacting the conversation", func(ctx context.Context) tea.Msg {
