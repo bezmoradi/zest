@@ -1,6 +1,6 @@
 # The release check
 
-Zest tells you when a newer release exists, and `zest update` installs it. Apart from the model endpoint and the remote [MCP servers](mcp.md) you set up, with their sign-in servers, these are Zest's only network requests.
+Zest tells you when a newer release exists, and `zest update` installs it. [The security model](../security.md) lists every other network request Zest makes.
 
 ## What it does
 

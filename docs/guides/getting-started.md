@@ -4,7 +4,7 @@ This guide assumes Zest is installed and has a key ([Installation](install.md)).
 
 ## Before you start
 
-- **Commit or stash your work.** [`/undo`](../reference/commands.md#undo) takes back the file changes of the last command or edit, but only in the project's files that git doesn't ignore. Nothing brings back what a command did anywhere else, such as ignored files, files outside the project or a `git push`; for work where that matters, use [`--isolate`](#isolated-commands) or run Zest in a virtual machine.
+- **Commit or stash your work.** [`/undo`](../reference/commands.md#undo) takes back the file changes of your last task, but only in the project's files that git doesn't ignore. Nothing brings back what a command did anywhere else, such as ignored files, files outside the project or a `git push`; for work where that matters, use [`--isolate`](#isolated-commands) or run Zest in a virtual machine.
 - **Start Zest in the project folder.** The folder you start in is the session root: commands start there, "inside the project" means under it, and autopilot covers every unprotected file below it. Started in your home folder or above it, that would include files such as `~/.ssh/config` and your shell's startup files, so Zest refuses to turn autopilot on there.
 
 ## A first session
