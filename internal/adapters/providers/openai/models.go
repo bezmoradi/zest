@@ -1,7 +1,6 @@
 package openai
 
 import (
-	"fmt"
 	"math"
 	"time"
 
@@ -25,23 +24,15 @@ type ModelChoice struct {
 	ID       string
 	Name     string
 	Strength string
-	Price    string
-	Rates    string
 }
 
 func ModelChoices() []ModelChoice {
-	choices := []ModelChoice{
-		{ID: "gpt-6.3-astra", Name: "GPT-6.3 Astra", Strength: "The most capable, at four times Sol's price"},
+	return []ModelChoice{
+		{ID: "gpt-6.3-astra", Name: "GPT-6.3 Astra", Strength: "The most capable"},
 		{ID: "gpt-6.2-sol", Name: "GPT-6.2 Sol", Strength: "Very capable"},
-		{ID: "gpt-6.1-terra", Name: "GPT-6.1 Terra", Strength: "Fast, at half Sol's price"},
+		{ID: "gpt-6.1-terra", Name: "GPT-6.1 Terra", Strength: "Fast"},
 		{ID: "gpt-6-luna", Name: "GPT-6 Luna", Strength: "The cheapest, for small tasks"},
 	}
-	for i, c := range choices {
-		p := priceTable[c.ID]
-		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", domain.FormatDollars(p.input), domain.FormatDollars(p.output))
-		choices[i].Rates = fmt.Sprintf("%s / %s per million tokens", domain.FormatDollars(p.input), domain.FormatDollars(p.output))
-	}
-	return choices
 }
 
 func (a *Adapter) ContextWindow(string) int64 {

@@ -71,8 +71,10 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A themes folder that can't be read is reported while you type only when the `/` list suggests Theme; before, a bare `/` reported it too ([themes.md](docs/reference/themes.md)).
 - A session that starts with autopilot on says so in one line, `autopilot is on (config file): most commands and edits run without asking`, instead of a paragraph; so do `--print` and an editor.
 - The empty input says `Describe a task or hit / for commands`, and the line under it no longer repeats `/ for commands`, which leaves it more room.
+- The model lists in `/model`, `/settings`, the welcome screen and an editor no longer show prices, which go out of date when a provider changes them. The cost Zest shows and the spending limit work as before.
+- The descriptions in `/settings` and of the skills in the `/` list end without a dot, as in `/help`.
 - The line under the input shows an effort you chose in parentheses after the model, such as `Opus 5.6 (max)`, instead of after a dot.
-- Under OpenAI, `/model`, `/settings` and the welcome screen also offer GPT-6.1 Terra and GPT-6 Luna, which is meant for small tasks and costs a twentieth of GPT-6.2 Sol ([openai.md](docs/reference/openai.md#models-and-prices)).
+- Under OpenAI, `/model`, `/settings` and the welcome screen also offer GPT-6.1 Terra and GPT-6 Luna, which is meant for small tasks ([openai.md](docs/reference/openai.md#models-and-prices)).
 - The `@` list also finds folders, and paths that hold the letters you typed with others between them, so `@gopp` finds `gopamin/proctor/`; Tab on a folder goes on inside it.
 - Turning autopilot on in a session says it in one line, `autopilot is on: most commands and edits run without asking`, as the start of a session does.
 - `/help` names Option+Return, the Mac's Alt+Enter, for queueing a prompt.

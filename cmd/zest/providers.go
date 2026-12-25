@@ -44,8 +44,6 @@ type modelChoice struct {
 	id       string
 	name     string
 	strength string
-	price    string
-	rates    string
 }
 
 var providerWirings = map[string]providerWiring{
@@ -56,7 +54,7 @@ var providerWirings = map[string]providerWiring{
 func openaiModels() []modelChoice {
 	var choices []modelChoice
 	for _, c := range openai.ModelChoices() {
-		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength, price: c.Price, rates: c.Rates})
+		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength})
 	}
 	return choices
 }
@@ -96,7 +94,7 @@ func newOpenAI(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logg
 func anthropicModels() []modelChoice {
 	var choices []modelChoice
 	for _, c := range anthropic.ModelChoices() {
-		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength, price: c.Price, rates: c.Rates})
+		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength})
 	}
 	return choices
 }

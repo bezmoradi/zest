@@ -1,7 +1,6 @@
 package anthropic
 
 import (
-	"fmt"
 	"math"
 	"strings"
 
@@ -97,28 +96,17 @@ type ModelChoice struct {
 	ID       string
 	Name     string
 	Strength string
-	Price    string
-	Rates    string
 }
 
 func ModelChoices() []ModelChoice {
-	choices := []ModelChoice{
-		{ID: "claude-fable-5-2", Name: "Claude Fable 5.2", Strength: "The most capable, at twice Opus's price"},
+	return []ModelChoice{
+		{ID: "claude-fable-5-2", Name: "Claude Fable 5.2", Strength: "The most capable"},
 		{ID: "claude-opus-5-6", Name: "Claude Opus 5.6", Strength: "Very capable"},
 		{ID: "claude-opus-5-5", Name: "Claude Opus 5.5", Strength: "The Opus before 5.6"},
 		{ID: "claude-sonnet-5-6", Name: "Claude Sonnet 5.6", Strength: "Balanced"},
 		{ID: "claude-sonnet-5-5", Name: "Claude Sonnet 5.5", Strength: "The Sonnet before 5.6"},
 		{ID: "claude-haiku-5-5", Name: "Claude Haiku 5.5", Strength: "The fastest and cheapest"},
 	}
-	for i, c := range choices {
-		m := priceTable[c.ID]
-		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", domain.FormatDollars(m.standard.input), domain.FormatDollars(m.standard.output))
-		choices[i].Rates = fmt.Sprintf("%s / %s per million tokens", domain.FormatDollars(m.standard.input), domain.FormatDollars(m.standard.output))
-		if m.longOver > 0 {
-			choices[i].Price += fmt.Sprintf(" (%s and %s for prompts over %s tokens)", domain.FormatDollars(m.longPrompt.input), domain.FormatDollars(m.longPrompt.output), domain.GroupDigits(m.longOver))
-		}
-	}
-	return choices
 }
 
 func priced(model string, u domain.Usage) domain.Usage {

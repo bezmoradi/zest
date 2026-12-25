@@ -103,6 +103,7 @@ func skillAbout(text string, room int) string {
 	if at := whenToUse.FindStringIndex(text); at != nil && cellWidth(text[:at[0]]) >= skillAboutFloor {
 		text = text[:at[0]]
 	}
+	text = strings.TrimSuffix(text, ".")
 	if cellWidth(text) <= room {
 		return text
 	}

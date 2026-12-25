@@ -3428,7 +3428,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Autopilot                 off                        Run most commands and edits without asking.\n"] }
+          contains: { $.stdout_text: ["  › Autopilot                 off                        Run most commands and edits without asking\n"] }
       - id: panel-colors
         do: zest.run
         with: { command: tmux-colors, args: ["s-${run.id}"] }

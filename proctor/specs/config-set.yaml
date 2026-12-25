@@ -810,7 +810,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Enter to save, ", "shell.executable · The bash that runs the model's commands.\n", "› bash\n"] }
+          contains: { $.stdout_text: ["Enter to save, ", "shell.executable · The bash that runs the model's commands\n", "› bash\n"] }
       - id: clear
         do: zest.run
         with: { command: tmux, args: ["repeat", "cs40-${run.id}", "4", "BSpace"] }
@@ -963,7 +963,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Enter to save, ", "shell.executable · The bash that runs the model's commands.\n", "› bash\n"] }
+          contains: { $.stdout_text: ["Enter to save, ", "shell.executable · The bash that runs the model's commands\n", "› bash\n"] }
       - id: clear
         do: zest.run
         with: { command: tmux, args: ["repeat", "cs41-${run.id}", "4", "BSpace"] }

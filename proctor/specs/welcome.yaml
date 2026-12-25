@@ -61,9 +61,9 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ API key  works, stored in the key file\n", "? Model", "↑↓ to move · Enter to choose", "› 4 Claude Opus 5.6", "  5 Claude Sonnet 5.5", "  6 Claude Sonnet 5.6", "  2 Claude Haiku 5.5", "$0.10 / $0.50 per million tokens", "Very capable", "Balanced", "The fastest and cheapest"] }
-          matches: { $.stdout_text: '(?s).*\n    1 Claude Fable 5\.2 +The most capable, at twice Opus''s price +\$8 / \$40 per million tokens\n    2 Claude Haiku 5\.5 [^\n]*\n    3 Claude Opus 5\.5 +The Opus before 5\.6 [^\n]*\n  › 4 Claude Opus 5\.6 +Very capable [^\n]*\n    5 Claude Sonnet 5\.5 +The Sonnet before 5\.6 [^\n]*\n    6 Claude Sonnet 5\.6 +Balanced .*' }
-          excludes: { $.stdout_text: [proctor-welcome-key, very capable, balanced, the fastest and cheapest] }
+          contains: { $.stdout_text: ["✓ API key  works, stored in the key file\n", "? Model", "↑↓ to move · Enter to choose", "› 4 Claude Opus 5.6", "  5 Claude Sonnet 5.5", "  6 Claude Sonnet 5.6", "  2 Claude Haiku 5.5", "Very capable", "Balanced", "The fastest and cheapest"] }
+          matches: { $.stdout_text: '(?s).*\n    1 Claude Fable 5\.2 +The most capable\n    2 Claude Haiku 5\.5 [^\n]*\n    3 Claude Opus 5\.5 +The Opus before 5\.6\n  › 4 Claude Opus 5\.6 +Very capable\n    5 Claude Sonnet 5\.5 +The Sonnet before 5\.6\n    6 Claude Sonnet 5\.6 +Balanced\n.*' }
+          excludes: { $.stdout_text: [proctor-welcome-key, very capable, balanced, the fastest and cheapest, per million] }
       - id: digit
         do: zest.run
         with: { command: tmux, args: [type, "w1-${run.id}", "1"] }

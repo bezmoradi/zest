@@ -271,7 +271,7 @@ func uiModels(cfg configs.Config) []tui.ModelChoice {
 	}
 	var models []tui.ModelChoice
 	for _, c := range wiring.models() {
-		models = append(models, tui.ModelChoice{ID: c.id, Name: c.name, About: c.strength, Rates: c.rates})
+		models = append(models, tui.ModelChoice{ID: c.id, Name: c.name, About: c.strength})
 	}
 	slices.SortStableFunc(models, func(a, b tui.ModelChoice) int {
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))

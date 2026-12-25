@@ -23,7 +23,7 @@ The welcome screen, `/settings` and `zest key set` store the key in OpenAI's own
 | Model ID | Name | Input | Cache write | Cached input | Output |
 |---|---|---|---|---|---|
 | `gpt-6-luna` | GPT-6 Luna, the cheapest, for small tasks | $0.10 | $0.125 | $0.01 | $0.50 |
-| `gpt-6.1-terra` | GPT-6.1 Terra, fast, at half Sol's price | $1 | $1.25 | $0.05 | $5 |
+| `gpt-6.1-terra` | GPT-6.1 Terra, fast | $1 | $1.25 | $0.05 | $5 |
 | `gpt-6.2-sol` | GPT-6.2 Sol, the default | $2 | $2.50 | $0.10 | $10 |
 | `gpt-6.3-astra` | GPT-6.3 Astra, the most capable | $8 | $10 | $0.40 | $40 |
 

@@ -32,7 +32,6 @@ type ModelChoice struct {
 	ID    string
 	Name  string
 	About string
-	Rates string
 }
 
 type WelcomeProvider struct {
@@ -521,7 +520,7 @@ func (w *welcome) modelRows() []string {
 	models := w.provider().Models
 	choices := make([]settingChoice, 0, len(models))
 	for i, c := range models {
-		choices = append(choices, settingChoice{value: c.ID, cols: []string{strconv.Itoa(i+1) + " " + w.reveal(c.Name), w.reveal(c.About), w.reveal(c.Rates)}})
+		choices = append(choices, settingChoice{value: c.ID, cols: []string{strconv.Itoa(i+1) + " " + w.reveal(c.Name), w.reveal(c.About)}})
 	}
 	return w.indentedChoices(choices, w.choice)
 }

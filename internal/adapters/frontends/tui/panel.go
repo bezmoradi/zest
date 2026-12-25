@@ -399,7 +399,7 @@ func (m *model) modelChoices() ([]settingChoice, int) {
 	current := m.session.Info.Model
 	choices := make([]settingChoice, 0, len(m.cfg.Models)+1)
 	for _, c := range m.cfg.Models {
-		choices = append(choices, settingChoice{value: c.ID, cols: []string{m.reveal(c.Name), m.reveal(c.About), m.reveal(c.Rates)}})
+		choices = append(choices, settingChoice{value: c.ID, cols: []string{m.reveal(c.Name), m.reveal(c.About)}})
 	}
 	if pickOf(choices, current) < 0 {
 		choices = append(choices, settingChoice{value: current, cols: []string{m.reveal(current)}})

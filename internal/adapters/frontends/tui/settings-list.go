@@ -314,7 +314,11 @@ func (m *model) settingAbout(rows []settingRow, at int) []string {
 		}
 	}
 	if cellWidth(r.value) > room {
-		text = strings.TrimSpace(text + " Now: " + r.value)
+		now := "Now: " + r.value
+		if text != "" {
+			now = text + ". " + now
+		}
+		text = now
 	}
 	lines := wrapLines(text, width)
 	height := 0

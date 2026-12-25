@@ -1513,10 +1513,10 @@ scenarios:
             "$.stdout_json.got.new.result.configOptions[0].configId": model
           any:
             "$.stdout_json.got.new.result.configOptions[0].options":
-              - { value: gpt-6-luna, description: "The cheapest, for small tasks; $0.10 per million input tokens, $0.50 per million output tokens" }
-              - { value: gpt-6.1-terra, description: "Fast, at half Sol's price; $1 per million input tokens, $5 per million output tokens" }
-              - { value: gpt-6.2-sol, description: "Very capable; $2 per million input tokens, $10 per million output tokens" }
-              - { value: gpt-6.3-astra, description: "The most capable, at four times Sol's price; $8 per million input tokens, $40 per million output tokens" }
+              - { value: gpt-6-luna, description: "The cheapest, for small tasks" }
+              - { value: gpt-6.1-terra, description: "Fast" }
+              - { value: gpt-6.2-sol, description: "Very capable" }
+              - { value: gpt-6.3-astra, description: "The most capable" }
           absent: [$.stdout_json.error]
       - id: nothing-sent
         do: anthropic.received

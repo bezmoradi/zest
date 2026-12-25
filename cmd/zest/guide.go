@@ -86,7 +86,7 @@ func writeGuideSetting(b *strings.Builder, src configs.Sources, provider string,
 		b.WriteString(": " + s.Note)
 	}
 	if named {
-		b.WriteString(". " + row.About)
+		b.WriteString(". " + row.About + ".")
 	}
 	b.WriteString("\n")
 }

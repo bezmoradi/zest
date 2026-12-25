@@ -155,7 +155,7 @@ Opens the [welcome screen](#the-welcome-screen) on the terminal, for an editor's
     - A key the provider refuses (status 401) shows `✗ Anthropic refused this key`, empties the field and stores nothing. A key with a space or a control character is refused too.
     - When the check can't finish, such as with no network, no answer within 10 seconds, another error status, or a gateway with no model list, the key is stored anyway, with `! API key  stored in the key file, not checked` and the reason.
     - When a key is already set, Enter on an empty field keeps it, without a check. When `key_source` is `env`, this step is skipped and the key is left to you.
-3. **Default model** (`model.id`): the provider's models with a word on each and its price per million input and output tokens. Claude Opus 5.6 is preselected for Anthropic and GPT-6.2 Sol for OpenAI. Choosing the model already set writes nothing, unless the provider changed on this screen.
+3. **Default model** (`model.id`): the provider's models with a word on each. Claude Opus 5.6 is preselected for Anthropic and GPT-6.2 Sol for OpenAI. Choosing the model already set writes nothing, unless the provider changed on this screen.
 
 It ends with what it set, the spending limit, effort and theme in use, and that `/settings` changes them. Ctrl+C stops it with exit code 130: what it already wrote stays, and nothing more is written.
 
@@ -370,10 +370,10 @@ A window narrower than 20 columns shows only `too narrow: widen the window`, and
 Settings · type to filter · ↑↓ to move · Enter to change · Esc to close
 
   Model and provider
-    Effort                    Low                        How much work the model puts into each answer.
-  › Model                     GPT-6.2 Sol                The model Zest uses for this session and new ones.
-    Provider                  OpenAI                     Whose models Zest uses.
-    Retries                   2                          How often Zest sends a failed request again.
+    Effort                    Low                        How much work the model puts into each answer
+  › Model                     GPT-6.2 Sol                The model Zest uses for this session and new ones
+    Provider                  OpenAI                     Whose models Zest uses
+    Retries                   2                          How often Zest sends a failed request again
 ```
 
 - Up and Down move from setting to setting, past the headings, and scroll a list longer than the window. An empty line stands above each heading but the first, unless the window is short. Left and Right do nothing here.
