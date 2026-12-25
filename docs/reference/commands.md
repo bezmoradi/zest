@@ -270,7 +270,7 @@ Typing `/` at the start of a one-line input, or into one that holds only spaces 
 - Up and Down select, Tab completes, Enter runs the selected command, and Esc closes the list and keeps what you typed.
 - **Your own most used commands come first,** under `Most used`, while you have typed only `/`: up to three that you ran at least three times in the last 30 days, in any folder, the most used first. The first one is selected, so `/` and Enter run it. They stay in their usual place too. Commands, settings typed by name and skills count, also the words `exit` and `quit`; a line Zest refuses, such as a mistyped one or a value it can't use, doesn't, nor does `/queue`, which does nothing without a message, or anything started with `--print` or in an editor. Zest keeps [only their names and the times](files.md#the-state-folder), never what you typed after a name.
 - After a command that takes a value and one space, its arguments show dimmed, such as `[minimal|normal|verbose]`. A command whose value comes from a set lists the choices, such as `/model`, `/effort` and `/theme`.
-- During a run the list opens with `available when the model finishes` above it. Zest refuses its own commands then, except `/permissions`, `/prompts` and `/queue`; a skill waits in the queue.
+- During a run the list opens with `available when the model finishes, except /permissions, /prompts and /queue` above it, shorter in a narrow window. Those three work at once, and Zest refuses its other commands until then; a skill waits in the queue.
 
 #### A shortcut for the list
 

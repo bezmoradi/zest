@@ -147,7 +147,7 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 	var lines []string
 	if m.run != nil {
 		room--
-		lines = append(lines, th.muted.Render("  "+firstFitting([]string{"available when the model finishes", "after this run"}, m.width-2)))
+		lines = append(lines, th.muted.Render("  "+firstFitting(duringRunLines, m.width-2)))
 	}
 	keyWidth := 0
 	for _, c := range slices.Concat(listedCommands, m.skillItems()) {

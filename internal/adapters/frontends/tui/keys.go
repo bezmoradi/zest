@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
@@ -334,6 +335,12 @@ func (m *model) interrupt() tea.Cmd {
 }
 
 var commandsDuringRun = []string{permissionsCommandName, promptsCommandName}
+
+var duringRunLines = func() []string {
+	atOnce := append(slices.Clone(commandsDuringRun), queueCommandName)
+	except := ", except " + conversation.JoinAnd(atOnce)
+	return []string{"available when the model finishes" + except, "after this run" + except, "now: " + strings.Join(atOnce, ", "), "after this run"}
+}()
 
 func commandLine(line string) bool {
 	if line == exitWord || line == quitWord {
