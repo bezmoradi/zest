@@ -359,9 +359,13 @@ func (m *model) openList(kind settingKind) {
 		if saved {
 			p.pick = 1
 		}
-		p.note = "web search and page reads change" + fromNextPrompt
-		if m.session.Web == nil {
+		switch {
+		case m.session.Web == nil:
 			p.note = m.noWebSearch() + "; the setting counts for the other providers"
+		case m.session.Web.WebStaysOff():
+			p.note = "this session started without the web tools and stays without them; the setting counts for new sessions"
+		default:
+			p.note = "web search and page reads change" + fromNextPrompt
 		}
 	case settingFork:
 		points, ok := m.forkPoints()
@@ -992,7 +996,7 @@ func (m *model) applyWeb(on bool) error {
 		return err
 	}
 	row := []span{{"web search " + onOff(on), m.th.plain}}
-	if !reaches && when != alreadyInUse {
+	if !reaches {
 		m.saveChoice("", row, save).then(func() { m.commitNotice(agentdomain.WebStaysOffNotice) })
 		return nil
 	}

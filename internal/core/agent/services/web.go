@@ -16,3 +16,9 @@ func (r *Runner) SetWeb(on bool) (bool, error) {
 	r.cfg.Web = on
 	return conversation.WebCanChange(r.messages, r.cfg.WebDeclared, on), nil
 }
+
+func (r *Runner) WebStaysOff() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return !conversation.WebCanChange(r.messages, r.cfg.WebDeclared, true)
+}

@@ -8229,6 +8229,48 @@ scenarios:
         with: { command: tmux-screen, args: ["st53-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ web search on, and saved for new sessions\n", "this session started without the web tools and its tool list can"] }, excludes: { $.stdout_text: ["web search on from the next prompt"] } }
+      - id: again-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["st53-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n› (?:Describe a task|continue).*' } }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: ["type", "st53-${run.id}", "/web-search on"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "st53-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: said-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["st53-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*tool list can.*✓ web search on, and saved for new sessions\n.*tool list can.*' }, excludes: { $.stdout_text: ["already in use", "web search on from the next prompt"] } }
+      - id: pick-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["st53-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["busy=no\n"] }, matches: { $.stdout_text: '(?s).*\n› (?:Describe a task|continue).*' } }
+      - id: pick
+        do: zest.run
+        with: { command: tmux, args: ["type", "st53-${run.id}", "/web-search"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pick-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "st53-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: note
+        do: zest.run
+        with: { command: tmux-screen, args: ["st53-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Web search · ↑↓ to move", "this session started without the web tools and stays without them; the setting counts for new sessions"] }, excludes: { $.stdout_text: ["change from the next prompt"] } }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: ["keys", "st53-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: second-idle
         do: zest.run
         with: { command: tmux-screen, args: ["st53-${run.id}"] }
