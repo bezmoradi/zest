@@ -32,6 +32,7 @@ An [explore helper](explore.md) gets the files of the folders it works in, under
 |---|---|
 | `config.toml` | [Your settings](config.md). It can be a symbolic link, such as one into a folder of dotfiles. |
 | `api-key`, `gemini-api-key`, `grok-api-key`, `openai-api-key`, `openrouter-api-key`, `vercel-api-key` | [The API keys](keys.md) for Anthropic, Google Gemini, Grok, OpenAI, OpenRouter and Vercel AI Gateway |
+| `chatgpt-login.json` | Your [ChatGPT sign-in](openai.md#your-chatgpt-plan) |
 | `mcp-tokens.json` | The sign-ins of remote [MCP servers](mcp.md) |
 | `themes/` | Your [themes](themes.md) |
 | `extensions/` | Zest's copies of [extension](extensions.md) modules added with `--copy` |
@@ -54,7 +55,7 @@ With no `config.toml` at all, the defaults apply. When it is a link, or in a fol
 | `exports/` | What [`/export`](commands.md#exporting-the-conversation) writes when you name no file | never |
 | `extensions/<name>/` | Each extension's `state` folder, with its count and lock files beside it | by `zest extension clear` or `remove` |
 | `isolate/<SHA-256 of the project path>` | One small file per project [`--isolate`](isolation.md#recovery-after-a-crash) ran in, listing its `.git` entries, so the next isolated start finds a `.git` a crashed command made. Deleting it only loses that check for the next start | never |
-| `first-run-notice-shown`, `first-isolated-run-notice-shown`, `env-key-notice-shown`, `allowlist-offer-shown` | Empty files that record that a one-time notice was shown. Delete one to see its notice again | never |
+| `first-run-notice-shown`, `first-isolated-run-notice-shown`, `env-key-notice-shown`, `chatgpt-plan-notice-shown`, `allowlist-offer-shown` | Empty files that record that a one-time notice was shown. Delete one to see its notice again | never |
 
 **Sessions can hold secrets.** A session holds your prompts, the model's replies and thinking, every command and MCP tool call with its output, the text of every edit and every image attached to a prompt. The output of a call is capped at 64 KiB by default, with the whole of a cut result, up to 32 MiB, in the session's `<id>.output/` folder.
 
@@ -63,9 +64,9 @@ With no `config.toml` at all, the defaults apply. When it is a link, or in a fol
 ## Who can read them
 
 - Zest creates these folders with mode 0700, and makes them 0700 at startup when they have wider modes.
-- It creates the key files, the MCP token file, session files, saved outputs, drafts, notes and the log with mode 0600.
+- It creates the key files, the ChatGPT sign-in, the MCP token file, session files, saved outputs, drafts, notes and the log with mode 0600.
 - Resuming a session sets its `<id>.output/` folder and the files in it back to 0700 and 0600.
-- It refuses a key file or token file that other users can read, and `zest config check` warns when they can read the config file.
+- It refuses a key file, ChatGPT sign-in or token file that other users can read, and `zest config check` warns when they can read the config file.
 - When it can't open the log file or set it to 0600, for example because it is a symbolic link, it says so on stderr and runs with logging off.
 
 ## Folders Zest refuses
@@ -82,9 +83,9 @@ These sit next to the files above, or for a moment beside a file in your project
 
 | File | What it is |
 |---|---|
-| `config.toml.lock`, `mcp-tokens.json.lock`, `logs/zest.log.lock` | Locks, mode 0600, that stay in place |
+| `config.toml.lock`, `chatgpt-login.json.lock`, `mcp-tokens.json.lock`, `logs/zest.log.lock` | Locks, mode 0600, that stay in place |
 | `sessions/<id>.lock` | The lock of a session, held from the moment it opens. Deleted with the session, and by the next start of Zest when the session never got a journal |
-| `.config.toml.tmp-*`, `.mcp-tokens.json.tmp-*` | A new version of the file while Zest writes it. When Zest is killed, the next write of that file removes the copy left behind, and so does `zest mcp logout` for the tokens. [A key's copy](keys.md) goes with the next `zest key set` or `zest key rm` |
+| `.config.toml.tmp-*`, `.chatgpt-login.json.tmp-*`, `.mcp-tokens.json.tmp-*` | A new version of the file while Zest writes it. When Zest is killed, the next write of that file removes the copy left behind, and so does `zest mcp logout` for the tokens. [A key's copy](keys.md) goes with the next `zest key set` or `zest key rm` |
 | `sessions/.<id>.notes-<digits>` and the like | What an interrupted write of the notes or drafts leaves, mode 0600. Deleted with its session |
 | `.<name>.zest-<tag>.tmp`, beside an edited file | An edit's own copy, removed when the session it was interrupted in is resumed |
 | `.zest-undo-…`, in the project | [What a stopped `/undo` left](commands.md#undo). **One that ends in `-old` is your version of the file: never delete it** |
