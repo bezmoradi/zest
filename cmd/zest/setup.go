@@ -634,7 +634,7 @@ func (s uiSettings) SaveProvider(ctx context.Context, name string) (tui.Provider
 		}
 		return tui.ProviderSaved{Named: true, FirstModel: first, Plan: wiringOf(next).plan, WayChanged: s.sessions.wayDiffers(next)}, nil
 	}
-	saved := tui.ProviderSaved{Named: true, Plan: wiringOf(next).plan, WayChanged: s.sessions.wayDiffers(next)}
+	saved := tui.ProviderSaved{Named: true, Model: next.Model, Plan: wiringOf(next).plan, WayChanged: s.sessions.wayDiffers(next)}
 	if name == now.Provider || now.User.Model == "" || wiringOf(next).has(now.User.Model) {
 		return saved, nil
 	}

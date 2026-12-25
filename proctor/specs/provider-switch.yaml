@@ -712,3 +712,186 @@ scenarios:
         do: anthropic.received
         with: {"text_contains": "${run.id}", "where": {"$.route": "responses"}}
         expect: {"equal": {"$.count": 1, "$.entries[0].body.tools[0].type": "function"}}
+
+  - id: sw-06-plan-taken-back-after-a-reload
+    name: "the ChatGPT plan chosen, reloaded and taken back before /new leaves the API key in use, without the model that only the plan has"
+    steps:
+      - id: fake
+        do: logins.start
+        as: fake
+        with: {"command": "fake", "args": ["sw06-${run.id}", "--config", "\\n[provider]\\nname = \"openai\"\\n[provider.openai]\\nbase_url = \"FAKE/v1\"", "--fail", "no-default-model"]}
+        expect: {"equal": {"$.started": true}}
+      - id: fake-up
+        do: logins.output
+        on: fake
+        eventually: {"within": "20s", "every": "100ms"}
+        expect: {"contains": {"$.stdout_text": "listening on http://127.0.0.1:"}}
+        save: {"fake": {"from": "$.stdout_text", "capture": "listening on (http://[^\n]+)"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-login", "sw06-${run.id}", "110", "44", "sw06-${run.id}", "BROWSER=zest-mcp-fake browse", "OPENAI_API_KEY=proctor-dummy-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s05
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task", "$0"]}}
+      - id: s06
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: s07
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw06-${run.id}", "/provider"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s08
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s09
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› OpenAI"]}}
+      - id: s10
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s11
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Use an API key"]}}
+      - id: s12
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Up"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s13
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with ChatGPT"]}}
+      - id: s14
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s15
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI with your ChatGPT plan from the next /new", "model.id is now gpt-6-plan"]}}
+      - id: s16
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: s17
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw06-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s18
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s19
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["waits for /new: "]}}
+      - id: s20
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: s21
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw06-${run.id}", "/provider"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s22
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s23
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› OpenAI"]}}
+      - id: s24
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s25
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Continue with ChatGPT"]}}
+      - id: s26
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s27
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Use an API key"]}}
+      - id: s28
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s29
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["provider OpenAI is already in use"]}}
+      - id: s30
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["busy=no"]}}
+      - id: s31
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw06-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s32
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s33
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ new session ", "$0", "busy=no\n"]}, "excludes": {"$.stdout_text": ["from this session"]}}
+      - id: s34
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sw06-${run.id}", "hello ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s35
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "sw06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: s36
+        do: zest.run
+        eventually: {"within": "20s", "every": "200ms"}
+        with: {"command": "tmux-screen", "args": ["sw06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Hello from the OpenAI simulator."]}}
+      - id: s37
+        do: anthropic.received
+        with: {"text_contains": "${run.id}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].body.model": "gpt-6.2-sol", "$.entries[0].body.tools[0].type": "function"}}
