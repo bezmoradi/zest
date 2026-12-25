@@ -276,7 +276,7 @@ scenarios:
           equal: { $.text: "schema_version = 1\n\n[provider.anthropic]\neffort = \"max\"\n" }
 
   - id: eff-065-chosen-effort-beside-the-model
-    name: the status line shows an effort you chose beside the model, also after a restart and until the model's own default is back, and a window too narrow for both drops it before the model
+    name: the status line shows an effort you chose in parentheses after the model, also after a restart and until the model's own default is back, and a window too narrow for both drops it before the model
     steps:
       - id: server
         do: zest.start
@@ -310,7 +310,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✓ effort max from the next request"] }
-          matches: { $.stdout_text: '(?s).* Opus 5\.6 · max · \S*project .*' }
+          matches: { $.stdout_text: '(?s).* Opus 5\.6 \(max\) · \S*project .*' }
       - id: again
         do: zest.run
         with: { command: tmux, args: ["start-home", "s-${run.id}", "160", "40", "eff65-${run.id}"] }
@@ -322,7 +322,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["cursor-row=› Ask Zest to do something or hit / for commands\n"] }
-          matches: { $.stdout_text: '(?s).* Opus 5\.6 · max · \S*project .*' }
+          matches: { $.stdout_text: '(?s).* Opus 5\.6 \(max\) · \S*project .*' }
       - id: autopilot
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "BTab"] }
@@ -344,7 +344,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          excludes: { $.stdout_text: ["· max"] }
+          excludes: { $.stdout_text: ["(max"] }
           matches: { $.stdout_text: '(?s).* autopilot on +Opus 5\.6.*' }
       - id: wide
         do: zest.run
@@ -356,7 +356,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).* Opus 5\.6 · max · \S*project .*' }
+          matches: { $.stdout_text: '(?s).* Opus 5\.6 \(max\) · \S*project .*' }
       - id: pick
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "/effort"] }

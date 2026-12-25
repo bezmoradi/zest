@@ -344,11 +344,11 @@ func (m *model) statusLine(runKeys bool) string {
 	root := m.reveal(m.folderLabel(info.Root))
 	fill, fillOn := m.contextFlag()
 	shells := m.shellsItem()
-	effort := m.chosenEffort()
-	right := cellWidth(name) + cellWidth(separator) + 1
-	if effort != "" {
-		right += cellWidth(separator) + cellWidth(effort)
+	named := name
+	if effort := m.chosenEffort(); effort != "" {
+		named += " (" + effort + ")"
 	}
+	right := cellWidth(named) + cellWidth(separator) + 1
 	if cost != "" {
 		right += cellWidth(separator) + cellWidth(cost)
 	}
@@ -374,10 +374,15 @@ func (m *model) statusLine(runKeys bool) string {
 	}
 	room := m.width - leftWidth(left)
 	folder := span{folderWithin(root, room-right), th.muted}
-	items := []span{{name, th.model}, {effort, th.model}, folder, fill, {shells, th.plain}, {cost, th.muted}}
-	for _, drop := range []int{statusShells, statusFill, statusCost, statusEffort, statusModel} {
+	items := []span{{named, th.model}, folder, fill, {shells, th.plain}, {cost, th.muted}}
+	for _, drop := range []int{statusShells, statusFill, statusCost} {
 		if statusWidth(items) > room {
 			items[drop].text = ""
+		}
+	}
+	for _, shorter := range []string{name, ""} {
+		if statusWidth(items) > room {
+			items[statusModel].text = shorter
 		}
 	}
 	var parts []span
@@ -404,7 +409,6 @@ func (m *model) chosenEffort() string {
 
 const (
 	statusModel = iota
-	statusEffort
 	statusFolder
 	statusFill
 	statusShells

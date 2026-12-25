@@ -79,6 +79,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A themes folder that can't be read is reported while you type only when the `/` list suggests Theme; before, a bare `/` reported it too ([themes.md](docs/reference/themes.md)).
 - A session that starts with autopilot on says so in one line, `autopilot is on (config file): most commands and edits run without asking`, instead of a paragraph; so do `--print` and an editor.
 - The empty input says `Ask Zest to do something or hit / for commands`, and the line under it no longer repeats `/ for commands`, which leaves it more room.
+- The line under the input shows an effort you chose in parentheses after the model, such as `Opus 5.6 (max)`, instead of after a dot.
 - `/help` names Option+Return, the Mac's Alt+Enter, for queueing a prompt.
 - On a narrow window the line under the input no longer shows a cut piece of the folder, such as `…jects`: it leaves out leading folders, and the whole folder when its last name doesn't fit.
 - The `/` list has the headings `Commands` and `Skills`, with an empty line between them, and a skill's description no longer starts with `Skill:`. It is shortened to what the skill does, so that it fits its row; `/skills` shows the whole text.
