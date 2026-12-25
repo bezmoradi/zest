@@ -68,6 +68,9 @@ func (s Spot) reachedZestHold(call Call) string {
 	default:
 		return ""
 	}
+	if call.Args.Kind != InputNone && call.Args.Text == "" {
+		words = append(words, UnreadWord(foundPath))
+	}
 	if why := selfGrantWhy(words); why != "" {
 		return HoldOn(autopilotAsks+why, call.shown(call.Words))
 	}
