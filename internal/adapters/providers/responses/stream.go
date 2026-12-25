@@ -406,7 +406,7 @@ func (u *apiUsage) counted() domain.Usage {
 
 func (s *assembled) estimatedUsage() domain.Usage {
 	u := s.prompt
-	u.OutputTokens = (s.deltaBytes + bytesPerToken - 1) / bytesPerToken
+	u.OutputTokens = wire.TokensIn(s.deltaBytes)
 	return u
 }
 

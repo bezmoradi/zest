@@ -169,7 +169,7 @@ func (a *Adapter) prepared(ctx context.Context, req domain.Request) (Model, *dom
 	for _, spec := range req.Tools {
 		overhead += len(spec.Description) + len(spec.InputSchema)
 	}
-	if m.tight != "" && m.window < int64(2*overhead/bytesPerToken) {
+	if m.tight != "" && m.window < 2*wire.TokensIn(int64(overhead)) {
 		return Model{}, &domain.ProviderError{Kind: domain.ErrorModelUnavailable, Message: m.tight}
 	}
 	return m, nil

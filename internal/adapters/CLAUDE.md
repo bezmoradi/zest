@@ -9,7 +9,7 @@ Each folder directly under `internal/adapters/` is a category, such as `provider
 ## Rules
 
 - An adapter imports the core, never another adapter. When one adapter needs another's work, the core gets a port for it and `cmd/` wires the two.
-- Shared code needs a component of its own, never a move into the core, since go-arch-lint refuses imports between the packages of one component. [Shared packages](#shared-packages) lists them; each imports only the standard library.
+- Shared code needs a component of its own, never a move into the core, since go-arch-lint refuses imports between the packages of one component. [Shared packages](#shared-packages) lists them; each imports only the standard library, except `providers/wire`, which also uses the conversation domain and the contracts.
 - Each adapter asserts its port at compile time: `var _ ports.Provider = (*Adapter)(nil)`.
 - Adapters own every wire format. They decode model output with `encoding/json/v2` and reject unknown fields, duplicate keys and invalid UTF-8; never `encoding/json` v1 for anything the model wrote.
 - A provider adapter keeps its vendor's specifics to itself: caching, beta headers, API versions, retries and prices never reach the core. Of the effort the core knows only the level's name and the message it starts from, since the conversation keeps both; how a provider asks for it stays in the adapter.

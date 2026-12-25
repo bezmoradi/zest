@@ -347,12 +347,12 @@ func userContent(parts []contentPart) any {
 }
 
 func imagePart(img domain.Image, noGIF bool) (contentPart, error) {
-	if noGIF && img.MediaType == domain.MediaGIF {
-		still, err := wire.GIFAsPNG(img.Name, img.Data)
+	if noGIF {
+		still, err := wire.WithoutGIF(img)
 		if err != nil {
 			return contentPart{}, err
 		}
-		img.MediaType, img.Data = domain.MediaPNG, still
+		img = still
 	}
 	return contentPart{Type: "input_image", Detail: "auto", ImageURL: "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)}, nil
 }

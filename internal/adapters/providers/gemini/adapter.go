@@ -145,7 +145,11 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the request: " + err.Error()}
 	}
-	r := a.send(ctx, req, body, onText)
+	prompt, err := promptTokens(req, body)
+	if err != nil {
+		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "estimating the request: " + err.Error()}
+	}
+	r := a.send(ctx, req, body, prompt, onText)
 	if r.err != nil {
 		return domain.Response{}, r.err
 	}
@@ -161,7 +165,11 @@ func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string)
 	if err != nil {
 		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "building the compaction request: " + err.Error()}
 	}
-	r := a.send(ctx, req, body, nil)
+	prompt, err := promptTokens(req, body)
+	if err != nil {
+		return domain.Response{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: "estimating the compaction request: " + err.Error()}
+	}
+	r := a.send(ctx, req, body, prompt, nil)
 	if r.err != nil && !r.unusable {
 		return domain.Response{}, r.err
 	}
@@ -191,7 +199,7 @@ type timing struct {
 	firstEvent time.Duration
 }
 
-func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, onText domain.OnText) attemptResult {
+func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, prompt int64, onText domain.OnText) attemptResult {
 	scope := req.Trace
 	key, err := a.keys.Load(ctx)
 	if err != nil {
@@ -207,7 +215,7 @@ func (a *Adapter) send(ctx context.Context, req domain.Request, body []byte, onT
 	for attempt := 1; ; attempt++ {
 		a.traceRequest(scope, attempt, body)
 		t := &timing{start: time.Now()}
-		r := a.attempt(ctx, reqCtx, req.Model, body, key, onText, t)
+		r := a.attempt(ctx, reqCtx, req.Model, body, prompt, key, onText, t)
 		took := time.Since(t.start)
 		if r.err == nil {
 			r.resp.FirstChunk = t.firstEvent

@@ -12,6 +12,7 @@ const (
 	maxPromptBytes     = 40 << 20
 	maxImageEdge       = 2048
 	maxImagesPerPrompt = 20
+	tokensPerImage     = 1120
 )
 
 func ImageLimits() domain.ImageLimits {
@@ -19,12 +20,18 @@ func ImageLimits() domain.ImageLimits {
 }
 
 func imageOf(img domain.Image) (imagePart, error) {
-	if img.MediaType == domain.MediaGIF {
-		still, err := wire.GIFAsPNG(img.Name, img.Data)
-		if err != nil {
-			return imagePart{}, err
-		}
-		img.MediaType, img.Data = domain.MediaPNG, still
+	still, err := wire.WithoutGIF(img)
+	if err != nil {
+		return imagePart{}, err
 	}
-	return imagePart{Type: "image", MIMEType: img.MediaType, Data: base64.StdEncoding.EncodeToString(img.Data)}, nil
+	return imagePart{Type: "image", MIMEType: still.MediaType, Data: base64.StdEncoding.EncodeToString(still.Data)}, nil
+}
+
+func promptTokens(req domain.Request, body []byte) (int64, error) {
+	start, _ := lastSummary(req.Messages)
+	images, err := wire.WithoutGIFs(wire.ImagesIn(req.Messages[start+1:]))
+	if err != nil {
+		return 0, err
+	}
+	return wire.PromptTokens(len(body), images, func(domain.Image) int64 { return tokensPerImage }), nil
 }

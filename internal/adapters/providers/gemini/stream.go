@@ -42,7 +42,7 @@ type attemptResult struct {
 	wait     time.Duration
 }
 
-func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte, key apiKey, onText domain.OnText, t *timing) attemptResult {
+func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte, prompt int64, key apiKey, onText domain.OnText, t *timing) attemptResult {
 	attemptCtx, cancelAttempt := context.WithCancelCause(reqCtx)
 	defer cancelAttempt(nil)
 	silence := wire.WatchSilence(wire.SilenceLimit, cancelAttempt)
@@ -74,7 +74,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	fail := func(pe *domain.ProviderError) attemptResult {
 		pe.StreamStarted = true
 		if !pe.DoesNotFit() {
-			pe.Usage = ans.spent(body, time.Now())
+			pe.Usage = ans.spent(prompt, time.Now())
 		}
 		if ans.forwarded {
 			onText(domain.TextDelta{Discard: true, Broken: true})
@@ -149,7 +149,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	}
 	stop := ans.stop(msg)
 	stop.Raw, stop.Detail = hidden.ServerID(stop.Raw), hidden.Hide(stop.Detail)
-	return attemptResult{resp: domain.Response{Message: msg, Stop: stop, Usage: ans.spent(body, time.Now()), ID: ans.id, Model: ans.model}}
+	return attemptResult{resp: domain.Response{Message: msg, Stop: stop, Usage: ans.spent(prompt, time.Now()), ID: ans.id, Model: ans.model}}
 }
 
 func interrupted(ctx, reqCtx context.Context, silence *wire.SilenceWatch, cause error) *domain.ProviderError {

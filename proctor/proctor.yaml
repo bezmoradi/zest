@@ -2534,6 +2534,11 @@ drivers:
               cd "$d"
               printf '%s' "$(pwd -P)"
               ;;
+              padded)
+              put "$d/padded.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC'
+              put "$d/padded.gif" 'R0lGODlhAgACAIAAAMgoKAAAACwAAAAAAgACAAACAoRRADs='
+              for kind in png gif; do head -c 400000 /dev/zero >>"$d/padded.$kind"; done
+              ;;
               many)
               put "$d/p.png" 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAG0lEQVR4nAAOAPH/BMgoKAAAAAIAAAAAAAADAA4UAR+KPpv2AAAAAElFTkSuQmCC'
               i=1

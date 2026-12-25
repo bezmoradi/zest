@@ -185,7 +185,7 @@ func (a *Adapter) attemptTimed(ctx, reqCtx context.Context, t *timing, body []by
 	if *asm.stopReason == "stop_sequence" {
 		a.logger.Info(ctx, "the model stopped at a stop sequence", "request_id", requestID)
 	}
-	usage := asm.finalUsage(pricingModel(asm, req.Model), len(body))
+	usage := asm.finalUsage(pricingModel(asm, req.Model), func() int64 { return promptTokens(req, body) })
 	usage.CostMicroUSD += asm.web.cost()
 	stop := asm.stop()
 	stop.Raw, stop.Detail = hidden.ServerID(stop.Raw), hidden.Hide(stop.Detail)
