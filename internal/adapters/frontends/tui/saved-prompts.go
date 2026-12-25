@@ -277,7 +277,7 @@ func editLine(name, text string) string {
 }
 
 func (m *model) commandToInput(line string, loaded *loadedPrompt) {
-	if m.aside == nil && m.cfg.Display.CommandsKey != "" && m.input.Value() != "" {
+	if m.aside == nil && m.input.Value() != "" {
 		before := m.inputNow()
 		m.aside = &before
 	} else {
