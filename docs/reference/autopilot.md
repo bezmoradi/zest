@@ -30,7 +30,7 @@ These count as deleting: `rm`, `rmdir`, `unlink`, `shred -u`, a `find` with `-de
 `find notes -name '*.md' | xargs -I{} mv {} docs/` and `find notes -name '*.md' -print0 | xargs -0 mv -t docs/` run when all of this holds. Zest looks through the folders the `find` starts at to check it.
 
 - Those folders and the target are in the project.
-- Nothing the command moves is ignored by git (a folder that can be rebuilt counts as ignored here), belongs to a `.git` folder or takes the place of an ignored file.
+- Nothing the command moves is ignored by git, not even in a folder that can be rebuilt, such as `dist`; belongs to a `.git` folder; or takes the place of an ignored file.
 - Only `sort`, `uniq`, `head`, `tail` or a `grep` that drops lines stands between the two. What they drop still counts.
 
 It asks when the `find` follows links, prints something else (`-printf`, `-exec`) or has a word Zest can't read; when the target is a file that exists or is built from the name (`{}.bak`); after a `cd`; and when `xargs` would split a name at a space, a quote or a line break.
@@ -91,7 +91,7 @@ Deleting a file or folder of the project that git ignores, such as `.env` or a d
 **What runs although git ignores it,** since it can be made again:
 
 - these folders and what is in them: `node_modules`, `bower_components`, `dist`, `build`, `out`, `target`, `coverage`, `htmlcov`, `.next`, `.nuxt`, `.output`, `.svelte-kit`, `.turbo`, `.vite`, `.parcel-cache`, `.cache`, `.angular`, `.nyc_output`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`, `.tox`, `.venv`, `venv`, `.gradle`, `.terraform`, `.dart_tool`, `DerivedData` and every folder whose name ends in `.egg-info`;
-- these files, when the command deletes the folder they are in: `.DS_Store`, `Thumbs.db`, `*.pyc`, `*.pyo`, `*.class`, `*.o`, `*.tsbuildinfo` and `.eslintcache`.
+- these files, when the command deletes them with the folder they are in or through a `find`, as in `find . -name '*.pyc' -delete`: `.DS_Store`, `Thumbs.db`, `*.pyc`, `*.pyo`, `*.class`, `*.o`, `*.tsbuildinfo` and `.eslintcache`.
 
 **Which paths Zest judges:**
 
@@ -127,10 +127,11 @@ Git runs hooks, and its config can point it at other hooks or programs (`core.ho
 
 | Asks | Runs |
 |---|---|
-| `git config` that changes a setting: a key with a value, `set`, `unset`, `edit`, `rename-section`, `remove-section`, `--add`, `--replace-all`, `--unset`, `--unset-all`, `--rename-section`, `--remove-section`, `-e`; also as `git -C . config`, with `--global`, `--system`, `--worktree` or `--file` | `git config` that reads: `git config <key>`, `get`, `list`, `--get`, `--get-all`, `--get-regexp`, `--list` |
+| `git config` that changes a setting: a key with a value, `set`, `unset`, `edit`, `rename-section`, `remove-section`, `--add`, `--replace-all`, `--unset`, `--unset-all`, `--rename-section`, `--remove-section`, `-e`; also as `git -C . config`, with `--global`, `--system` or `--worktree` | `git config` that reads: `git config <key>`, `get`, `list`, `--get`, `--get-all`, `--get-regexp`, `--list` |
+| `git config --file .git/config a.b c` or `-f ~/.gitconfig a.b c`, judged as a write to that file | `git config --file own.cfg a.b c` |
 | `git config branch.$B.remote`, since a variable without quotes could add a second word, the value to set | `git config "branch.$B.remote"` and `git config --get "remote.$R.url"` |
 | `git init` and `git clone` with `--template`, `git clone` with `-c` or `--config` | `git -c key=value`, unless the key names [a program git would run](#git-work) |
-| | A write to any other file in `.git`, such as `.git/description`, and to other [protected paths](config.md#the-allowlist-is-a-convenience-not-a-security-boundary), such as `Makefile` or `.github/workflows/` |
+| | A write to any other file in `.git`, such as `.git/description`, and to other [protected paths](config.md#protected-paths), such as `Makefile` or `.github/workflows/` |
 
 ## Edits of secret-looking and read-only files
 
@@ -208,8 +209,8 @@ A write asks when it goes to a file or folder in your home folder whose name the
 | `~/.ssh/$X`, `"$HOME/.config/$F"`, `~/.zsh{rc,env}`: the start already lies in your settings | `~/$X`, unless the command itself gives `X` a value Zest can read |
 | `cd ~/.ssh; echo x > "$F"` | |
 | `cd ~ && cd .ssh` and a relative write there | |
-| `find ~/.config -name '*.toml' -exec sed -i … {} +`, or one that starts at your home folder or above it | the same in the project |
-| `grep -rl old ~/.config \| xargs sed -i …`, also with a loop | the same in the project |
+| `find ~/.config -name '*.toml' -exec sed -i … {} +`, or one that starts at your home folder or above it | the same `-name '*.toml'` in the project |
+| `grep -rl old ~/.config \| xargs sed -i …`, also with a loop | `grep -rl old src/ \| xargs sed -i …` with no repository in `src`; [one that can reach `.git` asks](#changing-files-inside-a-git-folder) |
 | a writing `find -L` in the project that meets a link to your settings | |
 
 - When only the start of a path can be read, the prompt says `autopilot asks: it may write to a settings file in your home folder, whose name Zest can't read: ~/.ssh/$X`. The same goes for `.git/hooks/$H` and Zest's own folders.

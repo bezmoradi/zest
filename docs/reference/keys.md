@@ -66,6 +66,7 @@ zest key rm       delete the provider's key file or keychain entry
 
 - Commands Zest runs never get a provider's key variable in their environment: not `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, and not a variable `api_key_env` names in any `[provider.*]` table, whichever provider is in use and whichever source the key came from.
 - Zest never writes the key to its logs, journals, errors or output itself.
+
 ### Where Zest hides the key
 
 In what follows Zest hides only a value of 16 characters or more, so a placeholder such as `ollama`, set for a local gateway, never rewrites that word in your prompt. A tool's result is the exception: there it hides a value of any length, except in Zest's own words about a call it refused or didn't run.
@@ -82,12 +83,14 @@ The keys it looks for are the key in the key file of either provider, the key in
 - **The query or URL of a web search or page read,** wherever Zest shows that line: on the screen, on stderr, in JSON Lines and in an editor, also when the session is opened again.
 - **What Zest discards or reports:** a model's reply it doesn't keep, such as a refusal or a `/compact` that came back without a summary, also with a key written with JSON escapes or split over two pieces of text; the reason of a refusal; and the text of an API error, on the screen and in the logs too. An answer that isn't in the API's format, a `build_diff`, an extension's error and a skill's file are checked before they are cut, so no part of a key is left where the cut falls.
 - **What else an MCP server sends:** its tools' names, descriptions and input schemas, its errors, the last line of its error output in a notice or in `zest mcp list`, and its messages and error output in a [`--trace`](trace.md) file. A tool whose name holds a key is left out, with a notice.
+
 What Zest doesn't hide:
 
 - **The session file of a reply Zest keeps.** Such a reply is saved and sent back as it came, since the provider can refuse a conversation whose earlier replies changed. So a key in it, or in the query of one of its web searches, stays there.
 - **A key in some other form,** such as split across lines, encoded, or with another control character or an invisible one between its letters. That character stays visible or in place there, so the key is never joined again.
 
 A key that terminal escapes, sequences that begin with the ESC character, split is found, also where a long text is cut and in the saved full copy, while the key and its escapes together take at most 16 KiB. Zest then also hides a key inside which it would show an escape it can't finish as a visible `\u001b`.
+
 ### Where Zest sends the key
 
 Only to the current provider's endpoint: with every model request, with the model-list request `zest config check` makes to check `model.id` ([config.md](config.md#what-zest-config-check-checks)), and with the model-list request the welcome screen makes to check a key you paste. A key you type in `/settings` for the provider you switch to goes, in that same check, only to that provider's endpoint.

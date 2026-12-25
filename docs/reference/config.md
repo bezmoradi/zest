@@ -161,6 +161,7 @@ All eight take `--config <path>` like every other command, and `zest config` alo
 - `zest config get <key>` prints the effective value of one key that `zest config set` takes, after defaults, the file and the environment, exactly as `zest config show` prints it after `key =`: `"claude-opus-5-6"`, `0 (off: no limit on model replies per run)`, or `(unset: the session's model)`. A `provider.<name>.*` key prints that provider's value also when another provider is in use. An unknown key, `schema_version`, a list or a table is refused with exit code 2, the same keys `zest config set` refuses; for a list or table it points at `zest config show`. A config file that doesn't load stops it with exit code 2.
 - `zest config path` prints the config file, the config folder, each provider's key file, the themes folder, the state folder, the sessions folder and the logs folder, one per line as `label: path`, with the paths lined up in one column and written out in full. It works even when the config file is missing or invalid.
 - `zest config check` exits 0 and says the file is valid (or that there is none). [What it checks](#what-zest-config-check-checks) is below.
+
 ### What `zest config check` checks
 
 An invalid file exits 2. So does:

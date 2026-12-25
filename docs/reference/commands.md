@@ -718,9 +718,9 @@ Telling an older file from one the task made is a guess, but a wrong guess costs
 
 **When it can't finish:** Zest checks every path afterwards and lists what didn't go back, and why. After a full disk, Ctrl+C, a closed window or a git that answers too late, what is back stays back, no file is half written, and the next `/undo` offers the rest. After a crash, the next start of Zest in the project finishes the file it was at, and the next `/undo` offers the rest.
 
-A stopped undo can leave `.zest-undo-…` files beside yours. Zest clears them itself at its next start there or the next `/undo`, and names one it can't reach, such as in a folder you moved or closed. **One that ends in `-old` is your version of the file: rename it back, never delete it.** Any other you can delete.
+A stopped undo can leave `.zest-undo-…` files beside yours. Zest clears them itself at its next start there or the next `/undo`. One in a folder you closed is named by each `/undo` until you open the folder. One in a folder you moved or replaced is named **only once**, by its old place: put the folder back and start Zest again, or rename the file yourself. **One that ends in `-old` is your version of the file: rename it back, never delete it.** Any other you can delete.
 
-**When it refuses:** during a run; for a task whose background command still runs, unless the task before it touched none of the same files: then `/undo` offers that one (`/shells stop <id>` stops the command); and for a task [without a snapshot](#when-zest-takes-no-snapshots). `--print` and editors have no `/undo`, but a later terminal session can undo what theirs did.
+**When it refuses:** during a run; for a task whose background command still runs, unless the task before it touched none of the same files: then `/undo` offers that one (`/shells stop <id>` stops the command); and for a task [without a snapshot](#when-zest-takes-no-snapshots), or one whose background command was still running when Zest stopped. `/undo` then can't reach the tasks before that one either. `--print` and editors have no `/undo`, but a later terminal session can undo what theirs did.
 
 The next prompt tells the model which task was undone, what went back and which of its edits are still there.
 
@@ -751,7 +751,7 @@ Undo never takes back:
 
 - what git ignores, files outside the project, network requests, `git push` and databases;
 - what an [MCP](mcp.md) call changed, unless a command of the task ran both before and after it;
-- `.git`, and the files of a git repository inside the project, one a task cloned or made included;
+- `.git`, and the files of a git repository inside the project, one a task cloned or made included, also after [`--isolate`](isolation.md) moved its `.git` aside;
 - what a command of a [`/review`](review.md) changed, or an extension outside the project;
 - the content of a file or folder nobody could read before the task, where only the mode goes back;
 - a folder that was empty before the task, and the mode of a folder with no file in it that git doesn't ignore;
@@ -767,13 +767,13 @@ What you change while Zest waits for your answer to a task's first action doesn'
 
 | No snapshots, so no `/undo` | What you can do |
 |---|---|
-| The project's files that git doesn't ignore are over 200 MiB. Zest says so when the session opens, and names the largest file or folder | Add what undo needn't cover to `.gitignore` and start a new session |
+| The project's files that git doesn't ignore are over 200 MiB. Zest says so when the session opens, and names the largest file or folder. When a task makes the project grow past the limit, Zest says so after the task, and `/undo` is off from that task on | Add what undo needn't cover to `.gitignore` and start a new session |
 | git isn't installed; on a Mac without Apple's developer tools, the `git` it comes with counts as none | Install git |
 | `PATH` finds `git` inside the project or its repository, or has an empty or relative entry ahead of it, since that `git` would be the project's | Correct `PATH` |
 | The session root is your home folder or holds it, or lies in Zest's own folders, since snapshots would copy keys and sessions | Start Zest in a project folder |
 | A snapshot took longer than 5 seconds | Start a new session |
 
-The session's first snapshot starts as it opens and has no time limit. A task that would change files waits for it, with `taking the first undo snapshot` above the input, and Ctrl+C ends the wait. When a single snapshot fails for another reason, Zest says so, and only that task can't be undone.
+The session's first snapshot starts as it opens and has no time limit. A task that would change files waits for it, with `taking the first undo snapshot` above the input, and Ctrl+C ends the wait. When a single snapshot fails for another reason, Zest says so. That task can't be undone, and neither can the tasks before it; later ones can.
 
 [Development](../development.md#what-a-snapshot-holds-and-when-it-is-taken) has the internals.
 
