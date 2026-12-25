@@ -1682,7 +1682,7 @@ scenarios:
         with:
           route: review_adjudicator
           answers:
-            - { delay: 1s, anthropic: { text: "HOLDS\n\nFix: untested\n", usage: { input_tokens: 6000000, output_tokens: 10 } } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n", usage: { input_tokens: 6000000, output_tokens: 10 }, stream: { pause: 300ms } } }
             - { delay: 8s, anthropic: { text: "REFUTED\n\nFix: untested\n" } }
         expect: { equal: { $.active: true } }
       - id: server
@@ -2414,7 +2414,7 @@ scenarios:
         with:
           route: review_adjudicator
           answers:
-            - { delay: 8s, anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n", stream: { pause: 2s } } }
             - { delay: 8s, anthropic: { text: "HOLDS\n\nFix: untested\n" } }
         expect: { equal: { $.active: true } }
       - id: server
@@ -2449,7 +2449,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["/review of ", "autopilot off"] }
-          matches: { $.stdout_text: '(?s).*\n  ✓ adversarial reviewer +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  2 findings\n  • adjudicator: One rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking\n  • adjudicator: Two rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  ✓ adversarial reviewer +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  2 findings\n  • adjudicator: One rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  (?:thinking|writing)\n  • adjudicator: Two rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking\n.*' }
       - id: tab
         do: zest.run
         wait: 300ms
@@ -2462,7 +2462,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["Up/Down to pick · x to stop · Tab or Esc to go back"] }
-          matches: { $.stdout_text: '(?s).*\n  ✓ adversarial reviewer +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  2 findings\n› • adjudicator: One rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking\n  • adjudicator: Two rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  ✓ adversarial reviewer +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  2 findings\n› • adjudicator: One rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  (?:thinking|writing)\n  • adjudicator: Two rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking\n.*' }
           excludes: { $.stdout_text: ["autopilot off"] }
       - id: down
         do: zest.run
@@ -2475,7 +2475,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  ✓ adversarial reviewer +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  2 findings\n  • adjudicator: One rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking\n› • adjudicator: Two rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  ✓ adversarial reviewer +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  2 findings\n  • adjudicator: One rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  (?:thinking|writing)\n› • adjudicator: Two rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking\n.*' }
       - id: stop
         do: zest.run
         wait: 300ms
@@ -2487,7 +2487,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  ✓ adversarial reviewer +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  2 findings\n  • adjudicator: One rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  thinking\n› ! adjudicator: Two rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  stopped by you\n.*' }
+          matches: { $.stdout_text: '(?s).*\n  ✓ adversarial reviewer +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  2 findings\n  • adjudicator: One rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  (?:thinking|writing)\n› ! adjudicator: Two rv14 +\$[0-9]+\.[0-9]{2} +[0-9][0-9hmds ]*s  stopped by you\n.*' }
       - id: finished
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
@@ -3045,7 +3045,7 @@ scenarios:
         with:
           route: review_adjudicator
           answers:
-            - { delay: 60s, anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n", stream: { pause: 20s } } }
             - { delay: 60s, anthropic: { text: "HOLDS\n\nFix: untested\n" } }
             - { delay: 60s, anthropic: { text: "HOLDS\n\nFix: untested\n" } }
             - { delay: 60s, anthropic: { text: "HOLDS\n\nFix: untested\n" } }
@@ -3081,7 +3081,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) /review of [^\n]*\n  ✓ 1 done\n  • adjudicator: One rv19 +\$0\.00 +[0-9]+s  thinking\n  • adjudicator: Two rv19 +\$0\.00 +[0-9]+s  thinking\n  and 2 more running\n─{200}\n.*' }
+          matches: { $.stdout_text: '(?s).*\n(?:•··|••·|•••|·••|··•|···) /review of [^\n]*\n  ✓ 1 done\n  • adjudicator: One rv19 +\$0\.00 +[0-9]+s  (?:thinking|writing)\n  • adjudicator: Two rv19 +\$0\.00 +[0-9]+s  thinking\n  and 2 more running\n─{200}\n.*' }
           excludes: { $.stdout_text: ["✓ adversarial reviewer"] }
       - id: stop-all
         do: zest.run

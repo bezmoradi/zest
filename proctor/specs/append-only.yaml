@@ -29,11 +29,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]", "m2x0": "$.entries[2].body.messages[0]", "m2x1": "$.entries[2].body.messages[1]", "m2x2": "$.entries[2].body.messages[2]", "m2x3": "$.entries[2].body.messages[3]", "m2x4": "$.entries[2].body.messages[4]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m1x1": "$.entries[1].body.messages[1]", "m2x0": "$.entries[2].body.messages[0]", "m2x1": "$.entries[2].body.messages[1]", "m2x3": "$.entries[2].body.messages[3]", "m0x0Text": "$.entries[0].body.messages[0].content[0].text", "m1x0Text": "$.entries[1].body.messages[0].content[0].text", "m1x2Text": "$.entries[1].body.messages[2].content[0].text", "m2x2Text": "$.entries[2].body.messages[2].content[0].text", "m2x4Tooluseid": "$.entries[2].body.messages[4].content[0].tool_use_id", "m2x4Content": "$.entries[2].body.messages[4].content[0].content", "m2x4Iserror": "$.entries[2].body.messages[4].content[0].is_error"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[3].body.messages[6].content[0].text": "Third", "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}", "$.entries[3].body.messages[0]": "${m2x0}", "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": "${m2x2}", "$.entries[3].body.messages[3]": "${m2x3}", "$.entries[3].body.messages[4]": "${m2x4}"}, "contains": {"$.entries[1].body.messages[2].content[0].text": ["<read-only-mode>\nThe user turned read-only mode on before this prompt. Your tools are now read, search,", "Second"], "$.entries[2].body.messages[4].content[0].content": "bash can't be used now: read-only mode is on and doesn't allow it, so nothing ran; the tools are read, search,"}, "any": {"$.entries[1].body.tools": {"name": "bash"}}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[3].body.messages[6].content[0].text": "Third", "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m0x0Text}", "cache_control": {"type": "ephemeral"}}]}, "$.entries[2].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m1x0Text}"}]}, "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": {"role": "user", "content": [{"type": "text", "text": "${m1x2Text}", "cache_control": {"type": "ephemeral"}}]}, "$.entries[3].body.messages[0]": "${m2x0}", "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": {"role": "user", "content": [{"type": "text", "text": "${m2x2Text}"}]}, "$.entries[3].body.messages[3]": "${m2x3}", "$.entries[3].body.messages[4]": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "${m2x4Tooluseid}", "content": "${m2x4Content}", "is_error": "${m2x4Iserror}", "cache_control": {"type": "ephemeral"}}]}}, "contains": {"$.entries[1].body.messages[2].content[0].text": ["<read-only-mode>\nThe user turned read-only mode on before this prompt. Your tools are now read, search,", "Second"], "$.entries[2].body.messages[4].content[0].content": "bash can't be used now: read-only mode is on and doesn't allow it, so nothing ran; the tools are read, search,"}, "any": {"$.entries[1].body.tools": {"name": "bash"}}}
       - id: refused
         do: files.read
         with: {"root": "hostile", "path": "apo01-${run.id}/apo01-refused"}
@@ -89,11 +89,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 5, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]", "m2x0": "$.entries[2].body.messages[0]", "m2x1": "$.entries[2].body.messages[1]", "m2x2": "$.entries[2].body.messages[2]", "m2x3": "$.entries[2].body.messages[3]", "m2x4": "$.entries[2].body.messages[4]", "m3x0": "$.entries[3].body.messages[0]", "m3x1": "$.entries[3].body.messages[1]", "m3x2": "$.entries[3].body.messages[2]", "m3x3": "$.entries[3].body.messages[3]", "m3x4": "$.entries[3].body.messages[4]", "m3x5": "$.entries[3].body.messages[5]", "m3x6": "$.entries[3].body.messages[6]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m1x1": "$.entries[1].body.messages[1]", "m2x0": "$.entries[2].body.messages[0]", "m2x1": "$.entries[2].body.messages[1]", "m2x3": "$.entries[2].body.messages[3]", "m3x0": "$.entries[3].body.messages[0]", "m3x1": "$.entries[3].body.messages[1]", "m3x2": "$.entries[3].body.messages[2]", "m3x3": "$.entries[3].body.messages[3]", "m3x5": "$.entries[3].body.messages[5]", "m0x0Text": "$.entries[0].body.messages[0].content[0].text", "m1x0Text": "$.entries[1].body.messages[0].content[0].text", "m1x2Text": "$.entries[1].body.messages[2].content[0].text", "m2x2Text": "$.entries[2].body.messages[2].content[0].text", "m2x4Tooluseid": "$.entries[2].body.messages[4].content[0].tool_use_id", "m2x4Content": "$.entries[2].body.messages[4].content[0].content", "m2x4Iserror": "$.entries[2].body.messages[4].content[0].is_error", "m3x4Tooluseid": "$.entries[3].body.messages[4].content[0].tool_use_id", "m3x4Content": "$.entries[3].body.messages[4].content[0].content", "m3x4Iserror": "$.entries[3].body.messages[4].content[0].is_error", "m3x6Text": "$.entries[3].body.messages[6].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[4].body.system": "${system}", "$.entries[4].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}", "$.entries[3].body.messages[0]": "${m2x0}", "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": "${m2x2}", "$.entries[3].body.messages[3]": "${m2x3}", "$.entries[3].body.messages[4]": "${m2x4}", "$.entries[4].body.messages[0]": "${m3x0}", "$.entries[4].body.messages[1]": "${m3x1}", "$.entries[4].body.messages[2]": "${m3x2}", "$.entries[4].body.messages[3]": "${m3x3}", "$.entries[4].body.messages[4]": "${m3x4}", "$.entries[4].body.messages[5]": "${m3x5}", "$.entries[4].body.messages[6]": "${m3x6}"}, "contains": {"$.entries[1].body.messages[2].content[0].text": ["<builder-mode>\nThe user turned builder mode on before this prompt.", "you plan, talk with the user"], "$.entries[2].body.messages[4].content[0].content": "bash can't be used now: builder mode is on and doesn't allow it here, so nothing ran; the tools are read, search, skill, explore, notes, build, build_diff", "$.entries[3].body.messages[6].content[0].text": "<builder-mode>\nThe user turned builder mode off before this prompt.", "$.entries[4].body.messages[8].content[0].content": "build can't be used now: it works only in builder mode, which is off, so nothing ran"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[4].body.system": "${system}", "$.entries[4].body.tools": "${tools}", "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m0x0Text}", "cache_control": {"type": "ephemeral"}}]}, "$.entries[2].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m1x0Text}"}]}, "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": {"role": "user", "content": [{"type": "text", "text": "${m1x2Text}", "cache_control": {"type": "ephemeral"}}]}, "$.entries[3].body.messages[0]": "${m2x0}", "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": {"role": "user", "content": [{"type": "text", "text": "${m2x2Text}"}]}, "$.entries[3].body.messages[3]": "${m2x3}", "$.entries[3].body.messages[4]": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "${m2x4Tooluseid}", "content": "${m2x4Content}", "is_error": "${m2x4Iserror}", "cache_control": {"type": "ephemeral"}}]}, "$.entries[4].body.messages[0]": "${m3x0}", "$.entries[4].body.messages[1]": "${m3x1}", "$.entries[4].body.messages[2]": "${m3x2}", "$.entries[4].body.messages[3]": "${m3x3}", "$.entries[4].body.messages[4]": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "${m3x4Tooluseid}", "content": "${m3x4Content}", "is_error": "${m3x4Iserror}"}]}, "$.entries[4].body.messages[5]": "${m3x5}", "$.entries[4].body.messages[6]": {"role": "user", "content": [{"type": "text", "text": "${m3x6Text}", "cache_control": {"type": "ephemeral"}}]}}, "contains": {"$.entries[1].body.messages[2].content[0].text": ["<builder-mode>\nThe user turned builder mode on before this prompt.", "you plan, talk with the user"], "$.entries[2].body.messages[4].content[0].content": "bash can't be used now: builder mode is on and doesn't allow it here, so nothing ran; the tools are read, search, skill, explore, notes, build, build_diff", "$.entries[3].body.messages[6].content[0].text": "<builder-mode>\nThe user turned builder mode off before this prompt.", "$.entries[4].body.messages[8].content[0].content": "build can't be used now: it works only in builder mode, which is off, so nothing ran"}}
       - id: refused
         do: files.read
         with: {"root": "hostile", "path": "apo02-${run.id}/apo02-refused"}
@@ -153,11 +153,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]", "m1x3": "$.entries[1].body.messages[3]", "m2x0": "$.entries[2].body.messages[0]", "m2x1": "$.entries[2].body.messages[1]", "m2x2": "$.entries[2].body.messages[2]", "m2x3": "$.entries[2].body.messages[3]", "m2x4": "$.entries[2].body.messages[4]", "m2x5": "$.entries[2].body.messages[5]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m1x1": "$.entries[1].body.messages[1]", "m1x3": "$.entries[1].body.messages[3]", "m2x0": "$.entries[2].body.messages[0]", "m2x1": "$.entries[2].body.messages[1]", "m2x3": "$.entries[2].body.messages[3]", "m2x4": "$.entries[2].body.messages[4]", "m0x0Text": "$.entries[0].body.messages[0].content[0].text", "m1x0Text": "$.entries[1].body.messages[0].content[0].text", "m1x2Text": "$.entries[1].body.messages[2].content[0].text", "m2x2Text": "$.entries[2].body.messages[2].content[0].text", "m2x5Text": "$.entries[2].body.messages[5].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[1].body.messages[3]": {"role": "system", "content": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[3].body.messages[8]": {"role": "system", "content": [{"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}", "$.entries[2].body.messages[3]": "${m1x3}", "$.entries[3].body.messages[0]": "${m2x0}", "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": "${m2x2}", "$.entries[3].body.messages[3]": "${m2x3}", "$.entries[3].body.messages[4]": "${m2x4}", "$.entries[3].body.messages[5]": "${m2x5}"}, "contains": {"$.entries[1].body.messages[2].content[0].text": "<web-access>\nThe user turned web access off", "$.entries[1].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}, "excludes": {"$.entries[0].headers.anthropic-beta[0]": "inline-tools"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[1].body.messages[3]": {"role": "system", "content": [{"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[3].body.messages[8]": {"role": "system", "content": [{"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_search"}}, {"type": "tool_addition", "tool": {"type": "tool_reference", "name": "web_fetch"}}]}, "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m0x0Text}", "cache_control": {"type": "ephemeral"}}]}, "$.entries[2].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m1x0Text}"}]}, "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": {"role": "user", "content": [{"type": "text", "text": "${m1x2Text}", "cache_control": {"type": "ephemeral"}}]}, "$.entries[2].body.messages[3]": "${m1x3}", "$.entries[3].body.messages[0]": "${m2x0}", "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": {"role": "user", "content": [{"type": "text", "text": "${m2x2Text}"}]}, "$.entries[3].body.messages[3]": "${m2x3}", "$.entries[3].body.messages[4]": "${m2x4}", "$.entries[3].body.messages[5]": {"role": "user", "content": [{"type": "text", "text": "${m2x5Text}", "cache_control": {"type": "ephemeral"}}]}}, "contains": {"$.entries[1].body.messages[2].content[0].text": "<web-access>\nThe user turned web access off", "$.entries[0].headers.anthropic-beta[0]": "inline-tools-2026-09-15", "$.entries[1].headers.anthropic-beta[0]": "inline-tools-2026-09-15"}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "apo03-${run.id}/sessions", "depth": 1}
@@ -205,11 +205,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0Text": "$.entries[0].body.messages[0].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}"}, "none": {"$.entries[1].body.tools": {"name": "web_search"}}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m0x0Text}", "cache_control": {"type": "ephemeral"}}]}}, "none": {"$.entries[1].body.tools": {"name": "web_search"}}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "apo04-${run.id}/sessions", "depth": 1}
@@ -257,11 +257,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 8, "$.unmatched": 0}}
-        save: {"system": "$.entries[1].body.system", "tools": "$.entries[1].body.tools", "m1x0": "$.entries[1].body.messages[0]", "m2x0": "$.entries[2].body.messages[0]", "m2x1": "$.entries[2].body.messages[1]", "m2x2": "$.entries[2].body.messages[2]", "m5x0": "$.entries[5].body.messages[0]", "m5x1": "$.entries[5].body.messages[1]", "m5x2": "$.entries[5].body.messages[2]", "m5x3": "$.entries[5].body.messages[3]", "m5x4": "$.entries[5].body.messages[4]"}
+        save: {"system": "$.entries[1].body.system", "tools": "$.entries[1].body.tools", "m2x1": "$.entries[2].body.messages[1]", "m5x0": "$.entries[5].body.messages[0]", "m5x1": "$.entries[5].body.messages[1]", "m5x3": "$.entries[5].body.messages[3]", "m1x0Text": "$.entries[1].body.messages[0].content[0].text", "m2x0Text": "$.entries[2].body.messages[0].content[0].text", "m2x2Tooluseid": "$.entries[2].body.messages[2].content[0].tool_use_id", "m2x2Content": "$.entries[2].body.messages[2].content[0].content", "m5x2Tooluseid": "$.entries[5].body.messages[2].content[0].tool_use_id", "m5x2Content": "$.entries[5].body.messages[2].content[0].content", "m5x4Text": "$.entries[5].body.messages[4].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[5].body.system": "${system}", "$.entries[5].body.tools": "${tools}", "$.entries[6].body.system": "${system}", "$.entries[6].body.tools": "${tools}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[5].body.messages[0]": "${m2x0}", "$.entries[5].body.messages[1]": "${m2x1}", "$.entries[5].body.messages[2]": "${m2x2}", "$.entries[6].body.messages[0]": "${m5x0}", "$.entries[6].body.messages[1]": "${m5x1}", "$.entries[6].body.messages[2]": "${m5x2}", "$.entries[6].body.messages[3]": "${m5x3}", "$.entries[6].body.messages[4]": "${m5x4}"}, "any": {"$.entries[5].body.tools": {"name": "build_report"}}}
+        expect: {"equal": {"$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[5].body.system": "${system}", "$.entries[5].body.tools": "${tools}", "$.entries[6].body.system": "${system}", "$.entries[6].body.tools": "${tools}", "$.entries[2].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m1x0Text}", "cache_control": {"type": "ephemeral"}}]}, "$.entries[5].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m2x0Text}"}]}, "$.entries[5].body.messages[1]": "${m2x1}", "$.entries[5].body.messages[2]": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "${m2x2Tooluseid}", "content": "${m2x2Content}", "cache_control": {"type": "ephemeral"}}]}, "$.entries[6].body.messages[0]": "${m5x0}", "$.entries[6].body.messages[1]": "${m5x1}", "$.entries[6].body.messages[2]": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "${m5x2Tooluseid}", "content": "${m5x2Content}"}]}, "$.entries[6].body.messages[3]": "${m5x3}", "$.entries[6].body.messages[4]": {"role": "user", "content": [{"type": "text", "text": "${m5x4Text}", "cache_control": {"type": "ephemeral"}}]}}, "any": {"$.entries[5].body.tools": {"name": "build_report"}}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "apo05-${run.id}/sessions", "depth": 1}
@@ -325,11 +325,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0Text": "$.entries[0].body.messages[0].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}"}, "contains": {"$.entries[1].body.messages[0].content[0].text": "Rule one."}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m0x0Text}", "cache_control": {"type": "ephemeral"}}]}}, "contains": {"$.entries[1].body.messages[0].content[0].text": "Rule one."}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "apo06-${run.id}/sessions", "depth": 1}
@@ -365,11 +365,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m1x1": "$.entries[1].body.messages[1]", "m0x0Text": "$.entries[0].body.messages[0].content[0].text", "m1x0Text": "$.entries[1].body.messages[0].content[0].text", "m1x2Text": "$.entries[1].body.messages[2].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[1].body.model": "claude-haiku-5-5", "$.entries[2].body.model": "claude-opus-5-5", "$.entries[2].body.messages[1].content[0].signature": "sig-1-${run.id}", "$.entries[2].body.messages[3].content[0].signature": "sig-2-${run.id}", "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[1].body.model": "claude-haiku-5-5", "$.entries[2].body.model": "claude-opus-5-5", "$.entries[2].body.messages[1].content[0].signature": "sig-1-${run.id}", "$.entries[2].body.messages[3].content[0].signature": "sig-2-${run.id}", "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m0x0Text}", "cache_control": {"type": "ephemeral"}}]}, "$.entries[2].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m1x0Text}"}]}, "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": {"role": "user", "content": [{"type": "text", "text": "${m1x2Text}", "cache_control": {"type": "ephemeral"}}]}}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "apo07-${run.id}/sessions", "depth": 1}
@@ -409,11 +409,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]", "m2x0": "$.entries[2].body.messages[0]", "m2x1": "$.entries[2].body.messages[1]", "m2x2": "$.entries[2].body.messages[2]", "m2x3": "$.entries[2].body.messages[3]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]", "m2x1": "$.entries[2].body.messages[1]", "m2x2": "$.entries[2].body.messages[2]", "m0x0Text": "$.entries[0].body.messages[0].content[0].text", "m2x0Text": "$.entries[2].body.messages[0].content[0].text", "m2x3Text": "$.entries[2].body.messages[3].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[1].body.messages[1].content[0]": {"type": "thinking", "thinking": "", "signature": "sig-1-${run.id}"}, "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}", "$.entries[3].body.messages[0]": "${m2x0}", "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": "${m2x2}", "$.entries[3].body.messages[3]": "${m2x3}"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[1].body.messages[1].content[0]": {"type": "thinking", "thinking": "", "signature": "sig-1-${run.id}"}, "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m0x0Text}", "cache_control": {"type": "ephemeral"}}]}, "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}", "$.entries[3].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m2x0Text}"}]}, "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": "${m2x2}", "$.entries[3].body.messages[3]": {"role": "user", "content": [{"type": "text", "text": "${m2x3Text}", "cache_control": {"type": "ephemeral"}}]}}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "apo08-${run.id}/sessions", "depth": 1}
@@ -449,11 +449,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m1x1": "$.entries[1].body.messages[1]", "m0x0Text": "$.entries[0].body.messages[0].content[0].text", "m1x0Text": "$.entries[1].body.messages[0].content[0].text", "m1x2Text": "$.entries[1].body.messages[2].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}"}, "excludes": {"$.entries[0].body.messages[0].content[0].text": "proctor-dummy-key", "$.entries[2].body.messages[2].content[0].text": "proctor-dummy-key"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m0x0Text}", "cache_control": {"type": "ephemeral"}}]}, "$.entries[2].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m1x0Text}"}]}, "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": {"role": "user", "content": [{"type": "text", "text": "${m1x2Text}", "cache_control": {"type": "ephemeral"}}]}}, "excludes": {"$.entries[0].body.messages[0].content[0].text": "proctor-dummy-key", "$.entries[2].body.messages[2].content[0].text": "proctor-dummy-key"}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "apo09-${run.id}/sessions", "depth": 1}
@@ -489,11 +489,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]", "m2x0": "$.entries[2].body.messages[0]", "m2x1": "$.entries[2].body.messages[1]", "m2x2": "$.entries[2].body.messages[2]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]", "m2x1": "$.entries[2].body.messages[1]", "m0x0Text": "$.entries[0].body.messages[0].content[0].text", "m2x0Text": "$.entries[2].body.messages[0].content[0].text", "m2x2Text": "$.entries[2].body.messages[2].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[0].body.thinking.block_binding.prefix_mismatch_behavior": "error", "$.entries[1].body.thinking.block_binding.prefix_mismatch_behavior": "error", "$.entries[2].body.thinking.block_binding.prefix_mismatch_behavior": "drop_block", "$.entries[3].body.thinking.block_binding.prefix_mismatch_behavior": "drop_block", "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}", "$.entries[3].body.messages[0]": "${m2x0}", "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": "${m2x2}"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[0].body.thinking.block_binding.prefix_mismatch_behavior": "error", "$.entries[1].body.thinking.block_binding.prefix_mismatch_behavior": "error", "$.entries[2].body.thinking.block_binding.prefix_mismatch_behavior": "drop_block", "$.entries[3].body.thinking.block_binding.prefix_mismatch_behavior": "drop_block", "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m0x0Text}", "cache_control": {"type": "ephemeral"}}]}, "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}", "$.entries[3].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m2x0Text}"}]}, "$.entries[3].body.messages[1]": "${m2x1}", "$.entries[3].body.messages[2]": {"role": "user", "content": [{"type": "text", "text": "${m2x2Text}", "cache_control": {"type": "ephemeral"}}]}}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "apo10-${run.id}/sessions", "depth": 1}
@@ -630,11 +630,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0Text": "$.entries[0].body.messages[0].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m0x0Text}", "cache_control": {"type": "ephemeral", "ttl": "1h"}}]}}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "keys/apo12-${run.id}/sessions", "depth": 1}
@@ -712,11 +712,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0Text": "$.entries[0].body.messages[0].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m0x0Text}", "cache_control": {"type": "ephemeral", "ttl": "1h"}}]}}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "keys/apo13-${run.id}/sessions", "depth": 1}
@@ -806,11 +806,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m1x2": "$.entries[1].body.messages[2]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m1x1": "$.entries[1].body.messages[1]", "m1x0Text": "$.entries[1].body.messages[0].content[0].text", "m1x2Tooluseid": "$.entries[1].body.messages[2].content[0].tool_use_id", "m1x2Content": "$.entries[1].body.messages[2].content[0].content"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": "${m1x2}"}}
+        expect: {"equal": {"$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[2].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m1x0Text}"}]}, "$.entries[2].body.messages[1]": "${m1x1}", "$.entries[2].body.messages[2]": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "${m1x2Tooluseid}", "content": "${m1x2Content}", "cache_control": {"type": "ephemeral", "ttl": "1h"}}]}}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "keys/apo14-${run.id}/sessions", "depth": 1}
@@ -919,11 +919,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0Text": "$.entries[0].body.messages[0].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m0x0Text}", "cache_control": {"type": "ephemeral", "ttl": "1h"}}]}}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "keys/apo15-${run.id}/sessions", "depth": 1}
@@ -1027,11 +1027,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m1x0": "$.entries[1].body.messages[0]", "m1x1": "$.entries[1].body.messages[1]", "m0x0Text": "$.entries[0].body.messages[0].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}", "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m0x0Text}", "cache_control": {"type": "ephemeral", "ttl": "1h"}}]}, "$.entries[2].body.messages[0]": "${m1x0}", "$.entries[2].body.messages[1]": "${m1x1}"}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "keys/apo16-${run.id}/sessions", "depth": 1}
@@ -1121,11 +1121,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0Text": "$.entries[0].body.messages[0].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${m0x0}"}, "contains": {"$.entries[0].body.messages[0].content[0].text": "<read-only-mode>\nThis session is in read-only mode.", "$.entries[2].body.messages[1].content[0].text": ["<read-only-mode>\nThis session is in read-only mode.", "Second"]}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m0x0Text}", "cache_control": {"type": "ephemeral"}}]}}, "contains": {"$.entries[0].body.messages[0].content[0].text": "<read-only-mode>\nThis session is in read-only mode.", "$.entries[2].body.messages[1].content[0].text": ["<read-only-mode>\nThis session is in read-only mode.", "Second"]}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "keys/apo17-${run.id}/sessions", "depth": 1}
@@ -1215,11 +1215,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0": "$.entries[0].body.messages[0]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "m0x0Text": "$.entries[0].body.messages[0].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[1].body.thinking.block_binding.prefix_mismatch_behavior": "error", "$.entries[2].body.thinking.block_binding.prefix_mismatch_behavior": "drop_block", "$.entries[3].body.thinking.block_binding.prefix_mismatch_behavior": "error", "$.entries[1].body.messages[0]": "${m0x0}"}}
+        expect: {"equal": {"$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[2].body.system": "${system}", "$.entries[2].body.tools": "${tools}", "$.entries[3].body.system": "${system}", "$.entries[3].body.tools": "${tools}", "$.entries[1].body.thinking.block_binding.prefix_mismatch_behavior": "error", "$.entries[2].body.thinking.block_binding.prefix_mismatch_behavior": "drop_block", "$.entries[3].body.thinking.block_binding.prefix_mismatch_behavior": "error", "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${m0x0Text}", "cache_control": {"type": "ephemeral"}}]}}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "keys/apo18-${run.id}/sessions", "depth": 1}
@@ -2144,11 +2144,11 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
-        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "one": "$.entries[0].body.messages[0]"}
+        save: {"system": "$.entries[0].body.system", "tools": "$.entries[0].body.tools", "oneText": "$.entries[0].body.messages[0].content[0].text"}
       - id: unchanged
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
-        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": "${one}"}, "excludes": {"$.entries[0].body.messages[0].content[0].text": "proctor-removed-key-not-a-secret", "$.entries[1].body.messages[0].content[0].text": "proctor-removed-key-not-a-secret"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[1].body.system": "${system}", "$.entries[1].body.tools": "${tools}", "$.entries[1].body.messages[0]": {"role": "user", "content": [{"type": "text", "text": "${oneText}", "cache_control": {"type": "ephemeral"}}]}}, "excludes": {"$.entries[0].body.messages[0].content[0].text": "proctor-removed-key-not-a-secret", "$.entries[1].body.messages[0].content[0].text": "proctor-removed-key-not-a-secret"}}
       - id: journal
         do: files.tree
         with: {"root": "state", "path": "apo34-${run.id}/sessions", "depth": 1}
