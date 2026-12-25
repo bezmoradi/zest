@@ -160,7 +160,7 @@ func summaryInstructions(focus string) string {
 }
 
 func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string) (domain.Response, error) {
-	resp, err := a.send(ctx, req, bodyOptions{cache: a.cacheFor(req), effort: a.Effort(), summarize: true, focus: focus}, betaHeader(betaCompactNow), nil)
+	resp, err := a.send(ctx, req, bodyOptions{system: a.cacheFor(req), messages: cacheFiveMinutes, effort: a.Effort(), summarize: true, focus: focus}, betaHeader(betaCompactNow), nil)
 	if err != nil {
 		return domain.Response{}, err
 	}

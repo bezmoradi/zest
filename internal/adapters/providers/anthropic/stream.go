@@ -60,7 +60,8 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 }
 
 func (a *Adapter) streamOptions(req domain.Request, auto, onDemand bool) bodyOptions {
-	return bodyOptions{cache: a.cacheFor(req), effort: a.Effort(), compactAt: a.trigger(req.Model), autoEdit: auto && !onDemand}
+	cache := a.cacheFor(req)
+	return bodyOptions{system: cache, messages: cache, effort: a.Effort(), compactAt: a.trigger(req.Model), autoEdit: auto && !onDemand}
 }
 
 func (a *Adapter) streamBetas(auto, onDemand bool) string {

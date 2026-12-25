@@ -89,7 +89,8 @@ type apiRequest struct {
 }
 
 type bodyOptions struct {
-	cache     cacheControl
+	system    cacheControl
+	messages  cacheControl
 	effort    string
 	compactAt int
 	autoEdit  bool
@@ -147,14 +148,14 @@ func buildBody(req domain.Request, opts bodyOptions) ([]byte, error) {
 		Model:        req.Model,
 		MaxTokens:    req.MaxOutputTokens,
 		Stream:       true,
-		CacheControl: opts.cache,
+		CacheControl: opts.messages,
 		Thinking: thinkingConfig{
 			Type:         "adaptive",
 			BlockBinding: blockBinding{PrefixMismatchBehavior: mismatchBehavior(req)},
 		},
 	}
 	if req.System != "" {
-		body.System = []systemBlock{{Type: "text", Text: req.System, CacheControl: opts.cache}}
+		body.System = []systemBlock{{Type: "text", Text: req.System, CacheControl: opts.system}}
 	}
 	if opts.effort != "" {
 		body.OutputConfig = &outputConfig{Effort: opts.effort}
