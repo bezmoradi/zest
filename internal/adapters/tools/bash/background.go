@@ -68,7 +68,7 @@ func (c Config) startBackground(ctx context.Context, call domain.PreparedCall, h
 	}
 	shell, err := c.Background.Start(ctx, opts, launched)
 	if hookErr != nil {
-		return domain.Outcome{}, fmt.Errorf("bash tool: launch hook: %w", hookErr)
+		return domain.Outcome{}, hookErr
 	}
 	if err != nil {
 		return domain.Outcome{Status: domain.StatusFailed, Content: c.Sanitizer.Sanitize("the command could not be started: " + err.Error()), IsError: true, NeverStarted: true}, nil

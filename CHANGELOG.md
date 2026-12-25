@@ -145,6 +145,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 - When only a part of a command can't be stopped, such as the `sudo` in `sudo make install; echo done`, Zest says that it still runs, names it and says how to end it, in `/shells`, at a second `shell_stop` and at the session's end too; before, the shell was listed as stopped. On Linux the results of later commands no longer repeat it, and none says that Zest stopped a process it couldn't.
 - `zest key login` and a change to your ChatGPT plan give up after 10 seconds when the server doesn't answer the request for the models, and say so; before, they waited until you stopped them.
 - If Zest 0.5.1 or earlier was killed while it stored an API key, an unfinished copy may be left beside the key file, named `.api-key-` or `.openai-api-key-` and digits. Zest no longer looks for such a copy, so delete it by hand.
+- `/undo` no longer says that files are as they were before when a change is still there but isn't one it covers, such as a new mode on an ignored folder; it says what it covers.
+- When Zest can't save the session just as a command starts, as on a full disk, the error starts with `recording the session journal`, without the internal words `bash tool: launch hook`.
 - [`/review`](docs/reference/review.md) of uncommitted work tells its reviewer to compare with `HEAD` throughout; before, its instructions also spoke of the main branch, so it could have reviewed the branch's commits too.
 
 ## 0.5.1 (2026-12-24)

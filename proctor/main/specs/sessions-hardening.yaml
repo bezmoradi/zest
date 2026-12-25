@@ -473,7 +473,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-file-limit, "s-${run.id}", "80", "60", "sh07-${run.id}", "60", --autopilot] }
+        with: { command: tmux, args: [start-file-limit, "s-${run.id}", "80", "60", "sh07-${run.id}", "75", --autopilot] }
         expect: { equal: { $.exit_code: 0 } }
       - id: start-ready
         do: zest.run

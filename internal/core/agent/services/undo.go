@@ -96,7 +96,7 @@ func (r *Runner) planOffered(ctx context.Context) (session.UndoPlan, *session.Un
 			plan.PassedOver = passedOver
 			return plan, running, nil
 		}
-		r.markUnchanged(target.ID)
+		r.markUnchanged(target.ID, plan.AsBefore)
 		passedOver = append(passedOver, target.Named())
 	}
 }
@@ -108,10 +108,10 @@ func repositoryUnread(took time.Duration, err error) []any {
 func (r *Runner) forgetUnchanged() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.unchanged = map[string]bool{}
+	r.unchanged, r.asBefore = map[string]bool{}, false
 }
 
-func (r *Runner) markUnchanged(id string) {
+func (r *Runner) markUnchanged(id string, asBefore bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == id })
@@ -122,6 +122,7 @@ func (r *Runner) markUnchanged(id string) {
 		r.undone = true
 	default:
 		r.unchanged[id] = true
+		r.asBefore = r.asBefore || asBefore
 	}
 }
 
@@ -180,7 +181,7 @@ func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 	}
 	i, running := r.undoOffered()
 	if i < 0 && running < 0 {
-		return session.Undoable{}, nil, &session.NothingToUndoError{Undone: r.undone, PassedOver: r.passed, Ran: len(r.undoable) > 0, AsBefore: len(r.unchanged) > 0, ReviewRan: r.reviewRan.Load()}
+		return session.Undoable{}, nil, &session.NothingToUndoError{Undone: r.undone, PassedOver: r.passed, Ran: len(r.undoable) > 0, AsBefore: r.asBefore, ReviewRan: r.reviewRan.Load()}
 	}
 	if i < 0 {
 		return session.Undoable{}, nil, &session.CantUndoError{Target: r.undoable[running], Reason: stillRunning(r.waiting[r.undoable[running].ID])}

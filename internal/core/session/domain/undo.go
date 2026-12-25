@@ -109,6 +109,7 @@ type UndoPlan struct {
 	RepositoryErr   error
 	RepositoryTook  time.Duration
 	CommitsUnknown  bool
+	AsBefore        bool
 
 	OtherSessions    []string
 	OtherSessionsErr error

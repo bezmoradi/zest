@@ -282,6 +282,11 @@ func (r *Repo) plan(ctx context.Context, g *git, p *project, target domain.Undoa
 	if w.plan.OnlyModes, err = w.onlyModes(p, different); err != nil {
 		return nil, err
 	}
+	for name := range changed {
+		if _, still := different[name]; !still {
+			w.plan.AsBefore = true
+		}
+	}
 	w.plan.RepositoryErr, w.plan.RepositoryTook = repositoryErr, repositoryTook
 	w.plan.CommitsUnknown = repositoryErr != nil || target.Repository == domain.RepositoryUnknown
 	w.plan.RepositoryMoved = !w.plan.CommitsUnknown && repository != target.Repository
