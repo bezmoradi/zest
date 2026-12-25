@@ -64,6 +64,7 @@ type User struct {
 	PasteChipChars      int
 	PromptHistory       *int
 	ResumedMessages     *int
+	CommandsKey         string
 	ReadMaxLines        int
 	ReadMaxLineChars    int
 	WatchNotice         time.Duration
@@ -706,7 +707,7 @@ func (d *userDecoder) web(doc map[string]any) error {
 }
 
 func (d *userDecoder) ui(doc map[string]any) error {
-	t, err := d.table(doc, "ui", "theme", "notify", "settings_scope", "verbosity", "context_usage", "suggestions", "highlight_code", "paste_chip_lines", "paste_chip_chars", "prompt_history", "resumed_messages")
+	t, err := d.table(doc, "ui", "theme", "notify", "settings_scope", "verbosity", "context_usage", "suggestions", "highlight_code", "paste_chip_lines", "paste_chip_chars", "prompt_history", "resumed_messages", "commands_key")
 	if err != nil || t == nil {
 		return err
 	}
@@ -754,7 +755,10 @@ func (d *userDecoder) uiDisplay(t map[string]any) error {
 	if d.user.PromptHistory, err = d.count(t, "prompt_history", MaxPromptHistory, "prompts", "no prompt history"); err != nil {
 		return err
 	}
-	d.user.ResumedMessages, err = d.count(t, "resumed_messages", MaxResumedMessages, "messages", "none shown")
+	if d.user.ResumedMessages, err = d.count(t, "resumed_messages", MaxResumedMessages, "messages", "none shown"); err != nil {
+		return err
+	}
+	d.user.CommandsKey, _, err = d.text(t, "commands_key")
 	return err
 }
 

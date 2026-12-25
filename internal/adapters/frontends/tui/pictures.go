@@ -223,6 +223,7 @@ func (m *model) releaseHeld() tea.Cmd {
 		m.held = slices.Delete(m.held, next, next+1)
 		m.arrived, m.reheld = h.at, 0
 		cmds = append(cmds, m.update(h.msg))
+		m.bringBackAside()
 	}
 	return tea.Batch(cmds...)
 }
@@ -239,11 +240,15 @@ func (m *model) readPictures(paths []string, stop func() tea.Cmd, then func(pict
 }
 
 func (m *model) promptPaths(text string) []string {
+	return m.inputNow().promptPaths(text)
+}
+
+func (s inputState) promptPaths(text string) []string {
 	paths := agentdomain.PromptImagePaths(text)
-	if m.input.Value() != m.recalled {
+	if s.value != s.recalled {
 		return paths
 	}
-	return slices.DeleteFunc(paths, func(path string) bool { return !slices.Contains(m.recalledPaths, path) })
+	return slices.DeleteFunc(paths, func(path string) bool { return !slices.Contains(s.recalledPaths, path) })
 }
 
 func (m *model) lookUpPictures(lookups []pictureLookup, then func([]stillNamed) tea.Cmd) tea.Cmd {

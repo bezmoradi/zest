@@ -370,6 +370,13 @@ The test terminal never answers Zest's background-color query, so the specs only
 - Steps: in Rex, iTerm2, Terminal.app, one Linux terminal (GNOME Terminal or Kitty) and xterm, which cuts lines instead of rewrapping them, start `zest` against the simulator, send a prompt whose answer is wider than the narrowest width you will use, run `/help`, type a few characters, then drag the window narrower and wider several times, slowly and then quickly. Repeat while a run is in progress, and with the window out of focus.
 - Expected: once you stop resizing, `/help` and everything above it are printed once, wrapped at the new width; one blank line stays between `/help`'s last line and the input box's top border, and the cursor stays after `›`. There is one input box, one status line and no stray `─` line, on screen and in the scrollback. Note for each terminal whether it rewraps old lines when the window narrows.
 
+### HC-452: A shortcut for the list of commands in real terminals
+
+`proctor/main/specs/commands-key.yaml` presses Ctrl, Alt and function keys in tmux, which sends no Command key. Which keys the system or a terminal keeps, and what Option sends, only a real terminal on a real desktop shows.
+
+- Steps: on a Mac, in Ghostty, iTerm2, Terminal.app and kitty, run `/command-list-key` in `zest` and press, one after another, Command+P, Command+K, Option+P with the terminal's Option key set to type characters and then to send Alt, Ctrl+Shift+P, Ctrl+Space, F6 and Ctrl+P. After each one that is saved, type a few words, press it, press Esc, then open `/command-list-key` again. On Linux, repeat with Super, Alt and Ctrl.
+- Expected: a key the system or the terminal keeps does whatever it does there, and nothing is saved; Option+P is refused as text with a note about Alt, until the terminal sends Alt; every other key is saved under the name of what you pressed, opens the list over the words, and Esc brings them back. Note which keys each terminal keeps.
+
 ### HC-64: Markdown and code colors in real terminals
 
 `proctor/main/specs/markdown.yaml` checks the layout in tmux and the escape codes Zest writes. How a real terminal shows italics, bold and the code colors needs a look.

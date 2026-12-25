@@ -205,6 +205,7 @@ func (m *model) forkOpened(s Session, f *forkOpening) tea.Cmd {
 	}
 	m.commitInfo([]span{{"the forked session is saved with its first prompt", m.th.muted}})
 	flushed := m.flushTyped()
+	m.leaveCommand()
 	m.putDraftAway()
 	m.emptyInput()
 	chips, others := m.labelledImages(f.point.Text, f.point.Images)

@@ -197,10 +197,15 @@ var listedCommands = func() []slashCommand {
 const newLineAbout = "New line; Enter after a \\ at the end of a line also adds one"
 
 func (m *model) keyRows() [][2]string {
+	rows := keyHelp("Ctrl+J")
 	if m.shiftEnter {
-		return keyHelp("Shift+Enter or Ctrl+J")
+		rows = keyHelp("Shift+Enter or Ctrl+J")
 	}
-	return keyHelp("Ctrl+J")
+	if shortcut := m.cfg.Display.CommandsKey; shortcut != "" {
+		slash := slices.IndexFunc(rows, func(row [2]string) bool { return row[0] == "/" })
+		rows = slices.Insert(rows, slash+1, [2]string{shortcutShown(shortcut), "List the commands at any time; what you were typing comes back after it"})
+	}
+	return rows
 }
 
 func CommandHelp() [][2]string {

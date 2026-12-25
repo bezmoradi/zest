@@ -67,6 +67,7 @@ func (c Config) Settings() []Setting {
 		{Key: "ui.paste_chip_chars", Value: strconv.Itoa(c.PasteChipChars)},
 		limitSetting("ui.prompt_history", c.PromptHistory, "off: Up and Down recall no earlier prompts"),
 		limitSetting("ui.resumed_messages", c.ResumedMessages, "off: a resumed session shows none of its messages"),
+		commandsKeySetting(c),
 	}
 	settings = append(settings, telemetrySettings(c)...)
 	for _, server := range c.MCPServers {
@@ -89,6 +90,13 @@ func exploreModelSetting(c Config) Setting {
 		return Setting{Key: "explore.model", Note: "unset: the session's model"}
 	}
 	return Setting{Key: "explore.model", Value: Quote(c.ExploreModel)}
+}
+
+func commandsKeySetting(c Config) Setting {
+	if c.CommandsKey == "" {
+		return Setting{Key: commandsKey, Note: "unset: no shortcut opens the list of commands"}
+	}
+	return Setting{Key: commandsKey, Value: Quote(c.CommandsKey)}
 }
 
 func keyEnvSetting(provider string, c Config) Setting {

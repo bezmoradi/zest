@@ -119,6 +119,8 @@ func (m *model) valueShown(s setting, k ConfigKey) string {
 		return s.zero
 	case s.key == exploreModelKey:
 		return m.modelName(k.Value)
+	case s.key == commandsKey:
+		return m.reveal(shortcutShown(k.Value))
 	case s.unit == unitText:
 		return m.reveal(switchWord(k.Value))
 	}
@@ -177,6 +179,10 @@ func (m *model) openKey(s setting) {
 		p.note = "now " + m.valueShown(s, k) + "; " + headersByHand
 		return
 	}
+	if s.key == commandsKey {
+		m.askShortcut()
+		return
+	}
 	if p.choices = m.keyChoices(s); len(p.choices) == 0 {
 		if shown := m.valueShown(s, k); shown != k.Value {
 			p.note = "now " + shown
@@ -198,6 +204,7 @@ func (m *model) openKey(s setting) {
 func (p *settingsPanel) show(kind settingKind, s setting, key string) {
 	p.kind, p.title, p.key, p.about = kind, s.name, key, s.about
 	p.choices, p.pick, p.top, p.text = nil, 0, 0, false
+	p.pressing = false
 	p.problem, p.note = "", ""
 }
 

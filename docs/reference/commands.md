@@ -252,6 +252,7 @@ However you quit, Zest prints `Continue: zest --resume <id>` as its last line wh
 | `@` | At the end of the input, `@` and part of a path lists [the project's files and folders](#finding-files-with-) that match. |
 | Up, Down | [Earlier prompts](#earlier-prompts) from this folder, newest first. Down past the newest brings back what you were typing. In a multi-line input they move between lines first. |
 | `/` | Typed first on an empty, one-line input: [list the slash commands](#the-list-of-commands). |
+| Your own shortcut | None until you set one: [list the slash commands](#a-shortcut-for-the-list) at any time, also over a draft. `/help` then names it. |
 | Tab | On an empty input that suggests a prompt, such as `continue` after a run you stopped, put it in the input; `ui.suggestions = false` turns suggestions off. With a list open, complete the selected entry. During the last part of a `/review`, move into [its panel](review.md#while-it-runs). |
 | Shift+Tab | Turn autopilot on or off, also during a run. It does nothing while the command list, a picker or an approval prompt is open. |
 | Ctrl+V | Attach the image on the system clipboard ([Images](images.md)). |
@@ -270,6 +271,17 @@ Typing `/` at the start of a one-line input, or into one that holds only spaces 
 - **Your own most used commands come first,** under `Most used`, while you have typed only `/`: up to three that you ran at least three times in the last 30 days, in any folder, the most used first. The first one is selected, so `/` and Enter run it. They stay in their usual place too. Commands, settings typed by name and skills count, also the words `exit` and `quit`; a line Zest refuses, such as a mistyped one, doesn't, nor does `/queue`, which does nothing without a message, or anything started with `--print` or in an editor. Zest keeps [only their names and the times](files.md#the-state-folder), never what you typed after a name.
 - After a command that takes a value and one space, its arguments show dimmed, such as `[minimal|normal|verbose]`. A command whose value comes from a set lists the choices, such as `/model`, `/effort` and `/theme`.
 - During a run the list opens with `available when the model finishes` above it. Zest refuses its own commands then, except `/permissions`, `/prompts` and `/queue`; a skill waits in the queue.
+
+#### A shortcut for the list
+
+`/command-list-key`, or Command list key in `/settings`, sets a shortcut of your own that opens the list. There is none by default. Press the shortcut you want: Zest saves it in `ui.commands_key` and it works at once. Backspace on that screen removes one that is set, and Esc goes back.
+
+- Zest can only save keys that reach it. If nothing happens when you press them, the system, such as macOS, or your terminal keeps them for itself: press others, or free them in its settings.
+- A shortcut is a key held with Ctrl or Alt, or with Command (`super`) in a terminal that sends it, or a function key. Zest refuses plain letters, the keys it uses itself, such as Ctrl+C and Ctrl+K, and keys that many terminals send as another one, such as Ctrl+I, which arrives as Tab. Ctrl+P and Ctrl+N are free, since Up and Down do the same.
+- On a Mac, Option with a letter types a character, such as `π`, until you set the terminal to send Option as Alt.
+- The shortcut opens the list over whatever you were typing. That draft, with its pasted text and images, is set aside, and `draft kept` stands under the input meanwhile. Esc brings the draft back with its cursor, and so does running a command.
+- Enter on `/queue`, which needs a message, puts it in the input for you to finish; the draft comes back once you send or clear it. Esc before that brings the draft back too, and Down on an empty input brings back the unfinished command.
+- It works during a run, but not at an approval prompt, in a list or panel, over the Ctrl+O view, or inside pasted text.
 
 ### Finding files with `@`
 
@@ -375,7 +387,7 @@ Before the session's first prompt there is nothing to export.
 
 ### The lines around the input
 
-**Under the input, left:** `read-only` while [read-only mode](#read-only-mode) is on, then `autopilot off (Shift+Tab to turn on)`, or `autopilot on (Shift+Tab to turn off)` in the warning color.
+**Under the input, left:** `read-only` while [read-only mode](#read-only-mode) is on, `draft kept` while a draft waits behind [the list your shortcut opened](#a-shortcut-for-the-list), then `autopilot off (Shift+Tab to turn on)`, or `autopilot on (Shift+Tab to turn off)` in the warning color.
 
 **Under the input, right:** the model's name, with the effort level in use, such as `Opus 5.6 (max)`, or `Opus 5.6 (default)` while it is the model's own; `(default)` is the first thing a narrow window drops, and a model without effort levels shows none; the folder, shortened (`/status` shows the full path); how full the context window is from 50%, in the warning color from 80% (`ui.context_usage` in the [config file](config.md) shows it always or never); the number of running [background shells](background-shells.md), such as `2 shells`; and the session's cost, such as `$1.20`, or `ChatGPT plan` with [that plan](openai.md#your-chatgpt-plan), and nothing with Ollama, which reports no cost. During a run with a spending limit the cost is that run's against the limit, such as `run $0.40 of $20`.
 
@@ -446,6 +458,7 @@ A value is checked and saved exactly as `zest config set` does it: one the confi
 | Context and sessions | Compact at | `context.compact_at_tokens` |
 | Context and sessions | Keep sessions for | `sessions.retention_days` |
 | Screen | Code colors | `ui.highlight_code` |
+| Screen | Command list key | `ui.commands_key` |
 | Screen | Context meter | `ui.context_usage` |
 | Screen | Notifications | `ui.notify` |
 | Screen | Paste chip characters | `ui.paste_chip_chars` |

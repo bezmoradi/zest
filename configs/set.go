@@ -100,6 +100,7 @@ const (
 	BuilderKey    = "agent.builder"
 	AutopilotKey  = "agent.autopilot"
 	ReadOnlyKey   = "agent.read_only"
+	commandsKey   = "ui.commands_key"
 )
 
 type KeyError struct{ Problem string }

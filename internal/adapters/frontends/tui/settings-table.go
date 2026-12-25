@@ -70,6 +70,7 @@ var settingsTable = []setting{
 	{key: "sessions.retention_days", heading: headingContext, name: "Keep sessions for", about: "Delete saved sessions that are older than this", unit: unitDays, empty: "until you delete them"},
 
 	{key: "ui.highlight_code", heading: headingScreen, name: "Code colors", about: "Color keywords, strings and comments in the model's code"},
+	{key: commandsKey, heading: headingScreen, name: "Command list key", about: "The shortcut that opens the list of commands", empty: notSet},
 	{key: "ui.context_usage", heading: headingScreen, name: "Context meter", about: "When the status line shows how full the context window is"},
 	{key: "ui.notify", heading: headingScreen, name: "Notifications", about: "How Zest tells you that it waits for you or is done", kind: settingNotify},
 	{key: "ui.paste_chip_chars", heading: headingScreen, name: "Paste chip characters", about: "Show a paste longer than this as one short label", unit: unitNumber},

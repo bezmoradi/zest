@@ -103,6 +103,7 @@ type Config struct {
 	PasteChipChars     int
 	PromptHistory      int
 	ResumedMessages    int
+	CommandsKey        string
 	MCPServers         []MCPServer
 	Telemetry          Telemetry
 	Paths              Paths
@@ -157,12 +158,13 @@ type ProviderFacts struct {
 type ProviderDecoder func(table map[string]any, getenv func(string) string) (ProviderFacts, error)
 
 type Sources struct {
-	Getenv     func(string) string
-	File       string
-	Providers  map[string]ProviderDecoder
-	KeySources func(provider string) []string
-	OwnTools   []string
-	Startable  func(changed string, wasLoadable bool, cfg Config) (stillWrong, refused error)
+	Getenv        func(string) string
+	File          string
+	Providers     map[string]ProviderDecoder
+	KeySources    func(provider string) []string
+	OwnTools      []string
+	CheckShortcut func(keys string) error
+	Startable     func(changed string, wasLoadable bool, cfg Config) (stillWrong, refused error)
 }
 
 func Locate(src Sources) (Paths, error) {
@@ -211,6 +213,11 @@ func settle(src Sources, paths Paths, user User) (Config, error) {
 	cfg.apply(user)
 	if err := checkToolNames(paths.UserConfig(), user, src.OwnTools); err != nil {
 		return Config{}, err
+	}
+	if src.CheckShortcut != nil && cfg.CommandsKey != "" {
+		if err := src.CheckShortcut(cfg.CommandsKey); err != nil {
+			return Config{}, userError(paths.UserConfig(), "%s can't be %q: %v", commandsKey, cfg.CommandsKey, err)
+		}
 	}
 	if err := cfg.applyProvider(paths.UserConfig(), user, src); err != nil {
 		return Config{}, err
@@ -295,6 +302,7 @@ func (c *Config) apply(u User) {
 	setInt(&c.PasteChipChars, u.PasteChipChars)
 	setCount(&c.PromptHistory, u.PromptHistory)
 	setCount(&c.ResumedMessages, u.ResumedMessages)
+	setString(&c.CommandsKey, u.CommandsKey)
 	c.MCPServers = u.MCPServers
 	c.Telemetry = u.Telemetry
 }

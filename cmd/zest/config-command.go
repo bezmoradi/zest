@@ -15,6 +15,7 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/classifiers/shellparse"
+	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/keys/env"
 	"github.com/bezmoradi/zest/internal/adapters/keys/file"
 	"github.com/bezmoradi/zest/internal/adapters/keys/signin"
@@ -32,12 +33,13 @@ type configLocator func() (configs.Paths, error)
 
 func configSources(path string) configs.Sources {
 	return configs.Sources{
-		Getenv:     os.Getenv,
-		File:       path,
-		Providers:  providerDecoders(),
-		KeySources: keySourceNames,
-		OwnTools:   ownToolNames(),
-		Startable:  startableAfter,
+		Getenv:        os.Getenv,
+		File:          path,
+		Providers:     providerDecoders(),
+		KeySources:    keySourceNames,
+		OwnTools:      ownToolNames(),
+		CheckShortcut: tui.CheckShortcut,
+		Startable:     startableAfter,
 	}
 }
 
