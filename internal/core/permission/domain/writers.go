@@ -179,6 +179,7 @@ var (
 			optValue:    {"bool", "data", "date", "e", "expect", "float", "integer", "json", "string", "type", "xml"},
 		}),
 	}
+	remoteCopiers  = []string{"rsync"}
 	tarPrograms    = []string{"bsdtar", "tar"}
 	mirrorPrograms = []string{cpioProgram, dittoProgram, paxProgram}
 	copiers        = []string{"cp", "install", "link", "ln", "mv", "rsync"}
@@ -444,7 +445,8 @@ func writtenBy(name string, given arguments) []writtenPath {
 		return []writtenPath{{name: filepath.Base(given.operands[0])}}
 	}
 	folder, sources := given.destination()
-	if folder == "" {
+	remote := slices.Contains(remoteCopiers, name)
+	if folder == "" || remote && onOtherMachine(folder) {
 		return nil
 	}
 	paths := []writtenPath{{name: folder}}
@@ -452,9 +454,13 @@ func writtenBy(name string, given arguments) []writtenPath {
 		return paths
 	}
 	for _, source := range sources {
-		if !Unread(source) {
-			paths = append(paths, writtenPath{folder: folder, name: filepath.Base(source)})
+		if Unread(source) {
+			continue
 		}
+		if remote && onOtherMachine(source) {
+			_, source, _ = strings.Cut(source, ":")
+		}
+		paths = append(paths, writtenPath{folder: folder, name: filepath.Base(source)})
 	}
 	return paths
 }
