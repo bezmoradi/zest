@@ -6,10 +6,10 @@ Settings come from these sources, later ones winning:
 
 1. the built-in defaults;
 2. the config file;
-3. the process variables `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `ZEST_HOME` and `ZEST_RELEASES_URL` (the source of the release check and `zest update`, see [release.md](release.md));
+3. the process variables `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `GOOGLE_GEMINI_BASE_URL`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `ZEST_HOME` and `ZEST_RELEASES_URL` (the source of the release check and `zest update`, see [release.md](release.md));
 4. command-line flags, such as `--model`.
 
-`ANTHROPIC_BASE_URL` overrides only `provider.anthropic.base_url`, and `OPENAI_BASE_URL` only `provider.openai.base_url`. `--autopilot` is never read from the environment; in the config, `agent.autopilot = true` turns autopilot on.
+`ANTHROPIC_BASE_URL` overrides only `provider.anthropic.base_url`, `OPENAI_BASE_URL` only `provider.openai.base_url`, and `GOOGLE_GEMINI_BASE_URL` only `provider.gemini.base_url`. `--autopilot` is never read from the environment; in the config, `agent.autopilot = true` turns autopilot on.
 
 ## Every key
 
@@ -33,9 +33,9 @@ When a change applies: [saved in `/settings`](commands.md#when-a-saved-setting-a
 |---|---|---|
 | `schema_version` | none: required | `1` |
 | `model.id` | `"claude-opus-5-6"` | 1 to 256 bytes, no spaces or control characters. `--model` overrides it ([The model](#the-model)). |
-| `model.max_output_tokens` | `64000` | A whole number from 1 to 128000, the most the Anthropic API takes for any current model. A model that writes less rejects a larger value. |
+| `model.max_output_tokens` | `64000` | A whole number from 1 to 128000, the most the Anthropic API takes for any current model. A model that writes less rejects a larger value; with Google Gemini, Zest itself refuses one above 65536. |
 | `explore.model` | unset | The model the [explore](explore.md) helpers use; unset, they use the session's model. It must be a model of the session's provider, such as `claude-haiku-5-5` for Anthropic ([The model of the explore helpers](#the-model-of-the-explore-helpers)). |
-| `provider.name` | `"anthropic"` | The name of a provider built into Zest: `anthropic` or `openai` ([OpenAI](openai.md)). With `openai` and no `model.id`, the model is `gpt-6.2-sol`. |
+| `provider.name` | `"anthropic"` | The name of a provider built into Zest: `anthropic`, `gemini` ([Google Gemini](gemini.md)) or `openai` ([OpenAI](openai.md)). With no `model.id`, the model is `gemini-helium` with `gemini` and `gpt-6.2-sol` with `openai`. |
 | `provider.anthropic.api_key_env` | `"ANTHROPIC_API_KEY"` | The environment variable the `env` key source reads: letters, digits and underscores, not starting with a digit, at most 128 bytes. See [The API key](keys.md). |
 | `provider.anthropic.key_source` | unset: the key file `api-key` if it exists, else the variable | `"file"`, `"env"` or `"keychain"` (the system keychain, see [keys.md](keys.md#the-system-keychain)); when set, Zest uses only that source. |
 | `provider.anthropic.base_url` | unset: `https://api.anthropic.com` | An `https` URL with a host and no user name, password, query or fragment; `http` only for `127.0.0.1`, `::1` and `localhost`. `ANTHROPIC_BASE_URL` overrides it, and must follow the same rules: Zest stops at startup when either breaks them, and the message never repeats the URL. A base URL other than the default is shown at startup (on stderr with `--print`) and in `zest config show`. |
@@ -44,7 +44,11 @@ When a change applies: [saved in `/settings`](commands.md#when-a-saved-setting-a
 | `provider.openai.key_source` | unset: OpenAI's key file `openai-api-key` if it exists, else the variable | `"file"`, `"env"` or `"keychain"`. |
 | `provider.openai.base_url` | unset: `https://api.openai.com/v1` | The address before `/responses`, with the same rules as `provider.anthropic.base_url`: `https`, or `http` only to this machine. `OPENAI_BASE_URL` wins over it, under the same rules. |
 | `provider.openai.effort` | unset: the model's own default | The effort level, `reasoning.effort` in the request: `low`, `medium`, `high`, `xhigh` or `max`. |
-| `provider.anthropic.max_retries`, `provider.openai.max_retries` | `2` | How many times a request is sent again after a 408, 409, 429 or server error that comes before the answer starts ([Provider errors](contracts.md#provider-errors)): a whole number from 0 to 10. `0` sends each request once. |
+| `provider.gemini.api_key_env` | `"GEMINI_API_KEY"` | As `provider.anthropic.api_key_env`, for Google Gemini. |
+| `provider.gemini.key_source` | unset: Gemini's key file `gemini-api-key` if it exists, else the variable | `"file"`, `"env"` or `"keychain"`. |
+| `provider.gemini.base_url` | unset: `https://generativelanguage.googleapis.com` | The address before `/v1/interactions`, with the same rules as `provider.anthropic.base_url`. `GOOGLE_GEMINI_BASE_URL` wins over it, under the same rules. |
+| `provider.gemini.effort` | unset: the model's own default | The effort level, `generation_config.thinking_level` in the request: `minimal`, `low`, `medium`, `high` or `xhigh`, as far as the model has it ([the levels of each model](gemini.md#models-and-prices)). |
+| `provider.anthropic.max_retries`, `provider.gemini.max_retries`, `provider.openai.max_retries` | `2` | How many times a request is sent again after a 408, 409, 429 or server error that comes before the answer starts ([Provider errors](contracts.md#provider-errors)): a whole number from 0 to 10. `0` sends each request once. |
 | `agent.max_turns` | `0`: off | Model replies per run: a whole number from 0 to 10000. `0` turns the limit off, and `zest config show` says so. See [The limits of a run](#the-limits-of-a-run). |
 | `agent.max_tool_calls` | `0`: off | Tool calls per run, denied and refused ones included: a whole number from 0 to 10000. `0` turns the limit off. |
 | `agent.builder` | `false` | `true` turns on [builder mode](builder.md): the main conversation plans and reviews, and one builder makes every change and runs every check. `/settings` shows it as the Builder row. |
@@ -182,7 +186,7 @@ A valid file exits 0, with a `warning:` line for each of these:
   The list is incomplete; any allowlisted command is a risk you take on.
 - **A risky `PATH`,** when the allowlist has entries. Each `PATH` entry that is empty, relative, or inside the folder you run it in or the git repository that holds that folder, since a program there can stand in for an allowlisted command ([the traps below](#the-allowlist-is-a-convenience-not-a-security-boundary)). When it can't tell which entries are inside them, such as when the folder has been removed, it says so with the reason.
 - **An extension's warnings.** It loads each [extension](extensions.md) that is on as starting a session does, and prints each warning a session start would give, such as a grant the module doesn't declare, which opens nothing.
-- **An unknown model.** It asks the provider for its model list (`GET /v1/models`: for `anthropic` every page, with the key in `x-api-key`; for `openai` the one list it sends, with the key in the `Authorization` header) and warns `model.id "<id>" isn't in the provider's model list`. When no key is available, or the request fails (an error status, an answer that isn't a model list, no answer within 10 seconds, no network), it warns `model.id "<id>" wasn't checked against the provider's model list: <why>` instead.
+- **An unknown model.** It asks the provider for its model list (`GET /v1/models`: for `anthropic` every page, with the key in `x-api-key`; for `openai` the one list it sends, with the key in the `Authorization` header; for `gemini` every page of `GET /v1beta/models`, with the key in `x-goog-api-key`) and warns `model.id "<id>" isn't in the provider's model list`. When no key is available, or the request fails (an error status, an answer that isn't a model list, no answer within 10 seconds, no network), it warns `model.id "<id>" wasn't checked against the provider's model list: <why>` instead.
 
 Only `zest config check` makes this request for `model.id`; starting Zest never does. The [welcome screen](commands.md#the-welcome-screen) makes one such request, for the first page only, to check a key you paste.
 
@@ -214,6 +218,7 @@ The value is read by the key's type: a whole number for the token, turn, call, r
 **What it checks.** The new value must pass every check loading makes, the provider's included, or nothing is written and it exits 2 with the problem, as a run would show it. Three keys have a check of their own:
 
 - `explore.model` must be a model of the provider the file then has, also when `provider.name` changes: `explore.model "claude-haiku-5-5" isn't a model of the openai provider, so unset explore.model first`.
+- With Google Gemini, `model.max_output_tokens` must be at most 65536, and `provider.gemini.effort` a level that `model.id` and `explore.model` have, also when the model or `provider.name` changes: `gemini-4-carbon has no effort level xhigh; it takes low, medium or high`.
 - `ui.theme` must load as starting Zest loads it. A name with no theme file in the [themes folder](themes.md), or a theme file Zest can't use, is refused with the message `zest` would stop with.
 - `shell.executable` must be bash and lie outside the current folder.
 
@@ -439,7 +444,7 @@ While `context.compaction` is `"auto"`, Zest also compacts on demand, with or wi
 
 A prompt that can't fit in the model's context window even after compaction, because by Zest's estimate (about 4 characters a token, 1,600 tokens an image) it and what every request sends again, the system prompt, the tool definitions and the `AGENTS.md` and skills blocks, add up to more than the window, is never sent: the error names its estimated size and the window. In the interactive session the prompt stays in the input box; `--print` exits with code 2, and an editor's `session/prompt` gets error `-32602`. Nothing is sent, journaled or counted, and no session is saved for a `--print` run. There is no separate limit on a paste: this check covers it. The estimate can be lower than the API's count, so a prompt it lets through can still be too long.
 
-A request whose conversation is already longer than the model's context window gets an error from the API (HTTP 400 "prompt is too long", OpenAI's `context_length_exceeded`, or OpenAI's "string too long" for a single text over 10 MiB), and one larger than the API accepts gets HTTP 413. Zest ends such a run as `context_limit` (exit code 5), with the API's message, and points at `/compact` and `/new`; `/retry` would send the same request, so it refuses and says the same. A compaction request has to fit the window too, so when the whole conversation doesn't, `/compact` (and the compaction Zest sends by itself) compacts only the older messages, from the oldest, ending where no tool call waits for its result: it leaves out first the newest message that can go, then more, doubling, until a request fits. It says how many newest messages it left out: the model no longer sees them, and the journal keeps them.
+A request whose conversation is already longer than the model's context window gets an error from the API (HTTP 400 "prompt is too long", OpenAI's `context_length_exceeded`, Google's `input token count exceeds the maximum`, or OpenAI's "string too long" for a single text over 10 MiB), and one larger than the API accepts gets HTTP 413. Zest ends such a run as `context_limit` (exit code 5), with the API's message, and points at `/compact` and `/new`; `/retry` would send the same request, so it refuses and says the same. A compaction request has to fit the window too, so when the whole conversation doesn't, `/compact` (and the compaction Zest sends by itself) compacts only the older messages, from the oldest, ending where no tool call waits for its result: it leaves out first the newest message that can go, then more, doubling, until a request fits. It says how many newest messages it left out: the model no longer sees them, and the journal keeps them.
 
 ## Session notes
 

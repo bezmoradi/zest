@@ -22,6 +22,7 @@ const (
 	statusCompleted   = "completed"
 	outcomeDenied     = "denied"
 	endReasonFinished = "finished"
+	geminiProvider    = "gemini"
 	unfinishedNote    = "Zest exited before this finished"
 
 	millisecondsPerSecond = 1000
@@ -141,7 +142,7 @@ func (e *Exporter) runStart(f fields) {
 			semconv.GenAIOperationNameInvokeAgent,
 			semconv.GenAIAgentName(agentName),
 			semconv.GenAIAgentVersion(e.settings.ServiceVersion),
-			semconv.GenAIProviderNameKey.String(f.text("provider")),
+			semconv.GenAIProviderNameKey.String(providerName(f)),
 			semconv.GenAIRequestModel(f.text("model")),
 			semconv.GenAIConversationID(f.text("session_id")),
 			keyRunID.String(f.text("run_id")),
@@ -179,8 +180,16 @@ func (e *Exporter) runEnd(f fields) {
 	span.End()
 }
 
+func providerName(f fields) string {
+	name := f.text("provider")
+	if name == geminiProvider {
+		return semconv.GenAIProviderNameGCPGemini.Value.AsString()
+	}
+	return name
+}
+
 func (e *Exporter) modelCall(f fields, now time.Time) {
-	provider, model, responseModel := f.text("provider"), f.text("model"), f.text("response_model")
+	provider, model, responseModel := providerName(f), f.text("model"), f.text("response_model")
 	started := now.Add(-time.Duration(f.number("duration_ms")) * time.Millisecond)
 	attrs := []attribute.KeyValue{
 		semconv.GenAIOperationNameChat,

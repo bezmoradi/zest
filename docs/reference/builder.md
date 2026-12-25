@@ -2,7 +2,7 @@
 
 In builder mode the conversation you talk to plans the work, reads the code and reviews, and one builder makes every change and runs every check. The main conversation's context then holds the plan and the review, not every file the change touched and every line of test output.
 
-Builder mode is off by default. Turn it on with the Builder row in `/settings`, which asks whether the change is for this session only or saved as the default, or with `agent.builder = true` in the [config file](config.md) (`zest config set agent.builder true`). The change takes effect from the next prompt, and the model is told when it does. It works the same with Anthropic and OpenAI.
+Builder mode is off by default. Turn it on with the Builder row in `/settings`, which asks whether the change is for this session only or saved as the default, or with `agent.builder = true` in the [config file](config.md) (`zest config set agent.builder true`). The change takes effect from the next prompt, and the model is told when it does. It works the same with every provider.
 
 ## What each side gets
 

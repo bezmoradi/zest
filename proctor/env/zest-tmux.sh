@@ -72,7 +72,7 @@ if [ "$op" != server ] && [ "$op" != hold ]; then
 fi
 case $op in
 server | start*)
-	: "${ANTHROPIC_BASE_URL:?ANTHROPIC_BASE_URL is not set}" "${OPENAI_BASE_URL:?OPENAI_BASE_URL is not set}"
+	: "${ANTHROPIC_BASE_URL:?ANTHROPIC_BASE_URL is not set}" "${OPENAI_BASE_URL:?OPENAI_BASE_URL is not set}" "${GOOGLE_GEMINI_BASE_URL:?GOOGLE_GEMINI_BASE_URL is not set}"
 	;;
 esac
 case $op in

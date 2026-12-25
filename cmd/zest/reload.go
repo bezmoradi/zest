@@ -187,7 +187,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	if r.clean {
 		fresh = cleanConfig(fresh)
 	}
-	if err := checkExploreModel(fresh); err != nil {
+	if err := checkModelSettings(fresh); err != nil {
 		return tui.Reloaded{}, &tui.FileError{What: "config", Path: fresh.Paths.UserConfig(), Problem: err.Error()}
 	}
 	theme, err := r.themes.Load(fresh.Theme)

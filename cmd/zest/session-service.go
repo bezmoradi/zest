@@ -107,7 +107,7 @@ func sessionSettings(cfg configs.Config, client conversationports.Provider, auto
 		Autopilot: autopilot,
 		ReadOnly:  readOnly,
 		Builder:   cfg.Builder,
-		Web:       cfg.Web,
+		Web:       cfg.Web && len(client.WebTools()) > 0,
 	}
 }
 

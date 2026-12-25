@@ -103,7 +103,7 @@ type Config struct {
 	Logger       contracts.Logger
 	Version      string
 	Models       []Model
-	EffortLevels []string
+	EffortLevels func(model string) []string
 	Provider     string
 	RequestGrace time.Duration
 	Closing      func()

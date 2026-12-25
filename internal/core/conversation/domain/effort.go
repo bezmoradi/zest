@@ -1,6 +1,9 @@
 package domain
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+)
 
 const EffortDefault = "default"
 
@@ -66,4 +69,11 @@ func EffortChanges(messages []Message, modelDefault string) map[int]string {
 		}
 	}
 	return changes
+}
+
+func EffortProblem(model, level string, levels []string) string {
+	if level == "" || slices.Contains(levels, level) {
+		return ""
+	}
+	return fmt.Sprintf("%s has no effort level %s; it takes %s", model, level, JoinOr(levels))
 }

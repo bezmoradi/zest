@@ -322,7 +322,7 @@ func (s uiSettings) Problem() error {
 	if err != nil {
 		return err
 	}
-	return checkExploreModel(cfg)
+	return checkModelSettings(cfg)
 }
 
 func (s uiSettings) Limit() (string, error) {

@@ -26,7 +26,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w1-${run.id}", Enter] }
@@ -210,7 +210,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w2-${run.id}", Enter] }
@@ -340,7 +340,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w3-${run.id}", Enter] }
@@ -470,7 +470,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w6-${run.id}", Enter] }
@@ -550,7 +550,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w7-${run.id}", Enter] }
@@ -653,7 +653,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w8-${run.id}", Enter] }
@@ -747,7 +747,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w9-${run.id}", Enter] }
@@ -827,7 +827,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["? Provider", "  › Anthropic\n    Google Gemini\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w10-${run.id}", Enter] }
@@ -884,11 +884,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Welcome to Zest\n", "\n? Provider ↑↓ to move · Enter to choose\n  › Anthropic\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["Welcome to Zest\n", "\n? Provider ↑↓ to move · Enter to choose\n  › Anthropic\n    Google Gemini\n    OpenAI\n"] }
           excludes: { $.stdout_text: ["? API key", "Return"] }
       - id: pick-openai
         do: zest.run
-        with: { command: tmux, args: [keys, "w11-${run.id}", Down, Enter] }
+        with: { command: tmux, args: [keys, "w11-${run.id}", Down, Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-step
         do: zest.run
@@ -1014,10 +1014,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  › Anthropic\n    OpenAI\n" }
+          contains: { $.stdout_text: "  › Anthropic\n    Google Gemini\n    OpenAI\n" }
       - id: pick-openai
         do: zest.run
-        with: { command: tmux, args: [keys, "w12-${run.id}", Down, Enter] }
+        with: { command: tmux, args: [keys, "w12-${run.id}", Down, Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: openai-key
         do: zest.run
@@ -1040,11 +1040,11 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n? Provider ↑↓ to move · Enter to choose\n    Anthropic\n  › OpenAI\n" }
+          contains: { $.stdout_text: "\n? Provider ↑↓ to move · Enter to choose\n    Anthropic\n    Google Gemini\n  › OpenAI\n" }
           excludes: { $.stdout_text: "? API key" }
       - id: pick-anthropic
         do: zest.run
-        with: { command: tmux, args: [keys, "w12-${run.id}", Up, Enter] }
+        with: { command: tmux, args: [keys, "w12-${run.id}", Up, Up, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: anthropic-key
         do: zest.run
@@ -1112,7 +1112,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  › Anthropic\n    OpenAI\n" }
+          contains: { $.stdout_text: "  › Anthropic\n    Google Gemini\n    OpenAI\n" }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: [keys, "w13-${run.id}", Enter] }
@@ -1174,7 +1174,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Anthropic\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["  › Anthropic\n    Google Gemini\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: ["keys", "w14-${run.id}", "Enter"] }
@@ -1244,7 +1244,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  › Anthropic\n    OpenAI\n" }
+          contains: { $.stdout_text: "  › Anthropic\n    Google Gemini\n    OpenAI\n" }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: ["keys", "w15-${run.id}", "Enter"] }
@@ -1266,7 +1266,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  › Anthropic\n    OpenAI\n" }
+          contains: { $.stdout_text: "  › Anthropic\n    Google Gemini\n    OpenAI\n" }
       - id: keep-again
         do: zest.run
         with: { command: tmux, args: ["keys", "w15-${run.id}", "Enter"] }
@@ -1332,7 +1332,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  › Anthropic\n    OpenAI\n" }
+          contains: { $.stdout_text: "  › Anthropic\n    Google Gemini\n    OpenAI\n" }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: ["keys", "w16-${run.id}", "Enter"] }
@@ -1399,7 +1399,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n\? Provider ↑↓ · Enter\n  › Anthropic\n    OpenAI\n.*' }
+          matches: { $.stdout_text: '(?s).*\n\? Provider ↑↓ · Enter\n  › Anthropic\n    Google Gemini\n    OpenAI\n.*' }
       - id: narrow
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "18", "20"] }
@@ -1422,7 +1422,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           excludes: { $.stdout_text: ["too narrow"] }
-          matches: { $.stdout_text: '(?s).*\n\? Provider ↑↓ to move · Enter to choose\n  › Anthropic\n    OpenAI\n.*' }
+          matches: { $.stdout_text: '(?s).*\n\? Provider ↑↓ to move · Enter to choose\n  › Anthropic\n    Google Gemini\n    OpenAI\n.*' }
 
   - id: wl-18-spending-limit-with-cents
     name: "with a spending limit of half a dollar in the config file, the welcome screen of a first run shows it as $0.50, as /settings does"
@@ -1450,7 +1450,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Anthropic\n    OpenAI\n"] }
+          contains: { $.stdout_text: ["  › Anthropic\n    Google Gemini\n    OpenAI\n"] }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: ["keys", "w18-${run.id}", "Enter"] }

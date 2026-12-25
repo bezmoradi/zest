@@ -197,6 +197,8 @@ specifications:
     path: specs/shells.yaml
   - id: openai
     path: specs/openai.yaml
+  - id: gemini
+    path: specs/gemini.yaml
   - id: output-limit
     path: specs/output-limit.yaml
   - id: mcp-fingerprint

@@ -357,6 +357,9 @@ func (m *model) openList(kind settingKind) {
 			p.pick = 1
 		}
 		p.note = "web search and page reads change" + fromNextPrompt
+		if m.session.Web == nil {
+			p.note = m.noWebSearch() + "; the setting counts for the other providers"
+		}
 	case settingFork:
 		points, ok := m.forkPoints()
 		if !ok {
@@ -409,7 +412,7 @@ func (m *model) modelChoices() ([]settingChoice, int) {
 
 func (m *model) effortChoices() []settingChoice {
 	choices := []settingChoice{{value: "", cols: []string{modelDefault}}}
-	for _, level := range m.cfg.EffortLevels {
+	for _, level := range m.cfg.EffortLevels(m.session.Info.Model) {
 		choices = append(choices, settingChoice{value: level, cols: []string{level}})
 	}
 	return choices
@@ -767,11 +770,35 @@ func (m *model) applyModel(id string, save bool) error {
 }
 
 func (m *model) useModel(id string) error {
+	if m.cfg.Effort != nil {
+		if err := m.takesEffort(id, m.cfg.Effort.Effort()); err != nil {
+			return fmt.Errorf("couldn't switch the model: %w; change it with /effort first", err)
+		}
+	}
 	if err := m.session.Model.SetModel(m.parent, id); err != nil {
 		return fmt.Errorf("couldn't switch the model: %w", err)
 	}
 	m.session.Info.Model, m.next = id, ""
 	return nil
+}
+
+func (m *model) takesEffort(id, level string) error {
+	if problem := conversation.EffortProblem(m.reveal(id), level, m.cfg.EffortLevels(id)); problem != "" {
+		return errors.New(problem)
+	}
+	return nil
+}
+
+func (m *model) useEffort(level string) error {
+	if err := m.takesEffort(m.session.Info.Model, level); err != nil {
+		return err
+	}
+	if helper := m.session.ExploreModel; helper != "" {
+		if err := m.takesEffort(helper, level); err != nil {
+			return fmt.Errorf("%s %w", exploreModelKey, err)
+		}
+	}
+	return m.cfg.Effort.SetEffort(level)
 }
 
 func (m *model) applyEffort(level string, save bool) error {
@@ -782,7 +809,7 @@ func (m *model) applyEffort(level string, save bool) error {
 	if level == m.cfg.Effort.Effort() {
 		when = alreadyInUse
 	}
-	if err := m.cfg.Effort.SetEffort(level); err != nil {
+	if err := m.useEffort(level); err != nil {
 		return fmt.Errorf("couldn't change the effort: %w", err)
 	}
 	shown := "effort " + effortLabel(level)
@@ -903,10 +930,17 @@ func (m *model) panelLeft(p *settingsPanel) {
 	}
 }
 
+func (m *model) noWebSearch() string {
+	return "Zest has no web search with " + m.providerLabel(m.cfg.Provider)
+}
+
 func (m *model) webRow() string {
 	saved, err := m.cfg.Settings.Web()
 	if err != nil {
 		return cantBeRead
+	}
+	if m.session.Web == nil {
+		return "not with " + m.providerLabel(m.cfg.Provider)
 	}
 	if saved != m.cfg.Web {
 		return onOff(saved) + ", " + afterRestart
@@ -916,7 +950,7 @@ func (m *model) webRow() string {
 
 func (m *model) useWeb(on bool) (bool, error) {
 	if m.session.Web == nil {
-		return false, errors.New("web search can't be changed in this session")
+		return false, errors.New(m.noWebSearch())
 	}
 	reaches, err := m.session.Web.SetWeb(on)
 	if err != nil {
@@ -927,6 +961,13 @@ func (m *model) useWeb(on bool) (bool, error) {
 }
 
 func (m *model) applyWeb(on bool) error {
+	settings := m.cfg.Settings
+	save := func(ctx context.Context) error { return settings.SaveWeb(ctx, on) }
+	if m.session.Web == nil {
+		m.cfg.Web = on
+		m.saveChoice("", []span{{"web search " + onOff(on), m.th.plain}}, save).then(func() { m.commitNotice(m.noWebSearch() + ", so the setting has no effect here") })
+		return nil
+	}
 	when := fromNextPrompt
 	if on == m.cfg.Web {
 		when = alreadyInUse
@@ -935,8 +976,7 @@ func (m *model) applyWeb(on bool) error {
 	if err != nil {
 		return err
 	}
-	settings := m.cfg.Settings
-	m.saveChoice(when, []span{{"web search " + onOff(on), m.th.plain}}, func(ctx context.Context) error { return settings.SaveWeb(ctx, on) })
+	m.saveChoice(when, []span{{"web search " + onOff(on), m.th.plain}}, save)
 	if !reaches && when != alreadyInUse {
 		m.commitNotice(agentdomain.WebStaysOffNotice)
 	}

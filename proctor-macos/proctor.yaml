@@ -13,7 +13,7 @@ drivers:
     official: cli
     policy:
       defaults:
-        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL]
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL, GOOGLE_GEMINI_BASE_URL]
         fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
       commands:
         fixture:
