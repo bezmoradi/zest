@@ -15,7 +15,7 @@ const (
 	ReviewInlineMax      = 256 << 10
 	MaxReviewPromptBytes = 32 << 10
 
-	ReviewAsksNotice   = "autopilot is on, but the reviewer's commands still ask, so the review waits for you at each one"
+	ReviewAsksNotice   = "autopilot is on but doesn't cover the reviewer's commands: those your allowlist doesn't cover ask"
 	reviewOpensNoOther = "/review opens no pull request, link or commit range, "
 )
 

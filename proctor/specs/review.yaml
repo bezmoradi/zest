@@ -5958,7 +5958,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: rv-63-start-under-autopilot
-    name: "when autopilot is on, /review says at its start that the reviewer's commands still ask, and at 40 columns the reviewer's approval shows its whole question on further rows instead of cutting it"
+    name: "when autopilot is on, /review says at its start that autopilot doesn't cover the reviewer's commands and which of them ask, and at 40 columns the reviewer's approval shows its whole question on further rows instead of cutting it"
     steps:
       - id: init
         do: zest.run
@@ -6013,7 +6013,7 @@ scenarios:
         eventually: { within: 30s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["! autopilot is on, but the reviewer's commands still ask, so the review waits for you at each one", "The adversarial reviewer asks: Run this command?"] }
+          contains: { $.stdout_text: ["! autopilot is on but doesn't cover the reviewer's commands: those your allowlist doesn't cover ask\n", "The adversarial reviewer asks: Run this command?"] }
       - id: narrow
         do: zest.run
         with: { command: tmux, args: ["resize", "s-${run.id}", "40", "30"] }
