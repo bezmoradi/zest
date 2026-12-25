@@ -84,7 +84,7 @@ func planInstalled(ctx context.Context, a *Adapter) ([]ModelChoice, error) {
 	}
 	listed, err := planList(data)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errModelList, err)
+		return nil, fmt.Errorf("%w: %w", wire.ErrModelList, err)
 	}
 	if err := a.keepModels(data); err != nil {
 		return nil, err

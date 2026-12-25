@@ -1,14 +1,12 @@
 package anthropic
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -18,9 +16,7 @@ import (
 )
 
 const (
-	requestTimeout = 60 * time.Minute
-	apiVersion     = "2026-10-21"
-	maxRetryAfter  = 60 * time.Second
+	apiVersion = "2026-10-21"
 
 	betaThinkingBinding = "thinking-binding-controls-2026-08-01"
 )
@@ -48,7 +44,7 @@ type Adapter struct {
 	tuning        atomic.Pointer[wire.Tuning]
 	compactionOff atomic.Bool
 	refusedBetas  sync.Map
-	tracer        contracts.Tracer
+	trace         wire.Trace
 	sanitizer     contracts.Sanitizer
 	hideKeys      func(text string) string
 	custom        bool
@@ -87,14 +83,11 @@ func New(cfg Config) (*Adapter, error) {
 		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}},
-		logger:    cfg.Logger,
-		tracer:    cfg.Tracer,
+		logger:    wire.LoggerOrSilent(cfg.Logger),
+		trace:     wire.NewTrace(cfg.Tracer, cfg.HideKeys),
 		sanitizer: cfg.Sanitizer,
 		hideKeys:  cfg.HideKeys,
 		custom:    endpoint != defaultEndpoint,
-	}
-	if a.logger == nil {
-		a.logger = nopLogger{}
 	}
 	if cfg.CacheOneHour {
 		a.cache = cacheOneHour
@@ -150,9 +143,3 @@ func (a *Adapter) Server() domain.Server {
 func (a *Adapter) Name() string {
 	return providerName
 }
-
-type nopLogger struct{}
-
-func (nopLogger) Error(context.Context, string, ...any) {}
-func (nopLogger) Info(context.Context, string, ...any)  {}
-func (nopLogger) Warn(context.Context, string, ...any)  {}

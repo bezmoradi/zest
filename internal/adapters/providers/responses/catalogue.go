@@ -117,7 +117,7 @@ func (a *Adapter) answerWithin(ctx context.Context, limit time.Duration) (contex
 func (a *Adapter) keepModels(list []byte) error {
 	models, err := a.service.readModels(list)
 	if err != nil {
-		return fmt.Errorf("%w: %w", errModelList, err)
+		return fmt.Errorf("%w: %w", wire.ErrModelList, err)
 	}
 	byID := make(map[string]Model, len(models))
 	for _, m := range models {

@@ -14,8 +14,6 @@ import (
 )
 
 const (
-	maxErrorBytes = 64 << 10
-
 	contextLengthExceeded = "context_length_exceeded"
 	stringAboveMaxLength  = "string_above_max_length"
 	stringTooLong         = "string too long"
@@ -169,7 +167,7 @@ func (e apiError) passesContext() bool {
 }
 
 func (a *Adapter) statusError(res *http.Response, model, requestID string, hidden wire.KeyHider) attemptResult {
-	raw, readErr := wire.ReadBody(res.Body, maxErrorBytes)
+	raw, readErr := wire.ReadBody(res.Body, wire.MaxErrorBytes)
 	refusal, read := readFailure(raw)
 	status := res.StatusCode
 	message := http.StatusText(status)
@@ -230,11 +228,5 @@ func (a *Adapter) statusError(res *http.Response, model, requestID string, hidde
 	default:
 		pe.Kind = domain.ErrorInvalidRequest
 	}
-	switch res.Header.Get("x-should-retry") {
-	case "true":
-		retry = true
-	case "false":
-		retry = false
-	}
-	return attemptResult{err: pe, retry: retry, wait: wire.RetryAfter(res.Header)}
+	return attemptResult{err: pe, retry: wire.ShouldRetry(res.Header, retry), wait: wire.RetryAfter(res.Header)}
 }

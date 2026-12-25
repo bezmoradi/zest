@@ -17,8 +17,13 @@ type KeyHider struct {
 	mark string
 }
 
-func NewKeyHider(hide func(text string) string, mark string) KeyHider {
-	return KeyHider{hide: hide, mark: mark}
+type Key interface {
+	Reveal() string
+	String() string
+}
+
+func NewKeyHider(hide func(text string) string, key Key) KeyHider {
+	return KeyHider{hide: hide, mark: key.String()}
 }
 
 func (h KeyHider) Hide(text string) string {

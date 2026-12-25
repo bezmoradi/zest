@@ -28,8 +28,8 @@ func imageOf(img domain.Image) (imagePart, error) {
 }
 
 func promptTokens(req domain.Request, body []byte) (int64, error) {
-	start, _ := lastSummary(req.Messages)
-	images, err := wire.WithoutGIFs(wire.ImagesIn(req.Messages[start+1:]))
+	start, _ := wire.LastSummary(req.Messages, Name)
+	images, err := wire.WithoutGIFs(wire.ImagesIn(req.Messages[start:]))
 	if err != nil {
 		return 0, err
 	}

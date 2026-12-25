@@ -42,7 +42,7 @@ func hintedWait(n float64, unit time.Duration) time.Duration {
 	return time.Duration(n * float64(unit))
 }
 
-func WaitText(d time.Duration) string {
+func waitText(d time.Duration) string {
 	if d >= LongestRetryAfter {
 		return LongestRetryAfter.String() + " or more"
 	}

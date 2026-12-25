@@ -18,8 +18,8 @@ const (
 )
 
 func (s *Service) estimatePrompt(req domain.Request, opts bodyOptions, body []byte) (domain.Usage, error) {
-	start, _ := s.lastSummary(req.Messages)
-	cached, from, size := int64(0), start+1, len(body)
+	from, _ := wire.LastSummary(req.Messages, s.Name)
+	cached, size := int64(0), len(body)
 	if m := req.Measured; m.Model == req.Model && m.Tokens >= cacheMinTokens && time.Since(m.At) < cacheLifetime && m.Messages >= from && m.Messages <= len(req.Messages) {
 		cached, from = m.Tokens, m.Messages
 		items, err := s.convert(req.Model, "", req.Messages[from:], bodyOptions{extra: opts.extra, facts: opts.facts})

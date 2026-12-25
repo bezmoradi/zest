@@ -23,7 +23,7 @@ Each folder directly under `internal/adapters/` is a category, such as `provider
 | Package | Component | Use it for |
 |---|---|---|
 | `tools/toolinput` | `tool-input` | The strict decoder every tool adapter uses for its input, with the same error wording |
-| `providers/wire` | `provider-wire` | What every provider adapter does the same way: the `retry-after` hint, the size cap on one streamed reply, the instructions a compaction summary is asked to follow, and the words for a connection that failed |
+| `providers/wire` | `provider-wire` | What every provider adapter does the same way: the time and size limits of a request, the wait before a retry, the trace, the summary Zest asks for itself at a compaction, the tokens of a prompt no API counted, and the words for a request that was cut off. How an API's stream is read stays with its adapter |
 | `contain` | `contain` | The path checks the shell, file, classifier and read adapters and `cmd/zest` share: whether a path is inside a folder, by name, by name in any letter case or by file identity, and a path with its symbolic links resolved |
 | `hide` | `hide` | Replacing Zest's API keys in a stream or a whole text before the shell, read, search and MCP adapters cut it |
 | `procgroup` | `process-group` | Ending a process group for the shell and MCP adapters, and saying whether one is still there |

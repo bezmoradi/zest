@@ -14,12 +14,10 @@ import (
 )
 
 const (
-	maxModelListBytes = 8 << 20
-	modelsPath        = "/models"
+	modelsPath = "/models"
 )
 
 var (
-	errModelList  = errors.New("the model list answer isn't valid")
 	errNoDataList = errors.New("it isn't a JSON object with a data list")
 )
 
@@ -82,7 +80,7 @@ func (a *Adapter) modelIDs(ctx context.Context) ([]string, error) {
 	}
 	var list modelList
 	if err := json.Unmarshal(data, &list); err != nil || list.Data == nil {
-		return nil, fmt.Errorf("%w: %w", errModelList, errNoDataList)
+		return nil, fmt.Errorf("%w: %w", wire.ErrModelList, errNoDataList)
 	}
 	ids := make([]string, 0, len(*list.Data))
 	for _, m := range *list.Data {
@@ -97,7 +95,7 @@ func (a *Adapter) modelList(ctx context.Context) ([]byte, error) {
 
 func (a *Adapter) explained(res *http.Response, what string) error {
 	failed := fmt.Errorf("the %s request failed with status %d", what, res.StatusCode)
-	raw, err := wire.ReadBody(res.Body, maxErrorBytes)
+	raw, err := wire.ReadBody(res.Body, wire.MaxErrorBytes)
 	if err != nil {
 		return errors.Join(failed, err)
 	}
@@ -175,15 +173,15 @@ func (a *Adapter) fetch(ctx context.Context, path, what string) (_ []byte, err e
 	case res.StatusCode != http.StatusOK:
 		return nil, fmt.Errorf("the %s request failed with status %d", what, res.StatusCode)
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxModelListBytes+1))
+	data, err := io.ReadAll(io.LimitReader(res.Body, wire.MaxModelListBytes+1))
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, context.Cause(ctx)
 		}
 		return nil, fmt.Errorf("reading the %s: %w", what, err)
 	}
-	if len(data) > maxModelListBytes {
-		return nil, fmt.Errorf("%w: it is larger than %d bytes", errModelList, maxModelListBytes)
+	if len(data) > wire.MaxModelListBytes {
+		return nil, fmt.Errorf("%w: it is larger than %d bytes", wire.ErrModelList, wire.MaxModelListBytes)
 	}
 	return data, nil
 }

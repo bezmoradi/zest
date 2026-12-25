@@ -137,7 +137,7 @@ func (a *Adapter) askOllama(ctx context.Context, path string, question, answer a
 			err = errors.Join(err, fmt.Errorf("closing Ollama's answer: %w", cerr))
 		}
 	}()
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxModelListBytes+1))
+	data, err := io.ReadAll(io.LimitReader(res.Body, wire.MaxModelListBytes+1))
 	switch {
 	case err != nil:
 		return cmp.Or(context.Cause(ctx), fmt.Errorf("reading Ollama's answer: %w", err))
@@ -147,8 +147,8 @@ func (a *Adapter) askOllama(ctx context.Context, path string, question, answer a
 			refusal.Message = http.StatusText(res.StatusCode)
 		}
 		return &ollamaRefusal{status: res.StatusCode, message: a.hideKeys(refusal.Message)}
-	case len(data) > maxModelListBytes:
-		return fmt.Errorf("the answer is larger than %d bytes", maxModelListBytes)
+	case len(data) > wire.MaxModelListBytes:
+		return fmt.Errorf("the answer is larger than %d bytes", wire.MaxModelListBytes)
 	}
 	if err := json.Unmarshal(data, answer); err != nil {
 		return errors.New(ollamaLabel + "'s answer can't be read: " + wire.JSONProblem(err))

@@ -1,7 +1,6 @@
 package responses
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -17,12 +16,10 @@ import (
 )
 
 const (
-	summaryLead      = "Summary of the conversation so far, written when it was compacted:\n\n"
-	toolImagesLead   = "Images from the tool results above:"
-	toolImageLabel   = "From tool call %s:"
-	unseenImage      = "image, left out because this model doesn't take images"
-	toolErrorLead    = "The tool reported an error:\n"
-	compactionMarker = "compaction"
+	toolImagesLead = "Images from the tool results above:"
+	toolImageLabel = "From tool call %s:"
+	unseenImage    = "image, left out because this model doesn't take images"
+	toolErrorLead  = "The tool reported an error:\n"
 )
 
 type inputMessage struct {
@@ -116,11 +113,6 @@ type allowedTools struct {
 type configurationUpdate struct {
 	Type      string    `json:"type"`
 	Reasoning reasoning `json:"reasoning"`
-}
-
-type compactionData struct {
-	Type    string `json:"type"`
-	Summary string `json:"summary"`
 }
 
 const (
@@ -229,28 +221,6 @@ func withoutWeb(tools []domain.ToolSpec) allowedTools {
 	return allowed
 }
 
-func (s *Service) lastSummary(messages []domain.Message) (int, string) {
-	for i, m := range slices.Backward(messages) {
-		if summary, ok := s.summaryOf(m); ok {
-			return i, summary
-		}
-	}
-	return -1, ""
-}
-
-func (s *Service) summaryOf(m domain.Message) (string, bool) {
-	for _, b := range m.Blocks {
-		if b.Kind != domain.BlockOpaque || b.Provider.Provider != s.Name || !bytes.Contains(b.Provider.Raw, []byte(compactionMarker)) {
-			continue
-		}
-		var c compactionData
-		if err := json.Unmarshal(b.Provider.Raw, &c); err == nil && c.Type == compactionMarker {
-			return c.Summary, true
-		}
-	}
-	return "", false
-}
-
 func systemContent(system string, opts bodyOptions) any {
 	if !opts.features[featureBreakpoint] {
 		return system
@@ -259,14 +229,14 @@ func systemContent(system string, opts bodyOptions) any {
 }
 
 func (s *Service) convert(model, system string, messages []domain.Message, opts bodyOptions) ([]any, error) {
-	start, summary := s.lastSummary(messages)
-	messages = messages[start+1:]
+	start, summary := wire.LastSummary(messages, s.Name)
+	messages = messages[start:]
 	out := make([]any, 0, len(messages)+2+len(opts.extra))
 	if system != "" {
 		out = append(out, inputMessage{Role: "developer", Content: systemContent(system, opts)})
 	}
-	if start >= 0 {
-		out = append(out, inputMessage{Role: "user", Content: summaryLead + summary})
+	if summary != "" {
+		out = append(out, inputMessage{Role: "user", Content: summary})
 	}
 	for i, m := range messages {
 		switch m.Role {
@@ -275,7 +245,7 @@ func (s *Service) convert(model, system string, messages []domain.Message, opts 
 			if err != nil {
 				return nil, err
 			}
-			if level, ok := opts.effortChanges[start+1+i]; ok {
+			if level, ok := opts.effortChanges[start+i]; ok {
 				converted = slices.Insert(converted, len(converted)-1, any(configurationUpdate{Type: featureEffort, Reasoning: reasoning{Effort: level}}))
 			}
 			out = append(out, converted...)

@@ -114,7 +114,7 @@ func (a *Adapter) exchange(ctx context.Context, req domain.Request, opts bodyOpt
 		} else {
 			return domain.Response{}, err
 		}
-		a.trace(req.Trace, "decision", "decision", "send again without "+feature, "reason", "the API endpoint refused it", "status", pe.Status)
+		a.trace.Write(req.Trace, "decision", "decision", "send again without "+feature, "reason", "the API endpoint refused it", "status", pe.Status)
 		a.logger.Warn(ctx, "the API endpoint refused a request feature; sending the request again without", "feature", feature, "status", pe.Status, "request_id", pe.RequestID)
 	}
 }
