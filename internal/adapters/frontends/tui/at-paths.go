@@ -49,6 +49,7 @@ func pathsFor(paths []projectPath, token string) []string {
 	letters := []rune(typed)
 	var first, rest []string
 	var loose []looseMatch
+	var costs looseCosts
 	for _, p := range paths {
 		isFolder := strings.HasSuffix(p.path, "/")
 		switch {
@@ -58,7 +59,7 @@ func pathsFor(paths []projectPath, token string) []string {
 		case strings.Contains(p.folded, typed):
 			rest = append(rest, p.path)
 		case inOrder(p.folded, letters):
-			loose = append(loose, looseMatch{path: p.path, cost: looseCost([]rune(p.folded), letters)})
+			loose = append(loose, looseMatch{path: p.path, cost: costs.cheapest(p.folded, letters)})
 		}
 	}
 	exact := append(first, rest...)
@@ -84,30 +85,38 @@ func inOrder(path string, letters []rune) bool {
 	return next == len(letters)
 }
 
-func looseCost(path, letters []rune) int {
+type looseCosts struct {
+	path   []rune
+	before []int
+	now    []int
+}
+
+func (c *looseCosts) cheapest(path string, letters []rune) int {
 	const unreachable = 1 << 30
-	before := make([]int, len(path))
+	c.path, c.before = c.path[:0], c.before[:0]
+	for _, r := range path {
+		c.path = append(c.path, r)
+		c.before = append(c.before, unreachable)
+	}
+	c.now = append(c.now[:0], c.before...)
 	for n, letter := range letters {
-		now := make([]int, len(path))
 		cheapestEarlier := unreachable
 		if n == 0 {
 			cheapestEarlier = 0
 		}
-		for i, r := range path {
-			now[i] = unreachable
+		for i, r := range c.path {
+			c.now[i] = unreachable
 			if r == letter {
-				now[i] = cheapestEarlier + pieceCost(path, i)
-				if n > 0 && i > 0 {
-					now[i] = min(now[i], before[i-1])
+				c.now[i] = cheapestEarlier + pieceCost(c.path, i)
+				if i > 0 {
+					c.now[i] = min(c.now[i], c.before[i-1])
 				}
 			}
-			if n > 0 {
-				cheapestEarlier = min(cheapestEarlier, before[i])
-			}
+			cheapestEarlier = min(cheapestEarlier, c.before[i])
 		}
-		before = now
+		c.before, c.now = c.now, c.before
 	}
-	return slices.Min(before)
+	return slices.Min(c.before)
 }
 
 func pieceCost(path []rune, at int) int {
