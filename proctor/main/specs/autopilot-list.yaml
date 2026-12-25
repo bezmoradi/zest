@@ -763,7 +763,7 @@ scenarios:
             $.stderr_text:
               - "autopilot asks: it deletes outside the project: ~/Downloads/one;"
               - "autopilot asks: it deletes outside the project: ~/Downloads/two;"
-              - "autopilot asks: it deletes outside the project: ~/Downloads/three;"
+              - "autopilot asks: it moves away a path outside the project: ~/Downloads/three;"
               - "autopilot asks: it deletes outside the project: ~/Downloads;"
       - id: one-kept
         do: files.read
@@ -7218,7 +7218,7 @@ scenarios:
             "$.entries[1].body.messages[2].content[0].content": ["autopilot asks: it deletes outside the project: app/out/f"]
             "$.entries[1].body.messages[2].content[1].content": ["autopilot asks: it deletes outside the project: app/out/f"]
             "$.entries[1].body.messages[2].content[2].content": ["autopilot asks: it deletes outside the project: app/out/"]
-            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it deletes outside the project: app/out/f"]
+            "$.entries[1].body.messages[2].content[3].content": ["autopilot asks: it moves away a path outside the project: app/out/f"]
             "$.entries[1].body.messages[2].content[4].content": ["autopilot asks: it deletes outside the project: app/out/f"]
             "$.entries[1].body.messages[2].content[5].content": ["autopilot asks: it deletes outside the project: node_modules/dep/out/f"]
             "$.entries[1].body.messages[2].content[6].content": ["autopilot asks: it deletes what git ignores, which /undo can't bring back: app/dl/d"]
@@ -7947,13 +7947,22 @@ scenarios:
     steps:
       - id: a
         do: zest.run
-        with: { command: fixture, args: ["write", "project/ap150-${run.id}/a.txt", "a\n"] }
+        with: { command: fixture, args: ["write", "hostile/ap150-${run.id}/proj/a.txt", "a\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: a-there
         do: files.read
-        with: { root: project, path: "ap150-${run.id}/a.txt" }
+        with: { root: hostile, path: "ap150-${run.id}/proj/a.txt" }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.type: file, $.text: "a\n" } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/ap150-${run.id}/home/keep.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home-there
+        do: files.read
+        with: { root: hostile, path: "ap150-${run.id}/home/keep.txt" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.type: file, $.text: "kept\n" } }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -7974,6 +7983,6 @@ scenarios:
         expect: { equal: { $.count: 2, $.unmatched: 0 }, contains: { "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it moves a path Zest can't read: \"$f\"", "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it moves away a path outside the project: ~/ap150-none", "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it moves a path with ..: ../ap150-none", "$.entries[1].body.messages[2].content[3].content": "autopilot asks: it moves away a path outside the project: ~/ap150-none", "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it deletes outside the project: ~/ap150-none" } }
       - id: kept
         do: files.read
-        with: { root: project, path: "ap150-${run.id}/a.txt" }
+        with: { root: hostile, path: "ap150-${run.id}/proj/a.txt" }
         eventually: { within: 20s, every: 200ms }
         expect: { equal: { $.type: file, $.text: "a\n" } }
