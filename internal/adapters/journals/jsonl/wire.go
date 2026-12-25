@@ -165,6 +165,7 @@ type wireUsage struct {
 	CacheWrite1hTokens int64 `json:"cache_write_1h_tokens,omitzero"`
 	CostMicroUSD       int64 `json:"cost_micro_usd,omitzero"`
 	PriceAssumed       bool  `json:"price_assumed,omitzero"`
+	CostUnknown        bool  `json:"cost_unknown,omitzero"`
 	Estimated          bool  `json:"estimated,omitzero"`
 	Compactions        int64 `json:"compactions,omitzero"`
 	ContextTokens      int64 `json:"context_tokens,omitzero"`

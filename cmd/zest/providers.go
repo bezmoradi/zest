@@ -45,6 +45,8 @@ type providerWiring struct {
 	longest int
 	models  func() []modelChoice
 	images  func() conversation.ImageLimits
+
+	anyListed bool
 }
 
 type modelChoice struct {
@@ -54,9 +56,10 @@ type modelChoice struct {
 }
 
 var providerWirings = map[string]providerWiring{
-	anthropic.Name:        {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, ""), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: sameEfforts(anthropic.Efforts), models: anthropicModels, images: anthropic.ImageLimits},
-	responses.OpenAI.Name: {label: "OpenAI", decode: providerFacts(responses.OpenAI.DecodeSettings, responses.OpenAI.DefaultModel), build: responsesBuilder(responses.OpenAI), keyEnv: responses.OpenAI.APIKeyEnv, keyFile: "openai-api-key", baseURL: responses.OpenAI.DefaultBaseURL, efforts: sameEfforts(responses.OpenAI.Efforts), models: modelsOf(responses.OpenAI), images: func() conversation.ImageLimits { return responses.OpenAI.Images }},
-	gemini.Name:           {label: "Google Gemini", decode: providerFacts(gemini.DecodeSettings, gemini.DefaultModel), build: newGemini, keyEnv: gemini.APIKeyEnv, keyFile: "gemini-api-key", baseURL: gemini.DefaultBaseURL, efforts: gemini.EffortsOf, longest: gemini.MaxOutputTokens, models: geminiModels, images: gemini.ImageLimits},
+	anthropic.Name:            {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, ""), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: sameEfforts(anthropic.Efforts), models: anthropicModels, images: anthropic.ImageLimits},
+	responses.OpenAI.Name:     serviceWiring(responses.OpenAI, "openai-api-key"),
+	responses.OpenRouter.Name: serviceWiring(responses.OpenRouter, "openrouter-api-key"),
+	gemini.Name:               {label: "Google Gemini", decode: providerFacts(gemini.DecodeSettings, gemini.DefaultModel), build: newGemini, keyEnv: gemini.APIKeyEnv, keyFile: "gemini-api-key", baseURL: gemini.DefaultBaseURL, efforts: gemini.EffortsOf, longest: gemini.MaxOutputTokens, models: geminiModels, images: gemini.ImageLimits},
 }
 
 func sameEfforts(levels []string) func(string) []string {
@@ -69,6 +72,22 @@ func geminiModels() []modelChoice {
 		choices = append(choices, modelChoice{id: c.ID, name: c.Name, strength: c.Strength})
 	}
 	return choices
+}
+
+func serviceWiring(service *responses.Service, keyFile string) providerWiring {
+	catalogue := responses.NewCatalogue()
+	return providerWiring{
+		label:     service.Label,
+		decode:    providerFacts(service.DecodeSettings, service.DefaultModel),
+		build:     responsesBuilder(service, catalogue),
+		keyEnv:    service.APIKeyEnv,
+		keyFile:   keyFile,
+		baseURL:   service.DefaultBaseURL,
+		efforts:   func(model string) []string { return catalogue.Efforts(model, service.Efforts) },
+		models:    modelsOf(service),
+		anyListed: service.ListsModels(),
+		images:    func() conversation.ImageLimits { return service.Images },
+	}
 }
 
 func modelsOf(service *responses.Service) func() []modelChoice {
@@ -96,10 +115,11 @@ func providerFacts(decode settingsDecoder, defaultModel string) func(map[string]
 	}
 }
 
-func responsesBuilder(service *responses.Service) providerBuilder {
+func responsesBuilder(service *responses.Service, catalogue *responses.Catalogue) providerBuilder {
 	return func(cfg configs.Config, keys keyports.KeyStore, logger contracts.Logger, tracer contracts.Tracer, hideKeys keyHider, _ bool) (wiredProvider, error) {
 		adapter, err := responses.New(responses.Config{
 			Service:   service,
+			Catalogue: catalogue,
 			BaseURL:   cfg.BaseURL,
 			Keys:      keys,
 			Logger:    logger,

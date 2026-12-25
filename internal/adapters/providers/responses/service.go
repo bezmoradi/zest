@@ -7,6 +7,7 @@ import (
 
 type Service struct {
 	Name           string
+	Label          string
 	DefaultBaseURL string
 	DefaultModel   string
 	APIKeyEnv      string
@@ -15,16 +16,24 @@ type Service struct {
 	Images         domain.ImageLimits
 	Models         []ModelChoice
 
-	contextWindow  int64
-	searchMicroUSD int64
-	features       func(model string) []string
-	priced         func(model string, u domain.Usage) domain.Usage
+	keyPath     string
+	searchTool  string
+	facts       func(model string) Model
+	readModels  func(list []byte) ([]Model, error)
+	features    func(model string) []string
+	cacheFields func(model, session string) cacheFields
+	reported    func(u *apiUsage) (usd float64, ok bool)
+	failureKind func(e apiError) (domain.ErrorKind, bool)
 }
 
 type ModelChoice struct {
 	ID       string
 	Name     string
 	Strength string
+}
+
+func (s *Service) ListsModels() bool {
+	return s.readModels != nil
 }
 
 func (s *Service) DecodeSettings(table map[string]any, getenv func(string) string) (wire.Settings, error) {

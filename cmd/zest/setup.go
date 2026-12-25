@@ -142,7 +142,7 @@ func welcomeProviders(ctx context.Context, cfg configs.Config, src configs.Sourc
 			Name:     choice.Name,
 			Label:    choice.Label,
 			Key:      welcomeKey(ctx, pc),
-			Models:   uiModels(pc),
+			Models:   welcomeModels(pc),
 			Model:    pc.Model,
 			Defaults: welcomeDefaults(pc),
 		})
@@ -153,9 +153,24 @@ func welcomeProviders(ctx context.Context, cfg configs.Config, src configs.Sourc
 	return providers, nil
 }
 
+func welcomeModels(cfg configs.Config) []tui.ModelChoice {
+	models := uiModels(cfg)
+	if slices.ContainsFunc(models, func(c tui.ModelChoice) bool { return c.ID == cfg.Model }) {
+		return models
+	}
+	return append([]tui.ModelChoice{{ID: cfg.Model, Name: cfg.Model, About: "Set in the config file"}}, models...)
+}
+
 func saveWelcomeProvider(ctx context.Context, src configs.Sources, name string) error {
+	before, err := configs.Load(src)
+	if err != nil {
+		return err
+	}
 	if _, err := configs.SetValue(ctx, src, providerKey, name); err != nil {
 		return err
+	}
+	if before.Provider == name {
+		return nil
 	}
 	cfg, err := configs.Load(src)
 	if err != nil {

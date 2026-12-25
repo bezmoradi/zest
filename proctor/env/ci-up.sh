@@ -174,11 +174,15 @@ releases_binding="  releases:
 gemini_binding="  gemini:
     container: { name: $(q "$cid"), socket: $(q "$socket") }
     values: { ANTHROPIC_BASE_URL: \"https://anthropic-sim:8443\", OPENAI_BASE_URL: \"https://anthropic-sim:8443/v1\", GOOGLE_GEMINI_BASE_URL: \"https://anthropic-sim:8443\" }"
+services_binding="  services:
+    container: { name: $(q "$cid"), socket: $(q "$socket") }
+    values: { ANTHROPIC_BASE_URL: \"https://anthropic-sim:8443\", OPENAI_BASE_URL: \"https://anthropic-sim:8443/v1\", GOOGLE_GEMINI_BASE_URL: \"https://anthropic-sim:8443\" }"
 if [ -n "${ZEST_DOCKER_SOCKET:-}" ]; then
 	values='{ ANTHROPIC_BASE_URL: "https://anthropic-sim:8443", OPENAI_BASE_URL: "https://anthropic-sim:8443/v1", GOOGLE_GEMINI_BASE_URL: "https://anthropic-sim:8443" }'
 	telemetry_binding=
 	releases_binding=
 	gemini_binding=
+	services_binding=
 fi
 cat >"$home/binding.yaml.part" <<YAML
 environment: $(q "$name")
@@ -189,6 +193,7 @@ drivers:
 $telemetry_binding
 $releases_binding
 $gemini_binding
+$services_binding
   anthropic: { endpoint: $(q "$endpoint"), ca_bundle: $(q "$root/ca/ca.pem") }
   github: { endpoint: $(q "$releases"), ca_bundle: $(q "$root/github-ca/ca.pem") }
 $otel_binding

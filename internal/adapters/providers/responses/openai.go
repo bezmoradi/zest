@@ -1,7 +1,6 @@
 package responses
 
 import (
-	"math"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
@@ -18,11 +17,12 @@ const (
 
 var OpenAI = &Service{
 	Name:           "openai",
+	Label:          "OpenAI",
 	DefaultBaseURL: "https://api.openai.com/v1",
 	DefaultModel:   "gpt-6.2-sol",
 	APIKeyEnv:      "OPENAI_API_KEY",
 	BaseURLEnv:     "OPENAI_BASE_URL",
-	Efforts:        []string{"low", "medium", "high", "xhigh", "max"},
+	Efforts:        allEfforts,
 	Images:         domain.ImageLimits{MaxBytes: openAIImageBytes, MaxEdge: openAIImageEdge, MaxCount: openAIPromptImages, MaxTotalBytes: openAIPromptBytes},
 	Models: []ModelChoice{
 		{ID: "gpt-6.3-astra", Name: "GPT-6.3 Astra", Strength: "The most capable"},
@@ -30,10 +30,10 @@ var OpenAI = &Service{
 		{ID: "gpt-6.1-terra", Name: "GPT-6.1 Terra", Strength: "Fast"},
 		{ID: "gpt-6-luna", Name: "GPT-6 Luna", Strength: "The cheapest, for small tasks"},
 	},
-	contextWindow:  openAIWindow,
-	searchMicroUSD: openAISearchPrice,
-	features:       openAIFeatures,
-	priced:         openAIPriced,
+	keyPath:    modelsPath,
+	searchTool: webSearchName,
+	facts:      openAIFacts,
+	features:   openAIFeatures,
 }
 
 func openAIFeatures(model string) []string {
@@ -43,10 +43,6 @@ func openAIFeatures(model string) []string {
 	return []string{featureBreakpoint, featureAllowedTools, featureEffort}
 }
 
-type price struct {
-	input, cached, written, output int64
-}
-
 var priceTable = map[string]price{
 	"gpt-6.3-astra": {input: 8_000_000, cached: 400_000, written: 10_000_000, output: 40_000_000},
 	"gpt-6.2-sol":   {input: 2_000_000, cached: 100_000, written: 2_500_000, output: 10_000_000},
@@ -54,22 +50,12 @@ var priceTable = map[string]price{
 	"gpt-6-luna":    {input: 100_000, cached: 10_000, written: 125_000, output: 500_000},
 }
 
-func openAIPriced(model string, u domain.Usage) domain.Usage {
+func openAIFacts(model string) Model {
 	p, known := priceOf(model)
 	if !known {
 		p = highestPrice()
-		u.PriceAssumed, u.UnpricedModel = true, model
 	}
-	u.InputTokens = max(u.InputTokens, 0)
-	u.OutputTokens = max(u.OutputTokens, 0)
-	u.CacheReadTokens = max(u.CacheReadTokens, 0)
-	u.CacheWrite5mTokens = max(u.CacheWrite5mTokens, 0)
-	var total float64
-	for _, part := range [][2]int64{{u.InputTokens, p.input}, {u.CacheWrite5mTokens, p.written}, {u.CacheReadTokens, p.cached}, {u.OutputTokens, p.output}} {
-		total += float64(part[0]) * float64(part[1]) / 1_000_000
-	}
-	u.CostMicroUSD = int64(math.Min(math.Ceil(total), math.MaxInt64/2))
-	return u
+	return Model{ID: model, window: openAIWindow, efforts: allEfforts, tools: true, vision: true, search: true, pricing: pricing{known: true, assumed: !known, price: p, searchMicroUSD: openAISearchPrice}}
 }
 
 func highestPrice() price {

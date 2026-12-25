@@ -22,12 +22,14 @@ import (
 const (
 	requestTimeout = 60 * time.Minute
 	maxRetryAfter  = 60 * time.Second
+	responsesPath  = "/responses"
 	compactTask    = "Write a summary of the conversation so far, so the work can continue from the summary alone."
 	compactClosing = "Answer with the summary only, as text; call no tools."
 )
 
 type Config struct {
 	Service   *Service
+	Catalogue *Catalogue
 	BaseURL   string
 	Keys      keyports.KeyStore
 	Effort    string
@@ -40,9 +42,10 @@ type Config struct {
 
 type Adapter struct {
 	service   *Service
+	catalogue *Catalogue
 	server    domain.Server
 	endpoint  string
-	models    string
+	base      string
 	keys      keyports.KeyStore
 	client    *http.Client
 	effort    atomic.Pointer[string]
@@ -60,6 +63,9 @@ var _ ports.Provider = (*Adapter)(nil)
 func New(cfg Config) (*Adapter, error) {
 	if cfg.Service == nil {
 		return nil, errors.New("responses provider: no service")
+	}
+	if cfg.Service.ListsModels() && cfg.Catalogue == nil {
+		return nil, errors.New(cfg.Service.Name + " provider: no model catalogue")
 	}
 	if cfg.Keys == nil {
 		return nil, errors.New(cfg.Service.Name + " provider: no key store")
@@ -87,7 +93,8 @@ func New(cfg Config) (*Adapter, error) {
 		service:   cfg.Service,
 		server:    server,
 		endpoint:  endpoint,
-		models:    strings.TrimSuffix(endpoint, "/responses") + "/models",
+		base:      strings.TrimSuffix(endpoint, responsesPath),
+		catalogue: cfg.Catalogue,
 		keys:      cfg.Keys,
 		client:    &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		logger:    cfg.Logger,
@@ -110,7 +117,6 @@ func (a *Adapter) Retune(t wire.Tuning) error {
 	if err := t.Validate(1); err != nil {
 		return fmt.Errorf("%s provider: %w", a.service.Name, err)
 	}
-	t.CompactAt = min(t.CompactAt, int(a.service.contextWindow)-1)
 	a.tuning.Store(&t)
 	return nil
 }
@@ -120,7 +126,7 @@ func responsesEndpoint(base string) (string, domain.Server, error) {
 	if err != nil {
 		return "", domain.Server{}, err
 	}
-	return strings.TrimSuffix(u.String(), "/") + "/responses", domain.ServerOf(u), nil
+	return strings.TrimSuffix(u.String(), "/") + responsesPath, domain.ServerOf(u), nil
 }
 
 func (a *Adapter) Server() domain.Server {
@@ -150,11 +156,9 @@ func (a *Adapter) Stream(ctx context.Context, req domain.Request, onText domain.
 	if err != nil {
 		return domain.Response{}, err
 	}
-	if !a.tuning.Load().AutoCompactOff {
-		resp.CompactAt = int64(a.tuning.Load().CompactAt)
-		if fits := a.service.contextWindow - int64(req.MaxOutputTokens); fits > 0 {
-			resp.CompactAt = min(resp.CompactAt, fits)
-		}
+	resp.CompactAt = a.CompactionTrigger(req.Model)
+	if fits := a.ContextWindow(req.Model) - int64(req.MaxOutputTokens); fits > 0 {
+		resp.CompactAt = min(resp.CompactAt, fits)
 	}
 	return resp, nil
 }

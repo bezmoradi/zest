@@ -67,6 +67,7 @@ type Session struct {
 type ProviderSwitch struct {
 	Name         string
 	Models       []ModelChoice
+	FindModel    FindModel
 	Settings     Settings
 	EffortLevels func(model string) []string
 	Effort       agentports.EffortSwitch
@@ -109,6 +110,7 @@ type Config struct {
 	Reload        func() (Reloaded, error)
 	SaveModel     func(ctx context.Context, id string) error
 	Models        []ModelChoice
+	FindModel     FindModel
 	ModelName     func(id string) string
 	Settings      Settings
 	EffortLevels  func(model string) []string

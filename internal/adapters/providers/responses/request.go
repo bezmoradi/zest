@@ -2,7 +2,9 @@ package responses
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -10,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
@@ -17,6 +20,7 @@ const (
 	summaryLead      = "Summary of the conversation so far, written when it was compacted:\n\n"
 	toolImagesLead   = "Images from the tool results above:"
 	toolImageLabel   = "From tool call %s:"
+	unseenImage      = " an image, left out because this model doesn't take images"
 	toolErrorLead    = "The tool reported an error:\n"
 	compactionMarker = "compaction"
 )
@@ -74,6 +78,17 @@ type apiRequest struct {
 	Include         []string   `json:"include"`
 	Store           bool       `json:"store"`
 	Stream          bool       `json:"stream"`
+
+	cacheFields
+}
+
+type cacheFields struct {
+	SessionID    string        `json:"session_id,omitzero"`
+	CacheControl *cacheControl `json:"cache_control,omitzero"`
+}
+
+type cacheControl struct {
+	Type string `json:"type"`
 }
 
 type functionName struct {
@@ -97,9 +112,15 @@ type compactionData struct {
 	Summary string `json:"summary"`
 }
 
-const webSearchName = "web_search"
+const (
+	webSearchName        = "web_search"
+	conversationKeyBytes = 16
+)
 
-func (*Adapter) WebTools() []string {
+func (a *Adapter) WebTools() []string {
+	if a.service.searchTool == "" {
+		return nil
+	}
 	return []string{webSearchName}
 }
 
@@ -122,6 +143,9 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 	default:
 		effort = domain.NamedEffort(domain.EffortNow(req.Messages, req.Effort.Start), "")
 	}
+	if problem := domain.EffortProblem(req.Model, effort, opts.facts.efforts); problem != "" {
+		return nil, errors.New(problem)
+	}
 	input, err := s.convert(req.Model, req.System, req.Messages, opts)
 	if err != nil {
 		return nil, err
@@ -136,6 +160,12 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 		Include:         []string{"reasoning.encrypted_content"},
 		Stream:          true,
 	}
+	if opts.facts.longest > 0 {
+		body.MaxOutputTokens = int(min(int64(req.MaxOutputTokens), opts.facts.longest))
+	}
+	if s.cacheFields != nil {
+		body.cacheFields = s.cacheFields(req.Model, conversationKey(req.Trace))
+	}
 	if effort != "" {
 		body.Reasoning = &reasoning{Effort: effort}
 	}
@@ -149,8 +179,8 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 			body.Tools = append(body.Tools, apiTool{Type: "function", Name: spec.Name, Description: spec.Description, Parameters: schema})
 		}
 		restricts := opts.features[featureAllowedTools]
-		if req.WebNow() || (restricts && req.WebAtStart()) {
-			body.Tools = append(body.Tools, webSearchTool{Type: webSearchName})
+		if s.searchTool != "" && opts.facts.search && (req.WebNow() || (restricts && req.WebAtStart())) {
+			body.Tools = append(body.Tools, webSearchTool{Type: s.searchTool})
 		}
 		switch {
 		case req.NoToolUse || opts.summarize:
@@ -160,6 +190,14 @@ func (s *Service) buildBody(req domain.Request, opts bodyOptions) ([]byte, error
 		}
 	}
 	return json.Marshal(body)
+}
+
+func conversationKey(trace domain.TraceScope) string {
+	if trace.SessionID == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(trace.SessionID + " " + trace.ParentCallID))
+	return hex.EncodeToString(sum[:conversationKeyBytes])
 }
 
 func withoutWeb(tools []domain.ToolSpec) allowedTools {
@@ -212,7 +250,7 @@ func (s *Service) convert(model, system string, messages []domain.Message, opts 
 	for i, m := range messages {
 		switch m.Role {
 		case domain.RoleUser:
-			converted, err := userMessages(m)
+			converted, err := userMessages(m, opts.facts)
 			if err != nil {
 				return nil, err
 			}
@@ -229,7 +267,7 @@ func (s *Service) convert(model, system string, messages []domain.Message, opts 
 	return out, nil
 }
 
-func userMessages(m domain.Message) ([]any, error) {
+func userMessages(m domain.Message, facts Model) ([]any, error) {
 	var out []any
 	var parts []contentPart
 	var toolImages []contentPart
@@ -238,7 +276,11 @@ func userMessages(m domain.Message) ([]any, error) {
 		case domain.BlockText:
 			parts = append(parts, contentPart{Type: "input_text", Text: b.Text})
 		case domain.BlockImage:
-			parts = append(parts, imagePart(b.Image))
+			part, err := imagePart(b.Image, facts.noGIF)
+			if err != nil {
+				return nil, err
+			}
+			parts = append(parts, part)
 		case domain.BlockToolResult:
 			content := b.ToolResult.Content
 			if b.ToolResult.IsError {
@@ -246,7 +288,17 @@ func userMessages(m domain.Message) ([]any, error) {
 			}
 			out = append(out, functionOutput{Type: "function_call_output", CallID: b.ToolResult.CallID, Output: content})
 			for _, img := range b.ToolResult.Images {
-				toolImages = append(toolImages, contentPart{Type: "input_text", Text: fmt.Sprintf(toolImageLabel, b.ToolResult.CallID)}, imagePart(img))
+				label := contentPart{Type: "input_text", Text: fmt.Sprintf(toolImageLabel, b.ToolResult.CallID)}
+				if !facts.vision {
+					label.Text += unseenImage
+					toolImages = append(toolImages, label)
+					continue
+				}
+				part, err := imagePart(img, facts.noGIF)
+				if err != nil {
+					return nil, err
+				}
+				toolImages = append(toolImages, label, part)
 			}
 		case domain.BlockOpaque:
 		default:
@@ -269,8 +321,15 @@ func userContent(parts []contentPart) any {
 	return parts
 }
 
-func imagePart(img domain.Image) contentPart {
-	return contentPart{Type: "input_image", Detail: "auto", ImageURL: "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)}
+func imagePart(img domain.Image, noGIF bool) (contentPart, error) {
+	if noGIF && img.MediaType == domain.MediaGIF {
+		still, err := wire.GIFAsPNG(img.Name, img.Data)
+		if err != nil {
+			return contentPart{}, err
+		}
+		img.MediaType, img.Data = domain.MediaPNG, still
+	}
+	return contentPart{Type: "input_image", Detail: "auto", ImageURL: "data:" + img.MediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)}, nil
 }
 
 func saysNothing(b domain.Block) bool {

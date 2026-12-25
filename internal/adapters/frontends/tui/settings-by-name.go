@@ -53,7 +53,7 @@ func (m *model) settingCommand(s setting, args []string, value string) tea.Cmd {
 	}
 	switch s.kind {
 	case settingModel:
-		m.modelCommand(args)
+		return m.modelCommand(args)
 	case settingEffort:
 		m.effortCommand(args)
 	case settingTheme:

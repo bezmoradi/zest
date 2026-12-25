@@ -792,7 +792,7 @@ func (rn *run) countUsageOf(ev domain.Event) error {
 	if err := rn.emit(ev); err != nil {
 		return err
 	}
-	if u.PriceAssumed && !rn.priceNoticeShown {
+	if hasPriceNotice(u) && !rn.priceNoticeShown {
 		rn.priceNoticeShown = true
 		text := unpricedNotice(u)
 		return rn.emit(domain.Event{Kind: domain.EventNotice, Text: text})
@@ -864,6 +864,13 @@ func withDetail(msg, detail string) string {
 	return msg + ": " + detail
 }
 
+func hasPriceNotice(u conversation.Usage) bool {
+	return u.PriceAssumed || u.CostUnknown
+}
+
 func unpricedNotice(u conversation.Usage) string {
+	if u.CostUnknown {
+		return fmt.Sprintf("Zest doesn't know what the model %q costs, so its cost isn't counted, and a spending limit can't stop it", u.UnpricedModel)
+	}
 	return fmt.Sprintf("the model %q isn't in Zest's price table; its cost is counted at the highest price in the table", u.UnpricedModel)
 }

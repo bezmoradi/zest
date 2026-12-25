@@ -199,6 +199,9 @@ specifications:
     path: specs/openai.yaml
   - id: gemini
     path: specs/gemini.yaml
+  - id: openrouter
+    path: specs/openrouter.yaml
+    split: scenarios
   - id: output-limit
     path: specs/output-limit.yaml
   - id: mcp-fingerprint

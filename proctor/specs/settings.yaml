@@ -2261,7 +2261,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  Anthropic\n  Google Gemini   no API key\n› OpenAI          no API key\na new provider takes effect from the\nnext /new\nprovider.name · Whose models Zest uses\n✗ OpenAI's API key comes only from\n  $ST12_NO_KEY: set it and start Zest\n  again\n" }
+          contains: { $.stdout_text: "  Anthropic\n  Google Gemini   no API key\n› OpenAI          no API key\n  OpenRouter      no API key\na new provider takes effect from the\nnext /new\nprovider.name · Whose models Zest uses\n✗ OpenAI's API key comes only from\n  $ST12_NO_KEY: set it and start Zest\n  again\n" }
       - id: nothing-written
         do: files.read
         with: { root: state, path: "keys/st12-${run.id}/config.toml" }
@@ -4155,7 +4155,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Anthropic\n  Google Gemini   no API key\n  OpenAI          no API key\na new provider takes effect from the next /new\n"] }
+          contains: { $.stdout_text: ["› Anthropic\n  Google Gemini   no API key\n  OpenAI          no API key\n  OpenRouter      no API key\na new provider takes effect from the next /new\n"] }
       - id: pick
         do: zest.run
         wait: 300ms

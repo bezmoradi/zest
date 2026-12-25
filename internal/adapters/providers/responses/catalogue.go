@@ -1,0 +1,139 @@
+package responses
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync/atomic"
+	"time"
+
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
+	"github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+const catalogueTimeout = 30 * time.Second
+
+var errCantUseTools = errors.New("it can't use tools, which Zest needs")
+
+type Catalogue struct {
+	turn chan struct{}
+	read atomic.Pointer[catalogued]
+}
+
+type catalogued struct {
+	from   string
+	models map[string]Model
+}
+
+func NewCatalogue() *Catalogue {
+	return &Catalogue{turn: make(chan struct{}, 1)}
+}
+
+func (c *Catalogue) of(from string) (map[string]Model, bool) {
+	read := c.read.Load()
+	if read == nil || read.from != from {
+		return nil, false
+	}
+	return read.models, true
+}
+
+func (c *Catalogue) Efforts(model string, usual []string) []string {
+	if read := c.read.Load(); read != nil {
+		if m, ok := read.models[model]; ok {
+			return m.efforts
+		}
+	}
+	return usual
+}
+
+func (a *Adapter) known(model string) (Model, bool) {
+	if a.service.facts != nil {
+		return a.service.facts(model), true
+	}
+	models, ok := a.catalogue.of(a.base)
+	if !ok {
+		return Model{}, false
+	}
+	m, ok := models[model]
+	return m, ok
+}
+
+func (a *Adapter) window(model string) int64 {
+	m, _ := a.known(model)
+	return m.window
+}
+
+func (a *Adapter) factsOf(answered, asked string) Model {
+	if m, ok := a.known(answered); ok {
+		return m
+	}
+	m, _ := a.known(asked)
+	return m
+}
+
+func (a *Adapter) loadModels(ctx context.Context) error {
+	if a.service.facts != nil {
+		return nil
+	}
+	select {
+	case a.catalogue.turn <- struct{}{}:
+		defer func() { <-a.catalogue.turn }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if _, ok := a.catalogue.of(a.base); ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, catalogueTimeout)
+	defer cancel()
+	list, err := a.modelList(ctx)
+	if err != nil {
+		return err
+	}
+	models, err := a.service.readModels(list)
+	if err != nil {
+		return fmt.Errorf("%w: %w", errModelList, err)
+	}
+	byID := make(map[string]Model, len(models))
+	for _, m := range models {
+		byID[m.ID] = m
+	}
+	a.catalogue.read.Store(&catalogued{from: a.base, models: byID})
+	return nil
+}
+
+func (a *Adapter) modelFor(ctx context.Context, req domain.Request) (Model, *domain.ProviderError) {
+	for failures := 1; ; failures++ {
+		err := a.loadModels(ctx)
+		if err == nil {
+			break
+		}
+		if ctx.Err() != nil {
+			return Model{}, &domain.ProviderError{Kind: domain.ErrorCancelled, Message: "cancelled while reading the model list"}
+		}
+		if errors.Is(err, domain.ErrKeyRejected) {
+			return Model{}, &domain.ProviderError{Kind: domain.ErrorAuthentication, Message: refusedKey}
+		}
+		if failures > a.tuning.Load().MaxRetries {
+			return Model{}, &domain.ProviderError{Kind: domain.ErrorTransport, Message: fmt.Sprintf("%s's model list can't be read, and without it Zest knows neither the model's context window nor its price: %v", a.service.Label, err)}
+		}
+		wait := wire.RetryWait(failures, 0)
+		a.logger.Warn(ctx, "reading the model list again", "error", err.Error(), "wait", wait.String())
+		req.Waits(domain.ErrorTransport, wait)
+		select {
+		case <-ctx.Done():
+		case <-time.After(wait):
+		}
+	}
+	m, ok := a.known(req.Model)
+	switch {
+	case !ok:
+		return Model{}, &domain.ProviderError{Kind: domain.ErrorModelUnavailable, Message: fmt.Sprintf("%s has no model %s", a.service.Label, req.Model)}
+	case !m.tools && len(req.Tools) > 0:
+		return Model{}, &domain.ProviderError{Kind: domain.ErrorModelUnavailable, Message: fmt.Sprintf("%s: %v", req.Model, errCantUseTools)}
+	case !m.vision && slices.ContainsFunc(req.Messages, func(said domain.Message) bool { return len(said.Images()) > 0 }):
+		return Model{}, &domain.ProviderError{Kind: domain.ErrorInvalidRequest, Message: req.Model + " doesn't take images"}
+	}
+	return m, nil
+}

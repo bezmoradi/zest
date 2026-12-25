@@ -1,6 +1,7 @@
 package responses
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
@@ -20,6 +21,7 @@ const (
 	insufficientQuota     = "insufficient_quota"
 	modelNotFound         = "model_not_found"
 	modelParam            = "model"
+	refusedKey            = "the API refused the API key"
 )
 
 type apiError struct {
@@ -27,6 +29,11 @@ type apiError struct {
 	Type    string    `json:"type"`
 	Code    errorCode `json:"code"`
 	Param   any       `json:"param"`
+
+	Metadata struct {
+		ErrorType   string `json:"error_type"`
+		LimitSource string `json:"limit_source"`
+	} `json:"metadata"`
 }
 
 type errorCode string
@@ -48,6 +55,7 @@ func readFailure(raw []byte) (apiError, bool) {
 	var body struct {
 		Error jsontext.Value `json:"error"`
 		Code  errorCode      `json:"code"`
+		Type  string         `json:"error_type"`
 	}
 	if json.Unmarshal(raw, &body) != nil {
 		return apiError{}, false
@@ -57,7 +65,9 @@ func readFailure(raw []byte) (apiError, bool) {
 		e.Code = body.Code
 		return e, json.Unmarshal(body.Error, &e.Message) == nil && e.Message != ""
 	}
-	return e, json.Unmarshal(body.Error, &e) == nil && e.Message != ""
+	read := json.Unmarshal(body.Error, &e) == nil && e.Message != ""
+	e.Type = cmp.Or(body.Type, e.Metadata.ErrorType, e.Type)
+	return e, read
 }
 
 var kindsByCode = map[errorCode]domain.ErrorKind{
@@ -82,9 +92,9 @@ var kindsByCode = map[errorCode]domain.ErrorKind{
 	"empty_image_file":               domain.ErrorInvalidRequest,
 }
 
-func streamFailure(e apiError) *domain.ProviderError {
+func (s *Service) streamFailure(e apiError) *domain.ProviderError {
 	code, message := string(e.Code), e.Message
-	kind, named := kindsByCode[e.Code]
+	kind, named := s.kindOf(e)
 	switch {
 	case named:
 	case tooLong(e):
@@ -106,6 +116,16 @@ func streamFailure(e apiError) *domain.ProviderError {
 		said = wire.BillingProblem(said)
 	}
 	return &domain.ProviderError{Kind: kind, Message: said}
+}
+
+func (s *Service) kindOf(e apiError) (domain.ErrorKind, bool) {
+	if s.failureKind != nil {
+		if kind, named := s.failureKind(e); named {
+			return kind, true
+		}
+	}
+	kind, named := kindsByCode[e.Code]
+	return kind, named
 }
 
 func cannotPay(status int, e apiError) bool {
@@ -143,11 +163,18 @@ func (a *Adapter) statusError(res *http.Response, model, requestID string, hidde
 	}
 	pe := &domain.ProviderError{Status: status, RequestID: requestID, Message: message, CustomEndpoint: a.custom}
 	retry := false
+	kind, named := domain.ErrorKind(0), false
+	if a.service.failureKind != nil {
+		kind, named = a.service.failureKind(refusal)
+	}
 	switch {
 	case status < 400:
 		pe.Kind, pe.Message = domain.ErrorMalformedStream, wire.UnexpectedStatus(res, hidden, a.sanitizer.Sanitize)
 	case status == http.StatusUnauthorized:
-		pe.Kind, pe.Message = domain.ErrorAuthentication, "the API refused the API key"
+		pe.Kind, pe.Message = domain.ErrorAuthentication, refusedKey
+	case named && kind != domain.ErrorBilling:
+		pe.Kind = kind
+		retry = pe.Unavailable()
 	case (status == http.StatusBadRequest || cannotPay(status, refusal)) && wire.SaysCreditTooLow(refusal.Message):
 		pe.Kind, pe.Message = domain.ErrorBilling, wire.CreditTooLow
 	case cannotPay(status, refusal):

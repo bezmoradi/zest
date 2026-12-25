@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -30,7 +32,7 @@ func newKeyCommand(stdout, stderr io.Writer, exitCode *int, load configLoader) *
 	cmd := &cobra.Command{
 		Use:   "key",
 		Short: "Store, check or remove the API key",
-		Long:  "Zest reads the API key from the provider's own key file, a private plain-text\nfile in Zest's config folder, if that file exists, else from the provider's\nvariable:\n\n  provider   key file         variable\n  anthropic  api-key          ANTHROPIC_API_KEY\n  gemini     gemini-api-key   GEMINI_API_KEY\n  openai     openai-api-key   OPENAI_API_KEY\n\nkey_source in the config file makes it use only the source it names: \"file\",\n\"env\", or \"keychain\", the system keychain (the macOS Keychain, or a Secret\nService such as GNOME Keyring on Linux), which Zest uses only when named.\nzest key set and zest key rm work on the current provider's key file, or on its\nkeychain entry with key_source = \"keychain\".\nAny program running as you can read the key file, the keychain entry, and Zest's\nown environment, including a command you approve or one that autopilot runs.",
+		Long:  "Zest reads the API key from the provider's own key file, a private plain-text\nfile in Zest's config folder, if that file exists, else from the provider's\nvariable:\n\n" + keyTable() + "\n\nkey_source in the config file makes it use only the source it names: \"file\",\n\"env\", or \"keychain\", the system keychain (the macOS Keychain, or a Secret\nService such as GNOME Keyring on Linux), which Zest uses only when named.\nzest key set and zest key rm work on the current provider's key file, or on its\nkeychain entry with key_source = \"keychain\".\nAny program running as you can read the key file, the keychain entry, and Zest's\nown environment, including a command you approve or one that autopilot runs.",
 		Args:  subcommandArgs("zest key takes set, status or rm"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
@@ -237,4 +239,20 @@ func removeKeyLeftovers(stdout io.Writer, exitCode *int, sources keySources) err
 		return err
 	}
 	return nil
+}
+
+func keyTable() string {
+	rows := [][3]string{{"provider", "key file", "variable"}}
+	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
+		rows = append(rows, [3]string{name, providerWirings[name].keyFile, providerWirings[name].keyEnv})
+	}
+	var names, files int
+	for _, row := range rows {
+		names, files = max(names, len(row[0])), max(files, len(row[1]))
+	}
+	lines := make([]string, 0, len(rows))
+	for _, row := range rows {
+		lines = append(lines, fmt.Sprintf("  %-*s  %-*s  %s", names, row[0], files, row[1], row[2]))
+	}
+	return strings.Join(lines, "\n")
 }

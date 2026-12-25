@@ -3,11 +3,13 @@ package responses
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -40,6 +42,7 @@ type apiResponse struct {
 	Model             string           `json:"model"`
 	Output            []jsontext.Value `json:"output"`
 	Error             *apiError        `json:"error"`
+	ErrorType         string           `json:"error_type"`
 	Usage             *apiUsage        `json:"usage"`
 	IncompleteDetails struct {
 		Reason string `json:"reason"`
@@ -74,10 +77,16 @@ type apiUsage struct {
 	OutputTokensDetails struct {
 		ReasoningTokens int64 `json:"reasoning_tokens"`
 	} `json:"output_tokens_details"`
+	Cost        *float64 `json:"cost"`
+	IsBYOK      bool     `json:"is_byok"`
+	CostDetails struct {
+		UpstreamInferenceCost float64 `json:"upstream_inference_cost"`
+	} `json:"cost_details"`
 }
 
 type assembled struct {
 	service    *Service
+	facts      func(answered, asked string) Model
 	asked      string
 	model      string
 	prompt     domain.Usage
@@ -126,7 +135,7 @@ func (a *Adapter) attempt(ctx, reqCtx context.Context, model string, body []byte
 	if res.StatusCode != http.StatusOK {
 		return a.statusError(res, model, requestID, hidden)
 	}
-	asm := &assembled{service: a.service, asked: model, model: model, prompt: prompt, clean: hidden.ServerID}
+	asm := &assembled{service: a.service, facts: a.factsOf, asked: model, model: model, prompt: prompt, clean: hidden.ServerID}
 	fail := func(pe *domain.ProviderError) attemptResult {
 		pe.RequestID = requestID
 		pe.StreamStarted = true
@@ -241,10 +250,7 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 		if event.Item.Type != messageItem && onText != nil {
 			onText(domain.TextDelta{Apart: true})
 		}
-		if event.Item.Type != webSearchItem {
-			break
-		}
-		if call, ok := s.service.webCall(event.Item); ok {
+		if call, ok := s.webCall(event.Item); ok {
 			s.forwardWeb(call, onText)
 		}
 	case "response.function_call_arguments.delta", "response.refusal.delta":
@@ -256,12 +262,13 @@ func (s *assembled) add(data []byte, onText domain.OnText) *domain.ProviderError
 		s.terminal, s.result = event.Type, event.Response
 		if event.Type == "response.failed" {
 			if e := s.result.Error; e != nil {
-				return streamFailure(*e)
+				e.Type = cmp.Or(s.result.ErrorType, e.Type)
+				return s.service.streamFailure(*e)
 			}
-			return streamFailure(apiError{Message: "the response failed"})
+			return s.service.streamFailure(apiError{Message: "the response failed"})
 		}
 	case "error":
-		return streamFailure(apiError{Code: event.Code, Message: event.Message})
+		return s.service.streamFailure(apiError{Code: event.Code, Message: event.Message})
 	}
 	return nil
 }
@@ -280,9 +287,9 @@ func (s *assembled) response(requestID string) (domain.Response, error) {
 		switch item.Type {
 		case reasoningItem:
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
-		case webSearchItem:
+		case webSearchItem, s.service.searchTool:
 			msg.Blocks = append(msg.Blocks, domain.Block{Kind: domain.BlockOpaque, Provider: provider})
-			if call, ok := s.service.webCall(item); ok {
+			if call, ok := s.webCall(item); ok {
 				web = append(web, call)
 			}
 		case messageItem:
@@ -340,8 +347,8 @@ func (s *assembled) response(requestID string) (domain.Response, error) {
 	return domain.Response{Message: msg, Stop: stop, Usage: usage, ID: s.clean(s.result.ID), RequestID: requestID, Model: s.model, Web: web}, nil
 }
 
-func (s *Service) webCall(item outputItem) (domain.WebCall, bool) {
-	if item.Action.Type != "search" {
+func (s *assembled) webCall(item outputItem) (domain.WebCall, bool) {
+	if (item.Type != webSearchItem && item.Type != s.service.searchTool) || item.Action.Type != "search" {
 		return domain.WebCall{}, false
 	}
 	call := domain.WebCall{ID: item.ID, Kind: domain.WebSearch, Target: item.Action.Query}
@@ -349,15 +356,23 @@ func (s *Service) webCall(item outputItem) (domain.WebCall, bool) {
 		call.Error = item.Status
 		return call, true
 	}
-	call.CostMicroUSD = s.searchMicroUSD
+	call.CostMicroUSD = s.facts(s.model, s.asked).pricing.searchMicroUSD
 	return call, true
 }
 
 func (s *assembled) usage() domain.Usage {
+	pricing := s.facts(s.model, s.asked).pricing
 	if s.result == nil || s.result.Usage == nil {
-		return s.service.priced(s.model, s.estimatedUsage())
+		return pricing.of(s.model, s.estimatedUsage())
 	}
-	return s.service.priced(s.model, s.result.Usage.counted())
+	counted := s.result.Usage.counted()
+	if s.service.reported != nil {
+		if usd, ok := s.service.reported(s.result.Usage); ok {
+			counted.CostMicroUSD = wholeMicroUSD(math.Round(usd * microUSDPerUSD))
+			return counted
+		}
+	}
+	return pricing.of(s.model, counted)
 }
 
 func (u *apiUsage) counted() domain.Usage {

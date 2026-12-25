@@ -648,7 +648,7 @@ func encodeUsage(u conversation.Usage) *wireUsage {
 	return &wireUsage{
 		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
 		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
-		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
+		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, CostUnknown: u.CostUnknown, Estimated: u.Estimated, Compactions: u.Compactions,
 		ContextTokens: u.ContextTokens,
 
 		CompactionInputTokens: u.CompactionInputTokens, CompactionOutputTokens: u.CompactionOutputTokens,
@@ -660,7 +660,7 @@ func decodeUsage(u wireUsage) conversation.Usage {
 	return conversation.Usage{
 		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
 		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
-		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
+		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, CostUnknown: u.CostUnknown, Estimated: u.Estimated, Compactions: u.Compactions,
 		ContextTokens: u.ContextTokens,
 
 		CompactionInputTokens: u.CompactionInputTokens, CompactionOutputTokens: u.CompactionOutputTokens,

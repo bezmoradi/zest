@@ -7,14 +7,21 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 
 	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
-const maxModelListBytes = 8 << 20
+const (
+	maxModelListBytes = 8 << 20
+	modelsPath        = "/models"
+)
 
-var errModelList = errors.New("the model list answer isn't valid")
+var (
+	errModelList  = errors.New("the model list answer isn't valid")
+	errNoDataList = errors.New("it isn't a JSON object with a data list")
+)
 
 type modelList struct {
 	Data *[]modelInfo `json:"data"`
@@ -25,31 +32,57 @@ type modelInfo struct {
 }
 
 func (a *Adapter) ChecksKey(ctx context.Context) error {
-	_, err := a.modelList(ctx)
+	if a.service.keyPath == modelsPath {
+		_, err := a.modelIDs(ctx)
+		return err
+	}
+	_, err := a.fetch(ctx, a.service.keyPath, "key check")
 	return err
 }
 
 func (a *Adapter) ListsModel(ctx context.Context, id string) (bool, error) {
-	models, err := a.modelList(ctx)
-	if err != nil {
-		return false, err
-	}
-	for _, m := range models {
-		if m.ID == id {
-			return true, nil
+	if a.service.ListsModels() {
+		if err := a.loadModels(ctx); err != nil {
+			return false, err
 		}
+		m, ok := a.known(id)
+		if ok && !m.tools {
+			return true, errCantUseTools
+		}
+		return ok, nil
 	}
-	return false, nil
+	ids, err := a.modelIDs(ctx)
+	return slices.Contains(ids, id), err
 }
 
-func (a *Adapter) modelList(ctx context.Context) (_ []modelInfo, err error) {
+func (a *Adapter) modelIDs(ctx context.Context) ([]string, error) {
+	data, err := a.modelList(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var list modelList
+	if err := json.Unmarshal(data, &list); err != nil || list.Data == nil {
+		return nil, fmt.Errorf("%w: %w", errModelList, errNoDataList)
+	}
+	ids := make([]string, 0, len(*list.Data))
+	for _, m := range *list.Data {
+		ids = append(ids, m.ID)
+	}
+	return ids, nil
+}
+
+func (a *Adapter) modelList(ctx context.Context) ([]byte, error) {
+	return a.fetch(ctx, modelsPath, "model list")
+}
+
+func (a *Adapter) fetch(ctx context.Context, path, what string) (_ []byte, err error) {
 	key, err := a.keys.Load(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("loading the API key from %s: %w", a.keys.Source(), err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.models, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.base+path, nil)
 	if err != nil {
-		return nil, fmt.Errorf("creating the model list request: %w", err)
+		return nil, fmt.Errorf("creating the %s request: %w", what, err)
 	}
 	req.Header.Set("authorization", "Bearer "+key.Reveal())
 	res, err := a.client.Do(req)
@@ -57,32 +90,28 @@ func (a *Adapter) modelList(ctx context.Context) (_ []modelInfo, err error) {
 		if ctxErr := ctx.Err(); ctxErr != nil && !wire.NamesProxy(err) {
 			return nil, ctxErr
 		}
-		return nil, fmt.Errorf("the model list request failed: %s", a.hideKeys(wire.ConnectionFailure(err)))
+		return nil, fmt.Errorf("the %s request failed: %s", what, a.hideKeys(wire.ConnectionFailure(err)))
 	}
 	defer func() {
 		if cerr := res.Body.Close(); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("closing the model list answer: %w", cerr))
+			err = errors.Join(err, fmt.Errorf("closing the %s answer: %w", what, cerr))
 		}
 	}()
 	switch {
 	case res.StatusCode == http.StatusUnauthorized:
 		return nil, fmt.Errorf("%w (status %d)", domain.ErrKeyRejected, res.StatusCode)
 	case res.StatusCode != http.StatusOK:
-		return nil, fmt.Errorf("the model list request failed with status %d", res.StatusCode)
+		return nil, fmt.Errorf("the %s request failed with status %d", what, res.StatusCode)
 	}
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxModelListBytes+1))
 	if err != nil {
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
 		}
-		return nil, fmt.Errorf("reading the model list: %w", err)
+		return nil, fmt.Errorf("reading the %s: %w", what, err)
 	}
 	if len(data) > maxModelListBytes {
 		return nil, fmt.Errorf("%w: it is larger than %d bytes", errModelList, maxModelListBytes)
 	}
-	var list modelList
-	if err := json.Unmarshal(data, &list); err != nil || list.Data == nil {
-		return nil, fmt.Errorf("%w: it isn't a JSON object with a data list", errModelList)
-	}
-	return *list.Data, nil
+	return data, nil
 }

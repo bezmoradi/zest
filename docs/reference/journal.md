@@ -270,7 +270,7 @@ Zest writes these records for the reader only: resume never reads them.
 A `usage` holds these, each left out when it is 0:
 
 - `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_5m_tokens` and `cache_write_1h_tokens`, each including any automatic compaction's own tokens;
-- `cost_micro_usd`, and `price_assumed` and `estimated` when they are true;
+- `cost_micro_usd`, and `price_assumed`, `cost_unknown` and `estimated` when they are true;
 - `compactions`, how many automatic compactions the reply made;
 - `context_tokens`, when the API lists the model calls a reply took (its usage iterations), as after a compaction or with web searches: the context's size after the last of them, which `/context`, the status line and an editor show;
 - after a compaction, the compaction step's own numbers as the API reported them, before Zest adds them to the totals, each at its own price: `compaction_input_tokens`, `compaction_output_tokens`, `compaction_cache_read_tokens` and `compaction_cache_write_tokens`. When the reply repeats the compaction's cache write in its own, the totals count it once.

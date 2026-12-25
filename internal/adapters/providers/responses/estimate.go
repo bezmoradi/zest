@@ -23,7 +23,7 @@ func (s *Service) estimatePrompt(req domain.Request, extra []inputMessage, body 
 	cached, from, size := int64(0), start+1, len(body)
 	if m := req.Measured; m.Model == req.Model && m.Tokens >= cacheMinTokens && time.Since(m.At) < cacheLifetime && m.Messages >= from && m.Messages <= len(req.Messages) {
 		cached, from = m.Tokens, m.Messages
-		items, err := s.convert(req.Model, "", req.Messages[from:], bodyOptions{extra: extra})
+		items, err := s.convert(req.Model, "", req.Messages[from:], bodyOptions{extra: extra, facts: Model{vision: true}})
 		if err != nil {
 			return domain.Usage{}, err
 		}

@@ -280,6 +280,7 @@ Tokens and cost of one model reply.
 | `run_cost_usd` | number | the run's cost so far, this reply included |
 | `estimated` | boolean | `true` if the reply broke off and the counts are what arrived before it did |
 | `price_assumed` | boolean | `true` if the model isn't in Zest's price table and was counted at the table's highest price |
+| `cost_unknown` | boolean, optional | `true` if neither the service nor its price list says what the reply costs: `cost_usd` is then 0 without the reply being free, and a spending limit doesn't count it. Absent otherwise |
 | `compactions` | integer, optional | present when the provider compacted the conversation while producing this reply (automatic compaction): how many times. The token counts and cost include the compaction's own tokens. A conversation that starts with a `/compact` block compacts by a request of its own instead (see [Compaction](config.md#compaction)); that request's `usage` record has `compactions` 1, and stderr says the conversation was compacted automatically, or why it wasn't |
 | `purpose` | string, optional | `extension` for an extension's side request through its `model` door; absent for the conversation's own requests |
 

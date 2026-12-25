@@ -391,19 +391,20 @@ func (m *model) costAndLimit() string {
 	return cost + separator + m.limitAndFile()
 }
 
-func (m *model) modelCommand(args []string) {
-	switch len(args) {
-	case 1:
-		choices, _ := m.modelChoices()
-		if !m.listed(choices, args[0], "model") {
-			return
-		}
-		if err := m.chooseSetting(settingModel, args[0]); err != nil {
-			m.commitFailure(err, "the model stays "+m.reveal(m.session.Info.Model))
-		}
-	default:
+func (m *model) modelCommand(args []string) tea.Cmd {
+	if len(args) != 1 {
 		m.commitUsage(m.settingUsage(settingModel, ", with at most one model ID"))
+		return nil
 	}
+	id := args[0]
+	choices, _ := m.modelChoices()
+	if m.cfg.FindModel != nil && pickOf(choices, id) < 0 {
+		return m.findModel(id)
+	}
+	if m.listed(choices, id, "model") {
+		m.chooseModel(id)
+	}
+	return nil
 }
 
 func (m *model) effortCommand(args []string) {

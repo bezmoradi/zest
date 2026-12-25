@@ -321,7 +321,7 @@ func (rv *reviewRun) usage(id int, u conversation.Usage) {
 	rn.usageMu.Lock()
 	rn.budget.AddCost(u.CostMicroUSD)
 	total, over := rn.budget.CostMicroUSD(), rn.budget.OverCost()
-	notice := u.PriceAssumed && !rn.priceNoticeShown
+	notice := hasPriceNotice(u) && !rn.priceNoticeShown
 	rn.priceNoticeShown = rn.priceNoticeShown || notice
 	rn.usageMu.Unlock()
 	rv.progress.Rows[id-1].CostMicroUSD += max(u.CostMicroUSD, 0)

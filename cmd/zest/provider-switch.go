@@ -68,6 +68,7 @@ func (s *uiSessions) pendingProvider(ctx context.Context) (*providerChange, erro
 	change := &providerChange{cfg: cfg, provider: provider, view: &tui.ProviderSwitch{
 		Name:         cfg.Provider,
 		Models:       uiModels(cfg),
+		FindModel:    s.findModel(cfg.Provider, provider),
 		Settings:     s.settings(cfg.Provider),
 		EffortLevels: wiring.efforts,
 		Effort:       effortSwitch(provider),
@@ -91,6 +92,15 @@ func (s *uiSessions) adoptProvider(change *providerChange) {
 	s.providerTables[s.cfg.Provider] = s.cfg.User.Providers[s.cfg.Provider]
 	s.nextProvider = ""
 	s.mu.Unlock()
+}
+
+func (s *uiSessions) findModel(name string, provider wiredProvider) tui.FindModel {
+	if !providerWirings[name].anyListed {
+		return nil
+	}
+	return func(ctx context.Context, id string) (bool, error) {
+		return provider.ListsModel(ctx, id)
+	}
 }
 
 func (s *uiSessions) currentProvider() wiredProvider {
