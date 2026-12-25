@@ -320,7 +320,7 @@ Before the first response, and after a compaction until the next one, the total 
 `/permissions` shows, in this order:
 
 1. whether [autopilot](#autopilot) is on, and whether commands run in a container (`--isolate`);
-2. the allow, deny and ask lists, each entry as you type it, such as `npm *`, with the config file's path, or `built-in` for the ask entries Zest always has (`sudo`, `su`, `doas`, `git push`, `zest extension`);
+2. the allow, deny and ask lists, each entry as you type it, such as `npm *`, with the config file's path, or `built-in` for the ask entries Zest always has (`sudo`, `su`, `doas`, `git push`, `git send-pack`, `git subtree push`, `git lfs push`, `zest extension`);
 3. each MCP tool in `permissions.allow_mcp_tools`, marked `ok`, `changed, will ask again` or `no running server offers it now`, and each extension tool in `permissions.allow_extension_tools`, marked `ok`, `changed, will ask again` or `no extension in this session offers it`;
 4. the commands allowed for this session with `s` at a prompt, under `session`;
 5. one `autopilot` row with the address of [the list of what autopilot still asks for](#what-autopilot-still-asks-for).
@@ -625,7 +625,7 @@ A question that takes a typed answer keeps what you type after the pause as its 
 
 These can only be run once or denied at their prompt. It offers no `a` or `s`, and they never join the calls `b` shows together:
 
-- `sudo`, `su`, `doas`, `git push` and any [`zest extension`](extensions.md#managing-extensions) command;
+- `sudo`, `su`, `doas`, `git push`, `git send-pack`, `git subtree push`, `git lfs push` and any [`zest extension`](extensions.md#managing-extensions) command;
 - a `zest` command that [changes Zest or its rules](#zest-commands-that-change-zests-rules);
 - a command on your [`permissions.ask`](config.md#the-ask-list) list;
 - a command that names a filtered call's [saved original](extensions.md#output_filter), by its path or by a pattern that could match it.
@@ -837,10 +837,10 @@ Autopilot watches files, git and the commands above. These run without asking:
 - **a secret file read or written by a command,** such as `cat .env`;
 - **what a script does,** including a `cd` or a variable in one the command sources (`. ./env.sh; rm -rf out`);
 - **a download saved to a file and then run** (`curl -o x.py …; python3 x.py`), or fetched into a `$(…)` by a program other than `curl` or `wget`;
-- **a command run through a program Zest doesn't follow:** `ssh`, `watch`, `stdbuf`, `setsid`, `flock` or macOS's `arch -arm64`;
+- **a command run through a program Zest doesn't follow:** `ssh`, `tmux`, `screen`, `parallel`, `gdb` or macOS's `arch -arm64`;
 - **a program git runs because of a variable** such as `GIT_PAGER`, `GIT_EXTERNAL_DIFF` or `GIT_SSH_COMMAND`, or because of the settings or hooks that `GIT_CONFIG_COUNT`, `GIT_CONFIG_PARAMETERS`, `GIT_CONFIG_GLOBAL` or `GIT_TEMPLATE_DIR` brings in;
 - **a change of who may use a file** (`chmod`, `setfacl`), and a write by an editor's own code (`emacs --eval`);
-- **some links:** a hard link that was there before the command, one the command makes whose name or target Zest can't read or that it then moves or copies, and one that leads to `/dev/stdin`;
+- **some links:** a hard link that was there before the command, one the command makes whose name or target Zest can't read, one inside a folder the command moves or copies, and one that leads to `/dev/stdin`;
 - **a variable whose value Zest would have to work out,** such as `${X%/*}`, `${X:-~/.zshrc}` or one that `$(…)`, a file or a `declare -n` gives; a path that only one combination of several variables' values gives; and the arguments after `set -- "$@" …` when Zest doesn't know what `$@` holds. A delete of such a path still asks;
 - **an option in words `xargs` reads from input Zest can't see** (`cat list | xargs git reset`).
 
