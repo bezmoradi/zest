@@ -50,7 +50,7 @@ run "" sh scripts/lint.sh spelling
 for name in actionlint zizmor shell markdown links secrets; do
 	run "$no_docker" sh scripts/lint.sh "$name"
 done
-for name in comments required pins instructions changelog suites go; do
+for name in comments required pins instructions changelog settings suites go; do
 	run "" sh scripts/lint.sh "$name"
 done
 for name in modules cross vulnerabilities; do

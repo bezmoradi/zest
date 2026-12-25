@@ -102,6 +102,9 @@ jobs:
       - name: Changelog
         if: ${{ !cancelled() }}
         run: sh scripts/lint.sh changelog
+      - name: Settings table
+        if: ${{ !cancelled() }}
+        run: sh scripts/lint.sh settings
       - name: Suites
         if: ${{ !cancelled() }}
         run: sh scripts/lint.sh suites
