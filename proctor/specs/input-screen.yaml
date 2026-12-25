@@ -6525,6 +6525,14 @@ scenarios:
   - id: ins-79-keys-that-change-nothing
     name: "spaces alone send nothing, Tab in a sentence and the Option letters without a meaning leave the text as it is, a slash word with no match opens no list, Ctrl+C clears the input with the / or @ list open, Ctrl+D in a draft deletes forward and never quits, and 2, y and @alice go to the model as typed"
     steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ins79-${run.id}.txt", "ins79\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "ins79-${run.id}.txt" }
+        expect: { equal: { $.text: "ins79\n" } }
       - id: answer
         do: anthropic.respond
         as: answer
@@ -6687,7 +6695,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Tab completes · Esc closes"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n› @\n▸ "]}}
       - id: clear-at
         do: zest.run
         wait: 300ms
@@ -6697,7 +6705,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": ["Tab completes"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Ask Zest to do something\n"]}, "excludes": {"$.stdout_text": ["▸ "]}}
       - id: two
         do: zest.run
         with: {"command": "tmux", "args": ["type", "s-${run.id}", "2"]}
