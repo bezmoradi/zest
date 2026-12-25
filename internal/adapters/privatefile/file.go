@@ -58,7 +58,7 @@ func (f *File) Update(ctx context.Context, change func(data []byte, found bool) 
 			err = errors.Join(err, uerr)
 		}
 	}()
-	if err := f.removeLeftovers(); err != nil {
+	if _, err := f.RemoveLeftovers(); err != nil {
 		return err
 	}
 	data, found, err := f.Read()
@@ -70,6 +70,33 @@ func (f *File) Update(ctx context.Context, change func(data []byte, found bool) 
 		return err
 	}
 	return f.write(changed)
+}
+
+func (f *File) Replace(data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(f.path), 0o700); err != nil {
+		return fmt.Errorf("creating the folder for %s: %w", f.name, err)
+	}
+	if _, err := f.RemoveLeftovers(); err != nil {
+		return err
+	}
+	return f.write(data)
+}
+
+func (f *File) Remove() (found bool, err error) {
+	info, err := os.Lstat(f.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("removing %s: %w", f.name, err)
+	}
+	if info.IsDir() {
+		return false, fmt.Errorf("%s is a folder, not %s", f.path, f.name)
+	}
+	if err := os.Remove(f.path); err != nil {
+		return false, fmt.Errorf("removing %s: %w", f.name, err)
+	}
+	return true, f.syncFolder(f.name + " was removed")
 }
 
 func (f *File) Read() (_ []byte, found bool, err error) {
@@ -129,11 +156,11 @@ func (f *File) copyPattern() string {
 	return "." + filepath.Base(f.path) + ".tmp-*"
 }
 
-func (f *File) removeLeftovers() error {
+func (f *File) RemoveLeftovers() (removed int, err error) {
 	dir := filepath.Dir(f.path)
 	names, err := fs.Glob(os.DirFS(dir), f.copyPattern())
 	if err != nil {
-		return fmt.Errorf("looking for leftover copies of %s: %w", f.name, err)
+		return 0, fmt.Errorf("looking for leftover copies of %s: %w", f.name, err)
 	}
 	for _, name := range names {
 		name = filepath.Join(dir, name)
@@ -142,16 +169,20 @@ func (f *File) removeLeftovers() error {
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("checking a leftover copy of %s: %w", f.name, err)
+			return removed, fmt.Errorf("checking a leftover copy of %s: %w", f.name, err)
 		}
-		if !info.Mode().IsRegular() {
+		if info.IsDir() {
 			continue
 		}
 		if err := f.removeCopy(name); err != nil {
-			return err
+			return removed, err
 		}
+		removed++
 	}
-	return nil
+	if removed == 0 {
+		return 0, nil
+	}
+	return removed, f.syncFolder("leftover copies of " + f.name + " were removed")
 }
 
 func (f *File) write(data []byte) error {
@@ -171,13 +202,17 @@ func (f *File) write(data []byte) error {
 	if werr != nil {
 		return errors.Join(fmt.Errorf("writing %s: %w", f.name, werr), f.removeCopy(name))
 	}
-	d, err := os.Open(dir)
+	return f.syncFolder(f.name + " was written")
+}
+
+func (f *File) syncFolder(done string) error {
+	d, err := os.Open(filepath.Dir(f.path))
 	if err != nil {
-		return fmt.Errorf("%s was written, but opening its folder to sync it failed: %w", f.name, err)
+		return fmt.Errorf("%s, but opening its folder to sync it failed: %w", done, err)
 	}
 	serr := d.Sync()
 	if serr != nil {
-		serr = fmt.Errorf("%s was written, but syncing its folder failed: %w", f.name, serr)
+		serr = fmt.Errorf("%s, but syncing its folder failed: %w", done, serr)
 	}
 	if cerr := d.Close(); cerr != nil {
 		serr = errors.Join(serr, fmt.Errorf("closing the folder of %s: %w", f.name, cerr))

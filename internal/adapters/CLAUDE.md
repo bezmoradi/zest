@@ -50,4 +50,4 @@ Each folder directly under `internal/adapters/` is a category, such as `provider
 `privatefile`:
 
 - `File.Update` holds the file's lock while its function runs. Renew a token inside it, after looking at what the file holds now, so that two Zests never use one refresh token twice.
-- The key store shares only `Read`. A key is replaced whole, so it needs no lock, and its leftover copies have a name, a count and messages of their own.
+- The key store uses `Replace` and `Remove`, which take no lock: a key is replaced whole and never depends on what the file held, so a refused file, such as one others can read, can still be replaced.
