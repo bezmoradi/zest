@@ -77,7 +77,8 @@ func (p *private) hide(text string) string {
 func (p *private) signIn() hide.Keys {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return hide.Keys{Secrets: slices.Clone(p.spellings), Mark: hiddenMark, Escapes: p.keys.Escapes}
+	secrets := slices.Clone(p.spellings)
+	return hide.Keys{Secrets: func() []string { return secrets }, Mark: hiddenMark, Escapes: p.keys.Escapes}
 }
 
 func (p *private) withoutKeys(text string) string {

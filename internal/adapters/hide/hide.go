@@ -3,6 +3,7 @@ package hide
 import (
 	"bytes"
 	"io"
+	"slices"
 )
 
 const readChunk = 32 << 10
@@ -10,12 +11,13 @@ const readChunk = 32 << 10
 type Escapes func(state, b byte, length int) (next byte, shown, opened bool)
 
 type Keys struct {
-	Secrets []string
+	Secrets func() []string
 	Mark    string
 	Escapes Escapes
 }
 
 type Writer struct {
+	keys     Keys
 	secrets  [][]byte
 	mark     []byte
 	trackers []*tracker
@@ -23,18 +25,31 @@ type Writer struct {
 	held     []byte
 }
 
-func (k Keys) Writer(keep func([]byte)) *Writer {
-	w := &Writer{mark: []byte(k.Mark), keep: keep}
-	for _, s := range k.Secrets {
-		if s != "" {
-			w.secrets = append(w.secrets, []byte(s))
-			w.trackers = append(w.trackers, k.tracker(s))
-		}
+func (k Keys) known() []string {
+	if k.Secrets == nil {
+		return nil
 	}
+	return k.Secrets()
+}
+
+func (k Keys) Writer(keep func([]byte)) *Writer {
+	w := &Writer{keys: k, mark: []byte(k.Mark), keep: keep}
+	w.learn()
 	return w
 }
 
+func (w *Writer) learn() {
+	for _, s := range w.keys.known() {
+		if s == "" || slices.ContainsFunc(w.secrets, func(known []byte) bool { return string(known) == s }) {
+			continue
+		}
+		w.secrets = append(w.secrets, []byte(s))
+		w.trackers = append(w.trackers, w.keys.tracker(s))
+	}
+}
+
 func (w *Writer) Write(p []byte) {
+	w.learn()
 	if len(w.secrets) == 0 {
 		w.keep(p)
 		return
@@ -104,7 +119,7 @@ func (k Keys) Bytes(data []byte) []byte {
 
 func (k Keys) Longest() int {
 	longest := longestSplit
-	for _, s := range k.Secrets {
+	for _, s := range k.known() {
 		longest = max(longest, len(s))
 	}
 	return longest
@@ -115,7 +130,7 @@ func (k Keys) Before(data []byte, limit int) int {
 		return len(data)
 	}
 	cut := limit
-	for _, s := range k.Secrets {
+	for _, s := range k.known() {
 		if s == "" {
 			continue
 		}

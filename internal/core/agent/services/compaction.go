@@ -152,7 +152,7 @@ func (r *Runner) Compact(ctx context.Context, focus string) domain.RunEnd {
 		return refusedEnd(err)
 	}
 	defer r.endActiveRun()
-	end := rn.compact(domain.HideKeysInProse(focus, r.cfg.HiddenKeys))
+	end := rn.compact(domain.HideKeysInProse(focus, r.cfg.HiddenKeys()))
 	end.ExitCode = domain.ExitCodeFor(end)
 	return end
 }
@@ -344,7 +344,7 @@ func (rn *run) sendBlocksIfDue() error {
 		blocks = domain.Blocks(rn.instructionsText(), rn.cfg.Skills, rn.notesBlock(true), dated, u.text, session.RequestBlock(rn.asked))
 	}
 	if blocks != "" {
-		blocks = domain.HideKeysInProse(blocks, rn.cfg.HiddenKeys)
+		blocks = domain.HideKeysInProse(blocks, rn.cfg.HiddenKeys())
 		if err := rn.record(session.Entry{Type: session.RecordUserMessage, Text: blocks, FromZest: true, Date: u.date, Mode: u.mode, Web: u.web}); err != nil {
 			return err
 		}

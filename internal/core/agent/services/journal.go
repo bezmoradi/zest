@@ -261,7 +261,7 @@ var helperOps = map[permission.HelperOp]string{
 }
 
 func (r *Runner) discardedRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {
-	e := keptRecord(domain.HideKeysInReply(resp, r.cfg.HiddenKeys))
+	e := keptRecord(domain.HideKeysInReply(resp, r.cfg.HiddenKeys()))
 	e.Assistant.Kept, e.Assistant.Discard = false, reason
 	return e
 }

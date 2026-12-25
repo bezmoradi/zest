@@ -236,7 +236,7 @@ type offeredTools struct {
 	tools     []agentdomain.ExtensionTool
 }
 
-func (s startedExtensions) register(registry agentports.ToolRegistry, keys []string, sanitizer contracts.Sanitizer) error {
+func (s startedExtensions) register(registry agentports.ToolRegistry, keys func() []string, sanitizer contracts.Sanitizer) error {
 	for _, o := range s.offered {
 		for _, t := range o.tools {
 			if err := registry.Register(&extensionTool{session: processExtensions(), ext: o.extension, holds: o.holds, tool: t, keys: keys, sanitizer: sanitizer}); err != nil {

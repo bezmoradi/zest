@@ -60,7 +60,7 @@ func (z Sanitizer) NewProseStream() contracts.SanitizerStream {
 }
 
 func (z Sanitizer) stream(clean contracts.SanitizerStream) *stream {
-	return &stream{clean: clean, keys: z.cfg.Keys(), mark: z.cfg.Mark}
+	return &stream{clean: clean, keys: z.cfg.Keys, mark: z.cfg.Mark}
 }
 
 func (z Sanitizer) hide(text string) string {

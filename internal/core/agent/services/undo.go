@@ -55,13 +55,13 @@ func (r *Runner) stillRunning(taskID string) string {
 func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
 	plan, running, err := r.planOffered(ctx)
 	if err != nil {
-		return plan, domain.HideKeysInError(err, r.cfg.HiddenKeys)
+		return plan, domain.HideKeysInError(err, r.cfg.HiddenKeys())
 	}
 	if running == nil {
 		return plan, nil
 	}
 	if err := r.besideRunning(ctx, plan, *running); err != nil {
-		return session.UndoPlan{}, domain.HideKeysInError(err, r.cfg.HiddenKeys)
+		return session.UndoPlan{}, domain.HideKeysInError(err, r.cfg.HiddenKeys())
 	}
 	plan.Running = running.Line()
 	plan.BesideRunning = true
@@ -126,7 +126,7 @@ func (r *Runner) notCovered(ctx context.Context, since time.Time) ([]string, err
 		}
 		names, err := r.deps.Snapshots.NotCovered(ctx, u)
 		if err != nil {
-			return nil, domain.HideKeysInError(fmt.Errorf("finding which edited files /undo doesn't cover: %w", err), r.cfg.HiddenKeys)
+			return nil, domain.HideKeysInError(fmt.Errorf("finding which edited files /undo doesn't cover: %w", err), r.cfg.HiddenKeys())
 		}
 		found.AddNotCovered(names)
 	}
@@ -145,7 +145,7 @@ func (r *Runner) besideRunning(ctx context.Context, plan session.UndoPlan, runni
 	if name == "" {
 		return nil
 	}
-	return &session.CantUndoError{Target: running, Reason: r.stillRunning(running.ID) + ", and it changed " + domain.HideKeysInProse(name, r.cfg.HiddenKeys) + ", which the task before it changed too"}
+	return &session.CantUndoError{Target: running, Reason: r.stillRunning(running.ID) + ", and it changed " + domain.HideKeysInProse(name, r.cfg.HiddenKeys()) + ", which the task before it changed too"}
 }
 
 func notCompared(running session.Undoable, err error) error {
@@ -210,14 +210,14 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 	began := time.Now()
 	rec, err := r.deps.Snapshots.Undo(ctx, plan, overwrite, tell)
 	rec.Began = began
-	err = domain.HideKeysInError(err, r.cfg.HiddenKeys)
+	err = domain.HideKeysInError(err, r.cfg.HiddenKeys())
 	if !rec.Wrote() && err != nil {
 		return rec, err
 	}
 	if rec.NothingBack() && len(rec.Left) > 0 && !overwrite {
 		return rec, &session.LeftAloneError{Uncovered: len(rec.NotCovered) > 0}
 	}
-	notice := domain.HideKeysInProse(session.UndoNotice(plan.Target, rec), r.cfg.HiddenKeys)
+	notice := domain.HideKeysInProse(session.UndoNotice(plan.Target, rec), r.cfg.HiddenKeys())
 	if jerr := r.deps.Journal.AppendSync(session.Entry{Type: session.RecordUndo, Text: notice, Undo: rec}); jerr != nil {
 		return rec, errors.Join(err, &session.UndoNotSavedError{Finished: err == nil && rec.Finished(), Err: r.unsaved(jerr)})
 	}
@@ -403,7 +403,7 @@ func (r *Runner) undoOff(ctx context.Context, tooBig *session.TooBigError) strin
 	if ctx.Err() != nil {
 		return ""
 	}
-	return domain.HideKeysInProse(undoOffNotice(tooBig, largest, err), r.cfg.HiddenKeys)
+	return domain.HideKeysInProse(undoOffNotice(tooBig, largest, err), r.cfg.HiddenKeys())
 }
 
 func (r *Runner) Close() error {
@@ -530,7 +530,7 @@ func (rn *run) takeBefore() string {
 func (rn *run) takeSnapshot(ctx context.Context, when string) (string, string) {
 	started := time.Now()
 	id, err := rn.deps.Snapshots.Take(ctx)
-	err = domain.HideKeysInError(err, rn.cfg.HiddenKeys)
+	err = domain.HideKeysInError(err, rn.cfg.HiddenKeys())
 	rn.trace("snapshot", "of", when, "ok", err == nil, "duration_ms", since(started))
 	if err != nil && rn.task != nil {
 		rn.task.failure = err.Error()
@@ -631,7 +631,7 @@ func (rn *run) noteCheckFiles() string {
 	}
 	changed, err := rn.deps.Snapshots.Changed(context.WithoutCancel(rn.ctx), t.before, t.checked)
 	if err != nil {
-		return fmt.Sprintf("couldn't tell which files the model changed before the turn_end hook ran (%v)", domain.HideKeysInError(err, rn.cfg.HiddenKeys))
+		return fmt.Sprintf("couldn't tell which files the model changed before the turn_end hook ran (%v)", domain.HideKeysInError(err, rn.cfg.HiddenKeys()))
 	}
 	rn.checkFiles = domain.ChangedCheckFiles(rn.checkHooks, rn.cfg.RootSpellings, changed)
 	return ""
@@ -645,7 +645,7 @@ func (rn *run) refusedNotice() string {
 	var fresh []string
 	for _, path := range left {
 		if !r.toldLeftOut[path] {
-			fresh = append(fresh, strconv.Quote(domain.HideKeysInProse(path, r.cfg.HiddenKeys)))
+			fresh = append(fresh, strconv.Quote(domain.HideKeysInProse(path, r.cfg.HiddenKeys())))
 		}
 	}
 	if len(fresh) == 0 {

@@ -240,7 +240,9 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	}
 	close(watchDone)
 	close(u.done)
-	m.late = append(m.late, left...)
+	if !m.keyFieldOpen() {
+		m.late = append(m.late, left...)
+	}
 	if m.run != nil {
 		m.run.cancel()
 		code = agentdomain.ExitInterrupted

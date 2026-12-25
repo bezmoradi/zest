@@ -428,7 +428,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.stopSaves()
 	}
 	if m.quitting && typedByUser(msg) {
-		m.late = append(m.late, heldMsg{msg: msg, at: m.arrived})
+		if !m.keyFieldOpen() {
+			m.late = append(m.late, heldMsg{msg: msg, at: m.arrived})
+		}
 		return nil
 	}
 	if cmd, held := m.hold(msg); held {
@@ -511,6 +513,10 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			return m.pasteAtPrompt(msg)
 		}
 		if m.panel != nil {
+			if m.panel.entry != nil {
+				m.panel.entry.paste(msg.Content)
+				return nil
+			}
 			if m.panel.editing && m.panel.text {
 				m.panel.field.insert(msg.Content)
 				m.limitEdited()
@@ -616,6 +622,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case undoPlannedMsg:
 		return m.onUndoPlanned(msg)
+	case keyCheckedMsg:
+		m.onKeyChecked(msg)
+		return nil
 	case savedMsg:
 		m.onSaved(msg)
 	case slowSaveMsg:

@@ -47,7 +47,8 @@ type Settings interface {
 	SaveTheme(ctx context.Context, name string) error
 	SaveNotify(ctx context.Context, setting string) error
 	SaveVerbosity(ctx context.Context, level string) error
-	SaveProvider(ctx context.Context, name string) (bool, error)
+	KeyMarks(ctx context.Context) (map[string]string, error)
+	SaveProvider(ctx context.Context, name string) (ProviderSaved, error)
 	Web() (bool, error)
 	SaveWeb(ctx context.Context, on bool) error
 	SaveBuilder(ctx context.Context, on bool) error
@@ -175,6 +176,7 @@ type settingsPanel struct {
 	hooks      bool
 	rules      []ruleEntry
 	ext        *extensionFlow
+	entry      *providerKeyEntry
 }
 
 type scopeQuestion struct {
@@ -384,8 +386,16 @@ func (m *model) openSetting(kind settingKind) {
 		}
 		p.note = "builder mode takes effect from the next prompt"
 	case settingProvider:
+		marks, err := m.cfg.Settings.KeyMarks(m.parent)
+		if err != nil {
+			p.problem = m.sanitize(err.Error())
+		}
 		for _, c := range m.cfg.Providers {
-			p.choices = append(p.choices, settingChoice{value: c.Name, cols: []string{c.Label}})
+			cols := []string{c.Label}
+			if mark := marks[c.Name]; mark != "" {
+				cols = append(cols, mark)
+			}
+			p.choices = append(p.choices, settingChoice{value: c.Name, cols: cols})
 		}
 		slices.SortStableFunc(p.choices, func(a, b settingChoice) int { return byName(a.cols[0], b.cols[0]) })
 		p.pick = pickOf(p.choices, m.shownProvider())
@@ -488,6 +498,9 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 			p.stopSaving()
 		}
 		return nil
+	}
+	if p.entry != nil {
+		return m.providerKeyKey(k)
 	}
 	if p.scope != nil {
 		m.scopeKey(stroke)
@@ -925,38 +938,10 @@ func (m *model) noteFileProblem() {
 	}
 }
 
-func (m *model) saveProvider(name string) {
-	p, settings := m.panel, m.cfg.Settings
-	dropped := false
-	m.saveInPanel(panelSaving, func(ctx context.Context) (err error) {
-		dropped, err = settings.SaveProvider(ctx, name)
-		return err
-	}, func() {
-		m.panelLeft(p)
-		m.providerSaved(name, dropped)
-	})
-}
-
 func (m *model) panelLeft(p *settingsPanel) {
 	if m.panel == p {
 		m.panelDone()
 	}
-}
-
-func (m *model) providerSaved(name string, dropped bool) {
-	label := m.providerLabel(name)
-	if name == m.cfg.Provider {
-		m.providerNext = ""
-		m.commitInfo([]span{{"provider ", m.th.muted}, {label, m.th.plain}, {savedLine(alreadyInUse), m.th.muted}})
-		return
-	}
-	m.providerNext = name
-	tail := " " + fromNextNew + ", and " + savedForNew
-	if dropped {
-		tail += "; model.id is removed, so " + label + "'s default model is used"
-	}
-	m.commitDone([]span{{"provider " + label, m.th.plain}, {tail, m.th.muted}})
-	m.noteFileProblem()
 }
 
 func (m *model) webRow() string {
@@ -1026,6 +1011,9 @@ func (m *model) panelLines() []string {
 	p := m.panel
 	if p.ext != nil {
 		return m.extensionLines()
+	}
+	if p.entry != nil {
+		return m.providerKeyLines()
 	}
 	var lines []string
 	if !p.editing {

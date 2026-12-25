@@ -257,7 +257,7 @@ func mcpArguments(raw string) any {
 
 func (s *sess) withoutKeys(e permission.EditChange) permission.EditChange {
 	for _, text := range []*string{&e.OldText, &e.NewText, &e.Diff} {
-		*text = agentdomain.HideKeysInProse(*text, s.a.cfg.HiddenKeys)
+		*text = agentdomain.HideKeysInProse(*text, s.a.cfg.HiddenKeys())
 	}
 	return e
 }

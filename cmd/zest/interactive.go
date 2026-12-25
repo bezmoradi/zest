@@ -238,7 +238,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	sessions.reload = reload
 
 	ui := tui.New(tui.Config{
-		HideKeys:      func(text string) string { return agentdomain.HideKeysInProse(text, secrets) },
+		HideKeys:      func(text string) string { return agentdomain.HideKeysInProse(text, secrets()) },
 		PlainWrite:    osroot.PlainWrite,
 		In:            in,
 		Out:           out,

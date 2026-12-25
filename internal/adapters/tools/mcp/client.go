@@ -61,7 +61,7 @@ type Config struct {
 	Tokens         *TokenFile
 	Sanitizer      contracts.Sanitizer
 	MaxOutputBytes int
-	Secrets        []string
+	Secrets        func() []string
 	Escapes        hide.Escapes
 	Version        string
 	Tracer         contracts.Tracer
@@ -75,7 +75,7 @@ type Watch struct {
 	Gone     func()
 }
 
-func (c Config) hiding(secrets []string) hide.Keys {
+func (c Config) hiding(secrets func() []string) hide.Keys {
 	return hide.Keys{Secrets: secrets, Mark: domain.HiddenKey, Escapes: c.Escapes}
 }
 
@@ -211,7 +211,7 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 	ctx, sending := withDelivery(asked)
 	start, cancel := context.WithTimeout(ctx, server.StartTimeout)
 	defer cancel()
-	private := &private{keys: c.cfg.hiding(domain.KeysInProse(c.cfg.Secrets))}
+	private := &private{keys: c.cfg.hiding(func() []string { return domain.KeysInProse(c.cfg.Secrets()) })}
 	transport, stderr, cmd, err := c.transport(server, private)
 	if err != nil {
 		state.Err = err
