@@ -236,15 +236,15 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	}
 	s.mu.Lock()
 	s.reloadExtensions = s.reloadExtensions || restartExtensions
-	if fresh.Provider != old.Provider {
+	s.nextProvider = ""
+	if differentWay(old, fresh) {
 		s.nextProvider = fresh.Provider
-		if slices.Contains(out.Restart, exploreModelKey) {
-			out.NextSession = append([]string{exploreModelKey}, out.NextSession...)
+		withProvider := func(key string) bool {
+			return key == providerKey || key == exploreModelKey || strings.HasPrefix(key, "provider."+fresh.Provider+".")
 		}
-		out.Restart = slices.DeleteFunc(out.Restart, func(key string) bool { return key == providerKey || key == exploreModelKey })
-		out.NextSession = append([]string{providerKey}, out.NextSession...)
-	} else {
-		s.nextProvider = ""
+		sooner := slices.DeleteFunc(slices.Clone(out.Restart), func(key string) bool { return !withProvider(key) })
+		out.Restart = slices.DeleteFunc(out.Restart, withProvider)
+		out.NextSession = append(sooner, out.NextSession...)
 	}
 	if r.flagModel == "" && fresh.Model != r.fileModel && fresh.Provider == old.Provider {
 		next.Model = fresh.Model

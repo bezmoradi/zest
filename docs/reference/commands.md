@@ -489,7 +489,7 @@ A setting saved in `/settings` applies to the open session and to every session 
 | Builder, web search | From the next prompt |
 | Effort | From your next message |
 | Model, spending limit, `explore.model`, `model.max_output_tokens`, `agent.max_turns`, `agent.max_tool_calls`, `context.*`, `max_retries` of the provider in use | From the next request |
-| Provider, with its `api_key_env`, `key_source` and `base_url` when you switch to it | With the next `/new`, never inside a conversation |
+| Provider, or the way to connect to it (ChatGPT plan or API key), with its `api_key_env`, `key_source` and `base_url` when you switch to it | With the next `/new`, never inside a conversation |
 | `shell.*` except `shell.runner`, `read.*` | With the next `/new`, since a conversation keeps its shell and tools |
 | `api_key_env`, `key_source` and `base_url` of the provider in use, `shell.runner`, `isolate.image`, `telemetry.*` | After a restart of Zest, which sets them up as it starts |
 | `updates.check`, `sessions.retention_days` | At the next start of Zest, the only time it checks for a release and deletes old sessions |
