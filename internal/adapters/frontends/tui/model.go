@@ -280,6 +280,7 @@ type model struct {
 	arrived       time.Time
 	lastImage     int
 	histPos       int
+	promptsEdited map[string]string
 	drafts        []draft
 	draftsSaved   bool
 	leftBehind    *leftDrafts
@@ -528,6 +529,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 				return nil
 			}
 			switch {
+			case m.panel.saved != nil:
+				m.promptsPasted(msg.Content)
 			case !m.panel.editing:
 				m.panel.filter.insert(msg.Content)
 				m.filterEdited()

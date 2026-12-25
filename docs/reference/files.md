@@ -36,6 +36,7 @@ An [explore helper](explore.md) gets the files of the folders it works in, under
 | `chatgpt-login.json` | Your [ChatGPT sign-in](openai.md#your-chatgpt-plan) |
 | `mcp-tokens.json` | The sign-ins of remote [MCP servers](mcp.md) |
 | `themes/` | Your [themes](themes.md) |
+| `prompts/` | [The prompts you saved](commands.md#your-saved-prompts) with `/prompts`, one Markdown file each |
 | `extensions/` | Zest's copies of [extension](extensions.md) modules added with `--copy` |
 
 With no `config.toml` at all, the defaults apply. When it is a link, or in a folder that is one, that leads to something that doesn't exist, every command that reads the config stops with exit 2 and names what is missing, so your deny list is never dropped without a word.

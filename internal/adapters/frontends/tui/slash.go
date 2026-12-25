@@ -70,6 +70,8 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		return m.forkCommand(args)
 	case "/review":
 		return m.reviewCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
+	case promptsCommandName:
+		m.promptsCommand(expanded)
 	case "/allowlist-defaults":
 		return m.allowlistDefaultsCommand(args)
 	case "/reload":
@@ -151,6 +153,7 @@ var slashCommands = []slashCommand{
 	{key: "/permissions", about: "Why Zest asks: autopilot, the allow, deny and ask lists, MCP tools", fill: "/permissions"},
 	{key: "/shells [stop <id>]", about: "The background shells the model started, and stop one", fill: "/shells"},
 	{key: "/notes", about: "The notes the model keeps for this session, resent after each compaction", fill: "/notes"},
+	{key: "/prompts [add <text>|edit <name>]", about: "Put a prompt you saved into the input; save, change or remove one", fill: promptsCommandName},
 	{key: "/queue <message>", about: "During a run, hold a message until the run ends, as Alt+Enter does", fill: "/queue"},
 	{key: "/compact [<focus>]", about: "Summarize the conversation so far to free context", fill: "/compact"},
 	{key: "/retry", about: "Send the request whose answer was discarded again", fill: "/retry"},

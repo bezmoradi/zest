@@ -160,6 +160,7 @@ type settingsPanel struct {
 	hooks      bool
 	rules      []ruleEntry
 	ext        *extensionFlow
+	saved      *savedPrompts
 	entry      *providerKeyEntry
 	connect    *connection
 	signedIn   *SignedIn
@@ -472,6 +473,10 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 	if p.ext != nil {
 		cmd := m.extensionsKey(k)
 		return tea.Batch(cmd, m.countExtensionData())
+	}
+	if p.saved != nil {
+		m.promptsKey(k)
+		return nil
 	}
 	if ruleKind(p.kind) && m.rulesKey(stroke) {
 		return nil
@@ -1031,6 +1036,9 @@ func (m *model) panelLines() []string {
 	p := m.panel
 	if p.ext != nil {
 		return m.extensionLines()
+	}
+	if p.saved != nil {
+		return m.promptsLines()
 	}
 	if p.entry != nil {
 		return m.providerKeyLines()

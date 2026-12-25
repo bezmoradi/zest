@@ -330,6 +330,8 @@ func (m *model) interrupt() tea.Cmd {
 	return tea.Tick(quitWindow, func(time.Time) tea.Msg { return hintMsg{gen: gen} })
 }
 
+var commandsDuringRun = []string{permissionsCommandName, promptsCommandName}
+
 func commandLine(line string) bool {
 	if line == exitWord || line == quitWord {
 		return true
@@ -377,10 +379,11 @@ func (m *model) send(queue bool, named pictures) tea.Cmd {
 	}
 	slash := !message && commandLine(trimmed) && !m.skillCommand(trimmed)
 	if m.run != nil {
-		if slash && strings.Fields(trimmed)[0] == permissionsCommandName {
+		if slash && slices.Contains(commandsDuringRun, strings.Fields(trimmed)[0]) {
 			m.emptyInput()
+			m.noteHiddenKey(typed, full)
 			m.remember(trimmed)
-			return m.slash(trimmed, trimmed)
+			return m.slash(trimmed, full)
 		}
 		if slash {
 			return m.setHint(hintRunActive, true)

@@ -97,6 +97,7 @@ type Config struct {
 	Clean         bool
 	ConfigFile    string
 	ExportFolder  string
+	PromptFolder  string
 	Welcomed      *Welcomed
 	Notices       []string
 	Prompt        string
