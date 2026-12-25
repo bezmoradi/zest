@@ -69,22 +69,22 @@ zest key status   say where the key comes from: the key file, the keychain entry
 zest key rm       delete the provider's key file or keychain entry
 ```
 
-- `zest key set` reads from the controlling terminal (`/dev/tty`), never from an argument or from standard input, so the key stays out of your shell history and the process list. It turns echo off before it shows the prompt and discards anything typed before then. Ctrl+Z does nothing at the prompt, since suspending Zest there would let the shell turn the echo back on and show the rest of the key. It writes a temporary file with mode `0600` in the config folder, flushes it to disk and renames it over the key file, so a crash leaves either the old file or the new one, and replacing a public key file makes it private. When the key is shorter than 16 characters, it stores it and says how short it is, since a key that short is most likely a paste that went wrong; a placeholder for a local gateway can be that short. Before it writes, it deletes any `.api-key-*` file (`.openai-api-key-*` for OpenAI) in the config folder: a copy of the key that an interrupted `zest key set` left behind. Ctrl+C stores nothing and exits 130; an empty answer stores nothing and exits 2, and so does `zest key set` without a terminal or in the terminal's background.
-- `zest key login` works for the current provider when it is OpenAI or OpenRouter, and exits 2 with another one. It prints the address, opens your browser and waits up to 5 minutes. It exits 1 when the sign-in fails, and then changes nothing about how Zest connects. `--another-account` signs in with another ChatGPT account.
-- `zest key logout` asks OpenAI to end the ChatGPT sign-in and deletes the tokens here. It doesn't change `key_source`, so Zest asks for a new sign-in until you choose an API key. With OpenRouter it names `zest key rm`.
+- `zest key set` reads from the controlling terminal (`/dev/tty`), never from an argument or from standard input, so the key stays out of your shell history and the process list. It turns echo off before it shows the prompt and discards anything typed before then. Ctrl+Z does nothing at the prompt, since suspending Zest there would let the shell turn the echo back on and show the rest of the key. It writes a temporary file with mode `0600` in the config folder, flushes it to disk and renames it over the key file, so a crash leaves either the old file or the new one, and replacing a public key file makes it private. When the key is shorter than 16 characters, it stores it and says how short it is, since a key that short is most likely a paste that went wrong; a placeholder for a local gateway can be that short. Before it writes, it deletes any file in the config folder named like the provider's key file with a dot before and `-` and more after, such as `.api-key-*` for Anthropic or `.openai-api-key-*` for OpenAI: a copy of the key that an interrupted `zest key set` left behind. Ctrl+C stores nothing and exits 130; an empty answer stores nothing and exits 2, and so does `zest key set` without a terminal or in the terminal's background.
+- `zest key login` works for the current provider when it is OpenAI or OpenRouter, and exits 2 with another one, or with `key_source = "env"`. It prints the address, opens your browser and waits up to 5 minutes; over SSH, OpenRouter shows a code to paste instead, and ChatGPT can't sign in. It exits 1 when the sign-in fails and 130 when you stop it with Ctrl+C, and then changes nothing about how Zest connects. `--another-account` signs in with another ChatGPT account.
+- `zest key logout` asks OpenAI to end the ChatGPT sign-in and deletes the tokens here. It doesn't change `key_source`, so Zest asks for a new sign-in until you choose an API key. With another provider it exits 2 and names `zest key rm`, which deletes the key.
 - `zest key status` exits 0 when a usable key exists, and 2 with the same message a run would give when none does or the key file is refused. It never prints the key.
 - `zest key rm` exits 0 whether or not there was a key to delete. It also deletes those leftover copies and says how many it removed; if one can't be deleted, it exits 1. Afterwards Zest falls back to the variable, if it is set.
 
 ## The key's other protections
 
-- Commands Zest runs never get a provider's key variable in their environment: not `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` or `OPENAI_API_KEY`, and not a variable `api_key_env` names in any `[provider.*]` table, whichever provider is in use and whichever source the key came from.
+- Commands Zest runs never get a provider's key variable in their environment: not the [variables above](#the-api-key), such as `ANTHROPIC_API_KEY`, and not a variable `api_key_env` names in any `[provider.*]` table, whichever provider is in use and whichever source the key came from.
 - Zest never writes the key to its logs, journals, errors or output itself.
 
 ### Where Zest hides the key
 
 In what follows Zest hides only a value of 16 characters or more, so a placeholder such as `ollama`, set for a local gateway, never rewrites that word in your prompt. A tool's result is the exception: there it hides a value of any length, except in Zest's own words about a call it refused or didn't run.
 
-The keys it looks for are the key in the key file of each provider, the two tokens of the ChatGPT sign-in, the key in the system keychain for each provider whose `key_source` is `"keychain"`, and the value of a key variable: `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY` and one `api_key_env` names in any `[provider.*]` table, whichever provider is in use. A key you type later, such as in `/settings`, counts from then on.
+The keys it looks for are the key in the key file of each provider, the two tokens of the ChatGPT sign-in, the key in the system keychain for each provider whose `key_source` is `"keychain"`, and the value of a key variable: each provider's own, such as `ANTHROPIC_API_KEY`, and one `api_key_env` names in any `[provider.*]` table, whichever provider is in use. A key you type later, such as in `/settings`, counts from then on.
 
 - **A tool's result.** Zest replaces each copy with `[Zest's API key, hidden]` before the model, the screen or the session journal gets the result. It looks before it cuts, so a key that would straddle the cut is hidden whole and a saved full copy holds the placeholder too:
   - a command's output, a background command's and a hook's included, as it arrives;
@@ -106,4 +106,10 @@ A key that terminal escapes, sequences that begin with the ESC character, split 
 
 ### Where Zest sends the key
 
-Only to the current provider's endpoint: with every model request, with the model-list request `zest config check` makes to check `model.id` ([config.md](config.md#what-zest-config-check-checks)), and with the model-list request the welcome screen makes to check a key you paste. A key you type in `/settings` for the provider you switch to goes, in that same check, only to that provider's endpoint.
+Only to the endpoint of the provider it belongs to:
+
+- with every model request;
+- with the requests for the provider's model list: the one `zest config check` makes to check `model.id` ([config.md](config.md#what-zest-config-check-checks)), and with OpenRouter, Vercel AI Gateway, Grok and [your ChatGPT plan](openai.md#your-chatgpt-plan) also the one Zest makes to learn what a model can do;
+- with the request that checks a key you type on the [welcome screen](commands.md#the-welcome-screen) or in `/settings`.
+
+The tokens of the ChatGPT sign-in also go to OpenAI's sign-in server, which renews and ends them ([Your ChatGPT plan](openai.md#your-chatgpt-plan)).

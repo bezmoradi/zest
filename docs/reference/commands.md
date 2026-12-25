@@ -55,7 +55,7 @@ A single word that is a slip in the name of `config`, `update`, `version`, `sess
 | `--isolate` | Run each `bash` command without asking, in a new Docker or Podman container that sees only this folder and has no network ([Container isolation](isolation.md)). `shell.runner = "container"` in the config file does the same; `--isolate=false` overrides it. |
 | `--clean` | Start without skills, hooks, MCP servers, command tools and extensions, to find out whether [one of them causes a problem](#starting-with---clean). |
 | `--trace` | Write a debugging trace of each session to `logs/trace-<session-id>.jsonl` in Zest's state folder. It holds file contents and command output like the session journal, never the API key ([The trace file](trace.md)). |
-| `--effort <level>` | The effort level every request asks for: `low`, `medium`, `high`, `xhigh` or `max`. It overrides the provider's `effort` in the config file. The API rejects a level the model doesn't support. |
+| `--effort <level>` | The effort level every request asks for: `low`, `medium`, `high`, `xhigh` or `max`; with Google Gemini `minimal`, `low`, `medium`, `high` or `xhigh`, and with Grok `low`, `medium`, `high` or `xhigh`. It overrides the provider's `effort` in the config file. A level the model doesn't have is refused before anything is sent where Zest knows the model's levels, else by the API. |
 | `--image <file>` | With `--print` only; repeat it for more. Attach this PNG, JPEG, GIF or WebP image to the prompt ([Images](images.md)). |
 | `--model <id>` | The model for a new session, instead of `model.id` from the config file. With `--resume` or `--continue` it [switches the session's model](#resuming-from-the-command-line). |
 | `--resume <id>` | [Resume](#resuming-from-the-command-line) the session with this ID. `zest sessions list` shows the IDs. |
@@ -147,15 +147,15 @@ Opens the [welcome screen](#the-welcome-screen) on the terminal, for an editor's
 
 ## The welcome screen
 
-`zest` shows it when no API key is set up yet, and `zest acp setup` always does. It asks up to four things and writes each answer you change, as `zest key set` and `zest config set` would. In its lists Up and Down move, the digits jump to a row, and Enter chooses; Esc goes back a step.
+`zest` shows it when no API key is set up yet, or when no model is chosen, as with Ollama at first, and `zest acp setup` always does. It asks up to four things and writes each answer you change, as `zest key set` and `zest config set` would. In its lists Up and Down move, the digits jump to a row, and Enter chooses; Esc goes back a step.
 
 1. **Provider** (`provider.name`): Anthropic, Google Gemini, Grok (xAI), Ollama, OpenAI, OpenRouter or Vercel AI Gateway, with the one in use selected, Anthropic when none is set. Choosing another one saves it, and removes `model.id` unless it is one of that provider's models. Choosing the one already set writes nothing and shows `(kept)`.
 2. **Connect**, only for OpenAI and OpenRouter: `Continue with ChatGPT` ([your plan](openai.md#your-chatgpt-plan)) or `Continue with OpenRouter` ([a key made for Zest](openrouter.md#sign-in-with-your-browser)), or `Use an API key`. The first two open your browser and wait up to 5 minutes; the screen shows the address, which Tab copies in a terminal that allows it, and Esc goes back. A refusal, a timeout or a browser that doesn't open is said there, and you can choose again. After the ChatGPT sign-in the API key step is skipped, and the model list is your account's.
 3. **API key.** Type or paste the key and press Enter. The screen shows only `********` and how many characters the key has.
     - Zest first checks the key with one request that costs nothing (`GET /v1/models`, `GET /v1beta/models` for Google, and `/key`, `/credits` and `/api-key` after the base URL for OpenRouter, Vercel AI Gateway and Grok), then stores it: in the [provider's key file](keys.md) with mode 0600, or in the system keychain with `key_source = "keychain"`.
-    - A key the provider refuses (status 401, or Google's 400 for a wrong key) shows `✗ Anthropic refused this key`, empties the field and stores nothing. A key with a space or a control character is refused too.
+    - A key the provider refuses (status 401, or Google's 400 for a wrong key) shows `✗ Anthropic refused this key`, with the provider's reason when it gives one, empties the field and stores nothing. A key with a space or a control character is refused too.
     - When the check can't finish, such as with no network, no answer within 10 seconds, another error status, or a gateway with no model list, the key is stored anyway, with `! API key  stored in the key file, not checked` and the reason.
-    - When a key is already set, Enter on an empty field keeps it, without a check. When `key_source` is `env`, this step is skipped and the key is left to you.
+    - When a key is already set, Enter on an empty field keeps it, without a check. When `key_source` is `env`, this step is skipped and the key is left to you; OpenRouter then has no Connect step either.
 4. **Default model** (`model.id`): the provider's models in alphabetical order, with a word on each. Claude Opus 5.6 is preselected for Anthropic, Gemini Helium for Google, Grok 4.7 for Grok, and GPT-6.2 Sol for OpenAI, OpenRouter and Vercel AI Gateway. For Ollama, which needs no key, the list has the installed models. A `model.id` from the config file that isn't on the list comes first, marked `Set in the config file`. Choosing the model already set writes nothing, unless the provider changed on this screen.
 
 It ends with what it set, the spending limit, effort and theme in use, and that `/settings` changes them. Ctrl+C stops it with exit code 130: what it already wrote stays, and nothing more is written.
@@ -167,8 +167,8 @@ Zest reads the API key from the provider's [own key file](keys.md) in the config
 | Command | What it does |
 |---|---|
 | `zest key set` | Read the key from the terminal without echo and store it in the current provider's key file with mode 0600. It never reads an argument or standard input, and exits 2 without a terminal or in the terminal's background. |
-| `zest key login` | Sign in with your browser: to ChatGPT with OpenAI, to use [your plan](openai.md#your-chatgpt-plan), or to OpenRouter, for [a key of its own](openrouter.md#sign-in-with-your-browser). `--another-account` replaces the saved ChatGPT account. Exits 1 when the sign-in fails, and 2 with a provider that has none. |
-| `zest key logout` | Sign out of ChatGPT: ask OpenAI to end the sign-in and delete the saved tokens. |
+| `zest key login` | Sign in with your browser: to ChatGPT with OpenAI, to use [your plan](openai.md#your-chatgpt-plan), or to OpenRouter, for [a key of its own](openrouter.md#sign-in-with-your-browser). `--another-account` replaces the saved ChatGPT account. Exits 1 when the sign-in fails, 130 on Ctrl+C, and 2 with a provider that has none or with `key_source = "env"`. |
+| `zest key logout` | Sign out of ChatGPT: ask OpenAI to end the sign-in and delete the saved tokens. Exits 2 with another provider. |
 | `zest key status` | Say where the key comes from, without printing it. Exits 0 when a usable key exists, 2 when none does. |
 | `zest key rm` | Delete the current provider's stored key: its key file, or its keychain entry with `key_source = "keychain"`. Exits 0 whether or not there was one. |
 
@@ -351,7 +351,7 @@ Before the session's first prompt there is nothing to export.
 
 **Under the input, left:** `read-only` while [read-only mode](#read-only-mode) is on, then `autopilot off (Shift+Tab to turn on)`, or `autopilot on (Shift+Tab to turn off)` in the warning color.
 
-**Under the input, right:** the model's name, with an effort level you chose, such as `Opus 5.6 (max)`; the folder, shortened (`/status` shows the full path); how full the context window is from 50%, in the warning color from 80% (`ui.context_usage` in the [config file](config.md) shows it always or never); the number of running [background shells](background-shells.md), such as `2 shells`; and the session's cost, such as `$1.20`. During a run with a spending limit the cost is that run's against the limit, such as `run $0.40 of $20`.
+**Under the input, right:** the model's name, with an effort level you chose, such as `Opus 5.6 (max)`; the folder, shortened (`/status` shows the full path); how full the context window is from 50%, in the warning color from 80% (`ui.context_usage` in the [config file](config.md) shows it always or never); the number of running [background shells](background-shells.md), such as `2 shells`; and the session's cost, such as `$1.20`, or `ChatGPT plan` with [that plan](openai.md#your-chatgpt-plan), and nothing with Ollama, which reports no cost. During a run with a spending limit the cost is that run's against the limit, such as `run $0.40 of $20`.
 
 On a narrow window parts go one by one, whole; `autopilot on` always stays.
 
@@ -446,15 +446,15 @@ Some settings can also change for this session only ([Session-only or saved](#se
 | Typed | What it does |
 |---|---|
 | `/autopilot on\|off` | Turn [autopilot](#autopilot) on or off for this session. |
-| `/effort <level>` | Change the effort level from your next message: `low`, `medium`, `high`, `xhigh` or `max`. The status line shows a level you chose after the model, such as `Opus 5.6 (max)`. The model's own default is chosen on the setting's own screen. |
-| `/model <id>` | Switch the model from the next request, in the same session. Only a model the picker lists is taken. |
+| `/effort <level>` | Change the effort level from your next message, to a level that the model has ([`--effort`](#zest) lists them). The status line shows a level you chose after the model, such as `Opus 5.6 (max)`. The model's own default is chosen on the setting's own screen. |
+| `/model <id>` | Switch the model from the next request, in the same session. With Anthropic, Google Gemini and OpenAI, only a model the picker lists is taken. With Grok, Ollama, OpenRouter, Vercel AI Gateway and [your ChatGPT plan](openai.md#your-chatgpt-plan), Zest looks any other name up in the provider's model list. |
 | `/read-only on\|off` | Turn [read-only mode](#read-only-mode) on at once, or off after asking [Leave read-only mode?](#at-an-approval-prompt) |
 | `/theme <name>` | Switch to that theme at once ([Themes](themes.md)). |
 | `/verbosity minimal\|normal\|verbose` | How much of each tool call the conversation shows. `minimal` (the default): each command or edit on its line, and a result only when it failed. `normal`: every result line and a failed command's output. `verbose`: also the last lines of every command's output. Approvals, errors and warnings always show, and the journal and Ctrl+O always have everything. An edit's line shows its path relative to the project, its prompt the full path. |
 
 - `/effort`, `/model`, `/theme` and `/verbosity` ask whether to [save the choice](#session-only-or-saved). Choosing the value already in use asks nothing and saves it. A value that isn't one of the choices is refused at once, naming them.
-- **A new model starts the prompt cache over, so the next request costs more.** A new effort level doesn't, with the models `/model` lists: it goes into the conversation with your next message, and what came before stays cached. With another model, or an endpoint that refuses such a change, it starts the cache over too, and Zest says so after the first answer.
-- After `/model`, the whole conversation goes to the new model; the API leaves out what that model can't read. The switch is kept with the session, so a resumed session continues with it, and each reply is priced at the model that wrote it.
+- **A new model starts the prompt cache over, so the next request costs more.** A new effort level doesn't, with the models `/model` lists for Anthropic and OpenAI, and with the same OpenAI models on OpenRouter: it goes into the conversation with your next message, and what came before stays cached. With any other model or provider, with your ChatGPT plan, or with an endpoint that refuses such a change, it starts the cache over too, and Zest says so after the first answer.
+- After `/model`, the whole conversation goes to the new model; what that model can't read, such as the earlier model's reasoning, is left out. The switch is kept with the session, so a resumed session continues with it, and each reply is priced at the model that wrote it.
 
 ### Session-only or saved
 
@@ -506,11 +506,11 @@ Choosing OpenAI or OpenRouter in the Provider list first asks how to connect, as
 
 ### A provider without an API key
 
-The Provider list of `/settings` marks a provider whose key Zest doesn't find with `no API key`, or `no usable API key` when it refuses the key file or the variable's value. A provider with `key_source = "keychain"` has no mark, since asking the system keychain can open an unlock prompt; Zest looks there only when you choose the provider.
+The Provider list of `/settings` marks a provider whose key Zest doesn't find with `no API key`, or `no usable API key` when it refuses the key file or the variable's value. Ollama is marked `needs no key`, and a provider whose table in the config file has a mistake `not usable`. A provider with `key_source = "keychain"` has no mark, since asking the system keychain can open an unlock prompt; Zest looks there only when you choose the provider.
 
 A provider whose way is a ChatGPT sign-in is marked `ChatGPT plan`, or `signed out of ChatGPT`.
 
-Choosing a provider without a key opens the [welcome screen](#the-welcome-screen)'s key field in the panel, and Enter checks the key and stores it as that screen does: in that provider's key file, or in the keychain when its `key_source` says so. Then Zest switches the provider: `✓ OpenAI key saved; OpenAI starts with the next /new`. No restart is needed.
+Choosing a provider without a key, or `Use an API key` for OpenAI or OpenRouter, opens the [welcome screen](#the-welcome-screen)'s key field in the panel, and Enter checks the key and stores it as that screen does: in that provider's key file, or in the keychain when its `key_source` says so. Then Zest switches the provider: `✓ OpenAI key saved; OpenAI starts with the next /new`. No restart is needed.
 
 - A key the provider refuses, or one with a space in it, shows the problem in the field, and you can paste another. Esc goes back to the list. Neither stores a key or changes the config file.
 - While Zest checks the key, Esc or Ctrl+C stops the check and empties the field; nothing is stored.
@@ -809,7 +809,7 @@ Each entry's link leads to what asks and what runs, command by command.
 - **[Git work](autopilot.md#git-work)** that loses work, leaves your machine or runs a program: `git push`, `git reset --hard`, `git checkout -- .`.
 - **[Editing a secret-looking or read-only file](autopilot.md#edits-of-secret-looking-and-read-only-files)** with the edit tool, such as `.env` or `server.pem`. A shell command that writes one isn't checked.
 - **[Writing to your settings](autopilot.md#writing-to-your-settings):** a file or folder in your home folder whose name starts with a dot, such as `~/.zshrc`, `~/.ssh` or `~/.config`, by a command or an edit.
-- **Changing Zest itself:** a write to its config or state folders, and [a `zest` command](#zest-commands-that-change-zests-rules) that changes its config or permissions, updates it, deletes a key or a session, signs in or out of an MCP server or manages an [extension](extensions.md#managing-extensions).
+- **Changing Zest itself:** a write to its config or state folders, and [a `zest` command](#zest-commands-that-change-zests-rules) that changes its config or permissions, updates it, deletes a key or a session, signs in or out of an account or an MCP server, or manages an [extension](extensions.md#managing-extensions).
 - **Reading what a filter took out:** a command that names a filtered call's [saved original](extensions.md#output_filter), which Zest keeps for you, not for the model.
 - **Running as another user:** `sudo`, `su` and `doas`.
 - **[Downloads and programs Zest can't see](autopilot.md#downloads-and-programs-zest-cant-see):** `curl … | sh`, `curl … | python3 -`, `bash $X`.
@@ -927,7 +927,7 @@ A process a `bash` call leaves running with `&`, also under `nohup`, is stopped 
 | `ZEST_RELEASES_URL` | Replaces the address of the release source, for tests ([The release check](release.md#zest_releases_url)). Leave it unset. |
 | `HOME` | Your home folder: where the standard config and state folders are, unless `ZEST_HOME` is set, and the home of `~/.agents/`. Without `HOME`, Zest stops with an error, also when `ZEST_HOME` is set. |
 | `PATH` | Where Zest finds `bash` and the other programs it starts, such as `docker` or `podman`, `git` and the clipboard tools, and where `zest config check` looks up allowlisted commands. Commands get it unchanged. |
-| `BROWSER` | The program `zest mcp login` opens the sign-in address with, split on spaces, with the address added as its last argument. Without it, `open` on macOS and `xdg-open` elsewhere. |
+| `BROWSER` | The program Zest opens a sign-in address with, for `zest mcp login`, `zest key login`, the welcome screen and `/settings`, split on spaces, with the address added as its last argument. Without it, `open` on macOS and `xdg-open` elsewhere. When it is set, `zest key login`, the welcome screen and `/settings` use it over SSH too, instead of refusing a ChatGPT sign-in or asking for OpenRouter's code. |
 | `NO_COLOR` | Any value but empty, such as `1`, `yes` or even `0`, as [no-color.org](https://no-color.org) says: the session draws without colors; every kind of line keeps its symbol. |
 | `WSL_DISTRO_NAME`, `WSL_INTEROP`, `WAYLAND_DISPLAY`, `DISPLAY` | On Linux, pick the tool Ctrl+V reads a clipboard image with: Windows' clipboard under WSL, `wl-paste` under Wayland, `xclip` under X11 ([Images](images.md)). |
 | `TERM`, `TERM_PROGRAM`, `KITTY_WINDOW_ID`, `GHOSTTY_RESOURCES_DIR`, `TMUX` | With `ui.notify = "auto"`, tell the session which terminal it runs in, to pick how it notifies you ([Desktop notifications](config.md#desktop-notifications)). |
@@ -935,7 +935,7 @@ A process a `bash` call leaves running with `&`, also under `nohup`, is stopped 
 
 ### The environment of the commands Zest runs
 
-Every command Zest runs for the model, whether a `bash` call, a [command tool](command-tools.md) call or a [hook](hooks.md), gets your environment without any provider's API key variable (`ANTHROPIC_API_KEY`, `AI_GATEWAY_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `XAI_API_KEY` and the one `api_key_env` names), any `ZEST_*` variable except `ZEST_HOOK`, which names the hook event a command runs under ([hooks.md](hooks.md#what-a-hook-gets-on-stdin)), `BASH_ENV`, `ENV` and `CDPATH`, which would let `cd dir` go somewhere other than the folder the command names. Zest adds these, replacing any value you had:
+Every command Zest runs for the model, whether a `bash` call, a [command tool](command-tools.md) call or a [hook](hooks.md), gets your environment without any provider's API key variable (`ANTHROPIC_API_KEY`, `AI_GATEWAY_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `XAI_API_KEY` and the one `api_key_env` names), the `OTEL_EXPORTER_OTLP_HEADERS` variable and its per-signal forms, any `ZEST_*` variable except `ZEST_HOOK`, which names the hook event a command runs under ([hooks.md](hooks.md#what-a-hook-gets-on-stdin)), `BASH_ENV`, `ENV` and `CDPATH`, which would let `cd dir` go somewhere other than the folder the command names. Zest adds these, replacing any value you had:
 
 | Variable | Value | Why |
 |---|---|---|
