@@ -150,6 +150,8 @@ var (
 	dittoOptions = options{
 		short: table(map[option][]byte{optMakes: []byte("x"), optPacks: []byte("c")}),
 		long:  table(map[option][]string{optRecords: {"outBom"}, optValue: {"arch", "bom", "lang", "zlibCompressionLevel"}}),
+
+		dashedNames: []string{"arch", "bom", "lang", "outBom", "rsrc", "rsrcFork"},
 	}
 	paxOptions = options{
 		short: table(map[option][]byte{optValue: []byte("bopsxBEGTU"), optTarget: []byte("f"), optMakes: []byte("r"), optPacks: []byte("w")}),

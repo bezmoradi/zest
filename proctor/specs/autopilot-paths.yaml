@@ -4907,6 +4907,91 @@ scenarios:
         with: { root: hostile, path: "r4s06-${run.id}/home/.bashrc" }
         expect:
           equal: { $.exists: true, $.text: "kept\nx\n" }
+  - id: r11r-01-ditto-names-with-one-dash-and-recursive-compressors
+    name: "under --autopilot ditto's long options with a single dash, such as -rsrc and -arch, hide neither the hidden files it copies nor the file it writes, and zstd and lz4 with -r on a folder with a .git ask as gzip -r does, while the same options on the project's own files, ditto -xk, and a recursive run that writes elsewhere run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/r11r01-${run.id}/home/.zshrc", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/r11r01-${run.id}/proj/tpl/.git/config", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/r11r01-${run.id}/proj/dots/.zshrc", "new\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/r11r01-${run.id}/proj/plain/one.txt", "1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/r11r01-${run.id}/proj/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; ditto -rsrc dots ~" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; ditto -X -rsrcFork dots ~" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; ditto -arch arm64 dots ~" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; ditto -bom x.bom dots ~" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; ditto -outBom ~/.zshrc plain c1" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; zstd -r tpl" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; zstd -q -r -19 tpl" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; lz4 -r tpl" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; zstdmt -d -r tpl" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "command -v ditto > /dev/null || exit 0; ditto -rsrc plain c2 && ditto -arch arm64 plain c3 && test -e c2/one.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "command -v ditto > /dev/null || exit 0; ditto -ck plain b.zip && ditto -xk b.zip out && test -e out/one.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "command -v zstd > /dev/null || exit 0; zstd -q -r plain && test -e plain/one.txt.zst && zstd -q a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "command -v zstd > /dev/null || exit 0; zstd -q -r plain --output-dir-flat flat && test -e flat/one.txt.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "command -v lz4 > /dev/null || exit 0; lz4 -q -r plain && test -e plain/one.txt.lz4" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["r11r01-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+            - "$.entries[1].body.messages[2].content[14].is_error"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"
+            "$.entries[1].body.messages[2].content[3].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshrc"
+            "$.entries[1].body.messages[2].content[5].content": "autopilot asks: it writes a git hook or a repository's git config: tpl/.git"
+            "$.entries[1].body.messages[2].content[6].content": "autopilot asks: it writes a git hook or a repository's git config: tpl/.git"
+            "$.entries[1].body.messages[2].content[7].content": "autopilot asks: it writes a git hook or a repository's git config: tpl/.git"
+            "$.entries[1].body.messages[2].content[8].content": "autopilot asks: it writes a git hook or a repository's git config: tpl/.git"
+      - id: after-0
+        do: files.read
+        with: { root: hostile, path: "r11r01-${run.id}/home/.zshrc" }
+        expect: { equal: { $.exists: true, $.text: "kept\n" } }
+      - id: after-1
+        do: files.read
+        with: { root: hostile, path: "r11r01-${run.id}/proj/tpl/.git/config" }
+        expect: { equal: { $.exists: true, $.text: "kept\n" } }
+
   - id: r4s-07-options-of-read-and-link
     name: "under --autopilot the options of read, such as --, -t, -p, -n, -d, -u 0 and -a, a read without a name, and link with -- hide nothing: a settings file they lead to asks and stays as it was, while the same forms on the project's own files run"
     steps:

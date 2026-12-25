@@ -77,8 +77,9 @@ func (c compressor) writes(args []string) []string {
 		unpacks = (unpacks || option.kind == optUnpacks) && option.kind != optPacks
 	}
 	removes := !given.has(optKeeps) || given.has(optRecurses)
+	folder := given.last(optFolder)
 	if c.keeps {
-		removes = given.has(optRemoves)
+		removes = given.has(optRemoves) || given.has(optRecurses) && folder == "" && len(given.values(optTarget)) == 0
 	}
 	suffix := given.last(optSuffix)
 	files, out := given.operands, given.values(optTarget)
@@ -91,7 +92,6 @@ func (c compressor) writes(args []string) []string {
 		}
 		return out
 	}
-	folder := given.last(optFolder)
 	for _, file := range files {
 		switch {
 		case file == loneDash:
