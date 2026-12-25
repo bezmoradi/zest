@@ -83,8 +83,10 @@ type apiRequest struct {
 }
 
 type cacheFields struct {
-	SessionID    string        `json:"session_id,omitzero"`
-	CacheControl *cacheControl `json:"cache_control,omitzero"`
+	SessionID      string        `json:"session_id,omitzero"`
+	PromptCacheKey string        `json:"prompt_cache_key,omitzero"`
+	Caching        string        `json:"caching,omitzero"`
+	CacheControl   *cacheControl `json:"cache_control,omitzero"`
 }
 
 type cacheControl struct {

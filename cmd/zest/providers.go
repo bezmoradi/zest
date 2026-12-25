@@ -59,6 +59,7 @@ var providerWirings = map[string]providerWiring{
 	anthropic.Name:            {label: "Anthropic", decode: providerFacts(anthropic.DecodeSettings, ""), build: newAnthropic, keyEnv: anthropic.APIKeyEnv, keyFile: "api-key", baseURL: anthropic.DefaultBaseURL, efforts: sameEfforts(anthropic.Efforts), models: anthropicModels, images: anthropic.ImageLimits},
 	responses.OpenAI.Name:     serviceWiring(responses.OpenAI, "openai-api-key"),
 	responses.OpenRouter.Name: serviceWiring(responses.OpenRouter, "openrouter-api-key"),
+	responses.Vercel.Name:     serviceWiring(responses.Vercel, "vercel-api-key"),
 	gemini.Name:               {label: "Google Gemini", decode: providerFacts(gemini.DecodeSettings, gemini.DefaultModel), build: newGemini, keyEnv: gemini.APIKeyEnv, keyFile: "gemini-api-key", baseURL: gemini.DefaultBaseURL, efforts: gemini.EffortsOf, longest: gemini.MaxOutputTokens, models: geminiModels, images: gemini.ImageLimits},
 }
 

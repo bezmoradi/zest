@@ -494,7 +494,7 @@ scenarios:
         with: { command: key-help }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "variable:\n\n  provider    key file            variable\n  anthropic   api-key             ANTHROPIC_API_KEY\n  gemini      gemini-api-key      GEMINI_API_KEY\n  openai      openai-api-key      OPENAI_API_KEY\n  openrouter  openrouter-api-key  OPENROUTER_API_KEY\n" }
+          contains: { $.stdout_text: "variable:\n\n  provider    key file            variable\n  anthropic   api-key             ANTHROPIC_API_KEY\n  gemini      gemini-api-key      GEMINI_API_KEY\n  openai      openai-api-key      OPENAI_API_KEY\n  openrouter  openrouter-api-key  OPENROUTER_API_KEY\n  vercel      vercel-api-key      AI_GATEWAY_API_KEY\n" }
 
   - id: oa-05-own-key-file
     name: with provider.name "openai", Zest never reads the Anthropic key file api-key; it takes the key from OpenAI's own key file openai-api-key or from OPENAI_API_KEY, so the Anthropic key never goes to OpenAI, and zest key status and zest key rm work on OpenAI's file only

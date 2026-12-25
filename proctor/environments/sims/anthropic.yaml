@@ -115,6 +115,29 @@ routes:
         event: response.completed
         data: {"type":"response.completed","response":{"status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello from the OpenRouter simulator.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10,"cost":0.0003}}}
 
+  - id: vercel_credits
+    match: { method: GET, path: /vercel/v1/credits }
+    respond: { json: { balance: "95.50", total_used: "4.50" } }
+  - id: vercel_models
+    match: { method: GET, path: /vercel/v1/models }
+    respond:
+      json:
+        object: list
+        data:
+          - { id: openai/gpt-6.2-sol, type: language, context_window: 1050000, max_tokens: 128000, tags: [reasoning, tool-use, vision, web-search], reasoning_options: [{ type: effort, values: [low, medium, high, xhigh, max] }], pricing: { input: "0.000002", input_tiers: [{ cost: "0.000002", min: 0, max: 272001 }, { cost: "0.000004", min: 272001 }], output: "0.00001", output_tiers: [{ cost: "0.00001", min: 0, max: 272001 }, { cost: "0.000015", min: 272001 }], input_cache_read: "0.0000001", input_cache_write: "0.0000025", web_search: "10" } }
+          - { id: anthropic/claude-opus-5.6, type: language, context_window: 1000000, max_tokens: 128000, tags: [explicit-caching, reasoning, tool-use, vision, web-search], reasoning_options: [{ type: effort, values: [low, medium, high, xhigh, max] }], pricing: { input: "0.000004", output: "0.00002", input_cache_read: "0.0000002", input_cache_write: "0.000005", web_search: "10" } }
+          - { id: spacexai/grok-4.7, type: language, context_window: 500000, max_tokens: 500000, tags: [reasoning, tool-use, vision, web-search], reasoning_options: [{ type: effort, values: [low, medium, high, xhigh] }], pricing: { input: "0.000002", input_tiers: [{ cost: "0.000002", min: 0, max: 200001 }, { cost: "0.000004", min: 200001 }], output: "0.000006", input_cache_read: "0.0000005", web_search: "5" } }
+          - { id: small/coder, type: language, context_window: 60000, max_tokens: 8000, tags: [tool-use], pricing: { input: "0.000001", output: "0.000002" } }
+          - { id: small/embedder, type: embedding, context_window: 8000, tags: [], pricing: { input: "0.00000002" } }
+  - id: vercel_responses
+    match: { method: POST, path: /vercel/v1/responses }
+    record: { sha256: ["$.input[*]"] }
+    respond:
+      headers: { Content-Type: text/event-stream }
+      text: |+
+        event: response.completed
+        data: {"type":"response.completed","response":{"status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello from the Vercel simulator.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
   - id: decoy
     match: { method: POST, path: /decoy/v1/messages }
     respond: { anthropic: { text: Hello from the decoy base URL. } }

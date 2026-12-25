@@ -202,6 +202,9 @@ specifications:
   - id: openrouter
     path: specs/openrouter.yaml
     split: scenarios
+  - id: vercel
+    path: specs/vercel.yaml
+    split: scenarios
   - id: output-limit
     path: specs/output-limit.yaml
   - id: mcp-fingerprint

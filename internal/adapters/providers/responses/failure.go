@@ -6,6 +6,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
@@ -23,6 +24,8 @@ const (
 	modelParam            = "model"
 	refusedKey            = "the API refused the API key"
 )
+
+var contextWords = []string{"prompt is too long", "maximum context length", "maximum prompt length", "exceeds the available context size", "longer than the context length"}
 
 type apiError struct {
 	Message string    `json:"message"`
@@ -97,6 +100,8 @@ func (s *Service) streamFailure(e apiError) *domain.ProviderError {
 	kind, named := s.kindOf(e)
 	switch {
 	case named:
+	case e.passesContext():
+		kind = domain.ErrorContextOverflow
 	case tooLong(e):
 		kind = domain.ErrorTooLarge
 	default:
@@ -148,6 +153,11 @@ func tooLong(e apiError) bool {
 	return e.Code == stringAboveMaxLength || strings.Contains(e.Message, stringTooLong)
 }
 
+func (e apiError) passesContext() bool {
+	message := strings.ToLower(e.Message)
+	return e.Code == contextLengthExceeded || slices.ContainsFunc(contextWords, func(words string) bool { return strings.Contains(message, words) })
+}
+
 func (a *Adapter) statusError(res *http.Response, model, requestID string, hidden wire.KeyHider) attemptResult {
 	raw, readErr := wire.ReadBody(res.Body, maxErrorBytes)
 	refusal, read := readFailure(raw)
@@ -187,7 +197,7 @@ func (a *Adapter) statusError(res *http.Response, model, requestID string, hidde
 		pe.Kind = domain.ErrorNotFound
 	case status == http.StatusRequestEntityTooLarge:
 		pe.Kind = domain.ErrorTooLarge
-	case refusal.Code == contextLengthExceeded:
+	case refusal.passesContext():
 		pe.Kind = domain.ErrorContextOverflow
 	case status == http.StatusBadRequest && tooLong(refusal):
 		pe.Kind = domain.ErrorTooLarge
