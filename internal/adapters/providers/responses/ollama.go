@@ -30,6 +30,7 @@ const (
 	ollamaVision       = "vision"
 	ollamaThinking     = "thinking"
 	ollamaLatest       = ":latest"
+	ollamaArchitecture = "general.architecture"
 	ollamaLengthSuffix = ".context_length"
 	mostTokens         = 1_000_000_000
 	enoughForCoding    = 64_000
@@ -197,12 +198,12 @@ type ollamaShown struct {
 }
 
 func (s ollamaShown) longestContext() int64 {
-	for key, value := range s.Info {
-		if length, ok := value.(float64); ok && strings.HasSuffix(key, ollamaLengthSuffix) && length > 0 && length <= mostTokens {
-			return int64(length)
-		}
+	architecture, named := s.Info[ollamaArchitecture].(string)
+	length, known := s.Info[architecture+ollamaLengthSuffix].(float64)
+	if !named || !known || length <= 0 || length > mostTokens {
+		return 0
 	}
-	return 0
+	return int64(length)
 }
 
 func ollamaShows(ctx context.Context, a *Adapter, model string) (Model, bool, error) {
@@ -242,12 +243,17 @@ func ollamaModel(ctx context.Context, a *Adapter, model string) (Model, *domain.
 	case !m.tools || !runsHere:
 		return m, nil
 	}
+	longest := m.window
 	if m.window, err = a.loadedContext(ctx, model); err != nil {
 		return Model{}, a.ollamaProblem(ctx, err)
 	}
 	m.longest = m.window / answerShare
 	if m.window < enoughForCoding {
-		m.tight = fmt.Sprintf("%s runs %s with %d tokens of context, too few for coding. Set OLLAMA_CONTEXT_LENGTH=%d and restart Ollama, or raise it in the app's settings.", ollamaLabel, model, m.window, enoughForCoding)
+		advice := fmt.Sprintf("set OLLAMA_CONTEXT_LENGTH=%d and restart Ollama, or raise it in the app's settings", enoughForCoding)
+		if longest > 0 && longest < enoughForCoding {
+			advice = fmt.Sprintf("this model takes at most %d, another one may take more", longest)
+		}
+		m.tight = fmt.Sprintf("%s runs %s with %d tokens of context, too few for coding: %s", ollamaLabel, model, m.window, advice)
 	}
 	return m, nil
 }

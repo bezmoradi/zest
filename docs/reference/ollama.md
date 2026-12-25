@@ -63,6 +63,7 @@ Zest speaks the same Responses format, so [the OpenAI page](openai.md#how-it-dif
 | `Ollama isn't running at …` | Open the Ollama app or run `ollama serve` |
 | `Ollama has no model …` | `ollama pull <model>`, or choose another with `/model` |
 | `it can't use tools, which Zest needs` | Choose another model |
-| `too few for coding` | [Give it enough context](#give-it-enough-context) |
+| `too few for coding: set …` | [Give it enough context](#give-it-enough-context) |
+| `too few for coding: this model takes at most …` | Choose another model |
 | `model requires more system memory` | Take a smaller model or less context |
 | `asks you to sign in` | `ollama signin`, or choose a model on this computer |

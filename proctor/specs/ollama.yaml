@@ -152,7 +152,7 @@ scenarios:
             "$.exit_code": 0
             "$.stdout_text": "Tight for ${run.id}.\n"
           contains:
-            "$.stderr_text": "Ollama runs qwen:big with 32768 tokens of context, too few for coding. Set OLLAMA_CONTEXT_LENGTH=64000 and restart Ollama, or raise it in the app's settings."
+            "$.stderr_text": "Ollama runs qwen:big with 32768 tokens of context, too few for coding: set OLLAMA_CONTEXT_LENGTH=64000 and restart Ollama, or raise it in the app's settings\n"
       - id: tight-again
         do: services.run
         with: {"command": "home", "args": ["zest", "--print", "Ask again ${run.id}"], "env": {"ZEST_HOME": "${state}/ol02-${run.id}"}}
@@ -165,7 +165,7 @@ scenarios:
             "$.exit_code": 1
             "$.stdout_text": ""
           contains:
-            "$.stderr_text": "Ollama runs qwen:big with 4096 tokens of context, too few for coding. Set OLLAMA_CONTEXT_LENGTH=64000 and restart Ollama"
+            "$.stderr_text": "Ollama runs qwen:big with 4096 tokens of context, too few for coding: set OLLAMA_CONTEXT_LENGTH=64000 and restart Ollama, or raise it in the app's settings; --model picks another"
       - id: requests
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
@@ -1078,3 +1078,152 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
         expect: {"contains": {"$.entries[0].body.instructions": "You are part of Zest's /review"}}
+
+  - id: ol-11-model-with-a-small-context
+    name: "with Ollama, a model whose own limit is below what coding needs brings the advice to use another one, as a notice and as the refusal of a run whose prompt doesn't fit, never a setting that can't help"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol11-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"small:1b\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "ol11-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"small:1b\"\n"
+      - id: show
+        do: anthropic.respond
+        as: shows
+        with:
+          route: ollama_show
+          answers:
+            - {"json": {"capabilities": ["completion", "tools"], "model_info": {"general.architecture": "small", "small.context_length": 32768}}}
+            - {"json": {"capabilities": ["completion", "tools"], "model_info": {"general.architecture": "small", "small.context_length": 32768}}}
+        expect: {"equal": {"$.active": true}}
+        save: {"show_mark": "$.last_seq"}
+      - id: context
+        do: anthropic.respond
+        as: contexts
+        with:
+          route: ollama_ps
+          answers:
+            - {"json": {"models": [{"name": "small:1b", "model": "small:1b", "context_length": 32768}]}}
+            - {"json": {"models": [{"name": "small:1b", "model": "small:1b", "context_length": 4096}]}}
+        expect: {"equal": {"$.active": true}}
+        save: {"ps_mark": "$.last_seq"}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: ollama_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Tight for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"small:1b","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Tight for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: tight
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol11-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_text": "Tight for ${run.id}.\n"
+          contains:
+            "$.stderr_text": "zest: Ollama runs small:1b with 32768 tokens of context, too few for coding: this model takes at most 32768, another one may take more\n"
+          excludes:
+            "$.stderr_text": "OLLAMA_CONTEXT_LENGTH"
+      - id: refused
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask again ${run.id}"], "env": {"ZEST_HOME": "${state}/ol11-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "Ollama runs small:1b with 4096 tokens of context, too few for coding: this model takes at most 32768, another one may take more; --model picks another"
+          excludes:
+            "$.stderr_text": "OLLAMA_CONTEXT_LENGTH"
+      - id: shown
+        do: anthropic.received
+        with: {"after": "${show_mark}", "where": {"$.route": "ollama_show"}}
+        expect: {"equal": {"$.count": 2}}
+      - id: context-asked
+        do: anthropic.received
+        with: {"after": "${ps_mark}", "where": {"$.route": "ollama_ps"}}
+        expect: {"equal": {"$.count": 2}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: ol-13-context-of-the-models-own-architecture
+    name: "with Ollama, a model that names several context lengths has the one of its own architecture, not that of a part such as its vision encoder"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/ol13-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"eyes:cloud\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "ol13-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"ollama\"\n\n[provider.ollama]\nbase_url = \"SIMULATOR/ollama/v1\"\n\n[model]\nid = \"eyes:cloud\"\n"
+      - id: show
+        do: anthropic.respond
+        as: shows
+        with:
+          route: ollama_show
+          answers:
+            - {"json": {"capabilities": ["completion", "tools"], "model_info": {"general.architecture": "eyes", "eyes.context_length": 40000, "part0.context_length": 2048, "part1.context_length": 2048, "part2.context_length": 2048, "part3.context_length": 2048, "part4.context_length": 2048, "part5.context_length": 2048, "part6.context_length": 2048, "part7.context_length": 2048, "part8.context_length": 2048}, "remote_host": "https://ollama.com:443"}}
+        expect: {"equal": {"$.active": true}}
+        save: {"show_mark": "$.last_seq"}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: ollama_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Seen for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"eyes:cloud","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Seen for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/ol13-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Seen for ${run.id}.\n"}}
+      - id: shown
+        do: anthropic.received
+        with: {"after": "${show_mark}", "where": {"$.route": "ollama_show"}}
+        expect: {"equal": {"$.count": 1}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "ollama_responses"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].body.max_output_tokens": 10000}}

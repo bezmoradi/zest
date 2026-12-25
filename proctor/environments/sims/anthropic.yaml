@@ -179,7 +179,7 @@ routes:
     respond: { status: 404, json: { error: "model 'gone:1b' not found" } }
   - id: ollama_show_cloud
     match: { method: POST, path: /ollama/api/show, body: { model: "glm:cloud" } }
-    respond: { json: { capabilities: [completion, tools, thinking], remote_host: "https://ollama.com:443", model_info: { glm.context_length: 202752 } } }
+    respond: { json: { capabilities: [completion, tools, thinking], remote_host: "https://ollama.com:443", model_info: { general.architecture: glm, glm.context_length: 202752 } } }
   - id: ollama_show
     match: { method: POST, path: /ollama/api/show }
     respond: { json: { capabilities: [completion, tools, thinking], model_info: { general.architecture: qwen, qwen.context_length: 262144 } } }
