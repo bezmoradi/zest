@@ -43,6 +43,52 @@ routes:
         event: response.completed
         data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello from the OpenAI simulator.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
 
+  - id: interactions_other_key
+    match: { method: POST, path: /v1/interactions, headers: { x-goog-api-key: proctor-anthropic-file-key-not-a-secret } }
+    respond: { status: 400, json: [{ error: { code: 400, message: "API key not valid. Please pass a valid API key.", status: INVALID_ARGUMENT, details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: API_KEY_INVALID, domain: googleapis.com }] } }] }
+  - id: interactions_reviewer_adversarial
+    match: { method: POST, path: /v1/interactions, body_paths: { "$.system_instruction": { contains: "You are part of Zest's /review, as its adversarial reviewer." } } }
+    record: { body_kept: 1048576, sha256: ["$.input[*]"] }
+    respond:
+      headers: { Content-Type: text/event-stream }
+      text: |+
+        event: step.start
+        data: {"index":0,"step":{"type":"function_call","id":"call_report","name":"report_findings","arguments":{"findings":[],"risks":[]}},"event_type":"step.start"}
+
+        event: step.stop
+        data: {"index":0,"event_type":"step.stop"}
+
+        event: interaction.completed
+        data: {"interaction":{"status":"requires_action","model":"gemini-helium","usage":{"total_input_tokens":100,"total_output_tokens":10}},"event_type":"interaction.completed"}
+
+  - id: interactions
+    match: { method: POST, path: /v1/interactions }
+    record: { sha256: ["$.input[*]"] }
+    respond:
+      headers: { Content-Type: text/event-stream }
+      text: |+
+        event: step.start
+        data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+        event: step.delta
+        data: {"index":0,"delta":{"type":"text","text":"Hello from the Gemini simulator."},"event_type":"step.delta"}
+
+        event: step.stop
+        data: {"index":0,"event_type":"step.stop"}
+
+        event: interaction.completed
+        data: {"interaction":{"status":"completed","model":"gemini-helium","usage":{"total_input_tokens":100,"total_output_tokens":10}},"event_type":"interaction.completed"}
+
+        event: done
+        data: [DONE]
+
+  - id: gemini_models
+    match: { method: GET, path: /v1beta/models }
+    respond:
+      json:
+        models:
+          - { name: models/gemini-helium, displayName: Gemini Helium }
+
   - id: decoy
     match: { method: POST, path: /decoy/v1/messages }
     respond: { anthropic: { text: Hello from the decoy base URL. } }

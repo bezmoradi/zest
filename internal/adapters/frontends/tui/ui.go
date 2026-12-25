@@ -68,7 +68,7 @@ type ProviderSwitch struct {
 	Name         string
 	Models       []ModelChoice
 	Settings     Settings
-	EffortLevels []string
+	EffortLevels func(model string) []string
 	Effort       agentports.EffortSwitch
 	Attach       Attacher
 }
@@ -110,7 +110,7 @@ type Config struct {
 	Models        []ModelChoice
 	ModelName     func(id string) string
 	Settings      Settings
-	EffortLevels  []string
+	EffortLevels  func(model string) []string
 	Effort        agentports.EffortSwitch
 	Update        Updater
 	Attach        Attacher

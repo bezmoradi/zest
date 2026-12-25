@@ -1735,10 +1735,10 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Provider · ↑↓ to move · Enter to choose · Esc to go back\n", "› Anthropic\n", "  OpenAI      no API key\n", "a new provider takes effect from the next /new\n"] }
+          contains: { $.stdout_text: ["Provider · ↑↓ to move · Enter to choose · Esc to go back\n", "› Anthropic\n", "  OpenAI          no API key\n", "a new provider takes effect from the next /new\n"] }
       - id: no-key-pick
         do: zest.run
-        with: { command: tmux, args: [keys, "st7-${run.id}", Down, Enter] }
+        with: { command: tmux, args: [keys, "st7-${run.id}", Down, Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-asked
         do: zest.run
@@ -1766,7 +1766,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  Anthropic\n› OpenAI" }
+          contains: { $.stdout_text: "  Anthropic\n  Google Gemini   no API key\n› OpenAI" }
       - id: key-pick
         do: zest.run
         with: { command: tmux, args: [keys, "st7-${run.id}", Enter] }
@@ -1961,7 +1961,7 @@ scenarios:
           contains: { $.stdout_text: ["› Anthropic\n", "  OpenAI\n"] }
       - id: pick
         do: zest.run
-        with: { command: tmux, args: [keys, "st9-${run.id}", Down, Enter] }
+        with: { command: tmux, args: [keys, "st9-${run.id}", Down, Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: switched
         do: zest.run
@@ -2250,10 +2250,10 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Anthropic\n", "  OpenAI      no API key\n"] }
+          contains: { $.stdout_text: ["› Anthropic\n", "  OpenAI          no API key\n"] }
       - id: no-key-pick
         do: zest.run
-        with: { command: tmux, args: [keys, "st12-${run.id}", Down, Enter] }
+        with: { command: tmux, args: [keys, "st12-${run.id}", Down, Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
       - id: refused
         do: zest.run
@@ -2261,7 +2261,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  Anthropic\n› OpenAI      no API key\na new provider takes effect from the\nnext /new\nprovider.name · Whose models Zest uses\n✗ OpenAI's API key comes only from\n  $ST12_NO_KEY: set it and start Zest\n  again\n" }
+          contains: { $.stdout_text: "  Anthropic\n  Google Gemini   no API key\n› OpenAI          no API key\na new provider takes effect from the\nnext /new\nprovider.name · Whose models Zest uses\n✗ OpenAI's API key comes only from\n  $ST12_NO_KEY: set it and start Zest\n  again\n" }
       - id: nothing-written
         do: files.read
         with: { root: state, path: "keys/st12-${run.id}/config.toml" }
@@ -2596,7 +2596,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "Provider · ↑↓ to move · Enter to choose · Esc to go back\n  Anthropic\n› OpenAI\n" }
+          contains: { $.stdout_text: "Provider · ↑↓ to move · Enter to choose · Esc to go back\n  Anthropic\n  Google Gemini   no API key\n› OpenAI\n" }
       - id: providers-left
         do: zest.run
         wait: 300ms
@@ -3232,11 +3232,11 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Anthropic   no API key\n› OpenAI\n"] }
+          contains: { $.stdout_text: ["  Anthropic       no API key\n  Google Gemini   no API key\n› OpenAI\n"] }
       - id: pick
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: ["keys", "s-${run.id}", "Up", "Enter"] }
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Up", "Up", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: key-asked
         do: zest.run
@@ -3257,7 +3257,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Anthropic   no API key\n  OpenAI\n"] }
+          contains: { $.stdout_text: ["› Anthropic       no API key\n  Google Gemini   no API key\n  OpenAI\n"] }
       - id: nothing-written
         do: files.read
         with: { root: state, path: "keys/st19-${run.id}/config.toml" }
@@ -3788,7 +3788,7 @@ scenarios:
           contains: { $.stdout_text: ["› Anthropic\n", "  OpenAI\n"] }
       - id: pick
         do: zest.run
-        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: refused
         do: zest.run
@@ -3973,11 +3973,11 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Anthropic\n› OpenAI\n"] }
+          contains: { $.stdout_text: ["  Anthropic\n  Google Gemini   no API key\n› OpenAI\n"] }
       - id: pick
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: ["keys", "r5k01-${run.id}", "Up", "Enter"] }
+        with: { command: tmux, args: ["keys", "r5k01-${run.id}", "Up", "Up", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: switched
         do: zest.run
@@ -4155,11 +4155,11 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Anthropic\n  OpenAI      no API key\na new provider takes effect from the next /new\n"] }
+          contains: { $.stdout_text: ["› Anthropic\n  Google Gemini   no API key\n  OpenAI          no API key\na new provider takes effect from the next /new\n"] }
       - id: pick
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: ["keys", "r5k02-${run.id}", "Down", "Enter"] }
+        with: { command: tmux, args: ["keys", "r5k02-${run.id}", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: field
         do: zest.run
@@ -4379,11 +4379,11 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Anthropic   no API key\n› OpenAI\n"] }
+          contains: { $.stdout_text: ["  Anthropic       no API key\n  Google Gemini   no API key\n› OpenAI\n"] }
       - id: pick
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: ["keys", "r5k03-${run.id}", "Up", "Enter"] }
+        with: { command: tmux, args: ["keys", "r5k03-${run.id}", "Up", "Up", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: field
         do: zest.run
@@ -4562,11 +4562,11 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Anthropic\n  OpenAI"] }
+          contains: { $.stdout_text: ["› Anthropic\n  Google Gemini   no API key\n  OpenAI"] }
       - id: pick
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: ["keys", "r5k04-${run.id}", "Down", "Enter"] }
+        with: { command: tmux, args: ["keys", "r5k04-${run.id}", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: field
         do: zest.run
@@ -4732,11 +4732,11 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Anthropic\n  OpenAI"] }
+          contains: { $.stdout_text: ["› Anthropic\n  Google Gemini   no API key\n  OpenAI"] }
       - id: pick
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: ["keys", "r5k05-${run.id}", "Down", "Enter"] }
+        with: { command: tmux, args: ["keys", "r5k05-${run.id}", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: field
         do: zest.run
@@ -4768,7 +4768,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Anthropic\n› OpenAI      no API key\n"] }
+          contains: { $.stdout_text: ["  Anthropic\n  Google Gemini   no API key\n› OpenAI          no API key\n"] }
           excludes: { $.stdout_text: ["Paste your"] }
       - id: again
         do: zest.run
@@ -4877,7 +4877,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› OpenAI      no API key\n"] }
+          contains: { $.stdout_text: ["› OpenAI          no API key\n"] }
 
   - id: r5k-06-key-only-from-the-variable
     name: "with key_source = \"env\" for a provider whose variable isn't set, choosing it in /settings opens no key field, and one sentence names the variable and says to start Zest again"
@@ -4935,11 +4935,11 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Anthropic\n  OpenAI"] }
+          contains: { $.stdout_text: ["› Anthropic\n  Google Gemini   no API key\n  OpenAI"] }
       - id: pick
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: ["keys", "r5k06-${run.id}", "Down", "Enter"] }
+        with: { command: tmux, args: ["keys", "r5k06-${run.id}", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: told
         do: zest.run
@@ -4947,7 +4947,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› OpenAI      no API key\n", "✗ OpenAI's API key comes only from $R5K06_NO_KEY: set it and start Zest again\n"] }
+          contains: { $.stdout_text: ["› OpenAI          no API key\n", "✗ OpenAI's API key comes only from $R5K06_NO_KEY: set it and start Zest again\n"] }
           excludes: { $.stdout_text: ["Paste your", "then zest key set"] }
       - id: config-kept
         do: files.read
@@ -5016,11 +5016,11 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Anthropic\n  OpenAI"] }
+          contains: { $.stdout_text: ["› Anthropic\n  Google Gemini   no API key\n  OpenAI"] }
       - id: pick
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: ["keys", "r5k07-${run.id}", "Down", "Enter"] }
+        with: { command: tmux, args: ["keys", "r5k07-${run.id}", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: field
         do: zest.run
@@ -5117,11 +5117,11 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Anthropic\n  OpenAI"] }
+          contains: { $.stdout_text: ["› Anthropic\n  Google Gemini   no API key\n  OpenAI"] }
       - id: pick
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: ["keys", "r5k08-${run.id}", "Down", "Enter"] }
+        with: { command: tmux, args: ["keys", "r5k08-${run.id}", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: field
         do: zest.run
@@ -5146,8 +5146,8 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Anthropic\n› OpenAI\n", "✗ OpenAI key saved, but not the switch to OpenAI: "] }
-          excludes: { $.stdout_text: ["no API key", "✓ OpenAI", "proctor-half"] }
+          contains: { $.stdout_text: ["  Anthropic\n  Google Gemini   no API key\n› OpenAI\n", "✗ OpenAI key saved, but not the switch to OpenAI: "] }
+          excludes: { $.stdout_text: ["OpenAI          no API key", "✓ OpenAI", "proctor-half"] }
       - id: key-file
         do: files.read
         with: { root: state, path: "keys/r5k08-${run.id}/openai-api-key" }
@@ -5259,11 +5259,11 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› Anthropic\n  OpenAI"] }
+          contains: { $.stdout_text: ["› Anthropic\n  Google Gemini   no API key\n  OpenAI"] }
       - id: pick
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: ["keys", "r5k09-${run.id}", "Down", "Enter"] }
+        with: { command: tmux, args: ["keys", "r5k09-${run.id}", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: field
         do: zest.run
@@ -6577,7 +6577,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Anthropic\n› OpenAI      no API key\n"] }
+          contains: { $.stdout_text: ["  Anthropic\n  Google Gemini   no API key\n› OpenAI          no API key\n"] }
           excludes: { $.stdout_text: ["Paste your"] }
       - id: esc-again
         do: zest.run

@@ -246,19 +246,6 @@ func valueWorks(ctx context.Context, paths configs.Paths, key, value string) err
 	return nil
 }
 
-func startableAfter(changed string, wasLoadable bool, cfg configs.Config) (stillWrong, refused error) {
-	problem := checkExploreModel(cfg)
-	switch {
-	case problem == nil:
-		return nil, nil
-	case changed == exploreModelKey:
-		return nil, problem
-	case changed != providerKey || !wasLoadable:
-		return problem, nil
-	}
-	return nil, fmt.Errorf("explore.model %q isn't a model of the %s provider, so unset explore.model first", cfg.ExploreModel, cfg.Provider)
-}
-
 func configWriteExit(err error) int {
 	_, isKey := errors.AsType[*configs.KeyError](err)
 	_, isValue := errors.AsType[*configs.ValueError](err)
@@ -350,7 +337,7 @@ func checkConfig(ctx context.Context, stdout io.Writer, exitCode *int, load conf
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}
-	if err := checkExploreModel(cfg); err != nil {
+	if err := checkModelSettings(cfg); err != nil {
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}

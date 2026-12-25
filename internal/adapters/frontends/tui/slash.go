@@ -232,7 +232,7 @@ func (m *model) typedChoices(s setting) []string {
 		choices, _ := m.modelChoices()
 		return m.choiceValues(choices)
 	case s.kind == settingEffort && m.cfg.Effort != nil:
-		return m.cfg.EffortLevels
+		return m.cfg.EffortLevels(m.session.Info.Model)
 	case s.kind == settingTheme && m.cfg.Themes != nil:
 		return m.themeNames
 	}

@@ -814,12 +814,19 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		FromZest:      started.State.FromZest,
 		WebCalls:      started.State.Web,
 		EmptyBuilds:   started.State.EmptyBuilds,
-		Web:           runner,
+		Web:           webSwitch(runner, settings.Client),
 		Explore:       runner,
 		Usage:         started.State.Usage,
 		Notices:       notices,
 		Close:         s.closer(runner, started.Header.SessionID),
 	}, nil
+}
+
+func webSwitch(runner *agentservices.Runner, client conversationports.Provider) agentports.WebSwitch {
+	if len(client.WebTools()) == 0 {
+		return nil
+	}
+	return runner
 }
 
 func (s *uiSessions) stopBackground() (int, error) {

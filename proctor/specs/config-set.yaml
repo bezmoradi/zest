@@ -1344,10 +1344,10 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› Anthropic\n  OpenAI      no API key\n" }
+          contains: { $.stdout_text: "› Anthropic\n  Google Gemini   no API key\n  OpenAI          no API key\n" }
       - id: pick-openai
         do: zest.run
-        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Down", "Enter"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: provider-refused
         do: zest.run
@@ -1355,7 +1355,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✗ explore.model \"claude-haiku-5-5\" isn't a model of the openai provider, so\n  unset explore.model first; nothing was written\n", "› OpenAI      no API key\n"] }
+          contains: { $.stdout_text: ["✗ explore.model \"claude-haiku-5-5\" isn't a model of the openai provider, so\n  unset explore.model first; nothing was written\n", "› OpenAI          no API key\n"] }
       - id: provider-unwritten
         do: files.read
         with: { root: state, path: "keys/cs61-${run.id}/config.toml" }

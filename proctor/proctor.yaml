@@ -20,7 +20,7 @@ drivers:
     official: cli
     policy:
       defaults:
-        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL]
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL, GOOGLE_GEMINI_BASE_URL]
         fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
       commands:
         version:
@@ -408,7 +408,7 @@ drivers:
               case $1 in '' | . | .. | *[!A-Za-z0-9._-]*) echo "print-cron: not a name in the project: $1" >&2; exit 64;; esac;
               z=$(command -v zest); h="$PWD/$1"; k="$h/.config/zest"; if [ "$(uname -s)" = Darwin ]; then k="$h/.zest"; fi;
               mkdir -p "$k" "$h/work"; echo proctor-dummy-key-not-a-secret >"$k/api-key"; cd "$h/work";
-              exec env -i GIT_CONFIG_NOSYSTEM="$GIT_CONFIG_NOSYSTEM" HOME="$h" PATH=/usr/bin:/bin ANTHROPIC_BASE_URL="$ANTHROPIC_BASE_URL" OPENAI_BASE_URL="$OPENAI_BASE_URL" $${SSL_CERT_FILE:+"SSL_CERT_FILE=$SSL_CERT_FILE"} "$z" --print --autopilot "$2" </dev/null
+              exec env -i GIT_CONFIG_NOSYSTEM="$GIT_CONFIG_NOSYSTEM" HOME="$h" PATH=/usr/bin:/bin ANTHROPIC_BASE_URL="$ANTHROPIC_BASE_URL" OPENAI_BASE_URL="$OPENAI_BASE_URL" GOOGLE_GEMINI_BASE_URL="$GOOGLE_GEMINI_BASE_URL" $${SSL_CERT_FILE:+"SSL_CERT_FILE=$SSL_CERT_FILE"} "$z" --print --autopilot "$2" </dev/null
             - print-cron
           kind: act
           targets: [model]
@@ -570,7 +570,7 @@ drivers:
             ZEST_HOME: "${instance.dir}/run/zest-home"
         print-hostile:
           program: /bin/sh
-          args: [-c, 'unset ANTHROPIC_BASE_URL OPENAI_BASE_URL; exec zest --print "$@"', print-hostile]
+          args: [-c, 'unset ANTHROPIC_BASE_URL OPENAI_BASE_URL GOOGLE_GEMINI_BASE_URL; exec zest --print "$@"', print-hostile]
           kind: act
           targets: [model]
           extra_args: 1
@@ -3785,11 +3785,45 @@ drivers:
           fixed_env:
             WX_WASM: "${instance.dir}/run/wasm"
             WX_RUN: "${instance.dir}/run"
+  gemini:
+    official: cli
+    policy:
+      defaults:
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL, GOOGLE_GEMINI_BASE_URL]
+        fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
+      commands:
+        home:
+          program: /bin/sh
+          args: [-c, 'case "$1" in in:*) mkdir -p "$${1#in:}" && cd "$${1#in:}" || exit; shift;; esac; case "$1" in zest | zest-acp-client) ;; *) echo "home: runs only zest or zest-acp-client, not $1" >&2; exit 64;; esac; GOOGLE_GEMINI_BASE_URL="$${TESTED_BASE_URL-$GOOGLE_GEMINI_BASE_URL}"; ANTHROPIC_BASE_URL=http://127.0.0.1:9; OPENAI_BASE_URL=http://127.0.0.1:9; HTTPS_PROXY=http://127.0.0.1:9; export GOOGLE_GEMINI_BASE_URL ANTHROPIC_BASE_URL OPENAI_BASE_URL HTTPS_PROXY; exec "$@"', gemini-home]
+          kind: act
+          targets: [model]
+          extra_args: 8
+          dir: "${instance.dir}/run/project"
+          timeout: 170s
+          step_env: [ZEST_HOME, TESTED_BASE_URL]
+          fixed_env:
+            GEMINI_API_KEY: proctor-dummy-key-not-a-secret
+            OTHER_PROVIDER_KEY: proctor-other-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
+        jsonl:
+          program: /bin/sh
+          args: [-c, 'ANTHROPIC_BASE_URL=http://127.0.0.1:9; OPENAI_BASE_URL=http://127.0.0.1:9; export ANTHROPIC_BASE_URL OPENAI_BASE_URL; mkdir -p "$1" && cd "$1" || exit; shift; exec zest-jsonl-check --schema "$0" -- --print --output jsonl "$@"', "${instance.dir}/run/schemas/jsonl-v1.strict.schema.json"]
+          kind: act
+          targets: [model]
+          extra_args: 8
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          step_env: [ZEST_HOME]
+          fixed_env:
+            GEMINI_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
   telemetry:
     official: cli
     policy:
       defaults:
-        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL]
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL, GOOGLE_GEMINI_BASE_URL]
         fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
       commands:
         otel-print:
@@ -3937,7 +3971,7 @@ drivers:
     official: cli
     policy:
       defaults:
-        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL]
+        env: [ANTHROPIC_BASE_URL, OPENAI_BASE_URL, GOOGLE_GEMINI_BASE_URL]
         fixed_env: { GIT_CONFIG_NOSYSTEM: "1" }
       commands:
         leftovers:
@@ -4278,6 +4312,10 @@ relations:
       - { driver: files, target: root/state }
   - act: { driver: zest, target: mcp }
     shows:
+      - { driver: files, target: root/state }
+  - act: { driver: gemini, target: model }
+    shows:
+      - { driver: anthropic, target: routes }
       - { driver: files, target: root/state }
   - act: { driver: telemetry, target: model }
     shows:
