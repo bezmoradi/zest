@@ -37,6 +37,7 @@ var (
 	}
 	gitProgramSections = []string{"alias", "includeif", gitPagerSection}
 	gitProgramNames    = []string{"clean", "cmd", "command", "driver", gitHelperName, "process", "program", "smudge", "textconv"}
+	gitConfigSafe      = []string{"advice", "branch", "color", "column", "commit", "fetch", "pull", "push", "rerere", "status", "user"}
 	gitPlainSections   = []string{"http", "url"}
 	gitPlainPrograms   = []string{"", "/dev/null", ":", "0", "cat", "false", "less", "true"}
 	gitPlainHelpers    = []string{"cache", "osxkeychain", "store"}
@@ -71,6 +72,20 @@ func gitOutputs(sub string, given gitWords) []string {
 
 func onlyChecksPatch(given gitWords) bool {
 	return given.keeps("--cached") || !given.has("--apply") && slices.ContainsFunc(gitChecksPatch, func(check string) bool { return given.keeps(check) })
+}
+
+func opensGitConfig(args []string) bool {
+	given := readGit("config", args)
+	keys := given.operands
+	writes, named := gitConfigVerbs[wordAt(keys, 0)]
+	switch {
+	case named && !writes, !named && given.has(gitConfigReads...) && !given.has(gitConfigWrites...):
+		return false
+	case named:
+		keys = keys[1:]
+	}
+	section, _, dotted := strings.Cut(strings.ToLower(wordAt(keys, 0)), ".")
+	return !dotted || !slices.Contains(gitConfigSafe, section)
 }
 
 func gitSettingHold(option gitOption) string {

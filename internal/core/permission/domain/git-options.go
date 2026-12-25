@@ -36,6 +36,7 @@ var (
 		"checkout":     {values: "bB", long: []string{"--conflict", "--orphan"}},
 		"clean":        {values: "e", long: []string{"--exclude"}},
 		"clone":        {values: "bcjou", long: []string{"--branch", "--bundle-uri", "--config", "--depth", "--filter", "--jobs", "--origin", "--ref-format", "--reference", "--reference-if-able", "--revision", "--separate-git-dir", "--server-option", "--shallow-exclude", "--shallow-since", "--template", "--upload-pack", "--upstream-remote-name"}},
+		"config":       {values: "ft", long: append([]string{"--file"}, gitConfigValueFlags...)},
 		"difftool":     {values: "tx", attached: "GOSU", long: []string{"--extcmd", "--tool"}},
 		"format-patch": {values: "ov", attached: "BCGMOSUl"},
 		"grep":         {values: "ABCefm", attached: "O"},

@@ -571,6 +571,8 @@ func (u *unwrapper) git(call Call, start int) bool {
 	call.Shell = gitShell
 	sub, rest := wordAt(call.Words, at), call.from(at+1).Words
 	switch sub {
+	case "config":
+		u.open = u.open || opensGitConfig(rest)
 	case "bisect":
 		return u.bisect(call, rest, start+at+1)
 	case "rebase":
