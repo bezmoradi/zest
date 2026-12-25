@@ -132,7 +132,7 @@ func quoteWord(w string) string {
 
 func AllowEntryWarning(e Entry, ask Asklist) string {
 	covered := e.alwaysAskCovered(ask)
-	if covered == "" && AlwaysAsksWhy([][]string{e.Words}, ask) != "" {
+	if covered == "" && AlwaysAsksWhy(Reach(nil, Call{Words: e.Words}).Words(), ask) != "" {
 		covered = shown(e.Words)
 	}
 	if covered == "" {

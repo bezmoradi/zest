@@ -1436,6 +1436,7 @@ tables:
       - [cat, cat, "cat", 'cat \*']
       - [gofmt, gofmt, "gofmt -w", 'gofmt -w \*']
       - [subcommand, subcommand, "npm run", 'npm run \*']
+      - [r11r-08-env-git, r11r-env-git, "env git", 'env git r4p03-[^\n *]*']
 
   - id: r9m-10-offer-after-always-allow
     name: in the UI, when the answer itself adds the entry that covers the command, the offer shows after it only if the allowlist still lacks another of the three

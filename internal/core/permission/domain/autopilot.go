@@ -200,14 +200,14 @@ func (e Entry) alwaysAskCovered(ask Asklist) string {
 	if e.Prefix && LeavesCommandOpen(e.Words) {
 		return "any command"
 	}
-	folded := Entry{Words: withFoldedProgram(e.Words), Prefix: e.Prefix}
-	at := slices.IndexFunc(slices.Concat(builtinAsk, selfGrantEntries, ask.Entries), func(a Entry) bool {
-		return folded.Matches(withFoldedProgram(a.Words))
-	})
-	if at < 0 {
-		return ""
+	asking := slices.Concat(builtinAsk, selfGrantEntries, ask.Entries)
+	for _, words := range Reach(nil, Call{Words: e.Words}).Words() {
+		folded := Entry{Words: withFoldedProgram(words), Prefix: e.Prefix}
+		if at := slices.IndexFunc(asking, func(a Entry) bool { return folded.Matches(withFoldedProgram(a.Words)) }); at >= 0 {
+			return shown(asking[at].Words)
+		}
 	}
-	return shown(slices.Concat(builtinAsk, selfGrantEntries, ask.Entries)[at].Words)
+	return ""
 }
 
 func (a Asklist) Hold(calls [][]string) string {
