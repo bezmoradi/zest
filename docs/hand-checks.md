@@ -261,6 +261,13 @@ r4q-03 (`proctor/specs/print.yaml`) checks a run started with `&`. `timeout` put
 - Steps: in a real terminal, against the simulator, have the model ask for `touch a`. Run a script that holds `timeout 25 zest --print "touch it"; echo "code=$?"`, then the same with `timeout --foreground 25`, and answer `y`.
 - Expected: the first denies the command at once, says that Zest can't ask from the terminal's background and names `--foreground`, tells the model, and prints `code=3`; never `interrupted system call`. The second asks, runs the command and prints `code=0`.
 
+### HC-441: Certificates and the proxy for the collector
+
+No scenario has a collector that speaks TLS.
+
+- Steps: make a self-signed certificate for `127.0.0.1` and a client certificate with `openssl req -x509`, and start a receiver with TLS on `127.0.0.1` that asks for a client certificate and trusts that one. With a dummy key and a local stand-in for the API, run `zest --print hi` with `OTEL_EXPORTER_OTLP_ENDPOINT=https://127.0.0.1:<port>`: without a certificate variable; with `OTEL_EXPORTER_OTLP_CERTIFICATE` only; with the client certificate and key too; and with a wrong `OTEL_EXPORTER_OTLP_CERTIFICATE` but the right `OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE` and `OTEL_EXPORTER_OTLP_METRICS_CERTIFICATE`. Then run once with an `http` endpoint on a host name that doesn't exist and `HTTP_PROXY` naming a plain receiver.
+- Expected: the first two runs end with one notice each that sending failed, for the unknown authority and for the missing client certificate; the third and the fourth send traces and metrics. In the last, the receiver gets both requests with the made-up host in their URL.
+
 ## A scratch build or a program written for the check
 
 Each changes or wraps Zest's code in a scratch copy of the repository. Nothing of it is committed.
@@ -1198,3 +1205,4 @@ It needs an editor with a remote project; [acp.md](reference/acp.md) tells how a
 | HC-361 | 5374562f with the fix for it | macOS 27.3, arm64 | 2026-12-24 | Pass, three rounds: `/new` was drawn after 43 to 58 ms, and the changed file was refused with both hashes. A build of f22de996 took 189 to 284 ms and refused it too. | coding agent |
 | HC-370 | 663bf968 | macOS 27.3, arm64, `/usr/bin/timeout` | 2026-12-24 | Pass, with a local stand-in for the API: the first denied the command, printed `code=3` and the model was told; the second asked and ran it, `code=0`. Before the fix the first ended with `interrupted system call`. Linux not run. | coding agent |
 | HC-380 | 1e0ab99c with the fix for it | macOS 27.3, arm64 | 2026-12-24 | Pass: 0.03 s and 24 MiB in the second and third run; the first took 1.5 s with 0.02 s of processor time. A build of 1e0ab99c took 0.90 to 1.11 s and 199 to 215 MiB. | coding agent |
+| HC-441 | a0ee84fa with the change for it | macOS 27.3, arm64 | 2026-12-25 | Pass: `certificate signed by unknown authority`, then `certificate required`; the third and fourth sent both signals over TLS, and the proxy got both for the made-up host. | coding agent |

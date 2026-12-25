@@ -3973,7 +3973,7 @@ drivers:
             - >-
               set -eu; code=$1; shift;
               case $code in
-              401 | 403 | 503) OTEL_EXPORTER_OTLP_ENDPOINT="$ANTHROPIC_BASE_URL/otlp/$code"; export OTEL_EXPORTER_OTLP_ENDPOINT; exec zest --print "$@";;
+              307 | 401 | 403 | 503) OTEL_EXPORTER_OTLP_ENDPOINT="$ANTHROPIC_BASE_URL/otlp/$code"; export OTEL_EXPORTER_OTLP_ENDPOINT; exec zest --print "$@";;
               *) echo "otel-refused: unknown answer $code" >&2; exit 64;;
               esac
             - zest-otel-refused
@@ -3997,7 +3997,7 @@ drivers:
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ZEST_RELEASES_URL]
-          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, OTEL_EXPORTER_OTLP_PROTOCOL]
+          step_env: [ZEST_HOME, OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_TRACES_ENDPOINT, OTEL_EXPORTER_OTLP_PROTOCOL, OTEL_EXPORTER_OTLP_CERTIFICATE, OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE, OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret-otel
             HOME: "${instance.dir}/run/home"

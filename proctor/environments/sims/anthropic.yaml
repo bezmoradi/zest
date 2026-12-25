@@ -210,6 +210,12 @@ routes:
         has_more: false
         first_id: claude-opus-5-6
         last_id: claude-opus-5-6
+  - id: otlp_redirect
+    match: { method: POST, path: "/otlp/307/v1/{signal}" }
+    respond: { status: 307, headers: { Location: "/otlp/followed/v1/{{path.signal}}" }, json: {} }
+  - id: otlp_followed
+    match: { method: POST, path: "/otlp/followed/v1/{signal}" }
+    respond: { status: 200, json: {} }
   - id: otlp_refused_401
     match: { method: POST, path: "/otlp/401/v1/{signal}" }
     respond: { status: 401, json: {} }

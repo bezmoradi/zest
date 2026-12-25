@@ -25,7 +25,7 @@ include_content = false
 x-api-key = "…"
 ```
 
-`endpoint` is the base URL: Zest sends traces to `/v1/traces` and metrics to `/v1/metrics` under it. The scheme decides TLS: `https` checks the collector's certificate against the system's roots, or `OTEL_EXPORTER_OTLP_CERTIFICATE` when set; `http` sends in the clear, so use it only for a collector on this machine or your own network. `zest config set telemetry.endpoint <url>` and `zest config set telemetry.include_content true` set those two keys; the headers you write by hand, so no value lands in your shell history.
+`endpoint` is the base URL: Zest sends traces to `/v1/traces` and metrics to `/v1/metrics` under it. The scheme decides TLS: `https` checks the collector's certificate against the system's roots, or against the certificates in the PEM file `OTEL_EXPORTER_OTLP_CERTIFICATE` names; `http` sends in the clear, so use it only for a collector on this machine or your own network. `zest config set telemetry.endpoint <url>` and `zest config set telemetry.include_content true` set those two keys; the headers you write by hand, so no value lands in your shell history.
 
 What Zest reads, and which wins:
 
@@ -34,13 +34,14 @@ What Zest reads, and which wins:
 | Endpoint | `telemetry.endpoint`, else `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` (each used as written), else `OTEL_EXPORTER_OTLP_ENDPOINT` (with `/v1/traces` and `/v1/metrics` added) | Traces go out only when an endpoint for traces is known, and metrics only when one for metrics is: setting only the traces variable sends no metrics. |
 | Headers | `telemetry.headers`, else `OTEL_EXPORTER_OTLP_HEADERS` and its per-signal forms | The config's headers replace the variables' headers. |
 | Service | `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` | `service.name` is `zest` unless you set it; `service.version` is Zest's version; `service.instance.id` is a random UUID made each time Zest starts, unless `OTEL_RESOURCE_ATTRIBUTES` sets it. Zest adds no host or process attributes. |
+| Certificates | `OTEL_EXPORTER_OTLP_CERTIFICATE`, and `OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE` with `OTEL_EXPORTER_OTLP_CLIENT_KEY`, or their `TRACES` and `METRICS` forms, such as `OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE`, which win for their signal | PEM files: the certificates to trust instead of the system's, and the certificate and key Zest shows a collector that asks for one. |
 | Sampling | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | Every span is kept unless you set them. |
 | Batching | `OTEL_BSP_*`, `OTEL_METRIC_EXPORT_INTERVAL` | Spans go out in batches, every 5 seconds by default; metrics every 60 seconds; both once more when Zest exits. |
 | Off | `OTEL_SDK_DISABLED=true`, or `OTEL_TRACES_EXPORTER=none` / `OTEL_METRICS_EXPORTER=none` for one signal | `OTEL_SDK_DISABLED` wins over the config file too. |
 
 When an endpoint comes from the environment, the start says which signals Zest sends, where each goes and which variable named that address, since the variable may be meant for your project's own app; `OTEL_SDK_DISABLED=true` turns telemetry off. With no endpoint set, telemetry is off and the variables below aren't checked.
 
-With an endpoint, Zest stops at startup with a clear message for a setting it can't honor: `OTEL_EXPORTER_OTLP_PROTOCOL` (or a per-signal form) other than `http/protobuf`, an `OTEL_*_EXPORTER` other than `otlp` or `none`, and a `[telemetry]` value the [config rules](config.md) refuse, such as an endpoint with a user name or password: put credentials in `telemetry.headers`. The same goes for `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` holding anything but an `http` or `https` URL with a host, such as `ftp://…`, holding a query or fragment, and holding a user name or password, even one Zest wouldn't use: every command Zest runs gets these variables, so put credentials in `OTEL_EXPORTER_OTLP_HEADERS`, which it keeps from them. Each of these stops Zest with exit code 2, as a config error does.
+With an endpoint, Zest stops at startup with a clear message for a setting it can't honor: `OTEL_EXPORTER_OTLP_PROTOCOL` (or a per-signal form) other than `http/protobuf`, an `OTEL_*_EXPORTER` other than `otlp` or `none`, and a `[telemetry]` value the [config rules](config.md) refuse, such as an endpoint with a user name or password: put credentials in `telemetry.headers`. The same goes for `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` holding anything but an `http` or `https` URL with a host, such as `ftp://…`, holding a query or fragment, and holding a user name or password, even one Zest wouldn't use: every command Zest runs gets these variables, so put credentials in `OTEL_EXPORTER_OTLP_HEADERS`, which it keeps from them. So does a certificate variable naming a file that Zest can't read or that holds no certificate, and a client certificate without its key or the other way round. Each of these stops Zest with exit code 2, as a config error does.
 
 ## What is sent
 
@@ -87,7 +88,7 @@ Telemetry never stops or slows a session. Spans wait in a queue of 2048 (`OTEL_B
 zest: telemetry: sending telemetry to http://127.0.0.1:4318/v1/traces failed, so some of it is lost; the session goes on: …
 ```
 
-naming the URL of the signal that failed, traces or metrics, with `through the proxy the environment names` after it when it got no answer through one, and later failures are only written to Zest's log. When Zest exits, after `/quit`, Ctrl+C, the end of a `--print` run or the editor closing `zest acp`, it sends what is left, traces and metrics side by side, waiting at most 3 seconds for each, so a collector that hangs on one doesn't cost the other; a failure then says `failed as Zest exited` instead of that the session goes on. A second Ctrl+C, which force-quits, doesn't wait.
+naming the URL of the signal that failed, traces or metrics, with `through the proxy the environment names` after it when it got no answer through one, and later failures are only written to Zest's log. A collector's redirect isn't followed, since your spans and headers would go to an address you didn't name: it counts as a failure, and the notice says to name the collector's own address as the endpoint. When Zest exits, after `/quit`, Ctrl+C, the end of a `--print` run or the editor closing `zest acp`, it sends what is left, traces and metrics side by side, waiting at most 3 seconds for each, so a collector that hangs on one doesn't cost the other; a failure then says `failed as Zest exited` instead of that the session goes on. A second Ctrl+C, which force-quits, doesn't wait.
 
 ## The trace file
 

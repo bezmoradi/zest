@@ -1626,3 +1626,80 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1 }
+
+  - id: otel-66-redirect
+    name: "a collector that answers with a redirect gets nothing sent on to the address it names, and the notice says that Zest follows none"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/otel66-${run.id}/config.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "otel66-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Answered ${run.id}."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: telemetry.run
+        with: {"command": "otel-refused", "args": ["307", "Send for ${run.id}"], "env": {"ZEST_HOME": "${state}/otel66-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Answered ${run.id}.\n"}, "matches": {"$.stderr_text": "(?s).*zest: telemetry: sending telemetry to http[^\n ]+/v1/(?:traces|metrics) failed as Zest exited, so some of it is lost: [^\n]*307 Temporary Redirect[^\n]*; Zest follows no redirect, so name the collector's own address as the endpoint\n"}}
+      - id: asked
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "otlp_redirect"}}
+        expect: {"at_least": {"$.count": 2}}
+      - id: not-followed
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "otlp_followed"}}
+        expect: {"equal": {"$.count": 0}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: otel-67-certificate
+    name: "a certificate variable whose file can't be read or holds no certificate stops Zest at the start, before any request, and so does a client certificate without its key"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/otel67-${run.id}/config.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "otel67-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n"}}
+      - id: mark
+        do: anthropic.received
+        with: {"where": {"$.route": "otlp_followed"}}
+        expect: {"equal": {"$.count": 0}, "present": ["$.last_seq"]}
+        save: {"mark": "$.last_seq"}
+      - id: missing
+        do: telemetry.run
+        with: {"command": "otel-print-off", "args": ["Ask otel67-${run.id}"], "env": {"ZEST_HOME": "${state}/otel67-${run.id}", "OTEL_EXPORTER_OTLP_ENDPOINT": "https://127.0.0.1:9", "OTEL_EXPORTER_OTLP_CERTIFICATE": "${state}/otel67-${run.id}/none.pem"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["OTEL_EXPORTER_OTLP_CERTIFICATE names a file Zest can't use: ", "none.pem: no such file"]}}
+      - id: no-certificate
+        do: telemetry.run
+        with: {"command": "otel-print-off", "args": ["Ask otel67-${run.id}"], "env": {"ZEST_HOME": "${state}/otel67-${run.id}", "OTEL_EXPORTER_OTLP_ENDPOINT": "https://127.0.0.1:9", "OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE": "${state}/otel67-${run.id}/config.toml"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE names a file Zest can't use: ", "config.toml holds no certificate"]}}
+      - id: no-client-key
+        do: telemetry.run
+        with: {"command": "otel-print-off", "args": ["Ask otel67-${run.id}"], "env": {"ZEST_HOME": "${state}/otel67-${run.id}", "OTEL_EXPORTER_OTLP_ENDPOINT": "https://127.0.0.1:9", "OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE": "${state}/otel67-${run.id}/config.toml"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["OTEL_EXPORTER_OTLP_CLIENT_CERTIFICATE and OTEL_EXPORTER_OTLP_CLIENT_KEY go together, and only one is set"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 0}}
