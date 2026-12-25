@@ -26,15 +26,10 @@ Proctor runs as one user and can't give a file to another.
 
 ### HC-12: Recovering an edit that was being written (EDT-07)
 
-Proctor can't stop Zest between `edit_writing` and `tool_completed`, so this uses a journal cut by hand.
+`ta-73-edit-cut-off-by-a-crash` in `proctor/specs/coverage-a.yaml` checks an edit of an existing file with a journal cut by hand. No scenario covers an edit that creates a file, or the same edit asked for again afterwards.
 
-- Steps: with the simulator from `make proctor`, run `zest --print --autopilot` in a scratch folder with a reply that edits `a.txt` (one replacement), then a text reply. In the session's journal, delete the `tool_completed` record of that edit and every line after it. Resume it three times with `zest --print --resume <id> "go on"`, after setting `a.txt` first to its edited text, then to its original text, then to something else; restore the cut journal before each resume. Repeat once with an edit that creates a new file, removing the file before the resume.
-- Expected: the recovered results are *completed* ("Applied: ..."), *not run (interrupted)* ("... so the file is unchanged.") and *outcome unknown*, and the new file's case is *not run (interrupted)*. `a.txt` is never written by the resume. After the *outcome unknown* case, the same edit asked for again under `--autopilot` and without a terminal is denied as `no-approval-channel`.
-
-### HC-13: An edit through a symbolic link to a protected folder
-
-- Steps: in a scratch git repository, `ln -s .git dotgit`; run `zest --print --autopilot --output jsonl` with a reply that creates `dotgit/hooks/post-checkout`.
-- Expected: the `action_requested` record has `location: "protected"`, the edit is denied as `no-approval-channel`, Zest exits 3 and no hook is written.
+- Steps: with the simulator from `make proctor`, run `zest --print --autopilot` in a scratch folder with a reply that creates `new.txt` with an edit, then a text reply. In the session's journal, delete the `tool_completed` record of that edit and every line after it, and remove `new.txt`. Resume it with `zest --print --resume <id> "go on"`. Then do the same with an edit of a file `a.txt` (one replacement), setting `a.txt` to some other text before the resume, and have the resumed model ask for the same edit again, with `--autopilot` and without a terminal.
+- Expected: the first edit is recovered as *not run (interrupted)*, and the resume doesn't create `new.txt`. The second is recovered as *outcome unknown*, and the same edit asked for again is denied as `no-approval-channel`; `a.txt` is never written.
 
 ### HC-24: "Always allow" and autopilot with `--config` (PRM-05, PRM-09, CLI-01)
 
@@ -113,7 +108,7 @@ Proctor can't make one output file fail to save while the review's own file and 
 
 ### HC-267: Telemetry is sent on /quit and Ctrl+C, and a collector failure shows one notice in the session
 
-Proctor's tmux specs can't hold an OpenTelemetry receiver and a terminal session in one scenario, and the TUI's notice arrives from a background export.
+`otel-26-invited-ctrl-c-in-the-ui-still-sends` checks the spans after a Ctrl+C that ends a slow MCP server; no scenario checks `/quit`, a plain Ctrl+C or the notice inside the session.
 
 - Steps: start `proctor-sim otel --addr 127.0.0.1:4318`; run `OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 OTEL_SERVICE_NAME=hc267 zest` with the simulator answering one `bash` call, approve it, then `/quit`; read the spans with `curl -s -X POST -H 'Content-Type: application/json' -d '{"service":"hc267"}' http://127.0.0.1:4318/__proctor/spans`. Repeat, ending with Ctrl+C at the empty input. Then stop the receiver and run once more with `OTEL_BSP_SCHEDULE_DELAY=200`.
 - Expected: after `/quit` and after Ctrl+C the receiver holds `zest session`, `invoke_agent zest` under it, two `chat` spans and `execute_tool bash` for service `hc267`, and Zest exits within 3 seconds. With the receiver stopped, the session shows one `telemetry: sending telemetry to … failed` notice, goes on working, and exits within 3 seconds.
@@ -634,7 +629,7 @@ Proctor runs every command of a suite as one user, never root: your own on this 
 Whether a glyph is drawn or shown as a box depends on the terminal's font and its fallback, which Proctor's tmux doesn't have.
 
 - Steps: on WSL 2 with Ubuntu, against the simulator, start `zest` in Windows Terminal with its default font (Cascadia Mono), then with the font the Ubuntu profile sets, if it sets one, then in the Ubuntu app's own console window, if it opens one. In each, send a prompt with a slow answer, have the model run a command, read a file, search, start a background shell and ask for a table with `✓`, `✗`, `×` and `⚠`, then open `/settings` and `/help`, and run `/review` in a repository with a change.
-- Expected: the activity line's animation (`•··` to `···`) and every other mark Zest draws (`› ◆ ▶ ↳ ↪ ✓ ✗ ▸ ◇ ◎ ⚑ ⚙ ✎ ┃ ─ │ ┼ · • … ↑ ↓ →`) shows as a glyph, never as an empty box or a question mark; record the terminal, its font and any glyph that shows as a box.
+- Expected: the activity line's animation (`•··` to `···`) and every other mark Zest draws (`› ◆ ▶ ↳ ↪ ✓ ✗ ▸ ◇ ◎ ⊙ ⚑ ⚒ ⚙ ✎ ⇄ ┃ ─ │ ┼ · • … ↑ ↓ →`) shows as a glyph, never as an empty box or a question mark; record the terminal, its font and any glyph that shows as a box.
 
 ### HC-266: WSL without a keyring
 
@@ -953,7 +948,7 @@ Only the real API shows that it accepts what Zest sends after a compaction and t
 `proctor/specs/context.yaml` checks `/context`'s arithmetic against the simulator's usage. How close its estimates come to what the API counts, and how it behaves around a compaction, needs the real API.
 
 - Steps: with a real key, in a scratch project holding an `AGENTS.md` of a few hundred words and one skill in `.agents/skills`, start `zest` and run `/context`. Ask for a task that makes the model load the skill and run a command, then run `/context` again. Run `/compact`, then `/context`; ask a follow-up, then run `/context` once more.
-- Expected: the first `/context` says `estimated: no response yet in this conversation`. After the reply, its total equals the last `assistant_message`'s `input_tokens`, cache tokens and `output_tokens` in the journal, the status line shows the same percentage, and the `Instructions`, skills list and loaded skills estimates are each within about half to twice their size as `count_tokens` reports it. After `/compact` it says `no response since the conversation was compacted`, with `Instructions` and the skills list at the same estimates as before, since the next message sends them again; after the follow-up the measured total is well below the one before `/compact`, and the `Instructions` and skills list estimates are unchanged.
+- Expected: the first `/context` says `Estimated: no response yet in this conversation`. After the reply, its total equals the last `assistant_message`'s `input_tokens`, cache tokens and `output_tokens` in the journal, the status line shows the same percentage, and the `Instructions`, skills list and loaded skills estimates are each within about half to twice their size as `count_tokens` reports it. After `/compact` it says `Estimated: no response since the conversation was compacted`, with `Instructions` and the skills list at the same estimates as before, since the next message sends them again; after the follow-up the measured total is well below the one before `/compact`, and the `Instructions` and skills list estimates are unchanged.
 
 ### HC-40: `/model` mid-session after a reply with thinking blocks (D-19, CLI-02)
 
@@ -1009,7 +1004,7 @@ The simulator doesn't cache, so whether the requests of the reviewer and of each
 - Steps: with your own OpenAI key, `provider.name = "openai"` and a fresh `ZEST_HOME`, make a small change in a git project, start `zest --trace`, run `/review`, and quit when it ends. In `logs/trace-<session-id>.jsonl`, group the `request` and `response` records by `parent_call_id` (`review-1`, `review-2`, …); each `response` follows its `request`.
 - Expected: no request has `instructions` or `prompt_cache_key`. Within one `parent_call_id`, every request has the same `tools` hash and the same first `input` hash, its system prompt, and its `input` list starts with the whole `input` list of the request before it; from the second request on, the response's `input_tokens`, which with OpenAI counts only input not read from or written to the cache, is a small part of the request, about the input items added since the request before, and well below the size of the system prompt alone. If the prefix holds but the cache doesn't, note the hit rate per request and whether requests of several adjudicators overlap in time, and record it.
 
-### HC-330: A real /review with both providers
+### HC-330: A real /review with two providers
 
 The simulator's reviewer answers with fixed text, so no specification shows whether a real review finds a real mistake.
 
@@ -1183,7 +1178,7 @@ It needs an editor with a remote project; [acp.md](reference/acp.md) tells how a
 ### HC-09: The release check against GitHub
 
 - Steps: with a published release newer than the build, and no `ZEST_RELEASES_URL`, open `zest` in a terminal with a fresh `ZEST_HOME`, quit, and open it again; repeat with `CI=1`.
-- Expected: each session shows the one-line notice inside the UI soon after it opens; nothing is printed at exit and no `release-check` file is written; with `CI=1` nothing is asked. Proctor's spec 22 points the check at a simulator over http, so the default URL and TLS to GitHub are covered only here.
+- Expected: each session shows the one-line notice inside the UI soon after it opens; nothing is printed at exit and no `release-check` file is written; with `CI=1` nothing is asked. `proctor/specs/release.yaml` points the check at a simulator over http, so the default URL and TLS to GitHub are covered only here.
 
 ### HC-41: `zest update` against GitHub
 
