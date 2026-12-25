@@ -70,7 +70,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Every setting can be typed by its name after `/`, in lowercase with hyphens: `/command-timeout` opens its screen, `/command-timeout 300` saves the value as `zest config set` does, and `/command-timeout unset` takes back the default. The `/` list suggests a setting while you type a word of its name, such as `/settings > Command timeout` for `/timeout`. A skill with such a name, for example `shell`, keeps it, and the setting stands beside it.
 - A themes folder that can't be read is reported while you type only when the `/` list suggests Theme; before, a bare `/` reported it too ([themes.md](docs/reference/themes.md)).
 - A session that starts with autopilot on says so in one line, `autopilot is on (config file): most commands and edits run without asking`, instead of a paragraph; so do `--print` and an editor.
-- The empty input says `Ask Zest to do something or hit / for commands`, and the line under it no longer repeats `/ for commands`, which leaves it more room.
+- The empty input says `Describe a task or hit / for commands`, and the line under it no longer repeats `/ for commands`, which leaves it more room.
 - The line under the input shows an effort you chose in parentheses after the model, such as `Opus 5.6 (max)`, instead of after a dot.
 - Under OpenAI, `/model`, `/settings` and the welcome screen also offer GPT-6.1 Terra and GPT-6 Luna, which is meant for small tasks and costs a twentieth of GPT-6.2 Sol ([openai.md](docs/reference/openai.md#models-and-prices)).
 - The `@` list also finds folders, and paths that hold the letters you typed with others between them, so `@gopp` finds `gopamin/proctor/`; Tab on a folder goes on inside it.

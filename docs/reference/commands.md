@@ -197,7 +197,7 @@ Prints `zest` and its version, such as `zest v1.0.0`.
 
 ## In the session
 
-Type these at the input of the interactive session, which says `Ask Zest to do something or hit / for commands` while it is empty, and only `Ask Zest to do something` in a window too narrow for all of it. `/help` lists them.
+Type these at the input of the interactive session, which says `Describe a task or hit / for commands` while it is empty, and only `Describe a task` in a window too narrow for all of it. `/help` lists them.
 
 A line is a command only when it starts with `/` and a name with no other `/`, so a prompt that starts with a path, such as `/Users/me/notes.md what does it say?`, goes to the model. A command Zest doesn't have is refused and never sent: a slip names the command or [skill](skills.md) it almost spells, such as `✗ unknown command /statsu; did you mean /status?`.
 
