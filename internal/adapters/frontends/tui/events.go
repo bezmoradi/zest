@@ -142,6 +142,9 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		}
 	case agentdomain.EventHookRun:
 		m.hookEnded(ev.Hook.Hook)
+		if m.hidesHook(ev.Hook) {
+			return nil
+		}
 		if ev.Hook.Hook.Event == agentdomain.HookAfterTool && ev.Hook.CallID != "" {
 			run := ev.Hook
 			m.afterHooks[ev.Hook.CallID] = append(m.afterHooks[ev.Hook.CallID], func() { m.commitHook(run) })

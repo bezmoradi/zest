@@ -605,6 +605,9 @@ scenarios:
             - |
               schema_version = 1
 
+              [ui]
+              verbosity = "normal"
+
               [[hooks]]
               event = "turn_end"
               command = ["/bin/sh", "-c", "echo checked-hk09"]
@@ -752,6 +755,9 @@ scenarios:
             - "zest-home/hk11-${run.id}/config.toml"
             - |
               schema_version = 1
+
+              [ui]
+              verbosity = "normal"
 
               [[hooks]]
               event = "turn_end"
@@ -2481,6 +2487,9 @@ scenarios:
             - |
               schema_version = 1
 
+              [ui]
+              verbosity = "normal"
+
               [[hooks]]
               event = "turn_end"
               command = ["sleep", "4"]
@@ -2748,7 +2757,7 @@ scenarios:
         expect: { equal: { $.type: file }, contains: { $.text: "two" } }
       - id: config
         do: zest.run
-        with: { command: fixture, args: ["write", "zest-home/keys/hk39-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = [\"/usr/bin/true\"]\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"] }
+        with: { command: fixture, args: ["write", "zest-home/keys/hk39-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = [\"/usr/bin/true\"]\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
@@ -3777,6 +3786,9 @@ scenarios:
             - |
               schema_version = 1
 
+              [ui]
+              verbosity = "normal"
+
               [[hooks]]
               event = "turn_end"
               command = "echo ran >> checks.log"
@@ -3879,6 +3891,9 @@ scenarios:
             - "zest-home/keys/hk76-${run.id}/config.toml"
             - |
               schema_version = 1
+
+              [ui]
+              verbosity = "normal"
 
               [[hooks]]
               event = "turn_end"
@@ -4014,6 +4029,9 @@ scenarios:
             - "zest-home/keys/hk85-${run.id}/config.toml"
             - |
               schema_version = 1
+
+              [ui]
+              verbosity = "normal"
 
               [[hooks]]
               event = "turn_end"
@@ -4185,6 +4203,9 @@ scenarios:
             - "zest-home/keys/hk86-${run.id}/config.toml"
             - |
               schema_version = 1
+
+              [ui]
+              verbosity = "normal"
 
               [[hooks]]
               event = "turn_end"
@@ -4841,3 +4862,77 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: hk-90-minimal-hides-a-hook-that-passes
+    name: "in the default minimal view a hook that passes prints nothing and leaves its call on one line, while one that fails still shows, and so does a before_tool hook that passes but printed a decision Zest does not read, with its warning"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/hk90-${run.id}/notes.txt", "one\ntwo\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "hk90-${run.id}/notes.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "two" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/hk90-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"read\"]\ncommand = [\"/usr/bin/true\"]\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"read\"]\ncommand = \"exit 1\"\n\n[[hooks]]\nevent = \"before_tool\"\ntools = [\"toolbox\"]\ncommand = [\"sh\", \"-c\", \"echo '{\\\"decision\\\": \\\"block\\\"}'\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = \"echo ended >> ended.log\"\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/hk90-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: read, input: {"path": "notes.txt"} } } }
+            - { anthropic: { tool_use: { name: toolbox, input: {"action": "open", "tool": "fake__echo"} } } }
+            - { anthropic: { text: "Hooked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "s-${run.id}", "80", "40", "hk90-${run.id}", "hk90-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Hook both hk90"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› Hook both hk90\n  ↳ read notes\.txt, lines 1-2 of 2\n⚑ hook after_tool: sh -c ''exit 1''\n  ↳ failed: exit code 1\n◇ opened fake\.echo\n⚑ hook before_tool: sh -c [^\n]*\n  ↳ passed\n! warning: the before_tool hook .*\n  ↳ opened fake\.echo\n.*Hooked for ${run.id}\.\n.*' }
+          excludes: { $.stdout_text: ["/usr/bin/true", "hook turn_end", "◇ read"] }
+      - id: turn-end-ran
+        do: files.read
+        with: { root: project, path: "hk90-${run.id}/ended.log" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.type: file, $.text: "ended\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }

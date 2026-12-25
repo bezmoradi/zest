@@ -2309,14 +2309,14 @@ scenarios:
           equal: { $.type: "file", $.text: "one\n" }
       - id: write-config-toml
         do: zest.run
-        with: { command: "fixture", args: ["write", "zest-home/keys/tb22-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"edit\"]\ncommand = \"tr a-z A-Z <a.txt >b.tmp && cat b.tmp >a.txt && rm b.tmp\"\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"edit\"]\ncommand = \"sleep 30\"\ntimeout_seconds = 1\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"edit\"]\ncommand = [\"/nonexistent-tb22/hook\"]\n"] }
+        with: { command: "fixture", args: ["write", "zest-home/keys/tb22-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"edit\"]\ncommand = \"tr a-z A-Z <a.txt >b.tmp && cat b.tmp >a.txt && rm b.tmp\"\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"edit\"]\ncommand = \"sleep 30\"\ntimeout_seconds = 1\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"edit\"]\ncommand = [\"/nonexistent-tb22/hook\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: written-config-toml
         do: files.read
         with: { root: "state", path: "keys/tb22-${run.id}/config.toml" }
         expect:
-          equal: { $.type: "file", $.text: "schema_version = 1\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"edit\"]\ncommand = \"tr a-z A-Z <a.txt >b.tmp && cat b.tmp >a.txt && rm b.tmp\"\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"edit\"]\ncommand = \"sleep 30\"\ntimeout_seconds = 1\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"edit\"]\ncommand = [\"/nonexistent-tb22/hook\"]\n" }
+          equal: { $.type: "file", $.text: "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"edit\"]\ncommand = \"tr a-z A-Z <a.txt >b.tmp && cat b.tmp >a.txt && rm b.tmp\"\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"edit\"]\ncommand = \"sleep 30\"\ntimeout_seconds = 1\n\n[[hooks]]\nevent = \"after_tool\"\ntools = [\"edit\"]\ncommand = [\"/nonexistent-tb22/hook\"]\n" }
       - id: answer
         do: anthropic.respond
         as: answers
@@ -6696,14 +6696,14 @@ scenarios:
           equal: { $.exit_code: 0 }
       - id: write-config-toml
         do: zest.run
-        with: { command: "fixture", args: ["write", "zest-home/keys/tb63-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"sh\", \"-c\", \"git add -A && git commit -qm hooked-tb63\"]\n"] }
+        with: { command: "fixture", args: ["write", "zest-home/keys/tb63-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"sh\", \"-c\", \"git add -A && git commit -qm hooked-tb63\"]\n"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: written-config-toml
         do: files.read
         with: { root: "state", path: "keys/tb63-${run.id}/config.toml" }
         expect:
-          equal: { $.type: "file", $.text: "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"sh\", \"-c\", \"git add -A && git commit -qm hooked-tb63\"]\n" }
+          equal: { $.type: "file", $.text: "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"sh\", \"-c\", \"git add -A && git commit -qm hooked-tb63\"]\n" }
       - id: answer
         do: anthropic.respond
         as: answers

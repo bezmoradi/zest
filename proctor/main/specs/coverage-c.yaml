@@ -1444,12 +1444,12 @@ scenarios:
         do: zest.run
         with:
           command: fixture
-          args: [write, "zest-home/keys/tc17-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"make\", \"test\"]\n"]
+          args: [write, "zest-home/keys/tc17-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"make\", \"test\"]\n"]
         expect: { equal: { $.exit_code: 0 } }
       - id: config-there
         do: files.read
         with: { root: state, path: "keys/tc17-${run.id}/config.toml" }
-        expect: { equal: { $.text: "schema_version = 1\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"make\", \"test\"]\n" } }
+        expect: { equal: { $.text: "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"make\", \"test\"]\n" } }
       - id: file-1
         do: zest.run
         with: { command: fixture, args: [write, "project/tc17-${run.id}/Makefile", "test:\n\t@sh check.sh\n"] }
