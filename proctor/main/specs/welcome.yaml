@@ -1590,3 +1590,80 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["✓ Provider Anthropic (kept)\n✓ API key  works, stored in the key file\n✓ Model    Claude Opus 5.6 (kept)\n  Spending limit $0.50 per run · effort: the model's default · theme: default\n  Change these later with /settings.\n  zest ", "› Describe a task or hit / for commands\n"] }
+
+  - id: wl-19-acp-setup-beside-a-wrong-key
+    name: "zest acp setup saves the chosen model beside an explore.model that isn't a model of the provider, says that setup is done, then warns that something else in the config file is still wrong and names it, as zest config set does"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/wl19-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "wl19-${run.id}", "250", "40", "wl19-${run.id}", "acp", "setup"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: providers
+        do: zest.run
+        with: { command: tmux-screen, args: ["wl19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["? Provider", "› Anthropic"] }
+      - id: keep-provider
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "wl19-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: key
+        do: zest.run
+        with: { command: tmux-screen, args: ["wl19-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "? API key" }
+      - id: keep-key
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "wl19-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: models
+        do: zest.run
+        with: { command: tmux-screen, args: ["wl19-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["? Model", "Claude Opus 5.6"] }
+      - id: other-model
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "wl19-${run.id}", "Down", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: done
+        do: zest.run
+        with: { command: tmux-screen, args: ["wl19-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*Setup is done\\..*zest: warning: something\\s+else\\s+in\\s+the\\s+config\\s+file\\s+is\\s+still\\s+wrong,\\s+and\\s+Zest\\s+doesn't\\s+start\\s+until\\s+you\\s+correct\\s+it:\\s+\\s*explore\\.model\\s+\"gpt\\-6\\.2\\-sol\"\\s+isn't\\s+a\\s+model\\s+of\\s+the\\s+anthropic\\s+provider;.*" }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["wl19-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "keys/wl19-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["model = \"gpt-6.2-sol\"", "id = \"claude-"] }

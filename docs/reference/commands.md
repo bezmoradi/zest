@@ -90,9 +90,9 @@ Zest reads one config file: `config.toml` in its config folder, or the file `--c
 |---|---|
 | `zest config show` | Print the effective config, every key with its value, and which key source is in use. It never prints the key. |
 | `zest config path` | Print the config file and the folders Zest uses. Works even when the config file is missing or invalid. |
-| `zest config check` | Check the config file, the theme, the shell and each extension, and warn about risky allowlist entries and a `model.id` the provider doesn't list, which it asks the provider for. Exits 0 for a valid file or no file, 2 otherwise. |
+| `zest config check` | Check the config file, the theme, the shell and each extension, and warn about risky allowlist entries and a `model.id` the provider doesn't list, which it asks the provider for, or that is [a model of another provider](config.md#a-model-of-another-provider). Exits 0 for a valid file or no file, 2 otherwise. |
 | `zest config get <key>` | Print the effective value of one key, such as `"claude-opus-5-6"`. |
-| `zest config set <key> <value>` | [Set one key](config.md#changing-the-file-with-zest-config-set) that holds one value, and print `Set <key> = <value> in <path>.` A value the config file wouldn't accept writes nothing and exits 2. |
+| `zest config set <key> <value>` | [Set one key](config.md#changing-the-file-with-zest-config-set) that holds one value, and print `Set <key> = <value> in <path>.` A value the config file wouldn't accept writes nothing and exits 2. Where a screen would change another key too, it warns and names the command that does. |
 | `zest config unset <key>` | [Remove one key](config.md#removing-a-key-with-zest-config-unset), so its default applies again. |
 | `zest config add <list-key> <entry>` | [Add one entry to a list key](config.md#adding-to-and-removing-from-a-list-with-zest-config-add-and-zest-config-remove), such as a rule to `permissions.allow` or a hook to `hooks`. |
 | `zest config remove <list-key> <entry>` | Remove one entry from a list key, by its rule, its name or its number in `zest config show`. |
@@ -158,7 +158,7 @@ Opens the [welcome screen](#the-welcome-screen) on the terminal, for an editor's
     - When a key is already set, Enter on an empty field keeps it, without a check. When `key_source` is `env`, this step is skipped and the key is left to you; OpenRouter then has no Connect step either.
 4. **Default model** (`model.id`): the provider's models in alphabetical order, with a word on each. Claude Opus 5.6 is preselected for Anthropic, Gemini Helium for Google, Grok 4.7 for Grok, and GPT-6.2 Sol for OpenAI, OpenRouter and Vercel AI Gateway. For Ollama, which needs no key, the list has the installed models. A `model.id` from the config file that isn't on the list comes first, marked `Set in the config file`. Choosing the model already set writes nothing, unless the provider changed on this screen.
 
-It ends with what it set, the spending limit, effort and theme in use, and that `/settings` changes them. Ctrl+C stops it with exit code 130: what it already wrote stays, and nothing more is written.
+It ends with what it set, the spending limit, effort and theme in use, and that `/settings` changes them. `zest acp setup` then warns when something else in the config file keeps Zest from starting, as `zest config set` does. Ctrl+C stops it with exit code 130: what it already wrote stays, and nothing more is written.
 
 ## `zest key`
 
@@ -499,7 +499,7 @@ A setting saved in `/settings` applies to the open session and to every session 
 
 **The stricter choice lasts.** Autopilot turned off, or read-only mode turned on, in `/settings` also holds for the sessions opened later, even when you keep it for this session only or when saving fails. Until you choose otherwise in `/settings`, no new session starts with looser rules than you chose. Autopilot turned on for this session only ends with the session.
 
-**When saving takes time or fails.** While another process holds the lock of the config file, Zest waits up to 10 seconds in the background and goes on: the choice already holds in the open session. A provider, a rule or a setting that is always saved is saved before it applies, so its panel stays open until then; Esc stops the wait and nothing is written. When the file can't be written, a warning says so and why. When something else in the file is wrong, the choice is saved all the same, and a warning names what is still wrong. Leaving Zest waits for what is still being saved; Ctrl+C stops that wait.
+**When saving takes time or fails.** While another process holds the lock of the config file, Zest waits up to 10 seconds in the background and goes on: the choice already holds in the open session. A provider, a rule or a setting that is always saved is saved before it applies, so its panel stays open until then; Esc stops the wait and nothing is written. When the file can't be written, a warning says so and why. When something else in the file is wrong, the choice is saved all the same, and a warning names what is still wrong, as with `zest config set`. A line below it says when the open session doesn't use the setting until you correct the file and run `/reload`. Leaving Zest waits for what is still being saved; Ctrl+C stops that wait.
 
 ### How OpenAI and OpenRouter connect
 

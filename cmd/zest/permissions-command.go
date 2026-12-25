@@ -34,7 +34,7 @@ func newPermissionsCommand(stdout, stderr io.Writer, exitCode *int, sources func
 		Short: "Remove a rule, by the rule or its number in zest config show",
 		Args:  permissionArgs("zest permissions remove takes allow, deny or ask and a rule or its number, such as zest permissions remove allow 'npm *'"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return removeConfig(cmd.Context(), stdout, exitCode, sources(), "permissions."+args[0], args[1])
+			return removeConfig(cmd.Context(), stdout, stderr, exitCode, sources(), "permissions."+args[0], args[1])
 		},
 	})
 	return cmd

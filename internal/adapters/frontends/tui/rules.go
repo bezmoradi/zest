@@ -158,6 +158,10 @@ func (m *model) rulesChanged(p *settingsPanel, line []span, warning string) {
 	if warning != "" {
 		m.commitWarning(warning)
 	}
+	if m.noteSaved("") {
+		m.sayKeyUse(keyUse{})
+		return
+	}
 	if m.cfg.Reload != nil {
 		m.reloadCommand(nil)
 	}

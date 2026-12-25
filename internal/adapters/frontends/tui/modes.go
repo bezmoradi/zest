@@ -164,7 +164,7 @@ func (m *model) applyMode(kind settingKind, value string, write modeWrite) error
 				m.startMode(kind, on)
 			}
 			m.modeChosen(kind, on, when, savedLine(when))
-			m.noteFileProblem()
+			m.noteSaved("")
 		})
 	}
 	return nil

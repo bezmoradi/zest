@@ -18,6 +18,7 @@ const (
 	promptHistoryKey = "ui.prompt_history"
 	effortSuffix     = ".effort"
 	keyDuringRun     = "a run is going on, and this key can't change during one: wait until it ends or stop it with Ctrl+C; nothing was written"
+	keyWaits         = "this session doesn't use it: correct the rest of the config file, then /reload"
 )
 
 type keyUse struct {
@@ -28,35 +29,50 @@ type keyUse struct {
 var betweenRuns = []string{modelKey, exploreModelKey, builderKey, readOnlyKey, webKey}
 
 func (m *model) useKey(key, value string) {
+	fileWrong := m.noteSaved(key)
 	if s, ok := settingOfKey(key, m.cfg.Provider); ok {
 		delete(m.sessionOnly, s.kind)
 	}
 	now, err := m.cfg.Settings.UseKey(key)
 	if err != nil {
-		m.keyBesideProblem(key, value, err)
+		m.keyBesideProblem(key, value, err, fileWrong)
 		return
 	}
 	used := keyUse{key: key, when: now.When}
 	if err := m.useNow(key, now); err != nil {
 		m.commitWarning(key + " is saved for new sessions, but this one doesn't use it: " + m.sanitize(err.Error()))
 		used = keyUse{}
+	} else if fileWrong {
+		m.sayKeyUse(used)
 	}
-	if m.cfg.Reload != nil {
+	if m.cfg.Reload != nil && !fileWrong {
 		m.reload(used)
 	}
 }
 
-func (m *model) keyBesideProblem(key, value string, problem error) {
+func (m *model) sayKeyUse(used keyUse) {
+	from, inUse := map[KeyTiming]string{KeyNow: " now", KeyNextPrompt: fromNextPrompt, KeyNextRequest: " from the next request"}[used.when]
+	if !inUse {
+		m.commitInfo([]span{{keyWaits, m.th.muted}})
+		return
+	}
+	m.commitInfo([]span{{used.key + " applies" + from, m.th.muted}})
+}
+
+func (m *model) keyBesideProblem(key, value string, problem error, fileWrong bool) {
 	s, _ := settingOfKey(key, m.cfg.Provider)
 	if kind, on := s.kind, value == "true"; isMode(kind) && tightens(kind, on) {
 		m.startMode(kind, on)
 		if err := m.switchMode(kind, on); err != nil {
 			m.commitFailure(err, "")
 		}
-		m.noteFileProblem()
 		return
 	}
-	m.commitFailure(problem, "it is saved, but this session doesn't use it: correct the rest of the config file, then /reload")
+	if fileWrong {
+		m.sayKeyUse(keyUse{key: key})
+		return
+	}
+	m.commitFailure(problem, "it is saved, but "+keyWaits)
 }
 
 func (m *model) effortKey() string {

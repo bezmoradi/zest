@@ -244,7 +244,7 @@ func (m *model) providerKeySaved(e *providerKeyEntry, saved ProviderSaved, unche
 	if unchecked != nil {
 		m.commitWarning("Zest couldn't check the " + e.label + " key: " + m.sanitize(unchecked.Error()))
 	}
-	m.noteFileProblem()
+	m.noteSaved(providerNameKey)
 }
 
 func (m *model) providerKeyStored(p *settingsPanel, saved ProviderSaved, err error) {
@@ -273,7 +273,7 @@ func (m *model) providerSaved(name string, saved ProviderSaved) {
 	if saved.WayChanged && name == m.cfg.Provider {
 		m.wayNext = true
 		m.commitDone([]span{{"provider " + label + wayWith(saved.Plan), m.th.plain}, {" " + fromNextNew + ", and " + savedForNew + m.modelDropped(name, saved), m.th.muted}})
-		m.noteFileProblem()
+		m.noteSaved(providerNameKey)
 		return
 	}
 	if name == m.cfg.Provider {
@@ -285,10 +285,11 @@ func (m *model) providerSaved(name string, saved ProviderSaved) {
 		}
 		m.wayNext = false
 		m.commitInfo([]span{{"provider ", m.th.muted}, {label, m.th.plain}, {savedLine(alreadyInUse), m.th.muted}})
+		m.noteSaved(providerNameKey)
 		return
 	}
 	m.commitDone([]span{{"provider " + label + saved.Plan.With(), m.th.plain}, {" " + fromNextNew + ", and " + savedForNew + m.modelDropped(name, saved), m.th.muted}})
-	m.noteFileProblem()
+	m.noteSaved(providerNameKey)
 }
 
 func wayWith(plan Plan) string {

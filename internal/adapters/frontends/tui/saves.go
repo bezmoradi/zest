@@ -83,7 +83,7 @@ func (m *model) saveChoice(when string, shown []span, save func(ctx context.Cont
 			return
 		}
 		m.commitChoice(when, append(slices.Clone(shown), span{savedLine(when), m.th.muted})...)
-		m.noteFileProblem()
+		m.noteSaved("")
 	})
 }
 

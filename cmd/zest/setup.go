@@ -1,10 +1,10 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"slices"
@@ -36,7 +36,7 @@ const (
 	keychainName    = "the system keychain"
 )
 
-func newSetupCommand(exitCode *int, load configLoader, sources func() configs.Sources) *cobra.Command {
+func newSetupCommand(stderr io.Writer, exitCode *int, load configLoader, sources func() configs.Sources) *cobra.Command {
 	return &cobra.Command{
 		Use:   "setup",
 		Short: "Set up the provider, API key or sign-in, and model for an editor",
@@ -58,8 +58,10 @@ func newSetupCommand(exitCode *int, load configLoader, sources func() configs.So
 					err = errors.Join(err, fmt.Errorf("closing the terminal: %w", cerr))
 				}
 			}()
-			_, *exitCode, err = runWelcome(cmd.Context(), cfg, sources(), tty, tty, setupDone)
-			return err
+			if _, *exitCode, err = runWelcome(cmd.Context(), cfg, sources(), tty, tty, setupDone); err != nil {
+				return err
+			}
+			return printSavedWarnings(stderr, newSanitizer(), sources(), modelKey)
 		},
 	}
 }
@@ -359,12 +361,8 @@ func (s uiSettings) File() string {
 	return s.path
 }
 
-func (s uiSettings) Problem() error {
-	cfg, err := loadConfig(s.src.File)
-	if err != nil {
-		return err
-	}
-	return checkModelSettings(cfg)
+func (s uiSettings) Warnings(key string) (wrong, foreign string) {
+	return savedWarnings(s.src, key)
 }
 
 func (s uiSettings) Limit() (string, error) {
@@ -564,7 +562,7 @@ func (s uiSettings) withProvider(name string) (now, next configs.Config, err err
 	if err != nil || name == now.Provider {
 		return now, next, err
 	}
-	if err := cmp.Or(startableAfter(configs.ProviderNameKey, true, next)); err != nil {
+	if err := startableAfter(configs.ProviderNameKey, true, next); err != nil {
 		return now, next, fmt.Errorf("%w; nothing was written", err)
 	}
 	return now, next, nil

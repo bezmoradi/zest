@@ -57,6 +57,10 @@ type providerWiring struct {
 	installed func(ctx context.Context, cfg configs.Config) error
 }
 
+func (w providerWiring) onlyInstalled() bool {
+	return w.installed != nil && w.plan.Name == ""
+}
+
 func (w providerWiring) needsKey() bool {
 	return w.keyEnv != ""
 }

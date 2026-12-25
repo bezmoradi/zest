@@ -2600,3 +2600,293 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.output_config.effort": high }
+
+  - id: set-93-provider-kept-beside-a-model-of-another
+    name: "choosing the provider already in use in the terminal UI while model.id is a built-in model of another provider warns as zest config set does, and /model unset, which the warning's command stands for, ends it"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/set93-${run.id}/config.toml", "schema_version = 1\n\n[model]\nid = \"gpt-6.2-sol\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "set93-${run.id}", "160", "60", "set93-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["set93-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: provider
+        do: zest.run
+        with: { command: tmux, args: ["type", "set93-${run.id}", "/provider anthropic"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: provider-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "set93-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: warned
+        do: zest.run
+        with: { command: tmux-screen, args: ["set93-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*provider Anthropic is already in use[^\\n]*\\n.*!\\s+model\\.id\\s+is\\s+\"gpt\\-6\\.2\\-sol\",\\s+a\\s+model\\s+of\\s+OpenAI,\\s+but\\s+the\\s+provider\\s+is\\s+Anthropic;\\s+run\\s+zest\\s+config\\s+unset\\s+model\\.id\\s+to\\s+use\\s+Anthropic's\\s+default\\s+model\n.*" }
+      - id: unset
+        do: zest.run
+        with: { command: tmux, args: ["type", "set93-${run.id}", "/model unset"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: unset-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "set93-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: removed
+        do: zest.run
+        with: { command: tmux-screen, args: ["set93-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["model.id removed from the config file, so its default applies", "\nbusy=no\n"] }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: ["type", "set93-${run.id}", "/provider anthropic"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: again-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "set93-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: quiet
+        do: zest.run
+        with: { command: tmux-screen, args: ["set93-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*model\\.id removed from the config file.*provider Anthropic is already in use[^!]*" }
+      - id: file
+        do: files.read
+        with: { root: state, path: "keys/set93-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "name = \"anthropic\"" }
+          excludes: { $.text: "gpt-6.2-sol" }
+
+  - id: set-94-a-key-is-saved-beside-a-wrong-key
+    name: "with a key of the config file wrong since Zest started, a setting without a screen of its own that is saved or unset in the terminal UI brings the warning that names what is still wrong, once, and says that this session doesn't use the setting yet"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/set94-${run.id}/config.toml", "schema_version = 1\n\n[shell]\ntimeout_seconds = 100\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "set94-${run.id}", "160", "60", "set94-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["set94-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: break
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/set94-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = -1\n\n[shell]\ntimeout_seconds = 100\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: broken
+        do: files.read
+        with: { root: state, path: "keys/set94-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "max_turns = -1" }
+      - id: timeout
+        do: zest.run
+        with: { command: tmux, args: ["type", "set94-${run.id}", "/command-timeout 60"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: timeout-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "set94-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: warned
+        do: zest.run
+        with: { command: tmux-screen, args: ["set94-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*✓ shell\\.timeout_seconds = 60, saved in the config file\\s+!\\s+something\\s+else\\s+in\\s+the\\s+config\\s+file\\s+is\\s+still\\s+wrong,\\s+and\\s+Zest\\s+doesn't\\s+start\\s+until\\s+you\\s+correct\\s+it:\\s+\\s*[^✗!]*agent\\.max_turns\\s+must\\s+be\\s+a\\s+whole\\s+number\\s+of\\s+model\\s+replies\\s+from\\s+0\\s+\\(no\\s+limit\\)\\s+to\\s+10000,\\s+got\\s+\\-1\\s+this\\s+session\\s+doesn't\\s+use\\s+it:\\s+correct\\s+the\\s+rest\\s+of\\s+the\\s+config\\s+file,\\s+then\\s+/reload[^✗!]*" }
+      - id: written
+        do: files.read
+        with: { root: state, path: "keys/set94-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["max_turns = -1", "timeout_seconds = 60"] }
+      - id: unset
+        do: zest.run
+        with: { command: tmux, args: ["type", "set94-${run.id}", "/command-timeout unset"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: unset-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "set94-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: warned-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["set94-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*✓ shell\\.timeout_seconds removed from the config file, so its default applies\\s+!\\s+something\\s+else\\s+in\\s+the\\s+config\\s+file\\s+is\\s+still\\s+wrong,\\s+and\\s+Zest\\s+doesn't\\s+start\\s+until\\s+you\\s+correct\\s+it:\\s+\\s*[^✗!]*agent\\.max_turns\\s+must\\s+be\\s+a\\s+whole\\s+number\\s+of\\s+model\\s+replies\\s+from\\s+0\\s+\\(no\\s+limit\\)\\s+to\\s+10000,\\s+got\\s+\\-1\\s+this\\s+session\\s+doesn't\\s+use\\s+it:\\s+correct\\s+the\\s+rest\\s+of\\s+the\\s+config\\s+file,\\s+then\\s+/reload[^✗!]*" }
+      - id: removed
+        do: files.read
+        with: { root: state, path: "keys/set94-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "max_turns = -1" }
+          excludes: { $.text: "timeout_seconds" }
+
+  - id: set-95-a-key-and-a-rule-beside-a-model-that-does-not-fit
+    name: "with explore.model no longer a model of the provider since Zest started, a setting that this session can use at once is saved and used, and a new permission rule is saved, each with the warning that names explore.model, once, instead of an error that says nothing changed"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/set95-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "set95-${run.id}", "160", "60", "set95-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["set95-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: break
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/set95-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: broken
+        do: files.read
+        with: { root: state, path: "keys/set95-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "gpt-6.2-sol" }
+      - id: retries
+        do: zest.run
+        with: { command: tmux, args: ["type", "set95-${run.id}", "/retries 3"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: retries-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "set95-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: warned
+        do: zest.run
+        with: { command: tmux-screen, args: ["set95-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*✓ provider\\.anthropic\\.max_retries = 3, saved in the config file\\s+!\\s+something\\s+else\\s+in\\s+the\\s+config\\s+file\\s+is\\s+still\\s+wrong,\\s+and\\s+Zest\\s+doesn't\\s+start\\s+until\\s+you\\s+correct\\s+it:\\s+\\s*[^✗!]*explore\\.model\\s+\"gpt\\-6\\.2\\-sol\"\\s+isn't\\s+a\\s+model\\s+of\\s+the\\s+anthropic\\s+provider;[^✗!]*provider\\.anthropic\\.max_retries applies from the next request[^✗!]*" }
+      - id: permissions
+        do: zest.run
+        with: { command: tmux, args: ["type", "set95-${run.id}", "/permissions"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: permissions-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "set95-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: rules
+        do: zest.run
+        with: { command: tmux-screen, args: ["set95-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "› Add a rule\n" }
+      - id: add
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "set95-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: field
+        do: zest.run
+        with: { command: tmux-screen, args: ["set95-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "A command, such as npm test, or npm * for every npm command" }
+      - id: rule
+        do: zest.run
+        with: { command: tmux, args: ["type", "set95-${run.id}", "npm test"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: rule-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "set95-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: lists
+        do: zest.run
+        with: { command: tmux-screen, args: ["set95-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Add npm test to" }
+      - id: allow
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "set95-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: rule-warned
+        do: zest.run
+        with: { command: tmux-screen, args: ["set95-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*added npm test to permissions\\.allow\\s+!\\s+something\\s+else\\s+in\\s+the\\s+config\\s+file\\s+is\\s+still\\s+wrong,\\s+and\\s+Zest\\s+doesn't\\s+start\\s+until\\s+you\\s+correct\\s+it:\\s+\\s*[^✗!]*explore\\.model\\s+\"gpt\\-6\\.2\\-sol\"\\s+isn't\\s+a\\s+model\\s+of\\s+the\\s+anthropic\\s+provider;[^✗!]*this\\s+session\\s+doesn't\\s+use\\s+it:\\s+correct\\s+the\\s+rest\\s+of\\s+the\\s+config\\s+file,\\s+then\\s+/reload[^✗!]*" }
+      - id: rule-written
+        do: files.read
+        with: { root: state, path: "keys/set95-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["[\"npm\", \"test\"]", "max_retries = 3", "model = \"gpt-6.2-sol\""] }

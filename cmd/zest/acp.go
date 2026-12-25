@@ -63,7 +63,7 @@ func newACPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kil
 	flags.StringVar(&opts.effort, "effort", "", effortUsage())
 	flags.BoolVar(&opts.readOnly, "read-only", false, readOnlyUsage)
 	cmd.SetFlagErrorFunc(acpFlagError)
-	cmd.AddCommand(newSetupCommand(exitCode, load, sources))
+	cmd.AddCommand(newSetupCommand(stderr, exitCode, load, sources))
 	return cmd
 }
 
