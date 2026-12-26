@@ -78,10 +78,7 @@ func listSessions(ctx context.Context, stdout, stderr io.Writer, exitCode *int, 
 		return err
 	}
 	keys, home := hiddenKeys(ctx, cfg)(), homeFolder()
-	hide := func(text string) string { return agentdomain.HideKeys(text, keys) }
-	clean := func(text string) string {
-		return sanitizer.Sanitize(agentdomain.HideAsShown(text, hide, sanitizer.Sanitize))
-	}
+	clean := func(text string) string { return sanitizer.Sanitize(agentdomain.HideKeysInProse(text, keys)) }
 	for i, s := range summaries {
 		when := "-"
 		if !s.LastActivity.IsZero() {
