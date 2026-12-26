@@ -873,6 +873,7 @@ When a command commits files whose names suggest secrets, Zest [names them](auto
 
 Autopilot watches files, git and the commands above. These run without asking:
 
+- **overwriting a file outside the project,** by `cp`, `mv`, `truncate`, `>`, the `edit` tool or another writer, unless it is one of your settings or a file named above; [`/undo`](#undo) doesn't bring it back. Deleting there asks;
 - **a database, a web request or another cloud tool:** `psql`, `DROP TABLE`, a `curl` that changes something;
 - **credentials and sending files away:** `gh auth token`, `aws configure export-credentials`, `scp`, `rsync` to a host;
 - **a secret file read or written by a command,** such as `cat .env`;

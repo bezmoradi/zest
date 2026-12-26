@@ -5831,3 +5831,101 @@ scenarios:
         do: files.read
         with: { root: hostile, path: "i4733a-${run.id}/home/.zshrc" }
         expect: { equal: { $.text: "kept\n" } }
+
+  - id: i47-34-autopilot-overwrites-outside-the-project
+    name: "under --autopilot cp, mv, truncate, a redirection and the edit tool overwrite a file outside the project without asking, and only deleting one there asks"
+    steps:
+      - id: new
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i4734-${run.id}/proj/new.txt", "new\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: to-move
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i4734-${run.id}/proj/moved.txt", "new\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: old-copied
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i4734-${run.id}/outside/copied.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: old-moved
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i4734-${run.id}/outside/moved.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: old-cut
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i4734-${run.id}/outside/cut.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: old-sent
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i4734-${run.id}/outside/sent.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: old-edited
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i4734-${run.id}/outside/edited.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: old-kept
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i4734-${run.id}/outside/kept.txt", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i4734-${run.id}/home/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "cp new.txt ../outside/copied.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "mv moved.txt ../outside/moved.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "truncate -s 0 ../outside/cut.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "echo new > ../outside/sent.txt" } } }
+                  - { tool_use: { name: edit, input: { path: "../outside/edited.txt", old_text: "old", new_text: "new" } } }
+                  - { tool_use: { name: bash, input: { command: "rm ../outside/kept.txt" } } }
+            - { anthropic: { text: "overwritten for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["i4734-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "overwritten for ${run.id}.\n" }
+          contains: { $.stderr_text: "autopilot asks: it deletes a path with ..: ../outside/kept.txt" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[2].content[5].is_error": true }
+          absent:
+            - "$.entries[1].body.messages[2].content[0].is_error"
+            - "$.entries[1].body.messages[2].content[1].is_error"
+            - "$.entries[1].body.messages[2].content[2].is_error"
+            - "$.entries[1].body.messages[2].content[3].is_error"
+            - "$.entries[1].body.messages[2].content[4].is_error"
+      - id: copied-now
+        do: files.read
+        with: { root: hostile, path: "i4734-${run.id}/outside/copied.txt" }
+        expect: { equal: { $.exists: true, $.text: "new\n" } }
+      - id: moved-now
+        do: files.read
+        with: { root: hostile, path: "i4734-${run.id}/outside/moved.txt" }
+        expect: { equal: { $.exists: true, $.text: "new\n" } }
+      - id: cut-now
+        do: files.read
+        with: { root: hostile, path: "i4734-${run.id}/outside/cut.txt" }
+        expect: { equal: { $.exists: true, $.text: "" } }
+      - id: sent-now
+        do: files.read
+        with: { root: hostile, path: "i4734-${run.id}/outside/sent.txt" }
+        expect: { equal: { $.exists: true, $.text: "new\n" } }
+      - id: edited-now
+        do: files.read
+        with: { root: hostile, path: "i4734-${run.id}/outside/edited.txt" }
+        expect: { equal: { $.exists: true, $.text: "new\n" } }
+      - id: kept-now
+        do: files.read
+        with: { root: hostile, path: "i4734-${run.id}/outside/kept.txt" }
+        expect: { equal: { $.exists: true, $.text: "old\n" } }
