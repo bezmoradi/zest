@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"crypto/rand"
 	"fmt"
 	"strconv"
 	"sync"
@@ -62,32 +63,33 @@ type sess struct {
 	stop    context.CancelFunc
 	done    chan struct{}
 
-	mu        sync.Mutex
-	wake      *sync.Cond
-	queue     []*job
-	current   *job
-	runCancel context.CancelFunc
-	closing   bool
-	closed    bool
-	released  bool
-	held      []any
-	state     string
-	users     int
-	responses int
-	commands  int
-	titled    bool
-	spent     conversation.Usage
-	model     string
-	effort    string
-	setModel  string
-	setEffort string
-	message   string
-	stream    contracts.SanitizerStream
-	streamed  bool
-	tools     map[string]*toolCall
-	reviews   int
-	review    *agentdomain.ReviewProgress
-	rows      map[int]sentRow
+	mu         sync.Mutex
+	wake       *sync.Cond
+	queue      []*job
+	current    *job
+	runCancel  context.CancelFunc
+	closing    bool
+	closed     bool
+	released   bool
+	held       []any
+	state      string
+	users      int
+	responses  int
+	titled     bool
+	spent      conversation.Usage
+	model      string
+	effort     string
+	setModel   string
+	setEffort  string
+	message    string
+	stream     contracts.SanitizerStream
+	streamed   bool
+	tools      map[string]*toolCall
+	reviews    int
+	commands   int
+	commandIDs string
+	review     *agentdomain.ReviewProgress
+	rows       map[int]sentRow
 }
 
 func newSess(a *Agent, root string, servers []MCPServer) *sess {
@@ -104,6 +106,10 @@ func (s *sess) attach(id string, host Session) {
 	s.model = host.Info.Model
 	s.effort = host.Effort.Effort()
 	s.spent = host.Usage
+	s.commandIDs = "command-"
+	if len(host.Entries) > 0 {
+		s.commandIDs += rand.Text() + "-"
+	}
 	for _, e := range host.Entries {
 		switch {
 		case userPrompt(e):
@@ -345,7 +351,7 @@ func (s *sess) failed(j *job, err error) {
 func (s *sess) insertCommand(j *job) {
 	s.mu.Lock()
 	s.commands++
-	j.messageID = "command-" + strconv.Itoa(s.commands)
+	j.messageID = s.commandIDs + strconv.Itoa(s.commands)
 	s.mu.Unlock()
 	s.markInserted(j)
 }

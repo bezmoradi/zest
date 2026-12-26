@@ -935,7 +935,7 @@ scenarios:
           equal: { $.exit_code: 0 }
 
   - id: agt-10-acp-message-ids
-    name: "over ACP every message has an ID of its own: an agent's answer between two model answers, after an agent that couldn't start, takes neither's, a replay after session/resume gives each message the ID it had, and the next answer after it takes a new one"
+    name: "over ACP every message has an ID of its own: an agent's answer between two model answers, after an agent that couldn't start, takes neither's, a replay after session/resume gives each message the ID it had, and the next answer after it takes a new one, as a command does"
     steps:
       - id: agent-file
         do: zest.run
@@ -995,6 +995,7 @@ scenarios:
               {"wait": {"method": "session/update", "params.update.sessionUpdate": "agent_message_chunk"}, "as": "first"},
               {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "first", "as": "idle1"},
               {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/agent short-lived look"}]}}},
+              {"wait": {"id": 4}, "save": {"command": "result.messageId"}},
               {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "idle1", "as": "idle2"},
               {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/agent log-check look"}]}}},
               {"wait": {"method": "session/update", "params.update.sessionUpdate": "agent_message"}, "after": "idle2", "as": "agent"},
@@ -1022,7 +1023,7 @@ scenarios:
           any:
             $.stdout_json.messages: { params.update.sessionUpdate: notice, params.update.severity: error }
           absent: [$.stdout_json.error]
-        save: { sid: $.stdout_json.vars.sid }
+        save: { sid: $.stdout_json.vars.sid, command: $.stdout_json.vars.command }
       - id: second-script
         do: zest.run
         with:
@@ -1041,7 +1042,9 @@ scenarios:
               {"wait": {"id": 2}, "as": "resumed"},
               {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "${sid}", "prompt": [{"type": "text", "text": "Three agt10 ${run.id}"}]}}},
               {"wait": {"method": "session/update", "params.update.sessionUpdate": "agent_message_chunk"}, "after": "resumed", "as": "third"},
-              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "third"}
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "after": "third"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "${sid}", "prompt": [{"type": "text", "text": "/agent"}]}}},
+              {"wait": {"id": 4}, "as": "command"}
               ]}
         expect: { equal: { $.exit_code: 0 } }
       - id: second-written
@@ -1062,6 +1065,7 @@ scenarios:
             $.stdout_json.got.second.params.update.messageId: agent-4
             "$.stdout_json.got.second.params.update.content[0].text": "Second agt10 ${run.id}."
             $.stdout_json.got.third.params.update.messageId: agent-5
+          differs: { $.stdout_json.got.command.result.messageId: "${command}" }
           absent: [$.stdout_json.error]
       - id: requests
         do: anthropic.received
