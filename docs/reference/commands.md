@@ -633,10 +633,11 @@ The journal records each call on its own, with source `user` and detail `allow t
 
 #### At a `--print` prompt
 
-With `--print` and a terminal, the prompt is a line: `Allow? [y]es once / [n]o or Enter`, where **Enter alone means no**. It offers the same extra choices as the UI, for the same calls:
+With `--print` and a terminal, the prompt is a line, such as `Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:`, where **Enter alone means no**. `s`, `a` and `b` are offered for the same calls as in the UI:
 
-- `[a]lways allow`, which shows the entry and asks `Add it to the allowlist and run? [y]es / [p]refix entry / [n]o or Enter, go back`;
-- `[s]`, which allows the command for the session;
+- `y` runs this call and nothing else: the next one asks again.
+- `s` runs the command, and the exact same command runs without asking until this `zest --print` ends, which the UI calls [allowing it for the session](#allowing-a-command-for-this-session). A later run with `--continue` asks again.
+- `a` puts the command on your allowlist, for every later run too. It first shows the entry and asks `Add it to the allowlist and run? [y]es / [p]refix entry / [n]o or Enter, go back`.
 - `b`, which lists every call in full and asks `Allow all N? [y]es, these N once / [n]o to all N, or Enter / [o]ne at a time`.
 
 Text of more than one line shows its line count, such as `command (302 lines):`, and 3 or more blank lines show as one `[N blank lines]` line. When the request takes more rows than the window has, a line above the question asks you to scroll up and read all of it.

@@ -9,6 +9,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 - A session in which OpenAI reported a web search without its query opens again; before, Zest couldn't read its journal.
 - The line a read-only start shows with `--print` and in an editor is short, such as `read-only mode is on (--read-only): no commands, no file changes`, and nothing is said about autopilot while read-only mode is on, in the session too ([commands.md](docs/reference/commands.md#read-only-mode)).
 - With `--print`, an edit shows its path from the folder Zest runs in, and what it did: `created · 12 lines` or `edited · 3 lines added, 1 removed` instead of `completed`. A file outside the folder keeps its full path.
+- The question at a `--print` approval fits an 80-column window: `Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:`. What `s` allows is the same as before: the exact same command, until the run ends.
+- **Breaking:** At a `--print` approval, the word to type instead of the letter `s` is `same`, not `session`.
 
 ## 0.6.0 (2026-12-26)
 

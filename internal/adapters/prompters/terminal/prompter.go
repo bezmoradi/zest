@@ -76,7 +76,7 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 	case req.Offer.AlwaysAllow && req.Action.AllowsWholeTool():
 		question, retry = "Allow? [y]es once / [a]lways allow this tool / [n]o or Enter: ", "Please answer y, a or n.\n"
 	case req.Offer.AllowSession:
-		question, retry = "Allow? [y]es once / [a]lways allow / [s] run it and don't ask again for this exact command this session / [n]o or Enter: ", "Please answer y, a, s or n.\n"
+		question, retry = "Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter: ", "Please answer y, s, a or n.\n"
 	}
 	if len(req.Batch) > 0 {
 		retry = strings.TrimSuffix(retry, ".\n") + ", or b to see all " + strconv.Itoa(len(req.Batch)+1) + ".\n"
@@ -105,7 +105,7 @@ func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domai
 				}
 				continue
 			}
-		case "s", "session":
+		case "s", "same":
 			if req.Offer.AllowSession {
 				return domain.Answer{Choice: domain.ChoiceAllowSession}, nil
 			}
@@ -170,6 +170,9 @@ func (p *Prompter) Report(_ context.Context, effect domain.Effect) error {
 		reason = p.sanitizer.Sanitize(effect.Err.Error())
 	}
 	text := effect.Describe(p.line(effect.Path), reason)
+	if effect.Kind == domain.EffectSessionGranted {
+		text = "allowed " + p.exact(effect.Entry.Typed()) + " for the rest of this run"
+	}
 	if text == "" {
 		return nil
 	}

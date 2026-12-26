@@ -1094,7 +1094,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*Please answer y, a, s or n\.\r?\n.*Allow\? \[y\]es once.*' }
+          matches: { $.stdout_text: '(?s).*Please answer y, s, a or n\.\r?\n.*Allow\? \[y\]es once.*' }
       - id: nothing-ran
         do: files.read
         with: { root: project, path: "prt41-${run.id}" }
@@ -1498,6 +1498,68 @@ scenarios:
         do: anthropic.received
         with: {"after": "${mark}", "where": {"$.route": "messages"}}
         expect: {"equal": {"$.count": 7, "$.unmatched": 0}}
+
+  - id: prt-52-approval-question-fits-the-window
+    name: "at the --print prompt the question with all its choices fits a window of 80 columns; s lets the same command run without asking for the rest of the run, says so, and a later --continue asks for it again"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch p52-${run.id}-marker"}}}}
+            - {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch p52-${run.id}-marker"}}}}
+            - {"anthropic": {"text": "Ran twice ${run.id}."}}
+            - {"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch p52-${run.id}-marker"}}}}
+            - {"anthropic": {"text": "Asked again ${run.id}."}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: start
+        do: zest.start
+        as: tty
+        with: {"command": "tty-short", "args": ["Touch it twice ${run.id}"], "env": {"ZEST_HOME": "${state}/p52-${run.id}"}}
+        expect: {"equal": {"$.started": true}}
+      - id: asked
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect: {"contains": {"$.stdout_text": ["touch p52-${run.id}-marker", "Allow? [y]es once / [s]ame command for this run / [a]lways / [n]o or Enter:"]}, "matches": {"$.stdout_text": "(?s).*\\nAllow\\?[^\\r\\n]{1,73}$"}}
+      - id: same
+        do: zest.stdin
+        on: tty
+        with: {"text": "s\n"}
+        expect: {"equal": {"$.bytes": 2}}
+      - id: exited
+        do: zest.output
+        on: tty
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exited": true, "$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*allowed\\s+touch\\s+p52-${run.id}-marker\\s+for\\s+the\\s+rest\\s+of\\s+this\\s+run\\r\\n.*"}, "contains": {"$.stdout_text": ["Ran twice ${run.id}.", "ran without asking: 1 command (session grant)"]}}
+      - id: continued
+        do: zest.run
+        with: {"command": "print-home", "args": ["--continue", "Again ${run.id}"], "env": {"ZEST_HOME": "${state}/p52-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 3, "$.stdout_text": "Asked again ${run.id}.\n"}, "contains": {"$.stderr_text": "▶ touch p52-${run.id}-marker\n  denied (no-approval-channel)"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 5, "$.unmatched": 0}}
+      - id: made
+        do: files.read
+        with: {"root": "project", "path": "p52-${run.id}-marker"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: remove
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/p52-${run.id}-marker", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: removed
+        do: files.read
+        with: {"root": "project", "path": "p52-${run.id}-marker"}
+        expect: {"equal": {"$.exists": false}}
 
 tables:
   - id: prt-04-piped-input-refused
