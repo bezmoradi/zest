@@ -419,7 +419,7 @@ Settings · type to filter · ↑↓ to move · Enter to change · Esc to close
     Retries                   2                          How often Zest sends a failed request again
 ```
 
-- Up and Down move from setting to setting, past the headings, and scroll a list longer than the window. An empty line stands above each heading but the first, unless the window is short. Left and Right do nothing here.
+- Up and Down move from setting to setting, past the headings, and scroll a list longer than the window, with a line such as `↑ 3 more · ↓ 25 more` under it that counts the settings out of sight. An empty line stands above each heading but the first, unless the window is short. Left and Right do nothing here.
 - Typing filters the list: a setting stays when its name or its key holds what you typed, digits and spaces included, and a heading without settings goes. Backspace takes back a character, Ctrl+U all of them, and so does Esc, which closes the list only when there is no filter.
 - Each row shows the setting's name, its value and what it does. A window under 115 columns has no room for all three, so there what the selected setting does stands under the list. So does a value the selected row had to cut, whole. A very small window leaves this out before it leaves out rows.
 - Only the provider in use shows its settings, such as Effort and Retries.

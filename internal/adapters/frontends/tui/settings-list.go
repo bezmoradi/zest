@@ -235,9 +235,12 @@ func (m *model) settingsLines() []string {
 	default:
 		about = nil
 	}
-	shown, top := newRowList(len(rows), m.settingDraw(rows, at, room)).steady(at, p.top, room)
+	list := newRowList(len(rows), m.settingDraw(rows, at, room))
+	shown, hidden, top := list.marked(at, p.top, room)
 	p.top = top
-	lines := append(head, shown...)
+	marks := hidden.lines(th, m.width)
+	lines := append(head, list.settled(shown, room-len(marks))...)
+	lines = append(lines, marks...)
 	if roomy {
 		lines = append(lines, "")
 	}

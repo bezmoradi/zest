@@ -1433,7 +1433,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n" }
+          contains: { $.stdout_text: "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    ↓ 3 more\n" }
       - id: keep-provider
         do: zest.run
         with: { command: tmux, args: ["keys", "w16-${run.id}", "Enter"] }
