@@ -6,6 +6,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 - Under `--isolate`, stopping a background command says that Zest stopped it. Before, it could say that the command `had already ended: exit code 137`, when its container was gone before the stop was noted.
 - Autopilot asks before `zip`, `gpg -o` and `shuf -o` write to your settings, such as `zip ~/.zshenv a.txt`, or to a git hook, as it does for `sort -o`. Before, they ran. `p` at the always-allow step no longer offers `gpg *` or `shuf *`, which would let either write any file.
+- Autopilot asks before `tar --remove-files` and `zip -m` delete files it would ask about under `rm`, such as those outside the project. Before, they ran.
 
 ## 0.6.0 (2026-12-26)
 

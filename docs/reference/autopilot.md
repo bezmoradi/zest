@@ -6,7 +6,7 @@ To run a command without asking although it is on the list, put it on [the allow
 
 ## Deleting outside the project
 
-These count as deleting: `rm`, `rmdir`, `unlink`, `shred -u`, a `find` with `-delete` or one whose `-exec` or `-execdir` runs any of these, the source of `mv`, the sources of `rsync --remove-source-files` and the destination of `rsync --delete`. For a `mv`, the prompt says that it moves the path: `autopilot asks: it moves a path Zest can't read: "$f"`.
+These count as deleting: `rm`, `rmdir`, `unlink`, `shred -u`, a `find` with `-delete` or one whose `-exec` or `-execdir` runs any of these, the source of `mv`, the sources of `rsync --remove-source-files`, the files that `tar --remove-files` and `zip -m` pack, and the destination of `rsync --delete`. For a `mv`, the prompt says that it moves the path: `autopilot asks: it moves a path Zest can't read: "$f"`.
 
 | Asks | Runs |
 |---|---|

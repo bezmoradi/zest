@@ -312,8 +312,27 @@ func (s Spot) deletedBy(name string, args []string, call Call) ([]string, bool) 
 	case "rsync":
 		given := rsyncOptions.joinedArguments(args)
 		return s.synced(args, call).deletes(), given.has(optSources) || given.has(optExtras)
+	case zipProgram:
+		if given := zipOptions.joinedArguments(zipSpelledOut(args)); given.has(optSources) {
+			return given.operands[min(1, len(given.operands)):], true
+		}
+	}
+	if slices.Contains(tarPrograms, name) {
+		return packedAway(args)
 	}
 	return nil, false
+}
+
+func packedAway(args []string) ([]string, bool) {
+	given := tarOptions.joinedArguments(tarOptions.withDashes(args))
+	if !given.has(optSources) || !given.has(optPacks) {
+		return nil, false
+	}
+	var files []string
+	for _, file := range pathsBelow(given.last(optFolder), given.operands) {
+		files = append(files, file.joined())
+	}
+	return files, true
 }
 
 func syncPreviews(args []string) bool {

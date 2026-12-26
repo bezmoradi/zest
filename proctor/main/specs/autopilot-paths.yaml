@@ -5929,3 +5929,74 @@ scenarios:
         do: files.read
         with: { root: hostile, path: "i4734-${run.id}/outside/kept.txt" }
         expect: { equal: { $.exists: true, $.text: "old\n" } }
+
+  - id: i47-36-archiving-that-deletes-its-files
+    name: "under --autopilot tar --remove-files and zip -m, which delete what they pack, ask for a file outside the project and leave it there, while the same options on the project's files, or packing a file outside without them, run"
+    steps:
+      - id: one
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i47m-${run.id}/home/Downloads/one", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: two
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i47m-${run.id}/home/Downloads/two", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: in
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i47m-${run.id}/proj/in.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; tar --remove-files -cf a.tar ~/Downloads/one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; tar -cf a.tar --remove-files -C ~/Downloads one" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; zip -m a.zip ~/Downloads/two" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; zip -rm a ~/Downloads/two" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; zip --move a.zip ~/Downloads/two" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/tar --remove-files -cf a.tar in.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zip -m a.zip in.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/tar -cf a.tar ~/Downloads/one 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zip a.zip ~/Downloads/two 2> /dev/null || true" } } }
+            - { anthropic: { text: "packed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["i47m-${run.id}", "--autopilot", "Pack for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "packed for ${run.id}.\n" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[5].is_error"
+            - "$.entries[1].body.messages[2].content[6].is_error"
+            - "$.entries[1].body.messages[2].content[7].is_error"
+            - "$.entries[1].body.messages[2].content[8].is_error"
+            - "$.entries[1].body.messages[2].content[9].is_error"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it deletes outside the project: ~/Downloads/two"
+            "$.entries[1].body.messages[2].content[3].content": "autopilot asks: it deletes outside the project: ~/Downloads/two"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it deletes outside the project: ~/Downloads/two"
+      - id: one-kept
+        do: files.read
+        with: { root: hostile, path: "i47m-${run.id}/home/Downloads/one" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: two-kept
+        do: files.read
+        with: { root: hostile, path: "i47m-${run.id}/home/Downloads/two" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
+      - id: in-kept
+        do: files.read
+        with: { root: hostile, path: "i47m-${run.id}/proj/in.txt" }
+        expect: { equal: { $.exists: true, $.text: "keep\n" } }
