@@ -250,3 +250,91 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         with: { command: tmux-screen, args: ["pan06-${run.id}"] }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["    Anthropic\n    Google Gemini\n"] }, excludes: { $.stdout_text: [" more\n"] } }
+
+  - id: pan-08-a-refused-prompt-hides-one-row
+    name: "in a low window, the line that says why a saved prompt can't be used takes the place of one row of the /prompts list, not of two"
+    steps:
+      - id: prompt-1
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p1.md", " "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-2
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p2.md", "Text 2"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-3
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p3.md", "Text 3"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-4
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p4.md", "Text 4"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-5
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p5.md", "Text 5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-6
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p6.md", "Text 6"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-7
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p7.md", "Text 7"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-8
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p8.md", "Text 8"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-9
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p9.md", "Text 9"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompts-written
+        do: files.read
+        with: { root: state, path: "keys/pan08-${run.id}/prompts/p9.md" }
+        expect: { equal: { $.text: "Text 9" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "pan08-${run.id}", "100", "12", "pan08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: prompts-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan08-${run.id}", "/prompts"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompts-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /prompts\n"] } }
+      - id: prompts-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan08-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› p1 "] }, matches: { $.stdout_text: "(?s).*\\n  p6 [^\\n]*\\n  ↓ 6 more\\n.*" } }
+      - id: refused
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan08-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-row-less
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✗ p1 can't be used"] }, matches: { $.stdout_text: "(?s).*\\n  p5 [^\\n]*\\n  ↓ 7 more\\n.*" } }
