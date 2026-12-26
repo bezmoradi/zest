@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
@@ -119,6 +121,9 @@ func (r SettingsReader) checkKeys(table map[string]any) error {
 			if strings.EqualFold(known, k) {
 				return fmt.Errorf("unknown key %q in [provider.%s]; keys are case-sensitive: did you mean %q?", k, r.Provider, known)
 			}
+		}
+		if near, ok := conversation.Closest(k, settings); ok {
+			return fmt.Errorf("unknown key %q in [provider.%s]; did you mean %q?", k, r.Provider, near)
 		}
 		return fmt.Errorf("unknown key %q in [provider.%s]; it takes %s and %s", k, r.Provider, strings.Join(settings[:last], ", "), settings[last])
 	}

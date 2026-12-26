@@ -76,6 +76,13 @@ func sendsRequests(cmd *cobra.Command) bool {
 	return slices.Contains([]string{"zest", "zest acp", "zest config check", "zest key login", "zest key logout", "zest mcp list", "zest mcp login", "zest update"}, cmd.CommandPath())
 }
 
+func onlyShows(cmd *cobra.Command) bool {
+	if version := cmd.Flags().Lookup("version"); version != nil && version.Value.String() == "true" {
+		return true
+	}
+	return slices.Contains([]string{"zest config check", "zest config get", "zest config path", "zest config show", "zest extension list", "zest key status", "zest mcp list", "zest permissions list", "zest sessions list", "zest version"}, cmd.CommandPath())
+}
+
 func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kills *killSwitch) *cobra.Command {
 	var opts options
 	root := &cobra.Command{
@@ -133,6 +140,10 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 						*exitCode = agentdomain.ExitUsage
 						return err
 					}
+					if err = flagInPrompt(cmd, args); err != nil {
+						*exitCode = agentdomain.ExitUsage
+						return err
+					}
 					if prompt, err = readPrompt(args, stdin); err != nil {
 						*exitCode = agentdomain.ExitUsage
 						return err
@@ -142,6 +153,10 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 				defer check.finish()
 				code, err := runInteractive(cmd.Context(), opts, prompt, check.notices(), stdin, stdout, stderr, kills)
 				*exitCode = code
+				return err
+			}
+			if err := flagInPrompt(cmd, args); err != nil {
+				*exitCode = agentdomain.ExitUsage
 				return err
 			}
 			prompt, err := readPrintPrompt(args, stdin, stderr)
@@ -180,7 +195,7 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	sources := func() configs.Sources { return configSources(opts.config) }
 	root.AddCommand(newKeyCommand(stdout, stderr, exitCode, load, sources))
 	root.AddCommand(newConfigCommand(stdout, stderr, exitCode, load, locate, sources))
-	root.AddCommand(newPermissionsCommand(stdout, stderr, exitCode, sources))
+	root.AddCommand(newPermissionsCommand(stdout, stderr, exitCode, kills, load, sources))
 	root.AddCommand(newMCPCommand(stdin, stdout, stderr, exitCode, kills, load))
 	root.AddCommand(newExtensionCommand(stdin, stdout, exitCode, load, sources))
 	root.AddCommand(newACPCommand(stdin, stdout, stderr, exitCode, kills, load, sources))
@@ -216,6 +231,19 @@ func mistypedCommand(root *cobra.Command, args []string) error {
 		}
 	}
 	return usageError{fmt.Sprintf("unknown command %q; did you mean %q?", args[0], near)}
+}
+
+func flagInPrompt(root *cobra.Command, args []string) error {
+	if meansIt := root.ArgsLenAtDash() >= 0; meansIt {
+		return nil
+	}
+	for _, word := range args {
+		name, _, _ := strings.Cut(word, "=")
+		if long, ok := strings.CutPrefix(name, "--"); ok && root.Flags().Lookup(long) != nil {
+			return usageError{name + " comes after the prompt, so it would be sent as text: put it before the prompt, or put -- before a prompt that means it"}
+		}
+	}
+	return nil
 }
 
 func unknownFlag(cmd *cobra.Command, unknown *pflag.NotExistError) error {

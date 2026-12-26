@@ -202,7 +202,7 @@ tables:
     columns: [case, key, module, sum, use, stderr]
     rows:
       - [ext-08-check-exit1, exit1, exit1, pin, "output_filter = { tools = [\"bash\"] }", "(?s).*zest: extension broken can't start: it didn't answer describe: it exited with code 1; it printed: describer exits 1 on purpose\n"]
-      - [ext-08-check-changed, changed, filter, "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "(?s).*zest: extension broken: /[^ ]*/wasm/filter\\.wasm changed since it was pinned \\(pinned 0{64}, now [0-9a-f]{64}, .*"]
+      - [ext-08-check-changed, changed, filter, "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "(?s).*zest: extension broken: /[^ ]*/wasm/filter\\.wasm changed since it was pinned; if you rebuilt it, run zest extension pin broken\\. .*"]
       - [ext-08-check-undeclared, undeclared, filter, pin, "edit_check = {}", "(?s).*zest: extension broken: is set up for edit_check, which it doesn't declare; it declares output_filter\\. To start without it, run zest extension off broken, or start once with --clean\n"]
   - id: ext-10
     name: Each wrong [[extensions]] entry refuses the start with one message, before anything is sent
@@ -274,7 +274,7 @@ tables:
         save: { mark: $.last_seq }
       - id: add
         do: zest.run
-        with: { command: wx, args: ["ext-134-${row.key}-${run.id}", add, "wasm:${row.module}", --filter, bash, --grant, "${row.first}", --grant, "${row.second}"] }
+        with: { command: wx, args: ["ext-134-${row.key}-${run.id}", add, "wasm:${row.module}", --output-filter, bash, --grant, "${row.first}", --grant, "${row.second}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension ${row.module}: grants ${row.first} and ${row.second}, which overlap: declare one (files.write also reads)\n" }
       - id: nothing-written
@@ -334,7 +334,7 @@ tables:
     steps:
       - id: add
         do: zest.run
-        with: { command: wx, args: ["ext-144-${run.id}", add, "wasm:door-esc", --filter, bash] }
+        with: { command: wx, args: ["ext-144-${run.id}", add, "wasm:door-esc", --output-filter, bash] }
         expect:
           equal:
             $.exit_code: 2
@@ -382,7 +382,7 @@ scenarios:
     steps:
       - id: add
         do: zest.run
-        with: { command: wx, args: ["ext-07-${run.id}", add, "wasm:envelope-noise", --filter, bash] }
+        with: { command: wx, args: ["ext-07-${run.id}", add, "wasm:envelope-noise", --output-filter, bash] }
         expect:
           equal: { $.exit_code: 2 }
           contains: { $.stderr_text: ["zest: extension envelope-noise: answered describe with malformed JSON", "unknown object member name \"_1a2b3c4d\""] }
@@ -391,7 +391,7 @@ scenarios:
         with: { root: state, path: "wx/ext-07-${run.id}/config.toml" }
         expect: { equal: { $.exists: false } }
   - id: ext-09
-    name: At start, a module whose hash differs from its pin is refused with both hashes, its modification time and what to do, and a FIFO path is refused at once
+    name: At start, a module whose hash differs from its pin is refused with what to do, and a FIFO path is refused at once
     steps:
       - id: mark
         do: anthropic.received
@@ -407,7 +407,7 @@ scenarios:
         with: { command: wx-print, args: ["ext-09-${run.id}", project, "Say hello for ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          matches: { $.stderr_text: '(?s).*zest: extension changed: /[^ ]*/wasm/filter\.wasm changed since it was pinned \(pinned 0{64}, now [0-9a-f]{64}, modified [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}\)\. If you rebuilt it, run zest extension pin changed; if you didn.t, something else changed it\. To start without it, run zest extension off changed, or start once with --clean\n' }
+          matches: { $.stderr_text: '(?s).*zest: extension changed: /[^ ]*/wasm/filter\.wasm changed since it was pinned; if you rebuilt it, run zest extension pin changed\. To start without it, run zest extension off changed, or start once with --clean\n' }
       - id: fifo
         do: zest.run
         with: { command: fixture, args: [fifo, "project/ext-09-${run.id}.wasm", "-"] }
@@ -490,7 +490,7 @@ scenarios:
     steps:
       - id: first
         do: zest.run
-        with: { command: wx, args: ["ext-13-${run.id}", add, "wasm:probe", --filter, bash] }
+        with: { command: wx, args: ["ext-13-${run.id}", add, "wasm:probe", --output-filter, bash] }
         expect:
           equal: { $.exit_code: 2 }
           contains: { $.stderr_text: "zest: extension probe: answered describe with an error: args=[\"zest-extension\"] env=[] files=true listen=" }
@@ -498,7 +498,7 @@ scenarios:
         save: { random: { from: $.stderr_text, capture: 'random=([0-9a-f]{16})' } }
       - id: second
         do: zest.run
-        with: { command: wx, args: ["ext-13-${run.id}", add, "wasm:probe", --filter, bash] }
+        with: { command: wx, args: ["ext-13-${run.id}", add, "wasm:probe", --output-filter, bash] }
         expect:
           equal: { $.exit_code: 2 }
           contains: { $.stderr_text: " random=${random} err=<nil>\n" }
@@ -511,7 +511,7 @@ scenarios:
     steps:
       - id: add
         do: zest.run
-        with: { command: wx, args: ["ext-14-${run.id}", add, "wasm:filter", --filter, bash] }
+        with: { command: wx, args: ["ext-14-${run.id}", add, "wasm:filter", --output-filter, bash] }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
           contains: { $.stdout_text: "Added extension filter to " }
@@ -533,7 +533,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: add-400
         do: zest.run
-        with: { command: wx, args: ["ext-17-${run.id}", add, "wasm:alloc400", --filter, bash] }
+        with: { command: wx, args: ["ext-17-${run.id}", add, "wasm:alloc400", --output-filter, bash] }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
           contains: { $.stdout_text: "Added extension alloc400 to " }
@@ -581,7 +581,7 @@ scenarios:
     steps:
       - id: add
         do: zest.run
-        with: { command: wx, args: ["ext-82-${run.id}", add, "../wasm/filter.wasm", --filter, bash] }
+        with: { command: wx, args: ["ext-82-${run.id}", add, "../wasm/filter.wasm", --output-filter, bash] }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
           contains: { $.stdout_text: ["Added extension filter to ", "/run/wasm/filter.wasm\n", "This applies from the next session.\n"] }
@@ -613,7 +613,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: add
         do: zest.run
-        with: { command: wx, args: ["ext-83-${run.id}", add, "run:project/ext-83-${run.id}/mine.wasm", --copy, --filter, bash] }
+        with: { command: wx, args: ["ext-83-${run.id}", add, "run:project/ext-83-${run.id}/mine.wasm", --copy, --output-filter, bash] }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
           contains: { $.stdout_text: ["Added extension mine to ", "/wx/ext-83-${run.id}/extensions/mine.wasm (Zest's copy of ", "/ext-83-${run.id}/mine.wasm)\n"] }
@@ -660,13 +660,13 @@ scenarios:
         expect: { equal: { $.exists: true } }
       - id: add-taken
         do: zest.run
-        with: { command: wx, args: ["ext-84-${run.id}", add, "wasm:filter", --copy, --filter, bash] }
+        with: { command: wx, args: ["ext-84-${run.id}", add, "wasm:filter", --copy, --output-filter, bash] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: "/wx/ext-84-${run.id}/extensions/filter.wasm already exists; remove it, or pick another --name\n" }
       - id: add-broken
         do: zest.run
-        with: { command: wx, args: ["ext-84b-${run.id}", add, "wasm:no-marker", --copy, --filter, bash] }
+        with: { command: wx, args: ["ext-84b-${run.id}", add, "wasm:no-marker", --copy, --output-filter, bash] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: "zest: extension no-marker: isn't a Zest extension" }
@@ -683,7 +683,7 @@ scenarios:
     steps:
       - id: add
         do: zest.run
-        with: { command: wx, args: ["ext-85-${run.id}", add, "wasm:exec", --name, t, --copy, --filter, bash, --grant, exec] }
+        with: { command: wx, args: ["ext-85-${run.id}", add, "wasm:exec", --name, t, --copy, --output-filter, bash, --grant, exec] }
         expect: { equal: { $.exit_code: 0, $.stderr_text: "" } }
         save: { old: { from: $.stdout_text, capture: 'sha256     ([0-9a-f]{64})' } }
       - id: pin
@@ -726,7 +726,7 @@ scenarios:
           excludes: { $.stdout_text: "changed since pinned" }
       - id: source-kept
         do: zest.run
-        with: { command: wx, args: ["ext-85s-${run.id}", add, "wasm:exec-state", --filter, bash, --grant, exec, --grant, state] }
+        with: { command: wx, args: ["ext-85s-${run.id}", add, "wasm:exec-state", --output-filter, bash, --grant, exec, --grant, state] }
         expect: { equal: { $.exit_code: 0 } }
       - id: source-config
         do: files.read
@@ -737,7 +737,7 @@ scenarios:
     steps:
       - id: add
         do: zest.run
-        with: { command: wx, args: ["ext-86-${run.id}", add, "wasm:filter", --filter, bash] }
+        with: { command: wx, args: ["ext-86-${run.id}", add, "wasm:filter", --output-filter, bash] }
         expect: { equal: { $.exit_code: 0 } }
       - id: pin
         do: zest.run
@@ -760,11 +760,11 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: add-copy
         do: zest.run
-        with: { command: wx, args: ["ext-87-${run.id}", add, "run:project/ext-87-${run.id}/mine.wasm", --name, copied, --copy, --filter, bash] }
+        with: { command: wx, args: ["ext-87-${run.id}", add, "run:project/ext-87-${run.id}/mine.wasm", --name, copied, --copy, --output-filter, bash] }
         expect: { equal: { $.exit_code: 0 } }
       - id: add-own
         do: zest.run
-        with: { command: wx, args: ["ext-87-${run.id}", add, "run:project/ext-87-${run.id}/mine.wasm", --name, own, --filter, bash] }
+        with: { command: wx, args: ["ext-87-${run.id}", add, "run:project/ext-87-${run.id}/mine.wasm", --name, own, --output-filter, bash] }
         expect: { equal: { $.exit_code: 0 } }
       - id: remove-copy
         do: zest.run
@@ -788,7 +788,7 @@ scenarios:
         expect: { equal: { $.text: "schema_version = 1\n" } }
       - id: own-kept
         do: zest.run
-        with: { command: wx, args: ["ext-87b-${run.id}", add, "run:project/ext-87-${run.id}/mine.wasm", --filter, bash] }
+        with: { command: wx, args: ["ext-87b-${run.id}", add, "run:project/ext-87-${run.id}/mine.wasm", --output-filter, bash] }
         expect: { equal: { $.exit_code: 0 } }
       - id: own-config
         do: files.read
@@ -799,7 +799,7 @@ scenarios:
     steps:
       - id: first
         do: zest.run
-        with: { command: wx, args: ["ext-89-${run.id}", add, "wasm:filter", --name, t, --copy, --filter, bash] }
+        with: { command: wx, args: ["ext-89-${run.id}", add, "wasm:filter", --name, t, --copy, --output-filter, bash] }
         expect: { equal: { $.exit_code: 0 } }
         save: { pin: { from: $.stdout_text, capture: 'sha256     ([0-9a-f]{64})' } }
       - id: lock-folder
@@ -808,7 +808,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: add
         do: zest.run
-        with: { command: wx, args: ["ext-89-${run.id}", add, "wasm:exec", --name, u, --copy, --filter, bash, --grant, exec] }
+        with: { command: wx, args: ["ext-89-${run.id}", add, "wasm:exec", --name, u, --copy, --output-filter, bash, --grant, exec] }
         expect:
           equal: { $.exit_code: 1, $.stdout_text: "" }
           contains: { $.stderr_text: "permission denied" }
@@ -1152,7 +1152,7 @@ scenarios:
       - id: add-no
         do: zest.start
         as: no
-        with: { command: wx-tty, args: ["ext-90-${run.id}", add, "wasm:words", --filter, bash] }
+        with: { command: wx-tty, args: ["ext-90-${run.id}", add, "wasm:words", --output-filter, bash] }
         expect: { equal: { $.started: true } }
       - id: prompt-no
         do: zest.output
@@ -1181,7 +1181,7 @@ scenarios:
       - id: add-yes
         do: zest.start
         as: yes
-        with: { command: wx-tty, args: ["ext-90-${run.id}", add, "wasm:words", --filter, bash] }
+        with: { command: wx-tty, args: ["ext-90-${run.id}", add, "wasm:words", --output-filter, bash] }
         expect: { equal: { $.started: true } }
       - id: prompt-yes
         do: zest.output
@@ -1230,22 +1230,22 @@ scenarios:
     steps:
       - id: missing
         do: zest.run
-        with: { command: wx, args: ["ext-91-${run.id}", add, "wasm:exec-state", --filter, bash, --grant, exec] }
+        with: { command: wx, args: ["ext-91-${run.id}", add, "wasm:exec-state", --output-filter, bash, --grant, exec] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the module asks for the door state; without a terminal, confirm it with --grant 'state'; doors not confirmed; nothing was written\n" }
       - id: all-missing
         do: zest.run
-        with: { command: wx, args: ["ext-91-${run.id}", add, "wasm:exec-state", --filter, bash] }
+        with: { command: wx, args: ["ext-91-${run.id}", add, "wasm:exec-state", --output-filter, bash] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: the module asks for 2 doors no --grant confirms: exec, state; without a terminal, confirm each: --grant 'exec' --grant 'state'; doors not confirmed; nothing was written\n" }
       - id: unknown
         do: zest.run
-        with: { command: wx, args: ["ext-91-${run.id}", add, "wasm:exec-state", --filter, bash, --grant, bogus] }
+        with: { command: wx, args: ["ext-91-${run.id}", add, "wasm:exec-state", --output-filter, bash, --grant, bogus] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: --grant: unknown door bogus; doors not confirmed; nothing was written\n" }
       - id: extra
         do: zest.run
-        with: { command: wx, args: ["ext-91-${run.id}", add, "wasm:exec-state", --filter, bash, --grant, exec, --grant, state, --grant, model] }
+        with: { command: wx, args: ["ext-91-${run.id}", add, "wasm:exec-state", --output-filter, bash, --grant, exec, --grant, state, --grant, model] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: --grant model names a door the module doesn't ask for; doors not confirmed; nothing was written\n" }
       - id: none-yet
@@ -1254,7 +1254,7 @@ scenarios:
         expect: { equal: { $.exists: false } }
       - id: all
         do: zest.run
-        with: { command: wx, args: ["ext-91-${run.id}", add, "wasm:exec-state", --filter, bash, --grant, state, --grant, exec] }
+        with: { command: wx, args: ["ext-91-${run.id}", add, "wasm:exec-state", --output-filter, bash, --grant, state, --grant, exec] }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
           contains: { $.stdout_text: "  doors      exec, state\n" }
@@ -1306,7 +1306,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
       - id: add
         do: zest.run
-        with: { command: wx, args: ["ext-93-${run.id}", add, "run:project/ext-93-${run.id}/t.wasm", --filter, bash, --grant, exec] }
+        with: { command: wx, args: ["ext-93-${run.id}", add, "run:project/ext-93-${run.id}/t.wasm", --output-filter, bash, --grant, exec] }
         expect: { equal: { $.exit_code: 0 } }
         save: { first: { from: $.stdout_text, capture: 'sha256     ([0-9a-f]{64})' } }
       - id: rebuild
@@ -1410,7 +1410,7 @@ scenarios:
       - id: add
         do: zest.start
         as: add
-        with: { command: wx-tty, args: ["ext-115-${run.id}", add, "wasm:net-words", --filter, bash] }
+        with: { command: wx-tty, args: ["ext-115-${run.id}", add, "wasm:net-words", --output-filter, bash] }
         expect: { equal: { $.started: true } }
       - id: prompt
         do: zest.output

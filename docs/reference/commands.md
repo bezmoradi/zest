@@ -9,7 +9,8 @@ zest config get <key>          print the effective value of one key
 zest config set <key> <value>  set one key in the config file
 zest config unset <key>        remove one key from the config file
 zest config add|remove <list-key> <entry>  add or remove one entry of a list key
-zest permissions add|remove <allow|deny|ask> <rule>  add or remove a permission rule
+zest permissions list       list the permission rules and allowed tools
+zest permissions add|remove <list> <rule|tool>  add or remove one
 zest key set|login|logout|status|rm  store, check or remove the API key, or sign in
 zest sessions list|rm <id>  list or delete saved sessions
 zest extension add|pin|on|off|clear|remove|list  add, trust, turn on or off, empty, remove or list WebAssembly extensions
@@ -42,7 +43,7 @@ With `--print`, it runs one request and exits. Where the request comes from:
 - **Standard input only:** all of it, up to 1 MiB. Zest waits for it without a limit.
 - **Both,** as in `git diff | zest --print "write a commit message"`: the arguments, a blank line, then standard input to its end (up to 1 MiB, UTF-8 text). Zest says how much on stderr (`zest: added 45 bytes from stdin to the prompt`). Input that holds only blank lines adds nothing. When no byte arrives within 3 seconds, Zest says `zest: no input arrived on stdin within 3 s; sending the prompt alone` and sends the arguments alone. Once input starts, it waits for its end, however slowly it comes.
 
-Flags count only before the first prompt word; everything from it on is prompt text. So `zest -p explain what --model does` asks about `--model`, and `zest "fix it" --print` opens the session with `fix it --print` as its prompt. `zest version`, `zest config` and the other commands below take their flags anywhere.
+Flags count only before the first prompt word; everything from it on is prompt text. A word there that is exactly one of these flags, alone or as `--flag=value`, is refused with exit code 2 before anything is sent, as in `zest --print "fix it" --effort high`: put the flag before the prompt. To write about a flag, quote the prompt, as in `zest -p "explain what --model does"`, or put `--` before it, as in `zest -p -- explain --model`. `zest version`, `zest config` and the other commands below take their flags anywhere.
 
 A single word that is a slip in the name of `config`, `update`, `version`, `sessions`, `permissions` or `extension` opens no session. Zest refuses it with exit code 2 and `zest: unknown command "…"; did you mean "permissions"?`. The same goes for such a word before one of that command's subcommands, as in `zest permission add …`. Any longer prompt is sent, such as `zest permission denied on build, fix it`, and so is a single word with `--print`. A slip in a subcommand's name is refused with the subcommands there are and the one it almost spells: `zest: zest sessions takes list or rm <id>; did you mean "zest sessions list"?`. A mistyped flag or help topic is refused with the one it almost spells.
 
@@ -103,8 +104,10 @@ Those that change the file keep every other byte of it. `zest config` alone prin
 
 | Command | What it does |
 |---|---|
+| `zest permissions list` | List the `allow`, `deny` and `ask` rules and the allowed MCP and extension tools of the config file, each with the number `remove` takes. It starts no server. [`/permissions`](#rules-in-permissions) in a session also shows the built-in list and what the session allowed. |
 | `zest permissions add <allow\|deny\|ask> <rule>` | Add a rule to `permissions.allow`, `permissions.deny` or `permissions.ask`, as `zest config add permissions.<list> <rule>` does: a command such as `'npm test'`, or `'npm *'` for every npm command. An allow rule that covers a command that always asks, such as `'git *'` (which covers `git push`) or `'sudo *'`, is saved, and both commands add a `warning:` line on stderr naming what it lets run without asking, under autopilot too: an approval prompt's `a` key never offers such a rule. |
-| `zest permissions remove <allow\|deny\|ask> <rule\|number>` | Remove a rule, named as `add` takes it or by its number in `zest config show`, as `zest config remove` does. A list other than `allow`, `deny` or `ask` is refused with exit code 2. |
+| `zest permissions add mcp <server>__<tool>` | Allow an MCP tool by its name, as `a` at its prompt does: start that server alone, read the tool's [fingerprint](mcp.md#fingerprints) from it, stop it, save both in `permissions.allow_mcp_tools`, and show the tool's description and fingerprint. For a tool you allowed before it changed, it saves the new fingerprint. A name no server offers exits 2, and a server that is off exits 1, with nothing written. |
+| `zest permissions remove <allow\|deny\|ask\|mcp\|extension> <rule\|tool\|number>` | Remove a rule or an allowed MCP or extension tool, named as `add` takes it or by its number in the list, as `zest config remove` does. Another list is refused with exit code 2. |
 
 ## `zest mcp`
 
@@ -120,7 +123,7 @@ A server name that isn't in the config file, or `login` for a server Zest starts
 
 | Command | What it does |
 |---|---|
-| `zest extension add <path> <kinds> [--name <name>] [--copy] [--grant <door>]...` | Load a WebAssembly module, check it, list the doors it asks for and ask to allow all of them (without a terminal, `--grant` must name exactly those doors), then add it to the config file. `<kinds>` is one or more of `--filter <tools>`, `--command-check <tools>`, `--edit-check` and `--tool`. `--copy` keeps Zest's own copy of the module in `<config folder>/extensions/`. |
+| `zest extension add <path> <kinds> [--name <name>] [--copy] [--grant <door>]...` | Load a WebAssembly module, check it, list the doors it asks for and ask to allow all of them (without a terminal, `--grant` must name exactly those doors), then add it to the config file. `<kinds>` is one or more of `--output-filter <tools>`, `--command-check <tools>`, `--edit-check` and `--tool`. `--copy` keeps Zest's own copy of the module in `<config folder>/extensions/`. |
 | `zest extension pin <name> [--copy <path>] [--grant <door>]... [--yes]` | Trust a new build: show the pinned and new hash, the module's path and modification time and every door, new ones marked, and ask. Without a terminal, `--yes` confirms the new build, beside a `--grant` for each door. `--copy <path>` replaces Zest's copy with the file at `<path>`. |
 | `zest extension off <name>`, `on <name>` | Turn an extension off, or check it against its pin and grants and turn it back on. |
 | `zest extension clear <name>` | Empty the extension's `state` folder and keep the extension; waits up to 10 s for a session running it. |
@@ -178,7 +181,7 @@ Zest reads the API key from the provider's [own key file](keys.md) in the config
 
 | Command | What it does |
 |---|---|
-| `zest sessions list` | List saved sessions, the most recent first: ID, last activity in UTC, model, disk space and folder. In parentheses it adds `(fork of <id>)`, or why Zest can't read a session. |
+| `zest sessions list` | List saved sessions, the most recent first: ID, last activity in UTC, model, disk space, folder and the first line of its first prompt, with an API key Zest knows hidden. A folder in your home folder starts with `~`. In parentheses before the prompt it adds `(fork of <id>)`, or why Zest can't read a session. In a terminal it cuts the prompt to the window, and puts it on a line of its own where the window has no room beside the folder; in a pipe or a file nothing is cut. |
 | `zest sessions rm <id>` | Delete a saved session and everything kept with it. A session another Zest process is using isn't deleted. |
 
 The disk space is everything `zest sessions rm` would free: the journal, saved outputs and reviews, notes, a `--trace` file, and the [undo](#undo) snapshots with the files `/undo` kept, usually the largest part. Sessions share no snapshots, a fork neither, so the sizes add up. A size Zest can't measure shows as `-`, with a warning that says why.
@@ -924,15 +927,16 @@ The first message of a session that starts read-only, and the first prompt after
 
 | Code | Meaning |
 |---|---|
-| 0 | Success, and quitting the interactive UI however you quit. For a run it means that the run ended normally, not that the task succeeded: the model may have said that it failed. |
+| 0 | Success, and quitting the interactive UI however you quit. For a run it means that the run ended normally, not that the task succeeded: the model may have said that it failed, or a [deny entry](config.md#the-deny-list), a [hook](hooks.md) or an [extension](extensions.md) may have blocked a call. In [JSON Lines](jsonl.md) such a call has a `decision` with `allowed: false` and `source` `deny-rule`, `hook` or `extension`, and an `action_result` with `not_run_reason: "denied"`. |
 | 1 | A runtime or provider error, a broken response, a failed write to stdout, a [`turn_end` hook](hooks.md#what-a-hooks-result-does) that still fails after Zest sent the model back 3 times or, with `--print`, that couldn't run or finish, or a third reply cut off at the output limit in one run. |
 | 2 | A usage or config error, such as an unknown flag, an invalid config file, no API key, a bad `OTEL_*` or `ZEST_RELEASES_URL` variable, no session to resume, a folder `--isolate` refuses ([Isolation](isolation.md)), or a `--print` prompt too large for the model's context window ([Compaction](config.md#compaction)). |
 | 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal or in the terminal's background), also when a [watched background shell](background-shells.md) started another turn after it. |
 | 4 | The run stopped at a limit: turns, tool calls or cost (`agent.*` in the config file), or [the same call again and again](#when-a-run-stops-at-a-limit). |
 | 5 | The model refused, or the conversation can't continue (the context limit, or a failed compaction). |
+| 141 | A command that only shows something stopped because the reader of its output had gone, as in `zest sessions list \| head -1`. It says nothing, as `git`, `grep` and `cat` don't; a shell shows the same code for them. These are `--help`, `zest version`, `zest config show`, `path`, `get` and `check`, `zest key status`, `zest sessions list`, `zest mcp list`, `zest extension list` and `zest permissions list`. Every other command, `--print` included, reports the lost output and exits 1. |
 | 130 | Interrupted, with Ctrl+C or a signal: a `--print` run, also while it waits for a [watched background shell](background-shells.md), Zest while it starts, or the welcome screen or a session still opening. In the terminal UI, one signal while no run is in progress quits with code 0. |
 
-When several apply, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
+When several apply to a run, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
 
 ### When a run stops at a limit
 

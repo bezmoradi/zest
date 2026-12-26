@@ -31,6 +31,8 @@ specifications:
     path: specs/smoke.yaml
   - id: print
     path: specs/print.yaml
+  - id: shell-commands
+    path: specs/shell-commands.yaml
   - id: tools
     path: specs/tools.yaml
   - id: decoding

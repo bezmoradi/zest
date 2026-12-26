@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/charmbracelet/x/term"
@@ -48,6 +49,10 @@ func failedWrite(err error) bool {
 	return ok && pathErr.Op == "write"
 }
 
+func readerGone(err error) bool {
+	return failedWrite(err) && errors.Is(err, syscall.EPIPE)
+}
+
 func endEchoedKeyLine(stderr, out io.Writer) error {
 	f, ok := stderr.(*os.File)
 	if !ok || !term.IsTerminal(f.Fd()) || terminalModes.Load() || promptOpen.Load() {
@@ -75,9 +80,26 @@ func openTerminal(what, otherwise string) (*os.File, error) {
 	return tty, err
 }
 
+func terminalAtHand() bool {
+	tty, err := prompter.Open()
+	return err == nil && tty.Close() == nil
+}
+
 func isTerminal(stream any) bool {
 	f, ok := stream.(*os.File)
 	return ok && term.IsTerminal(f.Fd())
+}
+
+func windowColumns(out io.Writer) (columns int, ok bool) {
+	f, isFile := out.(*os.File)
+	if !isFile || !isTerminal(f) {
+		return 0, false
+	}
+	size, err := unix.IoctlGetWinsize(int(f.Fd()), unix.TIOCGWINSZ)
+	if err != nil || size.Col == 0 {
+		return 0, false
+	}
+	return int(size.Col), true
 }
 
 func saveTerminal(stdin io.Reader, stdout io.Writer) error {

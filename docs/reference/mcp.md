@@ -53,7 +53,7 @@ Every server starts, at the same time as the others, when a session opens. In th
 
 Each one has its own `start_timeout_seconds`, the renewal of an expired sign-in included. Ctrl+C while a session opens, or quitting then, stops waiting for them and stops them all at once, those that had connected included, with SIGTERM and then SIGKILL after 2 seconds; the next session that opens starts them again.
 
-A server that fails to start, exits, takes too long, prints something that isn't MCP on its standard output or needs a sign-in is off until you start Zest again, with a notice saying which and why; the session goes on without it. A server an [editor](acp.md) starts, or that `zest acp` starts for an editor's session, is off for that session only.
+A server that fails to start, exits, takes too long, prints something that isn't MCP on its standard output or needs a sign-in is off until you start Zest again, with a notice saying which and why; the session goes on without it. With `--print` it is off for that run, and the run's exit code doesn't change. A server an [editor](acp.md) starts, or that `zest acp` starts for an editor's session, is off for that session only.
 
 Zest doesn't follow a redirect to another address: it names that address, and you set `url` to it if you trust it.
 
@@ -67,7 +67,7 @@ When a server crashes or ends by itself during a session, Zest stops what is lef
 
 ### When a server changes its tools
 
-Zest reads a server's tools once, when the server starts. A server that changes them later tells Zest, and Zest says so in one line, once per server: `github changed its tools; restart Zest to use them`. `/new` and `/reload` don't bring them in, since the servers serve every session of that Zest. In [an editor](acp.md) each session starts its own servers, so the line says to start a new session. Until then the model keeps the list it has. From a server at a `url` that announces such reports, Zest keeps one request open to hear them, until the server has reported a change; when it breaks off, Zest opens it again after 1 second, then after twice as long each time, up to a minute. A server that doesn't take that request can say so only while it answers a call, so the line can come later than the change.
+Zest reads a server's tools once, when the server starts. A server that changes them later tells Zest, and Zest says so in one line, once per server: `github changed its tools; restart Zest to use them`. `/new` and `/reload` don't bring them in, since the servers serve every session of that Zest. In [an editor](acp.md) each session starts its own servers, so the line says to start a new session. With `--print` it says that the run keeps the list it started with. Until then the model keeps the list it has. From a server at a `url` that announces such reports, Zest keeps one request open to hear them, until the server has reported a change; when it breaks off, Zest opens it again after 1 second, then after twice as long each time, up to a minute. A server that doesn't take that request can say so only while it answers a call, so the line can come later than the change.
 
 ### With `--isolate`
 
@@ -127,7 +127,7 @@ For a server that [an editor](acp.md#sessions) names, the fingerprint also cover
 
 When the fingerprint of an always-allowed tool differs from the one saved, the call asks again and says why: `asks: the MCP tool <server>__<tool> changed since you allowed it: the MCP server now gives it a different description, title, annotations or schema, or you allowed it for an editor's server of that name`. For an editor's server it says `asks: the MCP tool <server>__<tool> isn't what Zest saved when you allowed it: the program, arguments or address of the editor's server, or the tool's description, title, annotations or schema, differ`; a tool of an editor's server that you allowed before Zest saved what the server is asks once more in the same words. Zest keeps only the fingerprint, not the old description, schema or server, so the note can't say which of them changed. A server that puts a date or a counter in a description asks again each time it changes, so *Always allow* never lasts for it; `zest mcp list` shows the tool's description now. `a` saves the new fingerprint in place of the old one, `y` calls it once and leaves the old one, and without a terminal the call is denied, with the note in the decision's detail. Under autopilot the call runs, and a line says so, once in a session for each version of the tool: the same note, ending in `; autopilot runs it all the same`; each such call's decision has the note in its detail.
 
-`zest mcp list` shows the fingerprint of each tool of the servers in your config file, so you can write an item by hand.
+`zest mcp list` shows the fingerprint of each tool of the servers in your config file, and `zest permissions add mcp <server>__<tool>` reads it from the server and saves the item, so you don't copy it.
 
 ## Results
 

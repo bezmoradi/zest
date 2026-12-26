@@ -365,7 +365,7 @@ scenarios:
           equal: { $.count: 1, "$.entries[0].body.model": claude-sonnet-5-5 }
 
   - id: cli-08-flags-only-before-prompt
-    name: a flag-shaped word after the first prompt word is prompt text, not a flag, so it neither turns the flag on nor drops the word from the question
+    name: with -- before the prompt, a flag of Zest's in it is prompt text, so it neither turns the flag on nor drops the word from the question
     steps:
       - id: answer
         do: anthropic.respond
@@ -378,7 +378,7 @@ scenarios:
         save: { mark: $.last_seq }
       - id: run
         do: zest.run
-        with: { command: print, args: ["Explain what", "--model", "claude-haiku-5-5 does ${run.id}"] }
+        with: { command: print, args: [--, "Explain what", "--model", "claude-haiku-5-5 does ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Flag answer for ${run.id}.\n" }
       - id: request
@@ -614,7 +614,7 @@ tables:
       - [r9m-05-sessions, [sessions, lst], "zest sessions takes list or rm <id>; did you mean \"zest sessions list\"?"]
       - [r9m-05-key, [key, statsu], "zest key takes set, login, logout, status or rm; did you mean \"zest key status\"?"]
       - [r9m-05-mcp, [mcp, lgoin, one], "zest mcp takes list, login <server> or logout <server>; did you mean \"zest mcp login\"?"]
-      - [r9m-05-permissions, [permissions, ad, allow], "zest permissions takes add or remove; did you mean \"zest permissions add\"?"]
+      - [r9m-05-permissions, [permissions, ad, allow], "zest permissions takes list, add or remove; did you mean \"zest permissions add\"?"]
       - [r9m-05-extension, [extension, clearr], "zest extension takes add, pin, on, off, clear, remove or list; did you mean \"zest extension clear\"?"]
       - [r9m-05-acp, [acp, setpu], "zest acp takes no arguments other than setup; did you mean \"zest acp setup\"?"]
       - [r9m-05-two-fit, [extension, of], "zest extension takes add, pin, on, off, clear, remove or list"]

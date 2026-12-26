@@ -203,6 +203,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if !opts.isolate && len(cfg.MCPServers) > 0 {
 		defer context.AfterFunc(ctx, func() { kills.leave(stderr) })()
 		config := mcpConfig(ctx, cfg, mcpServers(cfg), sanitizer, tracerOf(tw), kills)
+		config.Life = mcp.LifeOfRun
 		client := mcp.Connect(ctx, tellToolsChanged(config, func(text string) error { return printNotice(stderr, text) }, logger))
 		defer func() {
 			kills.leave(stderr)

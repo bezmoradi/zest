@@ -320,7 +320,7 @@ func (t *Tool) whyBroken(otherwise string) string {
 
 func (t *Tool) notSent() string {
 	off := t.cfg.OffFor()
-	if !t.cfg.PerSession {
+	if t.cfg.Life == LifeOfZest {
 		off += ", which /new doesn't do"
 	}
 	return fmt.Sprintf("the connection to the MCP server %s broke earlier, so the call never reached it; the server is off %s", t.server.Name, off)

@@ -1,50 +1,196 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"fmt"
 	"io"
+	"os"
 	"slices"
+	"strings"
+	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	"github.com/bezmoradi/zest/internal/core/contracts"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
-var permissionLists = []string{"allow", "deny", "ask"}
+const (
+	mcpList       = "mcp"
+	extensionList = "extension"
+)
 
-func newPermissionsCommand(stdout, stderr io.Writer, exitCode *int, sources func() configs.Sources) *cobra.Command {
+var (
+	ruleLists  = []string{"allow", "deny", "ask"}
+	namedLists = map[string]string{mcpList: permission.MCPAllowKey, extensionList: permission.ExtensionAllowKey}
+)
+
+func newPermissionsCommand(stdout, stderr io.Writer, exitCode *int, kills *killSwitch, load configLoader, sources func() configs.Sources) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "permissions",
-		Short: "Add or remove an allow, deny or ask rule in the config file",
-		Long:  "zest permissions add and remove change permissions.allow, permissions.deny or\npermissions.ask in the config file, as zest config add and remove do. A rule is\na command, such as 'npm test', or 'npm *' for every npm command.",
-		Args:  subcommandArgs("zest permissions takes add or remove"),
+		Short: "List, add or remove permission rules and allowed tools",
+		Long:  "zest permissions add and remove change permissions.allow, permissions.deny or\npermissions.ask in the config file, as zest config add and remove do. A rule is\na command, such as 'npm test', or 'npm *' for every npm command.\n\nzest permissions add mcp <server>__<tool> starts that MCP server, reads the\ntool's fingerprint from it, shows the tool and allows it as it is now, so its\ncalls run without asking until the server changes it.",
+		Args:  subcommandArgs("zest permissions takes list, add or remove"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
 	}
 	cmd.AddCommand(&cobra.Command{
-		Use:   "add <allow|deny|ask> <rule>",
-		Short: "Add a rule, such as zest permissions add allow 'npm *'",
-		Args:  permissionArgs("zest permissions add takes allow, deny or ask and a rule, such as zest permissions add allow 'npm *'"),
+		Use:   "list",
+		Short: "List the rules and the allowed MCP and extension tools",
+		Args:  exactArgs(0, "zest permissions list takes no arguments"),
+		RunE: func(*cobra.Command, []string) error {
+			return listPermissions(stdout, exitCode, load, sources())
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "add <allow|deny|ask|mcp> <rule|tool>",
+		Short: "Add a rule, or allow an MCP tool by its name",
+		Args:  permissionArgs(append([]string{mcpList}, ruleLists...), "zest permissions add takes allow, deny or ask and a rule, such as zest permissions add allow 'npm *', or mcp and a tool, such as zest permissions add mcp github__search_issues"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if args[0] == mcpList {
+				return allowMCPTool(cmd.Context(), stdout, stderr, exitCode, kills, load, sources(), args[1])
+			}
 			return addConfig(cmd.Context(), stdout, stderr, exitCode, sources(), "permissions."+args[0], args[1])
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
-		Use:   "remove <allow|deny|ask> <rule|number>",
-		Short: "Remove a rule, by the rule or its number in zest config show",
-		Args:  permissionArgs("zest permissions remove takes allow, deny or ask and a rule or its number, such as zest permissions remove allow 'npm *'"),
+		Use:   "remove <allow|deny|ask|mcp|extension> <rule|tool|number>",
+		Short: "Remove a rule or an allowed tool, by its text or its number",
+		Args:  permissionArgs(append([]string{mcpList, extensionList}, ruleLists...), "zest permissions remove takes allow, deny or ask and a rule, or mcp or extension and a tool, or the number of one, such as zest permissions remove allow 'npm *'"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return removeConfig(cmd.Context(), stdout, stderr, exitCode, sources(), "permissions."+args[0], args[1])
+			return removeConfig(cmd.Context(), stdout, stderr, exitCode, sources(), permissionKey(args[0]), args[1])
 		},
 	})
 	return cmd
 }
 
-func permissionArgs(msg string) cobra.PositionalArgs {
+func listPermissions(stdout io.Writer, exitCode *int, load configLoader, src configs.Sources) error {
+	cfg, err := loaded(exitCode, load)
+	if err != nil {
+		return err
+	}
+	sanitizer := newSanitizer()
+	var b, rows strings.Builder
+	fmt.Fprintf(&b, "config file: %s\n\n", sanitizer.Reveal(cfg.Paths.UserConfig()))
+	for _, list := range slices.Concat(ruleLists, []string{mcpList, extensionList}) {
+		entries, err := configs.ListEntries(src, permissionKey(list))
+		if err != nil {
+			*exitCode = configWriteExit(err)
+			return errors.New(sanitizer.Reveal(err.Error()))
+		}
+		if len(entries) == 0 {
+			fmt.Fprintf(&rows, "%s\tnone\n", list)
+		}
+		for i, entry := range entries {
+			fmt.Fprintf(&rows, "%s\t%d\t%s\n", list, i+1, sanitizer.Reveal(entry))
+		}
+	}
+	w := tabwriter.NewWriter(&b, 0, 0, 2, ' ', 0)
+	_, err = io.WriteString(w, rows.String())
+	if err = errors.Join(err, w.Flush()); err != nil {
+		*exitCode = agentdomain.ExitError
+		return fmt.Errorf("laying out the permission rules: %w", err)
+	}
+	b.WriteString("\nZest also asks for commands on its built-in list, such as git push; /permissions in a session shows it.\n")
+	_, err = io.WriteString(stdout, b.String())
+	return err
+}
+
+func permissionKey(list string) string {
+	if key, ok := namedLists[list]; ok {
+		return key
+	}
+	return "permissions." + list
+}
+
+func permissionArgs(lists []string, msg string) cobra.PositionalArgs {
 	return func(_ *cobra.Command, args []string) error {
-		if len(args) != 2 || !slices.Contains(permissionLists, args[0]) {
+		if len(args) != 2 || !slices.Contains(lists, args[0]) {
 			return usageError{msg}
 		}
 		return nil
 	}
+}
+
+func allowMCPTool(ctx context.Context, stdout, stderr io.Writer, exitCode *int, kills *killSwitch, load configLoader, src configs.Sources, name string) error {
+	if err := configs.CheckProxy(os.Getenv); err != nil {
+		*exitCode = agentdomain.ExitUsage
+		return err
+	}
+	cfg, err := loaded(exitCode, load)
+	if err != nil {
+		return err
+	}
+	sanitizer := newSanitizer()
+	server, err := serverOfTool(cfg, name, sanitizer)
+	if err != nil {
+		return err
+	}
+	defer context.AfterFunc(ctx, func() { kills.leave(stderr) })()
+	client := mcp.Connect(ctx, mcpConfig(ctx, cfg, []mcp.Server{mcpServer(server)}, sanitizer, nil, kills))
+	state := client.States()[0]
+	kills.leave(stderr)
+	closeErr := stopListed(ctx, client)
+	if ctx.Err() != nil {
+		*exitCode = agentdomain.ExitInterrupted
+		return errors.Join(errors.New("allowing the MCP tool was stopped; "+nothingWritten), closeErr)
+	}
+	if state.Err != nil {
+		*exitCode = agentdomain.ExitError
+		return errors.Join(fmt.Errorf("the MCP server %s is off: %s; %s", server.Name, sanitizer.Sanitize(state.Err.Error()), nothingWritten), closeErr)
+	}
+	at := slices.IndexFunc(state.Tools, func(t *mcp.Tool) bool { return t.Name() == name })
+	if at < 0 {
+		*exitCode = agentdomain.ExitUsage
+		return errors.Join(usageError{fmt.Sprintf("the MCP server %s offers no tool %s; zest mcp list shows its tools; %s", server.Name, sanitizer.RevealLine(strings.TrimPrefix(name, server.Name+mcp.Separator)), nothingWritten)}, closeErr)
+	}
+	return errors.Join(saveMCPTool(stdout, stderr, exitCode, cfg, src, state.Tools[at], sanitizer), failedStop(exitCode, closeErr))
+}
+
+func failedStop(exitCode *int, err error) error {
+	if err != nil && *exitCode == agentdomain.ExitSuccess {
+		*exitCode = agentdomain.ExitError
+	}
+	return err
+}
+
+func saveMCPTool(stdout, stderr io.Writer, exitCode *int, cfg configs.Config, src configs.Sources, tool *mcp.Tool, sanitizer contracts.Sanitizer) error {
+	path := cfg.Paths.UserConfig()
+	_, kind, err := configs.AddMCPTool(path, permission.MCPAllowEntry{Tool: tool.Name(), Fingerprint: tool.Fingerprint()})
+	if err != nil {
+		*exitCode = configWriteExit(err)
+		return errors.New(sanitizer.Reveal(err.Error()))
+	}
+	entry, shownPath := configs.Quote(tool.Name()), sanitizer.Reveal(path)
+	saved := fmt.Sprintf("Added %s to %s in %s.", entry, permission.MCPAllowKey, shownPath)
+	switch kind {
+	case permission.EffectAllowlistUpdated:
+		saved = fmt.Sprintf("The tool changed since you allowed it: saved its new fingerprint in %s in %s.", permission.MCPAllowKey, shownPath)
+	case permission.EffectAllowlistHad:
+		saved = fmt.Sprintf("%s is already in %s with this fingerprint; nothing was written.", entry, permission.MCPAllowKey)
+	}
+	about, _, _ := strings.Cut(tool.Description(), "\n")
+	if _, err := fmt.Fprintf(stdout, "%s: %s\nfingerprint: %s\n%s\n", tool.Name(), sanitizer.Sanitize(about), tool.Fingerprint(), saved); err != nil {
+		*exitCode = agentdomain.ExitError
+		return err
+	}
+	return printSavedWarnings(stderr, sanitizer, src, permission.MCPAllowKey)
+}
+
+func serverOfTool(cfg configs.Config, name string, sanitizer contracts.Sanitizer) (configs.MCPServer, error) {
+	named, _, ok := strings.Cut(name, mcp.Separator)
+	if !ok || !configs.ValidMCPToolName(name) {
+		return configs.MCPServer{}, usageError{fmt.Sprintf("%s isn't an MCP tool's name: write <server>%s<tool>, as zest mcp list shows it; %s", quoted(sanitizer, name), mcp.Separator, nothingWritten)}
+	}
+	for _, s := range cfg.MCPServers {
+		if s.Name == named {
+			return s, nil
+		}
+	}
+	return configs.MCPServer{}, usageError{fmt.Sprintf("no MCP server named %s in %s; %s", named, sanitizer.Reveal(cfg.Paths.UserConfig()), nothingWritten)}
 }

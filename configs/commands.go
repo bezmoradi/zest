@@ -37,7 +37,7 @@ func (d *userDecoder) entryKeys(where string, table map[string]any, allowed ...s
 	if !ok {
 		return nil
 	}
-	return d.err("%s: unknown key %q; it takes %s", where, k, PlainList(allowed))
+	return d.err("%s: unknown key %q; %s", where, k, meantKey(k, "it takes "+PlainList(allowed), allowed...))
 }
 
 func (d *userDecoder) argv(where string, table map[string]any) ([]string, error) {

@@ -270,7 +270,7 @@ zest config remove hooks 1
 zest config remove mcp.servers files
 ```
 
-They take the list keys: `permissions.allow`, `permissions.deny` and `permissions.ask`, whose entry is a rule, and `hooks`, `tools`, `permissions.allow_mcp_tools`, `permissions.allow_extension_tools` and `mcp.servers`, whose entry is one TOML inline table holding the keys of one entry as its page lists them. `zest permissions add` and `remove` ([Commands](commands.md)) do the same for the three rule lists.
+They take the list keys: `permissions.allow`, `permissions.deny` and `permissions.ask`, whose entry is a rule, and `hooks`, `tools`, `permissions.allow_mcp_tools`, `permissions.allow_extension_tools` and `mcp.servers`, whose entry is one TOML inline table holding the keys of one entry as its page lists them. `zest permissions add` and `remove` ([Commands](commands.md)) do the same for the three rule lists; `zest permissions add mcp <server>__<tool>` allows an MCP tool by its name and reads the fingerprint from the server.
 
 - **A rule** is a command's words, such as `npm test`, which becomes the exact entry `["npm", "test"]`, or words ending in `*`, such as `npm *`, which becomes the prefix entry `{ prefix = ["npm"] }`. Each word must be plain, as in [the allowlist](#the-allowlist): no quotes, spaces or shell characters.
 - **An `mcp.servers` entry** also holds `name = "…"`, the server's name, which becomes its table, `[mcp.servers.<name>]`. A server starts in your home folder unless its `cwd` names another, never in the project, so give `command` and any folder in `args` as full paths ([MCP](mcp.md)).

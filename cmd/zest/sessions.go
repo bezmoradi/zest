@@ -1,10 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"sort"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -12,6 +16,7 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 	sessionports "github.com/bezmoradi/zest/internal/core/session/ports"
 )
@@ -29,8 +34,8 @@ func newSessionsCommand(stdout, stderr io.Writer, exitCode *int, load configLoad
 		Use:   "list",
 		Short: "List saved sessions, the most recent first",
 		Args:  exactArgs(0, "zest sessions list takes no arguments"),
-		RunE: func(*cobra.Command, []string) error {
-			return listSessions(stdout, stderr, exitCode, load)
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return listSessions(cmd.Context(), stdout, stderr, exitCode, load)
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -44,7 +49,7 @@ func newSessionsCommand(stdout, stderr io.Writer, exitCode *int, load configLoad
 	return cmd
 }
 
-func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) error {
+func listSessions(ctx context.Context, stdout, stderr io.Writer, exitCode *int, load configLoader) error {
 	cfg, err := load()
 	if err != nil {
 		return err
@@ -65,26 +70,38 @@ func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) er
 		return err
 	}
 	sizes := sessionSizes(store, cfg.Paths, summaries)
-	w := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	if _, err := fmt.Fprintln(w, "ID\tLAST ACTIVITY\tMODEL\tSIZE\tROOT"); err != nil {
+	columns, _ := windowColumns(stdout)
+	table := sessionTable{prompts: []string{"FIRST PROMPT"}, columns: columns, width: sanitizer.Width}
+	w := tabwriter.NewWriter(&table.facts, 0, 0, sessionColumnGap, ' ', 0)
+	if _, err := fmt.Fprintln(w, "ID\tLAST ACTIVITY\tMODEL\tSIZE\tROOT\t"); err != nil {
 		*exitCode = agentdomain.ExitError
 		return err
+	}
+	keys, home := hiddenKeys(ctx, cfg)(), homeFolder()
+	hide := func(text string) string { return agentdomain.HideKeys(text, keys) }
+	clean := func(text string) string {
+		return sanitizer.Sanitize(agentdomain.HideAsShown(text, hide, sanitizer.Sanitize))
 	}
 	for i, s := range summaries {
 		when := "-"
 		if !s.LastActivity.IsZero() {
 			when = s.LastActivity.UTC().Format(session.ListTime)
 		}
-		line := fmt.Sprintf("%s\t%s\t%s\t%s\t%s", sanitizer.Reveal(s.ID), when, sanitizer.Reveal(modelDisplayName(s.Model)), sizes[i].shown(), sanitizer.Reveal(s.Root))
-		if note := s.Note(); note != "" {
-			line += "\t(" + sanitizer.Sanitize(note) + ")"
-		}
-		if _, err := fmt.Fprintln(w, line); err != nil {
+		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t\n", sanitizer.Reveal(s.ID), when, sanitizer.Reveal(modelDisplayName(s.Model)), sizes[i].shown(), sanitizer.Reveal(permission.Tilde(s.Root, home))); err != nil {
 			*exitCode = agentdomain.ExitError
 			return err
 		}
+		about := s.OpeningWords(clean)
+		if note := s.Note(); note != "" {
+			about = strings.TrimSpace("(" + sanitizer.Sanitize(note) + ") " + about)
+		}
+		table.prompts = append(table.prompts, about)
 	}
 	if err := w.Flush(); err != nil {
+		*exitCode = agentdomain.ExitError
+		return err
+	}
+	if _, err := io.WriteString(stdout, table.text()); err != nil {
 		*exitCode = agentdomain.ExitError
 		return err
 	}
@@ -98,6 +115,65 @@ func listSessions(stdout, stderr io.Writer, exitCode *int, load configLoader) er
 		}
 	}
 	return nil
+}
+
+const (
+	sessionColumnGap   = 2
+	promptColumnAtFull = 20
+)
+
+type sessionTable struct {
+	facts   bytes.Buffer
+	prompts []string
+	columns int
+	width   func(string) int
+}
+
+func (t *sessionTable) text() string {
+	rows := strings.Split(strings.TrimSuffix(t.facts.String(), "\n"), "\n")
+	factsWidth := 0
+	for _, row := range rows {
+		factsWidth = max(factsWidth, t.width(row))
+	}
+	lead, room := "", t.columns-factsWidth
+	if tooNarrow := t.columns > 0 && room < promptColumnAtFull; tooNarrow {
+		lead = "\n" + strings.Repeat(" ", sessionColumnGap)
+		room = t.columns - sessionColumnGap
+	}
+	var b strings.Builder
+	for i, row := range rows {
+		prompt := t.prompts[i]
+		if t.columns > 0 {
+			prompt = cutToWidth(prompt, room, t.width)
+		}
+		switch {
+		case prompt == "":
+			row = strings.TrimRight(row, " ")
+		case lead != "":
+			row = strings.TrimRight(row, " ") + lead + prompt
+		default:
+			row += prompt
+		}
+		b.WriteString(row + "\n")
+	}
+	return b.String()
+}
+
+func cutToWidth(text string, columns int, width func(string) int) string {
+	if width(text) <= columns {
+		return text
+	}
+	runes := []rune(text)
+	kept := sort.Search(len(runes), func(n int) bool { return width(string(runes[:n+1]))+1 > columns })
+	return string(runes[:kept]) + "…"
+}
+
+func homeFolder() string {
+	home, err := os.UserHomeDir()
+	if noShortForm := err != nil; noShortForm {
+		return ""
+	}
+	return home
 }
 
 func removeSession(ctx context.Context, id string, stdout, stderr io.Writer, exitCode *int, load configLoader) error {

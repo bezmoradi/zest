@@ -20,7 +20,7 @@ scenarios:
           equal: { $.exists: true, $.mode: "0664" }
       - id: step-4
         do: zest.run
-        with: { command: wx, args: ["ext-218-${run.id}", "add", "run:project/e218-${run.id}/m.wasm", "--filter", "bash"] }
+        with: { command: wx, args: ["ext-218-${run.id}", "add", "run:project/e218-${run.id}/m.wasm", "--output-filter", "bash"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: "can be written by its group, whose other members could replace its code; run chmod g-w on it" }
@@ -46,7 +46,7 @@ scenarios:
           equal: { $.exists: true, $.mode: "0775" }
       - id: step-9
         do: zest.run
-        with: { command: wx, args: ["ext-218-${run.id}", "add", "run:project/e218-${run.id}/m.wasm", "--filter", "bash"] }
+        with: { command: wx, args: ["ext-218-${run.id}", "add", "run:project/e218-${run.id}/m.wasm", "--output-filter", "bash"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
           contains: { $.stderr_text: "is in a folder its group can write to, whose other members could replace it; run chmod g-w on the folder" }
@@ -62,7 +62,7 @@ scenarios:
           equal: { $.exists: true, $.mode: "0755" }
       - id: step-12
         do: zest.run
-        with: { command: wx, args: ["ext-218-${run.id}", "add", "run:project/e218-${run.id}/m.wasm", "--filter", "bash"] }
+        with: { command: wx, args: ["ext-218-${run.id}", "add", "run:project/e218-${run.id}/m.wasm", "--output-filter", "bash"] }
         expect:
           equal: { $.exit_code: 0 }
       - id: step-13

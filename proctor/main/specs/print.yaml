@@ -754,8 +754,8 @@ scenarios:
         expect:
           equal: { $.count: 1, $.unmatched: 0 }
 
-  - id: prt-30-failed-write-exits-1
-    name: every subcommand and --help exits 1, not as a usage error, when its output can't be written because the reader of the pipe has gone
+  - id: prt-30-reader-gone-exits-141
+    name: every subcommand that only shows something and --help ends without a message and exits 141, as git, grep and cat do, when the reader of the pipe has gone
     steps:
       - id: mark
         do: anthropic.received
@@ -766,42 +766,42 @@ scenarios:
         do: zest.run
         with: { command: closed-stdout, args: ["version"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest exited 141\n" }
       - id: version-flag
         do: zest.run
         with: { command: closed-stdout, args: ["--version"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest exited 141\n" }
       - id: key
         do: zest.run
         with: { command: closed-stdout, args: ["key", "status"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest exited 141\n" }
       - id: show
         do: zest.run
         with: { command: closed-stdout, args: ["config", "show"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest exited 141\n" }
       - id: path
         do: zest.run
         with: { command: closed-stdout, args: ["config", "path"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest exited 141\n" }
       - id: sessions
         do: zest.run
         with: { command: closed-stdout, args: ["sessions", "list"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest exited 141\n" }
       - id: help
         do: zest.run
         with: { command: closed-stdout, args: ["--help"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest exited 141\n" }
       - id: help-config
         do: zest.run
         with: { command: closed-stdout, args: ["config", "--help"] }
         expect:
-          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" }
+          equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest exited 141\n" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

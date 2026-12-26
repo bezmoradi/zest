@@ -48,7 +48,7 @@ drivers:
           args: [--print]
           kind: act
           targets: [model]
-          extra_args: 3
+          extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ZEST_RELEASES_URL]
@@ -129,7 +129,7 @@ drivers:
           args: [-c, '{ sleep 1; zest "$@" 2>&3; echo "zest exited $?" >&3; } 3>&2 | true', closed-stdout]
           kind: act
           targets: [model]
-          extra_args: 2
+          extra_args: 6
           dir: "${instance.dir}/run/project"
           timeout: 30s
           fixed_env:
@@ -868,7 +868,7 @@ drivers:
           args: []
           kind: act
           targets: [model]
-          extra_args: 3
+          extra_args: 4
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ZEST_RELEASES_URL]
@@ -2309,6 +2309,7 @@ drivers:
           step_env: [ZEST_HOME]
           fixed_env:
             HOME: "${instance.dir}/run/home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         setup-cmd:
           program: /bin/sh
           args: [-c, 'ZEST_HOME="$KEYS_DIR/$1"; export ZEST_HOME; shift; exec zest acp setup "$@"', setup-cmd]
@@ -2391,7 +2392,7 @@ drivers:
           args: []
           kind: act
           targets: [screen]
-          extra_args: 7
+          extra_args: 8
           dir: "${instance.dir}/run/project"
           timeout: 20s
           env: [ZEST_RELEASES_URL]
