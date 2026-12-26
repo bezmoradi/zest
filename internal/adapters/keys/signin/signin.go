@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -117,7 +118,10 @@ func withoutAddress(err error) error {
 	return err
 }
 
-func Short(reason string) string {
+func quotable(reason string, sent ...string) string {
+	if slices.ContainsFunc(sent, func(secret string) bool { return secret != "" && strings.Contains(reason, secret) }) {
+		return ""
+	}
 	reason = strings.Join(strings.Fields(reason), " ")
 	if runes := []rune(reason); len(runes) > maxReasonRunes {
 		return string(runes[:maxReasonRunes]) + "…"

@@ -75,9 +75,10 @@ func (s *OpenRouter) Key(ctx context.Context, code string) (domain.Key, error) {
 		} `json:"error"`
 	}
 	bad := json.Unmarshal(answer.Body, &body)
+	reason := quotable(body.Error.Message, code, s.proof.Verifier)
 	switch {
-	case answer.Status != http.StatusOK && bad == nil && body.Error.Message != "":
-		return domain.Key{}, fmt.Errorf("%s refused the sign-in: %s", OpenRouterName, Short(body.Error.Message))
+	case answer.Status != http.StatusOK && bad == nil && reason != "":
+		return domain.Key{}, fmt.Errorf("%s refused the sign-in: %s", OpenRouterName, reason)
 	case answer.Status != http.StatusOK:
 		return domain.Key{}, fmt.Errorf("%s refused the sign-in with status %d", OpenRouterName, answer.Status)
 	case bad != nil || body.Key == "":

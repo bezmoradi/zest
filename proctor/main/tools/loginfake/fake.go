@@ -226,6 +226,8 @@ func (f *fake) keyExchange(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !ok || f.failing("exchange-refused"):
 		answer(w, http.StatusForbidden, map[string]any{"error": map[string]any{"code": 403, "message": "Invalid code or code_verifier"}})
+	case f.failing("exchange-repeats"):
+		answer(w, http.StatusForbidden, map[string]any{"error": map[string]any{"code": 403, "message": "code used: " + body.Code + " " + body.Verifier}})
 	case f.failing("exchange-empty"):
 		answer(w, http.StatusOK, map[string]any{})
 	default:
