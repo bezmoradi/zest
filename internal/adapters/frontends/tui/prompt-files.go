@@ -134,6 +134,18 @@ func suggestedPromptName(text string, taken []savedPrompt) string {
 	return free
 }
 
+func (f promptFolder) changed(p savedPrompt) (now savedPrompt, changed bool, err error) {
+	prompts, err := f.list()
+	if err != nil {
+		return p, false, err
+	}
+	at := slices.IndexFunc(prompts, func(other savedPrompt) bool { return other.file == p.file })
+	if at < 0 {
+		return p, false, nil
+	}
+	return prompts[at], prompts[at] != p, nil
+}
+
 func hasPromptName(prompts []savedPrompt, name string) bool {
 	_, ok := promptNamed(prompts, name)
 	return ok

@@ -7,7 +7,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const VERSION = "v0.5.1"
+const VERSION = "v0.6.0"
 
 var stamp string
 

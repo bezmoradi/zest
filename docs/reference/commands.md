@@ -315,6 +315,7 @@ Up brings back the prompts you typed in this folder's saved sessions and this on
 - **Save one:** `/prompts add <text>`, where the text may have many lines. Zest asks for a name and offers one made from the first words. To save a prompt you already sent, press Up and type `/prompts add` and a space in front of it. A name that is taken, in capital or small letters, asks before it replaces the text.
 - **Change one:** choose `Edit a prompt` in the list, or type `/prompts edit <name>`. The input then holds that command with the name on its first line and the text on the lines below, never as a chip. Enter saves the text under the same name; clear the input to leave the prompt as it was. When the file changed after its text went into the input, or the text in the input didn't start from the file's, such as one you typed yourself, Zest asks before it replaces the text. To rename a prompt, rename its file.
 - **Remove one:** choose `Remove a prompt` in the list. Zest asks before it deletes the file.
+- **While a question is open:** when the file changes before you choose to replace or remove it, Zest leaves it as it is and asks again, with what the file holds now.
 - **During a run** all of this works too, and the text you send then [steers the run](#steering-and-queueing) or waits in the queue.
 
 Each prompt is a Markdown file, `prompts/<name>.md`, in [Zest's config folder](files.md#the-config-folder), for all your projects. A file you write or change there yourself counts at once. Zest never reads prompts from a project's folder.
@@ -875,6 +876,7 @@ Autopilot watches files, git and the commands above. These run without asking:
 - **a database, a web request or another cloud tool:** `psql`, `DROP TABLE`, a `curl` that changes something;
 - **credentials and sending files away:** `gh auth token`, `aws configure export-credentials`, `scp`, `rsync` to a host;
 - **a secret file read or written by a command,** such as `cat .env`;
+- **a file that some programs' options name,** such as `rsync --log-file=…`, `find -fprint …`, `shuf -o …` or `gpg -o …`, and a copy that `find -exec cp` or `xargs cp` makes;
 - **what a script does,** including a `cd` or a variable in one the command sources (`. ./env.sh; rm -rf out`);
 - **what a program written in the command does** in another language: `python3 -c '…'`, `perl -e`, `node -e`, `osascript -e` and an `awk` program can write or delete any file, outside the project too;
 - **a download saved to a file and then run** (`curl -o x.py …; python3 x.py`), or fetched into a `$(…)` by a program other than `curl` or `wget`;
