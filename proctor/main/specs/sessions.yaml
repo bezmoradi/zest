@@ -150,7 +150,7 @@ scenarios:
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)\AID +LAST ACTIVITY +MODEL +SIZE +ROOT\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} .*' }
+          matches: { $.stdout_text: '(?s)\AID +LAST ACTIVITY +MODEL +SIZE +ROOT +FIRST PROMPT\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} .*' }
         save:
           sid: { from: $.stdout_text, capture: '\AID[^\n]*\n([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' }
       - id: held-journal
@@ -364,7 +364,7 @@ scenarios:
           length: { "$.entries[1].body.messages": 3 }
 
   - id: s06-sessions-list-and-rm
-    name: sessions list shows the ID, last activity, model and root of a session under a header without a first prompt column, never its prompt, and sessions rm deletes the journal
+    name: sessions list shows the ID, last activity, model, root and first prompt of a session under a header, and sessions rm deletes the journal
     steps:
       - id: answer
         do: anthropic.respond
@@ -386,8 +386,7 @@ scenarios:
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm)\AID +LAST ACTIVITY +MODEL +SIZE +ROOT\n.*^${sid} +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} UTC +Opus 5\.6 +[0-9.]+ [KM]iB +/[^\n]*/run/project\n.*' }
-          excludes: { $.stdout_text: [FIRST PROMPT, "List me ${run.id}"] }
+          matches: { $.stdout_text: '(?sm)\AID +LAST ACTIVITY +MODEL +SIZE +ROOT +FIRST PROMPT\n.*^${sid} +[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2} UTC +Opus 5\.6 +[0-9.]+ [KM]iB +/[^\n]*/run/project +List me ${run.id}\n.*' }
       - id: journal-before-rm
         do: files.read
         with: { root: state, path: "sessions/${sid}.jsonl" }
@@ -530,7 +529,7 @@ scenarios:
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm).*^f32-v1 +[0-9-]+ [0-9:]+ UTC +Opus 5\.5 +[0-9.]+ [KM]iB +/[^ \n]* +\(from an older Zest: it can.t be continued\)$.*' }
+          matches: { $.stdout_text: '(?sm).*^f32-v1 +[0-9-]+ [0-9:]+ UTC +Opus 5\.5 +[0-9.]+ [KM]iB +/[^ \n]* +\(from an older Zest: it can.t be continued\) Fixture prompt for f32-v1\.$.*' }
       - id: v1-before
         do: files.read
         with: { root: state, path: sessions/f32-v1.jsonl }
@@ -656,7 +655,7 @@ scenarios:
         with: { command: sessions-list }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)\AID +LAST ACTIVITY +MODEL +SIZE +ROOT\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} .*' }
+          matches: { $.stdout_text: '(?s)\AID +LAST ACTIVITY +MODEL +SIZE +ROOT +FIRST PROMPT\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} .*' }
         save:
           sid: { from: $.stdout_text, capture: '\AID[^\n]*\n([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) ' }
       - id: kept-journal
@@ -851,7 +850,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/id01-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stderr_text: "" }
-          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT\n[0-9a-f-]+ [^\n]* UTC +Opus 5\.6 +[23]\.[0-9] MiB +/[^\n]*/id01-${run.id}-big\n[0-9a-f-]+ [^\n]* UTC +Opus 5\.6 +[0-9]+\.[0-9] KiB +/[^\n]*/id01-${run.id}-small\n$' }
+          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT +FIRST PROMPT\n[0-9a-f-]+ [^\n]* UTC +Opus 5\.6 +[23]\.[0-9] MiB +/[^\n]*/id01-${run.id}-big +Make a data file for ${run.id}\n[0-9a-f-]+ [^\n]* UTC +Opus 5\.6 +[0-9]+\.[0-9] KiB +/[^\n]*/id01-${run.id}-small +Say hello for ${run.id}\n$' }
       - id: closed
         do: zest.run
         with: { command: fixture, args: [mode, "zest-home/keys/id01-${run.id}/snapshots", "0000"] }
@@ -862,7 +861,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           matches:
-            $.stdout_text: '(?s).*\n[0-9a-f-]+ [^\n]* UTC +Opus 5\.6 +- +/[^\n]*/id01-${run.id}-big\n.*'
+            $.stdout_text: '(?s).*\n[0-9a-f-]+ [^\n]* UTC +Opus 5\.6 +- +/[^\n]*/id01-${run.id}-big +Make a data file for ${run.id}\n.*'
             $.stderr_text: '(?s).*warning: couldn''t measure the size of session [0-9a-f-]+: [^\n]*permission denied.*'
       - id: opened
         do: zest.run

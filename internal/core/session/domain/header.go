@@ -153,6 +153,10 @@ func (s Summary) Note() string {
 	return ""
 }
 
+func (s Summary) OpeningWords(clean func(string) string) string {
+	return strings.Join(strings.Fields(clean(FirstLine(s.FirstPrompt, 0))), " ")
+}
+
 func ValidSessionID(id string) bool {
 	if id == "" || len(id) > maxSessionIDLength || strings.Contains(id, "..") {
 		return false

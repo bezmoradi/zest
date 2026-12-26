@@ -6,6 +6,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 - Under `--isolate`, stopping a background command says that Zest stopped it. Before, it could say that the command `had already ended: exit code 137`, when its container was gone before the stop was noted.
 - **Breaking:** a command that only shows something, such as `zest sessions list`, `zest config show` or `--help`, ends without a message and with exit code 141 when the reader of its output has gone, as in `zest sessions list | head -1`, as `git`, `grep` and `cat` do. Before, it said `write /dev/stdout: broken pipe` and exited 1. `--print`, `--output jsonl` and commands that change something still say so and exit 1. A script that checks for exit code 1 there checks for 141.
+- **Breaking:** `zest sessions list` shows the start of each session's first prompt as its last column, `FIRST PROMPT`, cut to the window in a terminal, and a folder in your home folder as `~/…`. A script that reads the `ROOT` column expands the `~`, and no longer takes the folder for the end of the line.
 
 ## 0.6.0 (2026-12-26)
 

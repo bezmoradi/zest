@@ -462,7 +462,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/fork02-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT\n${original} [^\n]*\n$' }
+          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT +FIRST PROMPT\n${original} [^\n]*\n$' }
       - id: send
         do: zest.run
         with: { command: tmux, args: [keys, "fk2-${run.id}", Enter] }
@@ -479,7 +479,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/fork02-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} [^\n]*  \(fork of ${original}\)\n.*' }
+          matches: { $.stdout_text: '(?s).*\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} [^\n]*  \(fork of ${original}\) [^\n]+\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -1138,7 +1138,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/fork06-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT\n[^\n]+\n[^\n]+\n[^\n]+\n$' }
+          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT +FIRST PROMPT\n[^\n]+\n[^\n]+\n[^\n]+\n$' }
       - id: no-snapshot-left
         do: files.tree
         with: { root: state, path: "keys/fork06-${run.id}/snapshots", depth: 1 }

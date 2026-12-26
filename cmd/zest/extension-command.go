@@ -17,7 +17,6 @@ import (
 	"syscall"
 
 	"github.com/spf13/cobra"
-	"golang.org/x/sys/unix"
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/contain"
@@ -426,15 +425,11 @@ func (m *extensionManager) doorList(heading string, doors, old []permission.Door
 }
 
 func (m *extensionManager) wrapped(lead, text, indent string) string {
-	out, ok := m.stdout.(*os.File)
-	if !ok || !isTerminal(out) {
+	columns, ok := windowColumns(m.stdout)
+	if !ok {
 		return lead + text
 	}
-	size, err := unix.IoctlGetWinsize(int(out.Fd()), unix.TIOCGWINSZ)
-	if err != nil || size.Col == 0 {
-		return lead + text
-	}
-	return terminal.WrapWords(lead, text, indent, int(size.Col), m.sanitizer.Width)
+	return terminal.WrapWords(lead, text, indent, columns, m.sanitizer.Width)
 }
 
 func joinDoors(doors []permission.Door) string {

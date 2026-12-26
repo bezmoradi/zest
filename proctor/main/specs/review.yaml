@@ -5302,7 +5302,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/rv55-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '\AID +LAST ACTIVITY +MODEL +SIZE +ROOT\n${review} [^\n]*\n\z' }
+          matches: { $.stdout_text: '\AID +LAST ACTIVITY +MODEL +SIZE +ROOT +FIRST PROMPT\n${review} [^\n]*\n\z' }
       - id: session-file
         do: files.read
         with: { root: state, path: "keys/rv55-${run.id}/sessions/${review}.jsonl" }

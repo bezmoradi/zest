@@ -2391,7 +2391,7 @@ drivers:
           args: []
           kind: act
           targets: [screen]
-          extra_args: 7
+          extra_args: 8
           dir: "${instance.dir}/run/project"
           timeout: 20s
           env: [ZEST_RELEASES_URL]

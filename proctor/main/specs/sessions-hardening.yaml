@@ -244,7 +244,7 @@ scenarios:
         with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/sh05-${run.id}" } }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?sm).*^sh05-recent +[0-9-]+ [0-9:]+ UTC +Opus 5\.5 +[0-9.]+ [KM]iB +/nonexistent/sh05 +\(from an older Zest: it can.t be continued\)$.*' }
+          matches: { $.stdout_text: '(?sm).*^sh05-recent +[0-9-]+ [0-9:]+ UTC +Opus 5\.5 +[0-9.]+ [KM]iB +/nonexistent/sh05 +\(from an older Zest: it can.t be continued\) Fixture prompt for sh05-recent\.$.*' }
           excludes: { $.stdout_text: damaged }
       - id: resume
         do: zest.run

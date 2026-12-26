@@ -178,7 +178,7 @@ Zest reads the API key from the provider's [own key file](keys.md) in the config
 
 | Command | What it does |
 |---|---|
-| `zest sessions list` | List saved sessions, the most recent first: ID, last activity in UTC, model, disk space and folder. In parentheses it adds `(fork of <id>)`, or why Zest can't read a session. |
+| `zest sessions list` | List saved sessions, the most recent first: ID, last activity in UTC, model, disk space, folder and the first line of its first prompt, with an API key Zest knows hidden. A folder in your home folder starts with `~`. In parentheses before the prompt it adds `(fork of <id>)`, or why Zest can't read a session. In a terminal it cuts the prompt to the window, and puts it on a line of its own where the window has no room beside the folder; in a pipe or a file nothing is cut. |
 | `zest sessions rm <id>` | Delete a saved session and everything kept with it. A session another Zest process is using isn't deleted. |
 
 The disk space is everything `zest sessions rm` would free: the journal, saved outputs and reviews, notes, a `--trace` file, and the [undo](#undo) snapshots with the files `/undo` kept, usually the largest part. Sessions share no snapshots, a fork neither, so the sizes add up. A size Zest can't measure shows as `-`, with a warning that says why.
