@@ -551,14 +551,14 @@ type taskLog struct {
 	undone     bool
 	passed     bool
 	open       map[string]bool
-	ran        map[string]bool
+	idle       map[string]bool
 	background map[string]string
 	runs       map[string]string
 	edits      map[string]string
 }
 
 func newTaskLog() taskLog {
-	return taskLog{open: map[string]bool{}, ran: map[string]bool{}, background: map[string]string{}, runs: map[string]string{}, edits: map[string]string{}}
+	return taskLog{open: map[string]bool{}, idle: map[string]bool{}, background: map[string]string{}, runs: map[string]string{}, edits: map[string]string{}}
 }
 
 func (u *taskLog) find(runID string) *Undoable {
@@ -575,13 +575,12 @@ func (u *taskLog) apply(e Entry) {
 	case RecordSnapshotBefore:
 		u.tasks = append(u.tasks, Undoable{ID: e.RunID, Prompt: e.Text, At: e.Time, Before: e.Snapshot, Repository: e.Repository})
 		u.open[e.RunID] = true
+		u.idle[e.RunID] = e.NothingRan
 	case RecordSnapshotAfter:
 		if t := u.find(e.RunID); t != nil {
 			t.After, t.Failure, t.Ended = e.Snapshot, e.Text, e.Time
 			delete(u.open, e.RunID)
 		}
-	case RecordHookStarted:
-		u.ran[e.RunID] = true
 	case RecordBackgroundEnded:
 		runID, ok := u.background[e.CallID]
 		t := u.find(runID)
@@ -623,9 +622,6 @@ func (e Entry) completes() bool {
 
 func (u *taskLog) started(e Entry) {
 	u.runs[e.CallID] = e.RunID
-	if u.find(e.RunID) != nil {
-		u.ran[e.RunID] = true
-	}
 }
 
 func (u *taskLog) launched(e Entry, a Action) {
@@ -644,7 +640,7 @@ func (u *taskLog) result() ([]Undoable, []string) {
 	var tasks []Undoable
 	var unfinished []string
 	for _, t := range u.tasks {
-		if t.Before == "" && !u.ran[t.ID] {
+		if t.Before == "" && u.idle[t.ID] {
 			continue
 		}
 		tasks = append(tasks, t)

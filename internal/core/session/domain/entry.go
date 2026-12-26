@@ -114,6 +114,7 @@ type Entry struct {
 	AgentRun     AgentRun
 	Snapshot     string
 	Repository   string
+	NothingRan   bool
 	Undo         UndoRecord
 	Extension    ExtensionRecord
 	Door         DoorRecord

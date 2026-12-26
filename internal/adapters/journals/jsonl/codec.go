@@ -390,7 +390,7 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		w.CallID, w.Snapshot = e.CallID, e.Snapshot
 	case domain.RecordSnapshotBefore:
 		text := e.Text
-		w.Text, w.Snapshot, w.Repository = &text, e.Snapshot, e.Repository
+		w.Text, w.Snapshot, w.Repository, w.NothingRan = &text, e.Snapshot, e.Repository, e.NothingRan
 	case domain.RecordSnapshotAfter:
 		w.Snapshot = e.Snapshot
 		if e.Text != "" {
@@ -948,13 +948,13 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 		e.CallID, e.Snapshot = w.CallID, w.Snapshot
 	case domain.RecordSnapshotBefore, domain.RecordSnapshotAfter:
 		before := e.Type == domain.RecordSnapshotBefore
-		if w.RunID == "" || w.CallID != "" || (before && w.Text == nil) || (!before && w.Text != nil && (*w.Text == "" || w.Snapshot != "")) {
+		if w.RunID == "" || w.CallID != "" || (before && w.Text == nil) || (!before && w.NothingRan) || (!before && w.Text != nil && (*w.Text == "" || w.Snapshot != "")) {
 			return domain.Entry{}, fmt.Errorf("a %s record without its run_id, with a call_id, or with text it can't have", e.Type)
 		}
 		if w.Text != nil {
 			e.Text = *w.Text
 		}
-		e.Snapshot, e.Repository = w.Snapshot, w.Repository
+		e.Snapshot, e.Repository, e.NothingRan = w.Snapshot, w.Repository, w.NothingRan
 	case domain.RecordUndo:
 		if w.Text == nil || w.Undone == "" || w.CallID != "" {
 			return domain.Entry{}, errors.New("an undo record without its text or undone_id, or that names a tool call")

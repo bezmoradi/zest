@@ -536,7 +536,7 @@ func (rn *run) recordTaskBefore(ran bool) error {
 		return nil
 	}
 	t.recorded, t.at = true, time.Now()
-	return rn.record(session.Entry{Type: session.RecordSnapshotBefore, Text: t.prompt, Snapshot: t.before, Repository: t.repository})
+	return rn.record(session.Entry{Type: session.RecordSnapshotBefore, Text: t.prompt, Snapshot: t.before, Repository: t.repository, NothingRan: !t.ran})
 }
 
 func (rn *run) snapshotAfterCalls() {

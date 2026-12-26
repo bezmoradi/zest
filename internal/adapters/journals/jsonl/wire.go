@@ -102,6 +102,7 @@ type wireEntry struct {
 	Name        string         `json:"name,omitzero"`
 	Task        string         `json:"task,omitzero"`
 	Snapshot    string         `json:"snapshot,omitzero"`
+	NothingRan  bool           `json:"nothing_ran,omitzero"`
 	Changed     []string       `json:"changed,omitzero"`
 	Repository  string         `json:"repository,omitzero"`
 	Began       string         `json:"began,omitzero"`
