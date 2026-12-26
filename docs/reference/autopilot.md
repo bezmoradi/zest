@@ -51,7 +51,7 @@ It still asks when:
 - something else in the command can set the variable: another assignment, `read`, a loop, `eval`, a sourced file, a `local -n` whose target Zest can't read, or the shell itself, as for `PWD`, `OPTARG` or `_`;
 - the assignment may not have run, as after `test -e a &&`, or the `trap` is set before the `mktemp`;
 - an option comes with the declaration, as in `local -r tmp=$(mktemp)`, or `local` stands outside a function;
-- text that `sh`, `dash` or `ksh` reads uses `declare` or `typeset`, or `local` in `ksh`, since such a shell may not know the word;
+- text that `sh`, `dash`, `ash`, `hush` or `ksh` reads uses `declare` or `typeset`, or `local` in `ksh`, since such a shell may not know the word;
 - what follows can lead elsewhere: `"$dir/../x"`, `"$dir"/*`, `"$dir/"`, or a name that also exists directly under `/`.
 
 ## Deleting the project's `.git` folder
@@ -307,7 +307,7 @@ A command that changes the files a search finds can break a repository, and [`/u
 
 ## How Zest reads a command
 
-**Inside shell strings and wrappers.** Zest checks the text of `bash -c '…'`, `sh -c`, `zsh -c`, `dash -c`, `ksh -c`, `eval`, `env -S`, `trap`, `git submodule foreach`, `git bisect run` and `git rebase -x` against the same list. It looks through wrappers: `env`, also as `env -`, `nice`, `timeout`, `nohup`, `arch`, `xargs`, `setsid`, `stdbuf`, `caffeinate`, `watch`, `script`, `flock`, `chroot`, `busybox`, `toybox`, `xcrun`, `bundle exec`, `direnv exec`, `systemd-run`, `unshare`, `nsenter`, `strace`, `sandbox-exec` and `sshpass`, and zsh's `noglob`, `nocorrect`, `repeat` and `-`. The string `script` or `flock` takes with `-c`, and the words `watch` gives to a shell, are read as shell strings. What holds for a command holds for what it runs: its folder, its input, what `xargs` adds, and the variables and functions the command sets.
+**Inside shell strings and wrappers.** Zest checks the text of `bash -c '…'`, `sh -c`, `zsh -c`, `dash -c`, `ash -c`, `hush -c`, `ksh -c`, `eval`, `env -S`, `trap`, `git submodule foreach`, `git bisect run` and `git rebase -x` against the same list. It looks through wrappers: `env`, also as `env -`, `nice`, `timeout`, `nohup`, `arch`, `xargs`, `setsid`, `stdbuf`, `caffeinate`, `watch`, `script`, `flock`, `chroot`, `busybox`, `toybox`, `xcrun`, `bundle exec`, `direnv exec`, `systemd-run`, `unshare`, `nsenter`, `strace`, `sandbox-exec` and `sshpass`, and zsh's `noglob`, `nocorrect`, `repeat` and `-`. The string `script` or `flock` takes with `-c`, and the words `watch` gives to a shell, are read as shell strings. What holds for a command holds for what it runs: its folder, its input, what `xargs` adds, and the variables and functions the command sets.
 
 **Functions, aliases and traps.** A function or an alias adds a reading and never hides one: after `cd() { builtin cd "$@" && ls; }`, `cd ~` is read as the function and as `cd`. A function defined twice is read each way, unless nothing before the second names it. What a `trap` runs counts wherever it can fire: at the end of the shell for `EXIT`, and from the `trap` on for a signal, `ERR`, `DEBUG` or `RETURN`, also in subshells after `set -E` or `set -T`.
 
