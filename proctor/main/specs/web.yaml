@@ -1341,3 +1341,364 @@ scenarios:
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
         expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+
+  - id: web-24-openai-page-read
+    name: "with OpenAI a page the model opens is a web record of kind fetch with its URL and no cost, one that failed has its error, one OpenAI names no address for has no url, and looking for text in an open page has no record; the journal keeps them, the session opens again, and the items are sent back unchanged"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/w24-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "w24-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"openai\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type": "response.output_text.delta", "delta": "Read w24 for ${run.id}."}
+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "web_search_call", "id": "ws_w24a", "status": "completed", "action": {"type": "search", "query": "w24 query ${run.id}"}}, {"type": "web_search_call", "id": "ws_w24b", "status": "completed", "action": {"type": "open_page", "url": "https://example.com/w24-${run.id}"}}, {"type": "web_search_call", "id": "ws_w24c", "status": "completed", "action": {"type": "find_in_page", "url": "https://example.com/w24-${run.id}", "pattern": "w24 pattern"}}, {"type": "web_search_call", "id": "ws_w24d", "status": "failed", "action": {"type": "open_page", "url": "https://example.com/w24-${run.id}/gone"}}, {"type": "web_search_call", "id": "ws_w24e", "status": "completed", "action": {"type": "open_page"}}, {"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Read w24 for ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 0, "output_tokens": 0}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type": "response.output_text.delta", "delta": "Again w24 for ${run.id}."}
+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Again w24 for ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 0, "output_tokens": 0}}}
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "openai-jsonl", "args": [".", "Read a page ${run.id}"], "env": {"ZEST_HOME": "${state}/w24-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[?@.type=='usage'].cost_usd": 0.01}, "count": {"$.stdout_json.records": {"where": {"type": "web"}, "is": 4}}, "any": {"$.stdout_json.records": [{"type": "web", "kind": "search", "query": "w24 query ${run.id}", "cost_usd": 0.01}, {"type": "web", "kind": "fetch", "url": "https://example.com/w24-${run.id}", "cost_usd": 0}, {"type": "web", "kind": "fetch", "url": "https://example.com/w24-${run.id}/gone", "error": "failed", "cost_usd": 0}]}, "contains": {"$.stdout_text": "{\"cost_usd\":0,\"kind\":\"fetch\",\"schema_version\":1,\"type\":\"web\"}"}, "excludes": {"$.stdout_text": "w24 pattern"}}
+        save: {"sid": "$.stdout_json.records[0].session_id"}
+      - id: journal
+        do: files.read
+        with: {"root": "state", "path": "w24-${run.id}/sessions/${sid}.jsonl"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": ["{\"id\":\"ws_w24b\",\"kind\":\"fetch\",\"url\":\"https://example.com/w24-${run.id}\""]}}
+      - id: again
+        do: zest.run
+        with: {"command": "openai-jsonl", "args": [".", "--continue", "Again ${run.id}"], "env": {"ZEST_HOME": "${state}/w24-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "finished"}, "any": {"$.stdout_json.records": [{"type": "assistant_text", "text": "Again w24 for ${run.id}."}]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[1].body.input[3]": {"type": "web_search_call", "id": "ws_w24b", "status": "completed", "action": {"type": "open_page", "url": "https://example.com/w24-${run.id}"}}, "$.entries[1].body.input[4]": {"type": "web_search_call", "id": "ws_w24c", "status": "completed", "action": {"type": "find_in_page", "url": "https://example.com/w24-${run.id}", "pattern": "w24 pattern"}}, "$.entries[1].body.input[6]": {"type": "web_search_call", "id": "ws_w24e", "status": "completed", "action": {"type": "open_page"}}}}
+
+  - id: web-25-openai-page-read-shown
+    name: "with OpenAI --print writes one line for each page the model opens, and the session's transcript in the terminal UI shows them again"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/w25-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/w25-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"openai\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_item.done
+                data: {"type": "response.output_item.done", "item": {"type": "web_search_call", "id": "ws_w25a", "status": "completed", "action": {"type": "open_page", "url": "https://example.com/w25-${run.id}"}}}
+
+                event: response.output_item.done
+                data: {"type": "response.output_item.done", "item": {"type": "web_search_call", "id": "ws_w25b", "status": "failed", "action": {"type": "open_page", "url": "https://example.com/w25-${run.id}/gone"}}}
+
+                event: response.output_item.done
+                data: {"type": "response.output_item.done", "item": {"type": "web_search_call", "id": "ws_w25c", "status": "completed", "action": {"type": "open_page"}}}
+
+                event: response.output_text.delta
+                data: {"type": "response.output_text.delta", "delta": "Read w25 for ${run.id}."}
+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "web_search_call", "id": "ws_w25a", "status": "completed", "action": {"type": "open_page", "url": "https://example.com/w25-${run.id}"}}, {"type": "web_search_call", "id": "ws_w25b", "status": "failed", "action": {"type": "open_page", "url": "https://example.com/w25-${run.id}/gone"}}, {"type": "web_search_call", "id": "ws_w25c", "status": "completed", "action": {"type": "open_page"}}, {"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Read w25 for ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 0, "output_tokens": 0}}}
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest", "--print", "Read a page ${run.id}"], "env": {"ZEST_HOME": "${state}/keys/w25-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Read w25 for ${run.id}.\n"}, "contains": {"$.stderr_text": "» web fetch https://example.com/w25-${run.id}\n» web fetch https://example.com/w25-${run.id}/gone · failed\n» web fetch (no address given)\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+      - id: config-ui
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/w25-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-ui-there
+        do: files.read
+        with: {"root": "state", "path": "keys/w25-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "100", "40", "w25-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: shown
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["⊙ web fetch https://example.com/w25-${run.id}\n⊙ web fetch https://example.com/w25-${run.id}/gone · failed\n⊙ web fetch (no address given)\n", "◆ Read w25 for ${run.id}.\n"]}}
+
+  - id: web-26-openai-page-read-over-acp
+    name: "with OpenAI a page the model opens is a tool call update of kind fetch over ACP, live and when the session is replayed"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/w26-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/w26-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "w26-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"openai\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_item.done
+                data: {"type": "response.output_item.done", "item": {"type": "web_search_call", "id": "ws_w26a", "status": "completed", "action": {"type": "open_page", "url": "https://example.com/w26-${run.id}"}}}
+
+                event: response.output_item.done
+                data: {"type": "response.output_item.done", "item": {"type": "web_search_call", "id": "ws_w26b", "status": "failed", "action": {"type": "open_page"}}}
+
+                event: response.output_text.delta
+                data: {"type": "response.output_text.delta", "delta": "Read w26 for ${run.id}."}
+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "web_search_call", "id": "ws_w26a", "status": "completed", "action": {"type": "open_page", "url": "https://example.com/w26-${run.id}"}}, {"type": "web_search_call", "id": "ws_w26b", "status": "failed", "action": {"type": "open_page"}}, {"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Read w26 for ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 0, "output_tokens": 0}}}
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first-script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/w26-${run.id}/first.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}, \"save\": {\"sid\": \"result.sessionId\"}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Read over ACP ${run.id}\"}]}}},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"tool_call_update\", \"params.update.toolCallId\": \"ws_w26a\"}, \"as\": \"page\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"tool_call_update\", \"params.update.toolCallId\": \"ws_w26b\"}, \"as\": \"unnamed\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle\"}\n]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: first-written
+        do: files.read
+        with: {"root": "state", "path": "w26-${run.id}/first.json"}
+        expect: {"contains": {"$.text": "ws_w26a"}}
+      - id: first
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest-acp-client", "${state}/w26-${run.id}/first.json", "acp"], "env": {"ZEST_HOME": "${state}/w26-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0, "$.stdout_json.got.page.params.update.kind": "fetch", "$.stdout_json.got.page.params.update.status": "completed", "$.stdout_json.got.page.params.update.title": "web fetch https://example.com/w26-${run.id}", "$.stdout_json.got.page.params.update.rawInput": {"url": "https://example.com/w26-${run.id}"}, "$.stdout_json.got.unnamed.params.update.kind": "fetch", "$.stdout_json.got.unnamed.params.update.status": "failed", "$.stdout_json.got.unnamed.params.update.title": "web fetch (no address given) · failed"}, "length": {"$.stdout_json.unparsed": 0}, "absent": ["$.stdout_json.error", "$.stdout_json.got.unnamed.params.update.rawInput"]}
+        save: {"sid": "$.stdout_json.vars.sid"}
+      - id: second-script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/w26-${run.id}/second.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/resume\", \"params\": {\"sessionId\": \"${sid}\", \"cwd\": \"${proj}\", \"replayFrom\": {\"type\": \"start\"}}}},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"tool_call_update\", \"params.update.toolCallId\": \"ws_w26a\"}, \"as\": \"page\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"tool_call_update\", \"params.update.toolCallId\": \"ws_w26b\"}, \"as\": \"unnamed\"},\n{\"wait\": {\"method\": \"session/update\", \"params.sessionId\": \"${sid}\", \"params.update.sessionUpdate\": \"replay_complete\"}, \"as\": \"replayed\"},\n{\"wait\": {\"id\": 2}}\n]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: second-written
+        do: files.read
+        with: {"root": "state", "path": "w26-${run.id}/second.json"}
+        expect: {"contains": {"$.text": "ws_w26a"}}
+      - id: second
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest-acp-client", "${state}/w26-${run.id}/second.json", "acp"], "env": {"ZEST_HOME": "${state}/w26-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0, "$.stdout_json.got.page.params.update.kind": "fetch", "$.stdout_json.got.page.params.update.status": "completed", "$.stdout_json.got.page.params.update.title": "web fetch https://example.com/w26-${run.id}", "$.stdout_json.got.page.params.update.rawInput": {"url": "https://example.com/w26-${run.id}"}, "$.stdout_json.got.unnamed.params.update.kind": "fetch", "$.stdout_json.got.unnamed.params.update.status": "failed", "$.stdout_json.got.unnamed.params.update.title": "web fetch (no address given) · failed"}, "length": {"$.stdout_json.unparsed": 0}, "absent": ["$.stdout_json.error", "$.stdout_json.got.unnamed.params.update.rawInput"]}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+
+  - id: web-27-openai-search-by-list
+    name: "with OpenAI a search whose queries come only as a list shows all of them, one without any says so, and the session with them opens again"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/w27-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "w27-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"openai\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type": "response.output_text.delta", "delta": "Searched w27 for ${run.id}."}
+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "web_search_call", "id": "ws_w27a", "status": "completed", "action": {"type": "search", "queries": ["w27 one ${run.id}", "w27 two ${run.id}"]}}, {"type": "web_search_call", "id": "ws_w27b", "status": "completed", "action": {"type": "search"}}, {"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Searched w27 for ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 0, "output_tokens": 0}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type": "response.output_text.delta", "delta": "Again w27 for ${run.id}."}
+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "gpt-6.2-sol", "output": [{"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Again w27 for ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 0, "output_tokens": 0}}}
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest", "--print", "Search ${run.id}"], "env": {"ZEST_HOME": "${state}/w27-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stderr_text": "» web search w27 one ${run.id}; w27 two ${run.id} · $0.01\n» web search (no query given) · $0.01\n"}}
+      - id: again
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest", "--print", "--continue", "Again ${run.id}"], "env": {"ZEST_HOME": "${state}/w27-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Again w27 for ${run.id}.\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[1].body.input[2]": {"type": "web_search_call", "id": "ws_w27a", "status": "completed", "action": {"type": "search", "queries": ["w27 one ${run.id}", "w27 two ${run.id}"]}}}}
+
+  - id: web-28-page-read-with-the-other-services
+    name: "with Grok, OpenRouter and Vercel AI Gateway a page the model opens is a web record of kind fetch with its URL and no cost of its own"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config-grok
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/w28-grok-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-grok-there
+        do: files.read
+        with: {"root": "state", "path": "w28-grok-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"}}
+      - id: answer_grok
+        do: anthropic.respond
+        as: answers_grok
+        with:
+          route: grok_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type": "response.output_text.delta", "delta": "Read grok for ${run.id}."}
+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "grok-4.7", "output": [{"type": "web_search_call", "id": "ws_1", "status": "completed", "action": {"type": "open_page", "url": "https://example.com/w28-grok-${run.id}"}}, {"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Read grok for ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 1000, "output_tokens": 100, "cost_in_usd_ticks": 75000000}}}
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark_grok": "$.last_seq"}
+      - id: run-grok
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Read a page ${run.id}"], "env": {"ZEST_HOME": "${state}/w28-grok-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "web", "kind": "fetch", "url": "https://example.com/w28-grok-${run.id}", "cost_usd": 0}]}}
+      - id: requests-grok
+        do: anthropic.received
+        with: {"after": "${mark_grok}", "where": {"$.route": "grok_responses"}}
+        expect: {"equal": {"$.count": 1}}
+      - id: config-openrouter
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/w28-openrouter-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-openrouter-there
+        do: files.read
+        with: {"root": "state", "path": "w28-openrouter-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"openrouter\"\n\n[provider.openrouter]\nbase_url = \"SIMULATOR/openrouter/v1\"\n"}}
+      - id: answer_openrouter
+        do: anthropic.respond
+        as: answers_openrouter
+        with:
+          route: openrouter_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type": "response.output_text.delta", "delta": "Read openrouter for ${run.id}."}
+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "openai/gpt-6.2-sol", "output": [{"type": "openrouter:web_search", "id": "ws_1", "status": "completed", "action": {"type": "open_page", "url": "https://example.com/w28-openrouter-${run.id}"}}, {"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Read openrouter for ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 1000, "output_tokens": 100, "cost": 0.02}}}
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark_openrouter": "$.last_seq"}
+      - id: run-openrouter
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Read a page ${run.id}"], "env": {"ZEST_HOME": "${state}/w28-openrouter-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "web", "kind": "fetch", "url": "https://example.com/w28-openrouter-${run.id}", "cost_usd": 0}]}}
+      - id: requests-openrouter
+        do: anthropic.received
+        with: {"after": "${mark_openrouter}", "where": {"$.route": "openrouter_responses"}}
+        expect: {"equal": {"$.count": 1}}
+      - id: config-vercel
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/w28-vercel-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-vercel-there
+        do: files.read
+        with: {"root": "state", "path": "w28-vercel-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"vercel\"\n\n[provider.vercel]\nbase_url = \"SIMULATOR/vercel/v1\"\n"}}
+      - id: answer_vercel
+        do: anthropic.respond
+        as: answers_vercel
+        with:
+          route: vercel_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type": "response.output_text.delta", "delta": "Read vercel for ${run.id}."}
+
+                event: response.completed
+                data: {"type": "response.completed", "response": {"id": "resp_1", "status": "completed", "model": "openai/gpt-6.2-sol", "output": [{"type": "web_search_call", "id": "ws_1", "status": "completed", "action": {"type": "open_page", "url": "https://example.com/w28-vercel-${run.id}"}}, {"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "content": [{"type": "output_text", "text": "Read vercel for ${run.id}.", "annotations": []}]}], "usage": {"input_tokens": 1000, "output_tokens": 100}}}
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark_vercel": "$.last_seq"}
+      - id: run-vercel
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Read a page ${run.id}"], "env": {"ZEST_HOME": "${state}/w28-vercel-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "web", "kind": "fetch", "url": "https://example.com/w28-vercel-${run.id}", "cost_usd": 0}]}}
+      - id: requests-vercel
+        do: anthropic.received
+        with: {"after": "${mark_vercel}", "where": {"$.route": "vercel_responses"}}
+        expect: {"equal": {"$.count": 1}}

@@ -149,7 +149,7 @@ An `assistant_message` holds:
 - `blocks`, the reply's content. An automatic compaction block is an opaque block of its response, like a thinking block, also one whose summary is missing (an automatic compaction that failed), which the API ignores.
 - `stop`: `kind` (`finished`, `tool_use`, `output_limit`, `context_limit`, `refused`, `paused` or `unexpected`), plus the provider's `raw` value and `detail`.
 - `usage` ([Usage and results](#usage-and-results)).
-- `web`, when the provider ran [web searches or page reads](web.md) for the reply: a list of `{id, kind, query or url, error, cost_micro_usd}`. `id` is the provider's ID for the call, `kind` is `search` or `fetch`, and `error` is the provider's error code when it failed.
+- `web`, when the provider ran [web searches or page reads](web.md) for the reply: a list of `{id, kind, query or url, error, cost_micro_usd}`. `id` is the provider's ID for the call, `kind` is `search` or `fetch`, `query` or `url` is absent when the provider doesn't give it, and `error` is the provider's error code when it failed.
 - `disposition`: `kept`, or `discarded` with `reason` (`output_limit`, `refused`, `context_limit`, `unexpected_stop`, `repeated_call_id`).
 
 A reply that paused its turn (`stop` `kind` `paused`, Anthropic's `pause_turn`) is kept, and the next request continues it. A response that broke before it was complete is never recorded: there is nothing to replay.

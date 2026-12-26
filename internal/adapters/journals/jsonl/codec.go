@@ -1173,12 +1173,12 @@ func decodeAssistant(w wireEntry) (domain.Assistant, error) {
 func decodeWeb(w wireWeb) (conversation.WebCall, error) {
 	c := conversation.WebCall{ID: w.ID, Error: w.Error, CostMicroUSD: w.CostMicroUSD}
 	switch {
-	case w.Kind == conversation.WebSearch.String() && w.Query != "" && w.URL == "":
+	case w.Kind == conversation.WebSearch.String() && w.URL == "":
 		c.Kind, c.Target = conversation.WebSearch, w.Query
-	case w.Kind == conversation.WebFetch.String() && w.URL != "" && w.Query == "":
+	case w.Kind == conversation.WebFetch.String() && w.Query == "":
 		c.Kind, c.Target = conversation.WebFetch, w.URL
 	default:
-		return c, fmt.Errorf("a web call of kind %q needs a query for a search or a URL for a fetch", w.Kind)
+		return c, fmt.Errorf("a web call of kind %q must be a search without a URL or a fetch without a query", w.Kind)
 	}
 	if c.CostMicroUSD < 0 {
 		return c, fmt.Errorf("a web call has a negative cost %d", c.CostMicroUSD)

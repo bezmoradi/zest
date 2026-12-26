@@ -284,7 +284,7 @@ func (s *Sink) firstLine(text string) string {
 }
 
 func (s *Sink) web(ev domain.Event) string {
-	line := "» " + domain.WebLabel(ev.Web) + " " + strings.ReplaceAll(s.exact(ev.Web.Target), "\n", " ")
+	line := "» " + domain.WebLine(ev.Web, s.exact)
 	if outcome := domain.WebOutcome(ev.Web); outcome != "" {
 		line += " · " + s.cfg.Sanitizer.Sanitize(outcome)
 	}
