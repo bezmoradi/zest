@@ -111,7 +111,7 @@ Those that change the file keep every other byte of it. `zest config` alone prin
 | Command | What it does |
 |---|---|
 | `zest mcp list` | Start each MCP server in the config file and print whether it connected, its tools under the names the model sees with each one's fingerprint, and the tools left out, or why it is off. Exits 1 when a server is off, and 130 when a signal stops it. |
-| `zest mcp login <server>` | Sign in to a remote server: print the sign-in address, open it in the browser (`$BROWSER`, else `open` or `xdg-open`), wait up to 5 minutes, and save the tokens in `mcp-tokens.json`, mode 0600. With `client_id` and `issuer` in the server's table it asks for the client secret first, or reads it from stdin; with `client_id` alone it exits 2 and names the `issuer` to add. |
+| `zest mcp login <server>` | Sign in to a remote server: print the sign-in address, open it in the browser (`$BROWSER`, else `open` or `xdg-open`), wait up to 5 minutes, and save the tokens in `mcp-tokens.json`, mode 0600. With `client_id` and `issuer` in the server's table it asks for the client secret first, or reads it from stdin; with `client_id` alone it asks the server first, then exits 2 and names the `issuer` to add. That address comes from the server, so when the server answers with something else, such as HTTP 404, it exits 1 with that error instead. |
 | `zest mcp logout <server>` | Forget the saved sign-in of a remote server. |
 
 A server name that isn't in the config file, or `login` for a server Zest starts, exits 2. [MCP servers](mcp.md) has the details.
@@ -873,10 +873,11 @@ When a command commits files whose names suggest secrets, Zest [names them](auto
 
 Autopilot watches files, git and the commands above. These run without asking:
 
+- **overwriting a file outside the project,** by `cp`, `mv`, `truncate`, `>`, the `edit` tool or another writer, unless it is one of your settings or a file named above; [`/undo`](#undo) doesn't bring it back. Deleting there asks;
 - **a database, a web request or another cloud tool:** `psql`, `DROP TABLE`, a `curl` that changes something;
 - **credentials and sending files away:** `gh auth token`, `aws configure export-credentials`, `scp`, `rsync` to a host;
 - **a secret file read or written by a command,** such as `cat .env`;
-- **a file that some programs' options name,** such as `rsync --log-file=…`, `find -fprint …`, `shuf -o …` or `gpg -o …`, and a copy that `find -exec cp` or `xargs cp` makes;
+- **a file that some programs' options name,** such as `rsync --log-file=…` or `find -fprint …`, one that `gpg` names itself (`gpg ~/.zshenv.gpg` writes `~/.zshenv`), and a copy that `find -exec cp` or `xargs cp` makes;
 - **what a script does,** including a `cd` or a variable in one the command sources (`. ./env.sh; rm -rf out`);
 - **what a program written in the command does** in another language: `python3 -c '…'`, `perl -e`, `node -e`, `osascript -e` and an `awk` program can write or delete any file, outside the project too;
 - **a download saved to a file and then run** (`curl -o x.py …; python3 x.py`), or fetched into a `$(…)` by a program other than `curl` or `wget`;

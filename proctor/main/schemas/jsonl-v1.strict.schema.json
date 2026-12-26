@@ -721,6 +721,34 @@
             "unchanged": {
               "type": "boolean"
             },
+            "changed_count": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "changed_files": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "change": {
+                    "enum": [
+                      "created",
+                      "changed",
+                      "deleted"
+                    ]
+                  }
+                },
+                "required": [
+                  "path",
+                  "change"
+                ],
+                "additionalProperties": false
+              }
+            },
             "edited_outside": {
               "type": "array",
               "items": {

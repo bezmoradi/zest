@@ -237,6 +237,8 @@ type BuildReport struct {
 	Received       bool
 	SentBack       bool
 	Unchanged      bool
+	ChangedCount   int
+	ChangedFiles   []ChangedFile
 	EditedOutside  []string
 	Tasks          []ReportedTask
 	Missing        []string
