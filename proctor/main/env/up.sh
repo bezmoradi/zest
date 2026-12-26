@@ -60,7 +60,7 @@ if [ -n "${ZEST_SLOW_GIT:-}" ]; then
 	chmod 755 "$home/bin/git"
 fi
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$home/run/schemas/"
-cp "$checkout/docs/guides/install.md" "$home/run/docs/"
+cp "$checkout/docs/guides/install.md" "$checkout/docs/guides/pipeline.md" "$home/run/docs/"
 cp "$here/zest-tty.sh" "$home/run/bin/zest-tty"
 cp "$here/zest-tmux.sh" "$home/run/bin/zest-tmux"
 rm -rf "$home/run/wasm"

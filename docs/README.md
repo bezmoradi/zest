@@ -10,6 +10,7 @@ Guides say how to do a task; reference pages list every option for lookup.
 
 - [Installation](guides/install.md): install a release or build from source, check a release's attestation, store the API key, the first run, updates and the release check, and uninstalling.
 - [Getting started](guides/getting-started.md): a first session, approving commands and edits, the allowlist, autopilot, sessions and resuming, `--print`, and isolated commands.
+- [Zest in a pipeline](guides/pipeline.md): a script and a GitHub Actions workflow to start from, what may run without a person, limits, exit codes, `/review` on a pull request, and pull requests from people you don't trust.
 
 ## Reference
 

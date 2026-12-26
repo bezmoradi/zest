@@ -47,6 +47,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/help` and the `/` list say that `/hooks` and `/permissions` also change what they show, `/help` names the commands that start a [skill](docs/reference/skills.md#starting-a-skill-yourself), and says that quitting with Ctrl+C takes two presses. The [reference](docs/reference/commands.md#in-the-session) now lists Ctrl+K, which deletes to the end of the line.
 - The first line of a session says `Zest` with a capital, as in `Zest v0.6.0`. `zest version` prints the same as before.
 - Fixed: over [ACP](docs/reference/acp.md), a session's title could show an API key, or the start of one where the title was cut. The key is now hidden before the cut. A key in a prompt that an earlier session saved is also hidden when Up brings the prompt back, and the ChatGPT sign-in's tokens are hidden from the moment Zest starts, so also in a session you resume.
+- A guide, [Zest in a pipeline](docs/guides/pipeline.md), says how to run Zest in CI: a script and a GitHub Actions workflow to copy, what may run without a person, the exit codes, and pull requests from people you don't trust.
 
 ## 0.6.0 (2026-12-26)
 
