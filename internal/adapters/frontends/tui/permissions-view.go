@@ -15,6 +15,7 @@ const (
 	extensionNotOffered    = "no extension in this session offers it"
 	isolateOnText          = "in a container (--isolate)"
 	isolateOffText         = "on this computer, with your account's permissions"
+	autopilotListAt        = "still asks for what is on this list: "
 	permissionsNoEntry     = "none"
 	sessionGrantNote       = "until this session ends"
 )
@@ -34,6 +35,7 @@ type AllowedToolState struct {
 
 type PermissionsView struct {
 	Isolate        bool
+	AutopilotDocs  string
 	Session        []permission.Entry
 	Allow          []PermissionEntry
 	Deny           []PermissionEntry
@@ -69,10 +71,7 @@ func (m *model) permissionsCommand(args []string) {
 		m.allowedToolRows("extension", extensionNotOffered, view.ExtensionTools),
 		m.sessionRows(view.Session),
 	}
-	var always []reportRow
-	for _, text := range permission.AutopilotAlwaysAsks() {
-		always = append(always, reportRow{cols: []span{{"autopilot", th.muted}}, value: []span{{text, th.plain}}})
-	}
+	always := []reportRow{{cols: []span{{"autopilot", th.muted}}, value: []span{{autopilotListAt + view.AutopilotDocs, th.plain}}}}
 	closing := permissionsAbout
 	if m.run != nil {
 		closing = permissionsDuringRun
@@ -90,7 +89,7 @@ func (m *model) entryRows(list string, entries []PermissionEntry) []reportRow {
 	for _, e := range entries {
 		rows = append(rows, reportRow{
 			cols:  []span{{list, th.accentRegular}},
-			value: []span{{m.reveal(e.Entry.String()), th.command}, {separator + "from " + m.source(e.Source), th.muted}},
+			value: []span{{m.reveal(e.Entry.Typed()), th.command}, {separator + "from " + m.source(e.Source), th.muted}},
 		})
 	}
 	return rows
@@ -105,7 +104,7 @@ func (m *model) sessionRows(entries []permission.Entry) []reportRow {
 	for _, e := range entries {
 		rows = append(rows, reportRow{
 			cols:  []span{{"session", th.accentRegular}},
-			value: []span{{m.reveal(e.String()), th.command}, {separator + sessionGrantNote, th.muted}},
+			value: []span{{m.reveal(e.Typed()), th.command}, {separator + sessionGrantNote, th.muted}},
 		})
 	}
 	return rows

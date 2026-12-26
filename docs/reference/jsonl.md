@@ -95,7 +95,7 @@ The model asked for an action.
 | `action.kind` | string | what kind of action: `command`, `edit`, `read` for reading a file or folder ([The read tool](read.md)), `search` for searching files ([The search tool](search.md)), `explore` for a question to the read-only helper ([The explore tool](explore.md)), `shell` for reading or stopping a background shell ([Background shells](background-shells.md)), `skill` for loading a skill ([Skills](skills.md)), `notes` for replacing the session's notes ([Session notes](config.md#session-notes)), or `mcp` for a call of an MCP server's tool, also through the toolbox ([MCP servers](mcp.md)), `toolbox` for a toolbox lookup, `build` for a task for the [builder](builder.md), `build_diff` for its changes, `build_report` for the builder's report, or `extension` for a call of an [extension's tool](extensions.md#tool) |
 | `action.command` | string | for `command`, the exact command, in full |
 | `action.path` | string | for `edit` and `read`, the absolute path of the file; for `search`, of the folder or file searched |
-| `action.location` | string | for `edit`, `read` and `search`, where the file is: `inside` the project, `outside` it, or `protected` (a protected path, which asks on its own and never in a batch: for an edit, such as `.git/` or a `Makefile`; for a read, a secret-looking name such as `.env`). For a read and a search, the real path after links decides |
+| `action.location` | string | for `edit`, `read` and `search`, where the file is: `inside` the project, `outside` it, or `protected` (a protected path, which, when it asks, is asked on its own and never in a batch: for an edit, such as `.git/` or a `Makefile`; for a read, a secret-looking name such as `.env`). For a read and a search, the real path after links decides |
 | `action.pattern`, `action.name` | string, optional | for `search`, the regular expression and the file name pattern the model gave; at least one is there |
 | `action.background` | boolean, optional | for `command`, `true` when the command runs in the background ([Background shells](background-shells.md)) |
 | `action.operation`, `action.id` | string | for `shell`, `output`, `stop`, `watch` or `unwatch`, and the shell's ID, such as `bg1` |
@@ -155,7 +155,7 @@ What happened to the action. Every action the model asked for gets exactly one.
 | `exit_code` | integer, optional | the command's exit code, when it has one |
 | `truncated` | boolean | `true` if the output was cut: for `bash`, a command tool or an MCP tool, to the output cap, keeping its start and end, and the output then ends with a line naming the file that holds the whole output ([read.md](read.md#saved-full-output)), unless saving it failed or an [`output_filter`](extensions.md#output_filter) ran on the call, whose `extension_run` record names the original instead; for `read` and `search`, when the result shows only part of what was asked: a page of a file or lines cut to `read.max_line_chars`, the first entries of a large folder, or the first matches; the footer says what was left out, such as `[lines 1-2000 of 3000, …]`, and nothing is saved, since the files themselves hold the rest |
 | `output` | string | what the model was given: the command's output, or an error message |
-| `report` | object, optional | for a `build` call, the builder's report as Zest checked it: `outcome` (`complete` when every task has a status with evidence, else `incomplete`), `received` (false when the builder sent none), `sent_back` (true when Zest sent a report back once), `tasks` as the builder sent them (`id`, `status`, `evidence`), the task IDs it `missing`, the `unknown` and `repeated` IDs, those with `no_evidence`, and `decisions`, `found` and `outside_changes` |
+| `report` | object, optional | for a `build` call, the builder's report as Zest checked it: `outcome` (`complete` when every task has a status with evidence, else `incomplete`), `received` (false when the builder sent none), `sent_back` (true when Zest sent a report back once), `unchanged` (optional: true when the build changed no file in the project, as far as [`/undo`](commands.md#undo) covers it; absent when it changed one, and when Zest couldn't compare its two snapshots), `edited_outside` (optional: the files outside the project that the build's `edit` calls changed, each once, in the order edited; what a command wrote there isn't known), `tasks` as the builder sent them (`id`, `status`, `evidence`), the task IDs it `missing`, the `unknown` and `repeated` IDs, those with `no_evidence`, and `decisions`, `found` and `outside_changes` |
 
 A command that exits nonzero still has status `completed`; check `exit_code`.
 
@@ -228,7 +228,7 @@ One use of a door by an extension's run ([what the doors give](extensions.md#wha
 | `path` | string, optional | for a refused `files` change or open, the path the extension asked for |
 | `files` | object, optional | for a `files` door, the run's files: `read`, `created`, `changed`, `renamed` (each `<from> → <to>`) and `deleted`, each an array of paths after links are followed, at most 1,000 paths in all, and `more`, how many more there were |
 | `op`, `text`, `answer` | strings, optional | for `user`, `show` or `ask`, the text shown or the question asked, and for an answered question the answer, the chosen choice or the text typed |
-| `input_tokens`, `output_tokens`, `cost_usd` | integer, integer, number, optional | for `model`, the side request's tokens and cost |
+| `input_tokens`, `output_tokens`, `cost_usd`, `cost_unknown` | integer, integer, number, boolean, optional | for `model`, the side request's tokens and cost; `cost_unknown` (`true`) as in the [usage record](#usage) |
 | `duration_ms` | integer | how long the use took |
 
 ```json
@@ -274,12 +274,13 @@ Tokens and cost of one model reply.
 | `input_tokens` | integer | input tokens not read from or written to the cache |
 | `output_tokens` | integer | output tokens |
 | `cache_read_tokens` | integer | input tokens read from the prompt cache |
-| `cache_write_5m_tokens` | integer | input tokens written to the 5-minute cache; with OpenAI, the input tokens it reports as written to its cache |
+| `cache_write_5m_tokens` | integer | input tokens written to the 5-minute cache; with OpenAI, the input tokens it reports as written to its cache; with Google Gemini, from January 12, 2027, the uncached input it charges as a cache write; with OpenRouter and Vercel AI Gateway, the input tokens they report as written to the cache |
 | `cache_write_1h_tokens` | integer | input tokens written to the 1-hour cache |
-| `cost_usd` | number | this reply's cost in US dollars |
+| `cost_usd` | number | this reply's cost in US dollars; 0 with `cost_unknown` when Zest doesn't know it |
 | `run_cost_usd` | number | the run's cost so far, this reply included |
 | `estimated` | boolean | `true` if the reply broke off and the counts are what arrived before it did |
 | `price_assumed` | boolean | `true` if the model isn't in Zest's price table and was counted at the table's highest price |
+| `cost_unknown` | boolean, optional | `true` if neither the service nor its price list says what the reply costs, as with [your ChatGPT plan](openai.md#your-chatgpt-plan): `cost_usd` is then 0 without the reply being free, and a spending limit doesn't count it. Absent otherwise |
 | `compactions` | integer, optional | present when the provider compacted the conversation while producing this reply (automatic compaction): how many times. The token counts and cost include the compaction's own tokens. A conversation that starts with a `/compact` block compacts by a request of its own instead (see [Compaction](config.md#compaction)); that request's `usage` record has `compactions` 1, and stderr says the conversation was compacted automatically, or why it wasn't |
 | `purpose` | string, optional | `extension` for an extension's side request through its `model` door; absent for the conversation's own requests |
 
@@ -291,7 +292,7 @@ Costs are Zest's estimate from list prices, not the bill.
 
 ### `run_end`
 
-How the run ended. Always the last record.
+How a run ended. The last record of the output is one ([Reading the stream](#reading-the-stream)).
 
 | Field | Type | Meaning |
 |---|---|---|
@@ -317,7 +318,7 @@ These are the values version 1 writes. Expect new ones.
 | `allowlist` | an allowlist entry in the user's config matched, or for an `mcp` call, the tool is in `permissions.allow_mcp_tools` with the fingerprint its server offers, or for an `extension` call, the tool is in `permissions.allow_extension_tools` with its module's SHA-256; `detail` names the entry or the tool |
 | `session-grant` | the user allowed this exact command for the session with `s` at an earlier prompt ([commands.md](commands.md#allowing-a-command-for-this-session)); `detail` names the entry |
 | `autopilot` | [autopilot](commands.md#autopilot) was on, from `--autopilot` or the session's switch, and the action isn't one autopilot still asks for; `detail` is there only for a tool that [isn't as you allowed it any more](mcp.md#fingerprints) and says so |
-| `no-approval-channel` | nobody could be asked (no terminal, and no `--autopilot` or one autopilot still asks for), so the action was denied; `detail` says why it needed asking |
+| `no-approval-channel` | nobody could be asked (no terminal, or Zest in the terminal's background, and no `--autopilot` or one autopilot still asks for), so the action was denied; `detail` says why it needed asking |
 | `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
 | `isolated` | the command ran without a prompt in a container under `--isolate` ([isolation.md](isolation.md)) |
 | `read-only` | a `skill` call, which only reads files inside a skill's folder, or an `explore` call, whose helper only reads and searches inside the project, so neither asks ([skills.md](skills.md), [explore.md](explore.md)) |

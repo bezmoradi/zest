@@ -55,13 +55,13 @@ func (r *Runner) stillRunning(taskID string) string {
 func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
 	plan, running, err := r.planOffered(ctx)
 	if err != nil {
-		return plan, domain.HideKeysInError(err, r.cfg.HiddenKeys)
+		return plan, domain.HideKeysInError(err, r.cfg.HiddenKeys())
 	}
 	if running == nil {
 		return plan, nil
 	}
 	if err := r.besideRunning(ctx, plan, *running); err != nil {
-		return session.UndoPlan{}, domain.HideKeysInError(err, r.cfg.HiddenKeys)
+		return session.UndoPlan{}, domain.HideKeysInError(err, r.cfg.HiddenKeys())
 	}
 	plan.Running = running.Line()
 	plan.BesideRunning = true
@@ -69,6 +69,8 @@ func (r *Runner) PlanUndo(ctx context.Context) (session.UndoPlan, error) {
 }
 
 func (r *Runner) planOffered(ctx context.Context) (session.UndoPlan, *session.Undoable, error) {
+	r.forgetUnchanged()
+	var passedOver []string
 	for {
 		target, running, err := r.undoTarget()
 		if nothing, ok := errors.AsType[*session.NothingToUndoError](err); ok {
@@ -91,9 +93,11 @@ func (r *Runner) planOffered(ctx context.Context) (session.UndoPlan, *session.Un
 		}
 		if !plan.Empty() {
 			plan.OtherSessions, plan.OtherSessionsErr = r.deps.OtherSessions(target.At, target.Ended)
+			plan.PassedOver = passedOver
 			return plan, running, nil
 		}
-		r.markUnchanged(target.ID)
+		r.markUnchanged(target.ID, plan.AsBefore)
+		passedOver = append(passedOver, target.Named())
 	}
 }
 
@@ -101,7 +105,13 @@ func repositoryUnread(took time.Duration, err error) []any {
 	return []any{"of", "the repository's HEAD and index", "ok", false, "duration_ms", took.Milliseconds(), "error", err.Error()}
 }
 
-func (r *Runner) markUnchanged(id string) {
+func (r *Runner) forgetUnchanged() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.unchanged, r.asBefore = map[string]bool{}, false
+}
+
+func (r *Runner) markUnchanged(id string, asBefore bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	i := slices.IndexFunc(r.undoable, func(u session.Undoable) bool { return u.ID == id })
@@ -111,22 +121,23 @@ func (r *Runner) markUnchanged(id string) {
 		r.undoable = slices.Delete(r.undoable, i, i+1)
 		r.undone = true
 	default:
-		r.undoable[i].After = r.undoable[i].Before
+		r.unchanged[id] = true
+		r.asBefore = r.asBefore || asBefore
 	}
 }
 
 func (r *Runner) notCovered(ctx context.Context, since time.Time) ([]string, error) {
 	r.mu.Lock()
-	tasks := slices.Clone(r.undoable)
+	tasks := slices.DeleteFunc(slices.Clone(r.undoable), r.changed)
 	r.mu.Unlock()
 	var found session.UndoneSince
 	for _, u := range tasks {
-		if u.Changed() || len(u.Edited) == 0 || u.At.Before(since) {
+		if len(u.Edited) == 0 || u.At.Before(since) {
 			continue
 		}
 		names, err := r.deps.Snapshots.NotCovered(ctx, u)
 		if err != nil {
-			return nil, domain.HideKeysInError(fmt.Errorf("finding which edited files /undo doesn't cover: %w", err), r.cfg.HiddenKeys)
+			return nil, domain.HideKeysInError(fmt.Errorf("finding which edited files /undo doesn't cover: %w", err), r.cfg.HiddenKeys())
 		}
 		found.AddNotCovered(names)
 	}
@@ -145,7 +156,7 @@ func (r *Runner) besideRunning(ctx context.Context, plan session.UndoPlan, runni
 	if name == "" {
 		return nil
 	}
-	return &session.CantUndoError{Target: running, Reason: r.stillRunning(running.ID) + ", and it changed " + domain.HideKeysInProse(name, r.cfg.HiddenKeys) + ", which the task before it changed too"}
+	return &session.CantUndoError{Target: running, Reason: r.stillRunning(running.ID) + ", and it changed " + domain.HideKeysInProse(name, r.cfg.HiddenKeys()) + ", which the task before it changed too"}
 }
 
 func notCompared(running session.Undoable, err error) error {
@@ -162,7 +173,7 @@ func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 		return session.Undoable{}, nil, ErrUndoOff
 	}
 	if r.journalStopped.Load() {
-		return session.Undoable{}, nil, fmt.Errorf("the last task may have changed files, but its records couldn't be saved; quit and run zest --resume %s, then /undo", r.cfg.SessionID)
+		return session.Undoable{}, nil, fmt.Errorf("the last task may have changed files, but its records couldn't be saved; quit and run %s, then /undo", r.cfg.ResumeCommand)
 	}
 	if err := r.backgroundErr; err != nil {
 		r.backgroundErr = nil
@@ -170,7 +181,7 @@ func (r *Runner) undoTarget() (session.Undoable, *session.Undoable, error) {
 	}
 	i, running := r.undoOffered()
 	if i < 0 && running < 0 {
-		return session.Undoable{}, nil, &session.NothingToUndoError{Undone: r.undone, PassedOver: r.passed, Ran: len(r.undoable) > 0, ReviewRan: r.reviewRan.Load()}
+		return session.Undoable{}, nil, &session.NothingToUndoError{Undone: r.undone, PassedOver: r.passed, Ran: len(r.undoable) > 0, AsBefore: r.asBefore, ReviewRan: r.reviewRan.Load()}
 	}
 	if i < 0 {
 		return session.Undoable{}, nil, &session.CantUndoError{Target: r.undoable[running], Reason: stillRunning(r.waiting[r.undoable[running].ID])}
@@ -210,14 +221,14 @@ func (r *Runner) Undo(ctx context.Context, plan session.UndoPlan, overwrite bool
 	began := time.Now()
 	rec, err := r.deps.Snapshots.Undo(ctx, plan, overwrite, tell)
 	rec.Began = began
-	err = domain.HideKeysInError(err, r.cfg.HiddenKeys)
+	err = domain.HideKeysInError(err, r.cfg.HiddenKeys())
 	if !rec.Wrote() && err != nil {
 		return rec, err
 	}
 	if rec.NothingBack() && len(rec.Left) > 0 && !overwrite {
 		return rec, &session.LeftAloneError{Uncovered: len(rec.NotCovered) > 0}
 	}
-	notice := domain.HideKeysInProse(session.UndoNotice(plan.Target, rec), r.cfg.HiddenKeys)
+	notice := domain.HideKeysInProse(session.UndoNotice(plan.Target, rec), r.cfg.HiddenKeys())
 	if jerr := r.deps.Journal.AppendSync(session.Entry{Type: session.RecordUndo, Text: notice, Undo: rec}); jerr != nil {
 		return rec, errors.Join(err, &session.UndoNotSavedError{Finished: err == nil && rec.Finished(), Err: r.unsaved(jerr)})
 	}
@@ -316,7 +327,11 @@ func (r *Runner) lastUndoable() int {
 }
 
 func (r *Runner) offerable(u session.Undoable) bool {
-	return !r.passedOver[u.ID] && (u.Changed() || len(r.waiting[u.ID]) > 0)
+	return !r.passedOver[u.ID] && (r.changed(u) || len(r.waiting[u.ID]) > 0)
+}
+
+func (r *Runner) changed(u session.Undoable) bool {
+	return u.Changed() && !r.unchanged[u.ID]
 }
 
 func (r *Runner) noteSnapshotFailure(err error) bool {
@@ -353,65 +368,21 @@ func (r *Runner) warmSnapshots(ctx context.Context) {
 	}
 	done := make(chan struct{})
 	ctx, stop := context.WithCancel(ctx)
-	opened := make(chan *session.TooBigError, 1)
-	r.warm, r.stopWarm, r.opened = done, stop, opened
-	r.warmCtx = ctx
+	r.warm, r.stopWarm = done, stop
 	go func() {
-		defer close(opened)
+		defer close(done)
 		started := time.Now()
 		_, err := r.deps.Snapshots.Take(ctx)
 		if r.deps.Tracer != nil {
 			r.deps.Tracer.Trace("snapshot", "of", "the project as the session opened", "ok", err == nil, "duration_ms", since(started))
 		}
-		close(done)
-		if tooBig, ok := errors.AsType[*session.TooBigError](err); ok {
-			opened <- tooBig
-		}
 	}()
-}
-
-func undoOffNotice(tooBig *session.TooBigError, largest session.Largest, err error) string {
-	named := fmt.Sprintf("The largest is %s, %d MiB.", largest.Path, largest.Size>>20)
-	if err != nil {
-		named = fmt.Sprintf("Zest couldn't find the largest (%v).", err)
-	}
-	return fmt.Sprintf("/undo is off in this session: the project's files that git doesn't ignore are over %d MiB. %s To have /undo, add what it needn't cover to .gitignore, then start a new session with /new.", tooBig.Limit>>20, named)
-}
-
-func (r *Runner) Opened(ctx context.Context) string {
-	if r.opened == nil {
-		return ""
-	}
-	select {
-	case tooBig := <-r.opened:
-		return r.undoOff(ctx, tooBig)
-	case <-ctx.Done():
-		return ""
-	}
-}
-
-func (r *Runner) undoOff(ctx context.Context, tooBig *session.TooBigError) string {
-	r.measuring.Lock()
-	defer r.measuring.Unlock()
-	if tooBig == nil || r.warmCtx.Err() != nil {
-		return ""
-	}
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
-	defer context.AfterFunc(r.warmCtx, stop)()
-	largest, err := r.deps.Snapshots.Largest(ctx)
-	if ctx.Err() != nil {
-		return ""
-	}
-	return domain.HideKeysInProse(undoOffNotice(tooBig, largest, err), r.cfg.HiddenKeys)
 }
 
 func (r *Runner) Close() error {
 	if r.warm != nil {
 		r.stopWarm()
 		<-r.warm
-		r.measuring.Lock()
-		defer r.measuring.Unlock()
 	}
 	return r.deps.Journal.Close()
 }
@@ -530,7 +501,7 @@ func (rn *run) takeBefore() string {
 func (rn *run) takeSnapshot(ctx context.Context, when string) (string, string) {
 	started := time.Now()
 	id, err := rn.deps.Snapshots.Take(ctx)
-	err = domain.HideKeysInError(err, rn.cfg.HiddenKeys)
+	err = domain.HideKeysInError(err, rn.cfg.HiddenKeys())
 	rn.trace("snapshot", "of", when, "ok", err == nil, "duration_ms", since(started))
 	if err != nil && rn.task != nil {
 		rn.task.failure = err.Error()
@@ -631,7 +602,7 @@ func (rn *run) noteCheckFiles() string {
 	}
 	changed, err := rn.deps.Snapshots.Changed(context.WithoutCancel(rn.ctx), t.before, t.checked)
 	if err != nil {
-		return fmt.Sprintf("couldn't tell which files the model changed before the turn_end hook ran (%v)", domain.HideKeysInError(err, rn.cfg.HiddenKeys))
+		return fmt.Sprintf("couldn't tell which files the model changed before the turn_end hook ran (%v)", domain.HideKeysInError(err, rn.cfg.HiddenKeys()))
 	}
 	rn.checkFiles = domain.ChangedCheckFiles(rn.checkHooks, rn.cfg.RootSpellings, changed)
 	return ""
@@ -645,7 +616,7 @@ func (rn *run) refusedNotice() string {
 	var fresh []string
 	for _, path := range left {
 		if !r.toldLeftOut[path] {
-			fresh = append(fresh, strconv.Quote(domain.HideKeysInProse(path, r.cfg.HiddenKeys)))
+			fresh = append(fresh, strconv.Quote(domain.HideKeysInProse(path, r.cfg.HiddenKeys())))
 		}
 	}
 	if len(fresh) == 0 {

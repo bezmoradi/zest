@@ -4,6 +4,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -16,7 +17,7 @@ const (
 var configVariables = []string{homeVariable, zestHomeVariable, configHomeVariable}
 
 var configChanges = map[string][]string{
-	"config":      {"set", "unset", "add", "remove"},
+	"config":      configVerbs,
 	"permissions": {"add", "remove"},
 	"extension":   {"add", "pin", "on", "off", "remove"},
 }
@@ -116,7 +117,7 @@ func changesConfig(args []string) (changes, certain bool) {
 }
 
 func (s Spot) real(file string) string {
-	if s.RealPath == nil {
+	if s.onDisk == nil {
 		return file
 	}
 	if real, ok := s.RealPath(file); ok {
@@ -140,13 +141,23 @@ func configNamed(words []string) (file string, args []string, help bool) {
 		case option == zestConfigOption && i+1 < len(words):
 			i++
 			file = words[i]
-		case slices.Contains(helpFlags, word):
-			help = true
+		case helpOption(option):
+			help = !attached || switchedOn(value)
 		case !strings.HasPrefix(option, "-"):
 			args = append(args, word)
 		}
 	}
 	return file, args, help
+}
+
+func helpOption(option string) bool {
+	letters, short := strings.CutPrefix(option, "-")
+	return slices.Contains(helpFlags, option) || short && letters != "" && strings.Trim(letters, "h") == ""
+}
+
+func switchedOn(value string) bool {
+	on, err := strconv.ParseBool(value)
+	return err == nil && on
 }
 
 func (s Spot) shownConfig(file string) string {

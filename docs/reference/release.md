@@ -1,6 +1,6 @@
 # The release check
 
-Zest tells you when a newer release exists, and `zest update` installs it. Apart from the model endpoint and the remote [MCP servers](mcp.md) you set up, with their sign-in servers, these are Zest's only network requests.
+Zest tells you when a newer release exists, and `zest update` installs it. [The security model](../security.md) lists every other network request Zest makes.
 
 ## What it does
 
@@ -41,11 +41,10 @@ GitHub learns your IP address, that you run Zest, and how often you start it.
 
 - `updates.check = false` in the [config file](config.md) turns it off.
 - It is also off whenever `CI` or `GITHUB_ACTIONS` is set to any non-empty value.
-- A `release-check` file in the state folder, which development builds before this change wrote, is ignored; you can delete it.
 
 ## `ZEST_RELEASES_URL`
 
-`ZEST_RELEASES_URL` replaces the release source's URL, so the Proctor specs can point the check and `zest update` at a simulator standing in for GitHub (`proctor/environments/sims/github.yaml`, specs `proctor/specs/release.yaml`, `proctor/specs/update.yaml` and `proctor/specs/cli-hardening.yaml`). Leave it unset in normal use.
+`ZEST_RELEASES_URL` replaces the release source's URL, so Zest's own tests can point the check and `zest update` at a simulator standing in for GitHub. Leave it unset in normal use.
 
 - It must be an absolute `https` URL with no user name, password or fragment. `http` is accepted only for `127.0.0.1`, `::1` and `localhost`, the same rule as `ANTHROPIC_BASE_URL`.
 - When the check runs with it, the interactive session names it among its startup notices:

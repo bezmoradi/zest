@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -16,7 +17,13 @@ import (
 
 var _ ports.BuilderSwitch = (*Runner)(nil)
 
-const buildReportKind = "build_report"
+const (
+	buildReportKind = "build_report"
+
+	snapshotBeforeBuild = "the project before the build"
+	snapshotAfterBuild  = "the project after the build"
+	snapshotAfterChecks = "the project after the checks"
+)
 
 type builder struct {
 	runner  *Runner
@@ -69,14 +76,16 @@ func (rn *run) build(ctx context.Context, callID string, a permission.Action) do
 		task = domain.BuilderRestartTask(task)
 	}
 	fresh := start == startAfterContextLimit
-	h := &handoff{tasks: a.Handoff.List(), snapshot: rn.projectNow}
+	h := &handoff{tasks: a.Handoff.List(), snapshot: func() string { return rn.projectNow(snapshotAfterChecks) }}
 	b.start(callID, rn, h)
 	rn.setActiveBuilder(b)
+	before := rn.projectNow(snapshotBeforeBuild)
 	end := rn.runBuilder(ctx, b, task)
 	if end.Reason == domain.EndFinished && h.missing() {
 		end = rn.runBuilder(ctx, b, domain.ReportMissingPrompt(h.tasks))
 	}
 	rn.setActiveBuilder(nil)
+	b.runner.endActiveRun()
 	if h.checks != nil {
 		rn.builderChecks = h.checks
 	}
@@ -84,7 +93,8 @@ func (rn *run) build(ctx context.Context, callID string, a permission.Action) do
 		end = outputError(b.sink.err)
 	}
 	result := domain.BuildResult{Answer: b.sink.answer, End: end, Calls: b.sink.calls, Steers: b.sink.steers, Fresh: fresh, Handoff: h.result()}
-	rn.trace(buildReportKind, "call_id", callID, "tasks", len(result.Handoff.Tasks), "outcome", result.Handoff.Outcome(), "received", result.Handoff.Report != nil, "sent_back", result.Handoff.SentBack)
+	result.Handoff.Unchanged = before != "" && rn.projectNow(snapshotAfterBuild) == before
+	rn.trace(buildReportKind, "call_id", callID, "tasks", len(result.Handoff.Tasks), "outcome", result.Handoff.Outcome(), "received", result.Handoff.Report != nil, "sent_back", result.Handoff.SentBack, "unchanged", result.Handoff.Unchanged, "edited_outside", len(result.Handoff.EditedOutside))
 	switch end.Reason {
 	case domain.EndContextLimit:
 		rn.dropBuilder()
@@ -107,6 +117,7 @@ type handoff struct {
 	report   *permission.BuildReport
 	gaps     domain.ReportGaps
 	sentBack bool
+	outside  []string
 	snapshot func() string
 	checks   *passedChecks
 }
@@ -141,16 +152,36 @@ func (h *handoff) missing() bool {
 func (h *handoff) result() domain.HandoffReport {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return domain.HandoffReport{Tasks: h.tasks, Report: h.report, Gaps: h.gaps, SentBack: h.sentBack}
+	return domain.HandoffReport{Tasks: h.tasks, Report: h.report, Gaps: h.gaps, SentBack: h.sentBack, EditedOutside: h.outside}
 }
 
-func (rn *run) projectNow() string {
+func (h *handoff) editedOutside(path string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !slices.Contains(h.outside, path) {
+		h.outside = append(h.outside, path)
+	}
+}
+
+func (rn *run) noteOutsideEdit(edit permission.EditChange) {
+	h := rn.currentHandoff()
+	if h == nil || edit.Location != permission.LocationOutside {
+		return
+	}
+	path := edit.Path
+	if edit.Target != "" {
+		path = edit.Target
+	}
+	h.editedOutside(rn.deps.Sanitizer.RevealLine(rn.hideAsShown(path)))
+}
+
+func (rn *run) projectNow(moment string) string {
 	if rn.deps.Snapshots == nil {
 		return ""
 	}
 	started := time.Now()
 	id, err := rn.deps.Snapshots.Take(rn.ctx)
-	rn.trace("snapshot", "of", "the project after the checks", "ok", err == nil, "duration_ms", since(started))
+	rn.trace("snapshot", "of", moment, "ok", err == nil, "duration_ms", since(started))
 	if err != nil {
 		return ""
 	}
@@ -171,7 +202,7 @@ func (rn *run) noteBuilderChecks(passed bool) {
 
 func (rn *run) builderChecksHold() bool {
 	c := rn.builderChecks
-	if c == nil || c.snapshot == "" || rn.projectNow() != c.snapshot {
+	if c == nil || c.snapshot == "" || rn.projectNow(snapshotAfterChecks) != c.snapshot {
 		return false
 	}
 	for _, hook := range c.hooks {
@@ -278,6 +309,7 @@ func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, er
 		ParentCallID:          domain.BuilderAgent,
 		HiddenKeys:            rn.cfg.HiddenKeys,
 		WaysOn:                rn.cfg.WaysOn,
+		ResumeCommand:         rn.cfg.ResumeCommand,
 		Extensions:            rn.cfg.Extensions,
 	}
 	if resumed != nil {
@@ -287,6 +319,7 @@ func (rn *run) newBuilder(callID string, resumed *session.Resumed) (*builder, er
 		cfg.LastEnd = resumed.LastEnd
 		cfg.ContextUsed = resumed.Context
 		cfg.ContextFrom = resumed.ContextFrom
+		cfg.Effort = resumed.Effort
 		cfg.DropThinking = resumed.DropThinking
 		cfg.ToldBefore = resumed.ToldBefore
 		cfg.System, cfg.Tools = resumed.System, resumed.Tools
@@ -311,8 +344,9 @@ func (b *builder) start(callID string, rn *run, h *handoff) {
 	br := b.runner
 	br.mu.Lock()
 	defer br.mu.Unlock()
-	br.cfg.ParentCallID = callID
+	br.cfg.ParentRunID, br.cfg.ParentCallID = rn.id, callID
 	br.handoff = h
+	br.awaitsRun = true
 	br.cfg.Model, br.recordedModel = rn.cfg.Model, rn.cfg.Model
 	br.maxOutputTokens = rn.maxOutputTokens
 	br.lent = rn.budget

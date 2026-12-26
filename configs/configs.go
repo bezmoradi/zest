@@ -55,10 +55,10 @@ const (
 	xdgStateVariable       = "XDG_STATE_HOME"
 )
 
-type Config struct {
+type ProviderSettings struct {
+	Provider           string
 	Model              string
 	ExploreModel       string
-	Provider           string
 	APIKeyEnv          string
 	OtherKeyEnvs       []string
 	KeySource          string
@@ -67,6 +67,10 @@ type Config struct {
 	BaseURLFrom        string
 	Effort             string
 	MaxRetries         int
+}
+
+type Config struct {
+	ProviderSettings
 	MaxOutputTokens    int
 	MaxTurns           int
 	MaxToolCalls       int
@@ -99,6 +103,7 @@ type Config struct {
 	PasteChipChars     int
 	PromptHistory      int
 	ResumedMessages    int
+	CommandsKey        string
 	MCPServers         []MCPServer
 	Telemetry          Telemetry
 	Paths              Paths
@@ -138,6 +143,8 @@ func (p Paths) Exports() string { return filepath.Join(p.State, "exports") }
 
 func (p Paths) Themes() string { return filepath.Join(p.Config, "themes") }
 
+func (p Paths) Prompts() string { return filepath.Join(p.Config, "prompts") }
+
 type ProviderFacts struct {
 	APIKeyEnv   string
 	KeySource   string
@@ -151,12 +158,13 @@ type ProviderFacts struct {
 type ProviderDecoder func(table map[string]any, getenv func(string) string) (ProviderFacts, error)
 
 type Sources struct {
-	Getenv     func(string) string
-	File       string
-	Providers  map[string]ProviderDecoder
-	KeySources []string
-	OwnTools   []string
-	Startable  func(changed string, wasLoadable bool, cfg Config) (stillWrong, refused error)
+	Getenv        func(string) string
+	File          string
+	Providers     map[string]ProviderDecoder
+	KeySources    func(provider string) []string
+	OwnTools      []string
+	CheckShortcut func(keys string) error
+	Startable     func(changed string, wasLoadable bool, cfg Config) error
 }
 
 func Locate(src Sources) (Paths, error) {
@@ -205,6 +213,11 @@ func settle(src Sources, paths Paths, user User) (Config, error) {
 	cfg.apply(user)
 	if err := checkToolNames(paths.UserConfig(), user, src.OwnTools); err != nil {
 		return Config{}, err
+	}
+	if src.CheckShortcut != nil && cfg.CommandsKey != "" {
+		if err := src.CheckShortcut(cfg.CommandsKey); err != nil {
+			return Config{}, userError(paths.UserConfig(), "%s can't be %q: %v", commandsKey, cfg.CommandsKey, err)
+		}
 	}
 	if err := cfg.applyProvider(paths.UserConfig(), user, src); err != nil {
 		return Config{}, err
@@ -289,6 +302,7 @@ func (c *Config) apply(u User) {
 	setInt(&c.PasteChipChars, u.PasteChipChars)
 	setCount(&c.PromptHistory, u.PromptHistory)
 	setCount(&c.ResumedMessages, u.ResumedMessages)
+	setString(&c.CommandsKey, u.CommandsKey)
 	c.MCPServers = u.MCPServers
 	c.Telemetry = u.Telemetry
 }
@@ -343,7 +357,7 @@ func (c *Config) applyProvider(path string, u User, src Sources) error {
 	c.BaseURLFrom = facts.BaseURLFrom
 	c.Effort = facts.Effort
 	c.MaxRetries = facts.MaxRetries
-	if u.Model == "" && facts.Model != "" {
+	if u.Model == "" {
 		c.Model = facts.Model
 	}
 	return nil
@@ -364,16 +378,16 @@ func checkKeySourceKind(path, provider string, table map[string]any, src Sources
 	source, isString := raw.(string)
 	switch {
 	case !isString:
-		return userError(path, "provider.%s.key_source %s", provider, notText(raw, src.KeySources))
+		return userError(path, "provider.%s.key_source %s", provider, notText(raw, src.KeySources(provider)))
 	case source == "":
-		return userError(path, "provider.%s.key_source must be %s, got %q", provider, orList(src.KeySources), source)
+		return userError(path, "provider.%s.key_source must be %s, got %q", provider, orList(src.KeySources(provider)), source)
 	}
 	return nil
 }
 
 func checkKeySource(path, provider string, facts ProviderFacts, src Sources) error {
-	if facts.KeySource != "" && src.KeySources != nil && !slices.Contains(src.KeySources, facts.KeySource) {
-		return userError(path, "provider.%s.key_source must be %s, got %q", provider, orList(src.KeySources), facts.KeySource)
+	if facts.KeySource != "" && src.KeySources != nil && !slices.Contains(src.KeySources(provider), facts.KeySource) {
+		return userError(path, "provider.%s.key_source must be %s, got %q", provider, orList(src.KeySources(provider)), facts.KeySource)
 	}
 	return nil
 }

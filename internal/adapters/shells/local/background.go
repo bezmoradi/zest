@@ -28,6 +28,7 @@ const (
 	stoppedAtEnd  = "stopped when the session ended"
 	notStarted    = "not started"
 	mostNamed     = 5
+	stuckWait     = 3 * time.Second
 )
 
 type Background struct {
@@ -61,6 +62,7 @@ type bgShell struct {
 	end     string
 	exit    domain.ShellExit
 	stopped string
+	left    error
 }
 
 func NewBackground(runner *Runner, onPanic func()) *Background {
@@ -150,12 +152,17 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell, out *outputPipe) {
 		left, stopErr = outlives(s.pgid)
 	}
 	var leftovers map[int]string
+	var stillLeft error
 	if left {
 		var nameErr error
 		leftovers, nameErr = groupMembers(s.pgid)
-		stopErr = errors.Join(nameErr, b.runner.stopGroup(s.pgid, &s.termAt))
+		cause := b.runner.stopGroup(s.pgid, &s.termAt)
+		if cause != nil {
+			stillLeft, leftovers = leftRunning("what "+s.id+" started", s.pgid, cause), nil
+		}
+		stopErr = nameErr
 	}
-	s.empty.Store(!left || stopErr == nil)
+	s.empty.Store(!left || stillLeft == nil)
 	adopted, finishErr := b.runner.finished(s.pgid)
 	end := "ended"
 	var exit domain.ShellExit
@@ -179,7 +186,10 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell, out *outputPipe) {
 	if s.stopped != "" {
 		end = s.stopped
 	}
-	s.end, s.exit = end, exit
+	if stillLeft != nil {
+		end += ", but " + stillLeft.Error()
+	}
+	s.end, s.exit, s.left = end, exit, stillLeft
 	s.dropReadOutput()
 	s.mu.Unlock()
 	if s.ended != nil {
@@ -189,17 +199,21 @@ func (b *Background) wait(cmd *exec.Cmd, s *bgShell, out *outputPipe) {
 }
 
 func describeStopped(names []string) string {
-	slices.Sort(names)
-	switch count := len(names); {
-	case count == 0:
+	switch len(names) {
+	case 0:
 		return ""
-	case count == 1:
+	case 1:
 		return "; Zest stopped a process it left running: " + names[0]
-	case count > mostNamed:
-		return fmt.Sprintf("; Zest stopped %d processes it left running: %s and %d more", count, strings.Join(names[:mostNamed], ", "), count-mostNamed)
-	default:
-		return fmt.Sprintf("; Zest stopped %d processes it left running: %s", count, strings.Join(names, ", "))
 	}
+	return fmt.Sprintf("; Zest stopped %d processes it left running: %s", len(names), someNames(names))
+}
+
+func someNames(names []string) string {
+	slices.Sort(names)
+	if len(names) > mostNamed {
+		return fmt.Sprintf("%s and %d more", strings.Join(names[:mostNamed], ", "), len(names)-mostNamed)
+	}
+	return strings.Join(names, ", ")
 }
 
 func (s *bgShell) keep(p []byte) {
@@ -318,17 +332,57 @@ func (b *Background) stop(s *bgShell, why string) (domain.ShellOutput, error) {
 	}
 	s.mu.Unlock()
 	if !running {
-		return s.read(), nil
+		return s.read(), s.leftover()
 	}
 	var err error
 	if !s.empty.Load() {
 		err = b.runner.stopGroup(s.pgid, &s.termAt)
 	}
-	<-s.done
-	if err != nil {
-		return s.read(), fmt.Errorf("stopping %s (process group %d): %w", s.id, s.pgid, err)
+	if err == nil {
+		<-s.done
+		return s.read(), s.leftover()
 	}
-	return s.read(), nil
+	select {
+	case <-s.done:
+		if left := s.leftover(); left != nil {
+			return s.read(), left
+		}
+		return s.read(), fmt.Errorf("stopping %s (process group %d): %w", s.id, s.pgid, err)
+	case <-time.After(stuckWait):
+	}
+	return s.read(), s.leftRunning(err)
+}
+
+func (s *bgShell) leftover() error {
+	s.mu.Lock()
+	left := s.left
+	s.mu.Unlock()
+	if left == nil {
+		return nil
+	}
+	alive, err := procgroup.Alive(s.pgid)
+	if err == nil && !alive {
+		return nil
+	}
+	return errors.Join(left, err)
+}
+
+func (s *bgShell) leftRunning(cause error) error {
+	s.mu.Lock()
+	if s.end == "" {
+		s.stopped = ""
+	}
+	s.mu.Unlock()
+	return leftRunning(s.id, s.pgid, cause)
+}
+
+func leftRunning(what string, pgid int, cause error) error {
+	members, err := groupMembers(pgid)
+	named := ""
+	if len(members) > 0 {
+		named = " (" + someNames(slices.Collect(maps.Values(members))) + ")"
+	}
+	return errors.Join(fmt.Errorf("%s still runs, since Zest couldn't stop its process group %d%s: %w; end it yourself, such as with sudo kill -KILL -- -%d", what, pgid, named, cause, pgid), err)
 }
 
 func (b *Background) forget(id string) {
@@ -365,13 +419,13 @@ func (b *Background) StopAll() error {
 	var mu sync.Mutex
 	for _, s := range shells {
 		wg.Go(func() {
-			_, err := b.stop(s, stoppedAtEnd)
-			<-s.done
-			if err != nil {
+			if _, err := b.stop(s, stoppedAtEnd); err != nil {
 				mu.Lock()
 				errs = append(errs, err)
 				mu.Unlock()
+				return
 			}
+			<-s.done
 		})
 	}
 	wg.Wait()

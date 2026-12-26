@@ -13,10 +13,12 @@ import (
 )
 
 const (
-	detailNoChannel     = "approval is unavailable: no terminal to ask on, and autopilot is off (--autopilot or agent.autopilot turns it on)"
-	detailNoTerminal    = "approval is unavailable: no terminal to ask on"
-	detailOffNoAsking   = "approval is unavailable: no terminal to ask on (--autopilot or agent.autopilot turns autopilot on)"
-	detailRepeat        = "approval is unavailable: this action repeats one whose outcome is unknown, so it needs a person's approval even under autopilot, and there is no terminal to ask on"
+	detailUnavailable   = "approval is unavailable: "
+	detailNoTerminal    = "no terminal to ask on"
+	detailAutopilotOff  = ", and autopilot is off (--autopilot or agent.autopilot turns it on)"
+	detailOffNoAsking   = " (--autopilot or agent.autopilot turns autopilot on)"
+	detailRepeat        = "this action repeats one whose outcome is unknown, so it needs a person's approval even under autopilot, and "
+	detailToForeground  = "; run it in the foreground (under timeout, with --foreground)"
 	detailCancelled     = "the approval prompt was cancelled"
 	detailStopped       = "cancelled while Zest was judging it"
 	detailReadOnly      = "the skill tool only reads files inside a skill's folder"
@@ -314,10 +316,33 @@ func (p *Policy) classify(ctx context.Context, req domain.ApprovalRequest) domai
 	out.OtherConfig = spot.OtherConfig(out)
 	spot.Effort = domain.NewEffort(ctx.Done())
 	out.Hold = p.commandHold(out, spot)
+	if out.Hold == "" && out.GivesValues() {
+		out.Hold = p.writtenOutHold(ctx, req, out)
+	}
 	if !p.autopilotApplies(req) {
 		out.LostWork = lostWork(out, spot)
 	}
 	return out
+}
+
+func (p *Policy) writtenOutHold(ctx context.Context, req domain.ApprovalRequest, asWritten domain.Survey) string {
+	script := req.Action.Script()
+	script.WrittenOut = true
+	reading, judging := domain.NewEffort(ctx.Done()), domain.NewEffort(ctx.Done())
+	for ways := 1; script.Pick < ways; script.Pick++ {
+		read := surveyed(reading, p.cfg.Classifier, script, req.SessionRoot)
+		spot := domain.NewSpot(req.SessionRoot, p.cfg.Places, read.Classification, ctx.Done())
+		spot.Effort = judging
+		hold := p.commandHold(read, spot)
+		if hold == domain.HoldExhausted || hold == "" && reading.Spent() {
+			return asWritten.GivenWriteHold(p.cfg.Places.Home)
+		}
+		if hold != "" {
+			return hold
+		}
+		ways = max(ways, read.WaysGiven())
+	}
+	return ""
 }
 
 func lostWork(s domain.Survey, spot domain.Spot) string {
@@ -361,7 +386,9 @@ func (p *Policy) commandHold(s domain.Survey, spot domain.Spot) string {
 	if hold := domain.PipeHold(s.Steps); hold != "" {
 		return hold
 	}
-	for _, step := range s.Steps {
+	made := make([]int, len(s.Steps))
+	for i, step := range s.Steps {
+		made[i] = spot.LinksMade()
 		if hold := domain.HoldBuiltin(step.Words()); hold != "" {
 			return hold
 		}
@@ -371,17 +398,19 @@ func (p *Policy) commandHold(s domain.Survey, spot domain.Spot) string {
 		if hold := spot.CallHold(step); hold != "" {
 			return hold
 		}
-		for i, script := range step.Scripts {
+		for j, script := range step.Scripts {
 			if hold := script.Hold(); hold != "" {
 				return hold
 			}
-			if hold := p.commandHold(step.Inner[i], spot); hold != "" {
+			if hold := p.commandHold(step.Inner[j], spot); hold != "" {
 				return hold
 			}
 		}
+		spot.Notes(step)
 	}
+	made = append(made, spot.LinksMade())
 	for _, w := range s.Writes {
-		if hold := spot.WriteHold(w); hold != "" {
+		if hold := spot.WithFirstLinks(made[min(w.After, len(s.Steps))]).WriteHold(w); hold != "" {
 			return hold
 		}
 	}
@@ -405,7 +434,7 @@ func (p *Policy) asklist() domain.Asklist {
 func (p *Policy) automatic(ctx context.Context, req *domain.ApprovalRequest) (domain.Decision, bool) {
 	switch req.Action.Kind {
 	case domain.ActionCommand:
-		if !req.Shell.Simple || req.Shell.PathTrap != "" {
+		if !req.Shell.Listable() {
 			return domain.Decision{}, false
 		}
 		decision, ok := p.listed(*req)
@@ -464,14 +493,14 @@ func (p *Policy) listed(req domain.ApprovalRequest) (domain.Decision, bool) {
 	}
 	if p.cfg.Allowlist != nil {
 		if entry, ok := p.cfg.Allowlist.Current().Match(req.Shell.Words); ok {
-			return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: entry.String()}, true
+			return domain.Decision{Allowed: true, Source: domain.SourceAllowlist, Detail: entry.Typed()}, true
 		}
 	}
 	if alwaysAsks(req) {
 		return domain.Decision{}, false
 	}
 	if entry, ok := p.session.match(req.Shell.Words); ok {
-		return domain.Decision{Allowed: true, Source: domain.SourceSession, Detail: entry.String()}, true
+		return domain.Decision{Allowed: true, Source: domain.SourceSession, Detail: entry.Typed()}, true
 	}
 	return domain.Decision{}, false
 }
@@ -498,7 +527,7 @@ func (p *Policy) offer(req domain.ApprovalRequest) domain.Offer {
 	var o domain.Offer
 	switch req.Action.Kind {
 	case domain.ActionCommand:
-		if p.cfg.Allowlist != nil && req.Shell.Simple && req.Shell.PathTrap == "" && len(req.Shell.Words) > 0 && !alwaysAsks(req) {
+		if p.cfg.Allowlist != nil && req.Shell.Listable() && len(req.Shell.Words) > 0 && !alwaysAsks(req) {
 			if _, listed := p.listed(req); !listed {
 				o.AlwaysAllow = true
 				o.AllowlistPath = p.cfg.Allowlist.Path()
@@ -531,7 +560,7 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 		return cancelled(req.Reason), nil
 	}
 	if p.prompter == nil {
-		return noChannel(req, p.autopilotWouldRun(req)), nil
+		return noChannel(req, p.autopilotWouldRun(req), domain.ErrNoChannel), nil
 	}
 	turn := p.waitTurn(ctx)
 	if turn == turnCancelled {
@@ -555,9 +584,9 @@ func (p *Policy) ask(ctx context.Context, req domain.ApprovalRequest) (domain.De
 		decision.Prompted = true
 		return decision, nil
 	case errors.Is(err, domain.ErrNoChannel):
-		return noChannel(req, p.autopilotWouldRun(req)), nil
+		return noChannel(req, p.autopilotWouldRun(req), err), nil
 	case err != nil:
-		return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+		return domain.Decision{}, fmt.Errorf("asking for approval: %w", err)
 	}
 	decision, err := p.answered(ctx, req, answer)
 	decision.Prompted = err == nil
@@ -573,42 +602,42 @@ func (p *Policy) answered(ctx context.Context, req domain.ApprovalRequest, answe
 	case domain.ChoiceAlwaysAllow:
 		if req.Action.Kind == domain.ActionMCP {
 			if !req.Offer.AlwaysAllow {
-				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: always allowing this tool wasn't offered", req.CallID)
+				return domain.Decision{}, errors.New("asking for approval: always allowing this tool wasn't offered")
 			}
 			if err := p.addMCPTool(ctx, domain.MCPAllowEntry{Tool: req.Action.Tool, Fingerprint: req.Action.MCP.Fingerprint}); err != nil {
-				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+				return domain.Decision{}, fmt.Errorf("asking for approval: %w", err)
 			}
 			return userDecision(true, req.Reason), nil
 		}
 		if req.Action.Kind == domain.ActionExtension {
 			if !req.Offer.AlwaysAllow {
-				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: always allowing this tool wasn't offered", req.CallID)
+				return domain.Decision{}, errors.New("asking for approval: always allowing this tool wasn't offered")
 			}
 			if err := p.addExtensionTool(ctx, domain.ExtensionAllowEntry{Tool: req.Action.Tool, SHA256: req.Action.Extension.SHA256}); err != nil {
-				return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+				return domain.Decision{}, fmt.Errorf("asking for approval: %w", err)
 			}
 			return userDecision(true, req.Reason), nil
 		}
 		if !req.Offer.AlwaysAllow || !slices.ContainsFunc(req.Offer.Entries, answer.Entry.Equal) || answer.Entry.Validate() != nil {
-			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: the answer's allowlist entry %s wasn't offered for this command", req.CallID, answer.Entry)
+			return domain.Decision{}, fmt.Errorf("asking for approval: the answer's allowlist entry %s wasn't offered for this command", answer.Entry)
 		}
 		if err := p.addEntry(ctx, answer.Entry); err != nil {
-			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+			return domain.Decision{}, fmt.Errorf("asking for approval: %w", err)
 		}
 		return userDecision(true, req.Reason), nil
 	case domain.ChoiceAllowSession:
 		d, err := p.grantSession(ctx, req)
 		if err != nil {
-			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: %w", req.CallID, err)
+			return domain.Decision{}, fmt.Errorf("asking for approval: %w", err)
 		}
 		return d, nil
 	case domain.ChoiceAllowBatch, domain.ChoiceDenyBatch:
 		if len(req.Batch) == 0 {
-			return domain.Decision{}, fmt.Errorf("ask for approval of call %s: allowing or denying several calls together wasn't offered for this call", req.CallID)
+			return domain.Decision{}, errors.New("asking for approval: allowing or denying several calls together wasn't offered for this call")
 		}
 		return p.answerBatch(req, answer.Choice == domain.ChoiceAllowBatch), nil
 	}
-	return domain.Decision{}, fmt.Errorf("ask for approval of call %s: unknown choice %d", req.CallID, answer.Choice)
+	return domain.Decision{}, fmt.Errorf("asking for approval: unknown choice %d", answer.Choice)
 }
 
 type turn int
@@ -678,7 +707,7 @@ func (p *Policy) reportToolAllowed(ctx context.Context, effect domain.Effect, ch
 		effect.Kind = domain.EffectAllowlistFailed
 	}
 	reportErr := p.prompter.Report(ctx, effect)
-	if effect.Kind != domain.EffectAllowlistAdded && effect.Kind != domain.EffectAllowlistUpdated {
+	if !effect.Saved() {
 		return reportErr
 	}
 	change.Trigger, change.Autopilot = domain.TriggerAlwaysAllow, p.Autopilot()
@@ -697,16 +726,21 @@ func (p *Policy) autopilotWouldRun(req domain.ApprovalRequest) bool {
 	return !req.MustAsk() && req.Asker == "" && !p.cfg.RootHoldsHome && p.hold(req) == ""
 }
 
-func noChannel(req domain.ApprovalRequest, autopilotWouldRun bool) domain.Decision {
-	detail := detailNoChannel
+func noChannel(req domain.ApprovalRequest, autopilotWouldRun bool, cause error) domain.Decision {
+	why, there, advice := detailNoTerminal, "there is ", ""
+	if errors.Is(cause, domain.ErrInBackground) {
+		why, there, advice = domain.ErrInBackground.Error(), "", detailToForeground
+	}
 	switch {
 	case req.OutcomeUnknownRepeat:
-		detail = detailRepeat
+		why = detailRepeat + there + why
 	case req.Autopilot, !autopilotWouldRun:
-		detail = detailNoTerminal
 	case req.Reason == domain.AsksAutopilotOff:
-		detail = detailOffNoAsking
+		why += detailOffNoAsking
+	default:
+		why += detailAutopilotOff
 	}
+	detail := detailUnavailable + why + advice
 	return domain.Decision{Allowed: false, Source: domain.SourceNoChannel, Detail: joinNotices(joinNotices(req.Notice, req.Reason), detail), Reason: req.Reason}
 }
 

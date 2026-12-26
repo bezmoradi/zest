@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
@@ -30,7 +31,11 @@ func HideKeysInProse(text string, keys []string) string {
 }
 
 func KeysInProse(keys []string) []string {
-	return slices.DeleteFunc(slices.Clone(keys), func(key string) bool { return len(key) < proseKeyMinBytes })
+	return slices.DeleteFunc(slices.Clone(keys), ShortKey)
+}
+
+func ShortKey(key string) bool {
+	return len(key) < proseKeyMinBytes
 }
 
 type hiddenError struct {
@@ -69,7 +74,14 @@ func HideKeysInRequest(r conversation.Request, keys []string) conversation.Reque
 	for i, m := range r.Messages {
 		if m.Role == conversation.RoleAssistant {
 			r.Messages[i] = hideKeysInMessage(m, keys)
+			continue
 		}
+		m.Blocks = slices.Clone(m.Blocks)
+		for at := range m.Blocks {
+			result := &m.Blocks[at].ToolResult
+			result.CallID = HideKeysInProse(result.CallID, keys)
+		}
+		r.Messages[i] = m
 	}
 	return r
 }
@@ -81,6 +93,7 @@ func hideKeysInMessage(m conversation.Message, keys []string) conversation.Messa
 		if hidden := HideKeysInProse(b.Text, keys); hidden != b.Text {
 			b.Text, b.Provider = hidden, conversation.ProviderData{}
 		}
+		b.ToolCall.ID, b.ToolCall.Name = HideKeysInProse(b.ToolCall.ID, keys), HideKeysInProse(b.ToolCall.Name, keys)
 		b.ToolCall.Input = hideKeysInJSON(b.ToolCall.Input, keys)
 		b.Provider.Raw = hideKeysInJSON(b.Provider.Raw, keys)
 	}
@@ -99,6 +112,9 @@ func hideKeysInJSON(data []byte, keys []string) []byte {
 	}
 	text := string(data)
 	for _, key := range KeysInProse(keys) {
+		if !mayHoldInJSON(text, key) {
+			continue
+		}
 		text = jsonSpellings(key).ReplaceAllStringFunc(text, func(found string) string {
 			if found == jsonBackslash {
 				return found
@@ -107,6 +123,11 @@ func hideKeysInJSON(data []byte, keys []string) []byte {
 		})
 	}
 	return []byte(text)
+}
+
+func mayHoldInJSON(text, key string) bool {
+	escaped := strings.Contains(text, `\u`) || strings.ContainsAny(key, jsonEscapable) && strings.Contains(text, `\`)
+	return escaped || strings.Contains(text, key) || strings.ContainsRune(key, utf8.RuneError)
 }
 
 func HideKeysInAPIText(text string, keys []string) string {

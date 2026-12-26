@@ -5,25 +5,19 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
-	"io/fs"
 	"net/url"
-	"os"
 	"path/filepath"
-	"syscall"
 	"time"
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/clientcredentials"
+
+	"github.com/bezmoradi/zest/internal/adapters/privatefile"
 )
 
 const (
 	TokenFileName      = "mcp-tokens.json"
 	tokenSchemaVersion = 1
-	maxTokenFileBytes  = 1 << 20
-	privateMode        = 0o600
-	lockWait           = 10 * time.Second
-	lockPoll           = 50 * time.Millisecond
 )
 
 type Credentials struct {
@@ -73,19 +67,23 @@ type wireSignIn struct {
 }
 
 type TokenFile struct {
-	path string
+	file *privatefile.File
 }
 
 func NewTokenFile(dir string) *TokenFile {
-	return &TokenFile{path: filepath.Join(dir, TokenFileName)}
+	return &TokenFile{file: privatefile.New(filepath.Join(dir, TokenFileName), "the MCP token file", privatefile.Limit{Bytes: 1 << 20, Words: "1 MiB"})}
 }
 
 func (f *TokenFile) Path() string {
-	return f.path
+	return f.file.Path()
 }
 
 func (f *TokenFile) Load(server, address string) (Credentials, bool, error) {
-	file, err := f.read()
+	data, found, err := f.file.Read()
+	if err != nil {
+		return Credentials{}, false, err
+	}
+	file, err := f.decode(data, found)
 	if err != nil {
 		return Credentials{}, false, err
 	}
@@ -101,7 +99,7 @@ func (f *TokenFile) Load(server, address string) (Credentials, bool, error) {
 }
 
 func (f *TokenFile) unusable(server string, err error) error {
-	return fmt.Errorf("the MCP token file %s: server %s: %w; zest mcp login %s signs in again", f.path, server, err, server)
+	return fmt.Errorf("the MCP token file %s: server %s: %w; zest mcp login %s signs in again", f.Path(), server, err, server)
 }
 
 func (f *TokenFile) Check(ctx context.Context) error {
@@ -123,7 +121,7 @@ func (f *TokenFile) Renew(ctx context.Context, server, address string, renew fun
 	_, err := f.update(ctx, func(file *wireTokenFile) bool {
 		w, ok := file.Servers[server]
 		if !ok || w.URL != address {
-			readErr = fmt.Errorf("its sign-in is no longer in %s; zest mcp login %s signs in again", f.path, server)
+			readErr = fmt.Errorf("its sign-in is no longer in %s; zest mcp login %s signs in again", f.Path(), server)
 			return false
 		}
 		creds, err := w.credentials()
@@ -153,204 +151,40 @@ func (f *TokenFile) Remove(ctx context.Context, server string) (bool, error) {
 	})
 }
 
-func (f *TokenFile) update(ctx context.Context, change func(*wireTokenFile) bool) (_ bool, err error) {
-	dir := filepath.Dir(f.path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return false, fmt.Errorf("creating the folder for the MCP token file: %w", err)
-	}
-	unlock, err := lock(ctx, f.path+".lock")
-	if err != nil {
-		return false, err
-	}
-	defer func() {
-		if uerr := unlock(); uerr != nil {
-			err = errors.Join(err, uerr)
+func (f *TokenFile) update(ctx context.Context, change func(*wireTokenFile) bool) (changed bool, err error) {
+	err = f.file.Update(ctx, func(data []byte, found bool) ([]byte, error) {
+		file, err := f.decode(data, found)
+		if err != nil {
+			return nil, err
 		}
-	}()
-	if err := removeTokenLeftovers(f.path); err != nil {
-		return false, err
-	}
-	file, err := f.read()
-	if err != nil {
-		return false, err
-	}
-	if !change(&file) {
-		return false, nil
-	}
-	data, err := json.Marshal(file, json.Deterministic(true))
-	if err != nil {
-		return false, fmt.Errorf("encoding the MCP token file: %w", err)
-	}
-	return true, writePrivate(f.path, append(data, '\n'))
+		if !change(&file) {
+			return nil, nil
+		}
+		encoded, err := json.Marshal(file, json.Deterministic(true))
+		if err != nil {
+			return nil, fmt.Errorf("encoding the MCP token file: %w", err)
+		}
+		changed = true
+		return append(encoded, '\n'), nil
+	})
+	return changed, err
 }
 
-func (f *TokenFile) read() (_ wireTokenFile, err error) {
-	empty := wireTokenFile{SchemaVersion: tokenSchemaVersion, Servers: map[string]wireSignIn{}}
-	file, err := os.OpenFile(f.path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return empty, nil
-	case errors.Is(err, syscall.ELOOP):
-		return wireTokenFile{}, fmt.Errorf("the MCP token file %s is a symbolic link; Zest reads only a regular file", f.path)
-	case err != nil:
-		return wireTokenFile{}, fmt.Errorf("reading the MCP token file: %w", err)
-	}
-	defer func() {
-		if cerr := file.Close(); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("closing the MCP token file: %w", cerr))
-		}
-	}()
-	if err := checkPrivate(f.path, file); err != nil {
-		return wireTokenFile{}, err
-	}
-	data, err := io.ReadAll(io.LimitReader(file, maxTokenFileBytes+1))
-	if err != nil {
-		return wireTokenFile{}, fmt.Errorf("reading the MCP token file: %w", err)
-	}
-	if len(data) > maxTokenFileBytes {
-		return wireTokenFile{}, fmt.Errorf("the MCP token file %s is larger than 1 MiB", f.path)
+func (f *TokenFile) decode(data []byte, found bool) (wireTokenFile, error) {
+	if !found {
+		return wireTokenFile{SchemaVersion: tokenSchemaVersion, Servers: map[string]wireSignIn{}}, nil
 	}
 	var w wireTokenFile
 	if err := json.Unmarshal(data, &w, json.RejectUnknownMembers(true)); err != nil {
-		return wireTokenFile{}, fmt.Errorf("the MCP token file %s is damaged: %w; delete it, then sign in again with zest mcp login <server> for each server you use", f.path, err)
+		return wireTokenFile{}, fmt.Errorf("the MCP token file %s is damaged: %w; delete it, then sign in again with zest mcp login <server> for each server you use", f.Path(), err)
 	}
 	if w.SchemaVersion != tokenSchemaVersion {
-		return wireTokenFile{}, fmt.Errorf("the MCP token file %s has schema_version %d; this Zest reads only %d", f.path, w.SchemaVersion, tokenSchemaVersion)
+		return wireTokenFile{}, fmt.Errorf("the MCP token file %s has schema_version %d; this Zest reads only %d", f.Path(), w.SchemaVersion, tokenSchemaVersion)
 	}
 	if w.Servers == nil {
 		w.Servers = map[string]wireSignIn{}
 	}
 	return w, nil
-}
-
-func checkPrivate(path string, file *os.File) error {
-	info, err := file.Stat()
-	if err != nil {
-		return fmt.Errorf("reading the MCP token file: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("the MCP token file %s is not a regular file", path)
-	}
-	stat, ok := info.Sys().(*syscall.Stat_t)
-	if !ok {
-		return fmt.Errorf("can't tell who owns the MCP token file %s", path)
-	}
-	if uid := os.Getuid(); int64(stat.Uid) != int64(uid) {
-		return fmt.Errorf("the MCP token file %s belongs to user ID %d, not to you (user ID %d)", path, stat.Uid, uid)
-	}
-	if perm := info.Mode().Perm(); perm&0o077 != 0 {
-		return fmt.Errorf("the MCP token file %s can be read or changed by other users (mode %04o); chmod 600 makes it private", path, perm)
-	}
-	return nil
-}
-
-func tokenTempPattern(path string) string {
-	return "." + filepath.Base(path) + ".tmp-*"
-}
-
-func removeTokenLeftovers(path string) error {
-	dir := filepath.Dir(path)
-	names, err := fs.Glob(os.DirFS(dir), tokenTempPattern(path))
-	if err != nil {
-		return fmt.Errorf("looking for leftover copies of the MCP token file: %w", err)
-	}
-	for _, name := range names {
-		name = filepath.Join(dir, name)
-		info, err := os.Lstat(name)
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("checking a leftover copy of the MCP token file: %w", err)
-		}
-		if !info.Mode().IsRegular() {
-			continue
-		}
-		if err := removeTokenCopy(name); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func writePrivate(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, tokenTempPattern(path))
-	if err != nil {
-		return fmt.Errorf("writing the MCP token file: %w", err)
-	}
-	name := tmp.Name()
-	werr := fillTokens(tmp, data)
-	if cerr := tmp.Close(); cerr != nil {
-		werr = errors.Join(werr, cerr)
-	}
-	if werr == nil {
-		werr = os.Rename(name, path)
-	}
-	if werr != nil {
-		return errors.Join(fmt.Errorf("writing the MCP token file: %w", werr), removeTokenCopy(name))
-	}
-	d, err := os.Open(dir)
-	if err != nil {
-		return fmt.Errorf("the MCP token file was written, but opening its folder to sync it failed: %w", err)
-	}
-	serr := d.Sync()
-	if serr != nil {
-		serr = fmt.Errorf("the MCP token file was written, but syncing its folder failed: %w", serr)
-	}
-	if cerr := d.Close(); cerr != nil {
-		serr = errors.Join(serr, fmt.Errorf("closing the folder of the MCP token file: %w", cerr))
-	}
-	return serr
-}
-
-func fillTokens(tmp *os.File, data []byte) error {
-	if err := tmp.Chmod(privateMode); err != nil {
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		return err
-	}
-	return tmp.Sync()
-}
-
-func removeTokenCopy(name string) error {
-	if err := os.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("removing the unfinished copy of the MCP token file %s: %w", name, err)
-	}
-	return nil
-}
-
-func lock(ctx context.Context, path string) (func() error, error) {
-	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, privateMode)
-	if err != nil {
-		return nil, fmt.Errorf("opening the lock file %s: %w", path, err)
-	}
-	deadline := time.Now().Add(lockWait)
-	for {
-		err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB)
-		if err == nil {
-			return func() error { return closeTokenLock(f, path) }, nil
-		}
-		if !errors.Is(err, syscall.EWOULDBLOCK) && !errors.Is(err, syscall.EINTR) {
-			return nil, errors.Join(fmt.Errorf("locking %s: %w", path, err), closeTokenLock(f, path))
-		}
-		if time.Now().After(deadline) {
-			return nil, errors.Join(fmt.Errorf("%s is locked by another Zest and was still locked after %s", path, lockWait), closeTokenLock(f, path))
-		}
-		select {
-		case <-ctx.Done():
-			return nil, errors.Join(fmt.Errorf("waiting for %s, which another Zest has locked: %w", path, ctx.Err()), closeTokenLock(f, path))
-		case <-time.After(lockPoll):
-		}
-	}
-}
-
-func closeTokenLock(f *os.File, path string) error {
-	if err := f.Close(); err != nil {
-		return fmt.Errorf("closing the lock file %s, which releases it: %w", path, err)
-	}
-	return nil
 }
 
 func wireFrom(c Credentials) wireSignIn {

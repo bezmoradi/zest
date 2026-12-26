@@ -60,6 +60,7 @@ type RunResult struct {
 	Stdout    Captured
 	Stderr    Captured
 	TimedOut  bool
+	StillRuns bool
 	Cancelled bool
 	Duration  time.Duration
 

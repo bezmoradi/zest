@@ -7,6 +7,7 @@ import (
 
 var (
 	ErrNoChannel       = errors.New("no approval channel: no terminal, and autopilot is off")
+	ErrInBackground    = errors.New("zest can't ask from the terminal's background")
 	ErrPromptCancelled = errors.New("approval prompt cancelled")
 )
 

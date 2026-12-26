@@ -5,23 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"os/exec"
-	"runtime"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/browserlogin"
 	"github.com/bezmoradi/zest/internal/adapters/sanitizers/ansi"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 )
 
 const (
-	signInWait       = 5 * time.Minute
 	secretPrompt     = "Client secret (input is hidden; press Enter if the client has none): "
 	maxSecretBytes   = 4096
 	descriptionWidth = 100
@@ -31,8 +28,8 @@ func newMCPCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, kil
 	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "List MCP servers, or sign in to a remote one",
-		Long:  "MCP servers come only from [mcp.servers.<name>] tables in your config file,\nnever from the project. zest --isolate starts none of them. The model\nreaches their tools through one toolbox tool, which lists, searches, opens\nand calls them; a call asks first, as a direct call of that tool would.",
-		Args:  exactArgs(0, "zest mcp takes list, login <server> or logout <server>"),
+		Long:  "MCP servers come only from [mcp.servers.<name>] tables in your config file,\nnever from the project. zest --isolate starts none of them. The model\nreaches their tools through one toolbox tool, which lists, searches, opens\nand calls them; a call asks first, as a direct call of that tool would.\n\nTo add a server, or remove one by its name:\n  zest config add mcp.servers '{name = \"files\", command = \"files-mcp\"}'\n  zest config remove mcp.servers files",
+		Args:  subcommandArgs("zest mcp takes list, login <server> or logout <server>"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -71,7 +68,7 @@ func listMCP(ctx context.Context, stdout, stderr io.Writer, exitCode *int, kills
 	}
 	sanitizer := newSanitizer()
 	if len(cfg.MCPServers) == 0 {
-		_, err := fmt.Fprintf(stdout, "no MCP servers in %s; add a [mcp.servers.<name>] table with command, or url\n", sanitizer.Reveal(cfg.Paths.UserConfig()))
+		_, err := fmt.Fprintf(stdout, "no MCP servers in %s; %s mcp.servers '{name = \"…\", command = \"…\"}' adds one, or with url = \"…\" a remote one\n", sanitizer.Reveal(cfg.Paths.UserConfig()), sanitizer.Reveal(configCommand(cfg, "add")))
 		return err
 	}
 	defer context.AfterFunc(ctx, func() { kills.leave(stderr) })()
@@ -157,37 +154,40 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 		return err
 	}
 	secret := ""
-	if server.ClientID != "" {
+	if server.ClientID != "" && server.Issuer != "" {
 		if secret, err = clientSecret(ctx, stdin); err != nil {
-			*exitCode = agentdomain.ExitError
+			_, usage := errors.AsType[usageError](err)
+			switch {
+			case errors.Is(err, errKeyInterrupted):
+				*exitCode = agentdomain.ExitInterrupted
+			case !usage:
+				*exitCode = agentdomain.ExitError
+			}
 			return err
 		}
 	}
 	wait, cancel := context.WithTimeout(ctx, signInWait)
 	defer cancel()
-	var browser <-chan error
+	command := &commandScreen{page: signInPage{service: "the MCP server " + name, stdout: stdout, stderr: stderr, sanitizer: sanitizer}}
 	result, err := mcp.SignIn(wait, mcp.SignInConfig{
 		Server:       mcpServer(server),
 		Tokens:       tokens,
 		ClientSecret: secret,
 		Version:      zestVersion,
 		Escapes:      ansi.NextInEscape,
-		Show: func(address string) error {
-			text := fmt.Sprintf("To sign in to the MCP server %s, open this address; Zest tries to open it in your browser and waits up to %.0f minutes:\n%s\n", name, signInWait.Minutes(), sanitizer.Sanitize(address))
-			if _, err := io.WriteString(stdout, text); err != nil {
-				return err
-			}
-			ended, err := openBrowser(address, commandEnv(cfg))
-			if err != nil {
-				return printNotice(stderr, fmt.Sprintf("couldn't open a browser (%s); open the address yourself", sanitizer.Sanitize(err.Error())))
-			}
-			browser = ended
-			return nil
-		},
+		Screen:       browserlogin.Screen{Show: command.page.print, Note: command.note},
+		Env:          commandEnv(cfg),
 	})
-	if werr := browserEnded(browser, stderr, sanitizer); werr != nil {
+	if werr := command.problem(); werr != nil {
 		*exitCode = agentdomain.ExitError
 		return errors.Join(err, werr)
+	}
+	if missing, ok := errors.AsType[*mcp.IssuerMissingError](err); ok {
+		if problem := configs.MCPURLProblem(missing.Named); problem != "" {
+			*exitCode = agentdomain.ExitError
+			return fmt.Errorf("signing in to %s failed: the sign-in server it names %s, got %s", name, problem, configs.Quote(conversation.ShownURL(missing.Named)))
+		}
+		return usageError{missing.Error() + ". If you registered the app there, add this line to [" + missing.Setting() + "] in " + sanitizer.Reveal(cfg.Paths.UserConfig()) + " and run zest mcp login " + name + " again:\nissuer = " + configs.Quote(missing.Named)}
 	}
 	if errors.Is(err, mcp.ErrNoSignIn) {
 		_, werr := fmt.Fprintf(stdout, "%s: %v\n", name, err)
@@ -212,9 +212,9 @@ func loginMCP(ctx context.Context, name string, stdin io.Reader, stdout, stderr 
 
 func clientSecret(ctx context.Context, stdin io.Reader) (string, error) {
 	if isTerminal(stdin) {
-		tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+		tty, err := openTerminal("zest mcp login reads the client secret from a terminal", ", or pipe the secret to it")
 		if err != nil {
-			return "", fmt.Errorf("opening the terminal to read the client secret: %w", err)
+			return "", err
 		}
 		secret, err := readHidden(ctx, tty, secretPrompt)
 		if cerr := tty.Close(); cerr != nil {
@@ -230,43 +230,6 @@ func clientSecret(ctx context.Context, stdin io.Reader) (string, error) {
 		return "", fmt.Errorf("the client secret on stdin is longer than %d bytes", maxSecretBytes)
 	}
 	return strings.TrimSpace(string(data)), nil
-}
-
-func openBrowser(address string, env []string) (<-chan error, error) {
-	argv := strings.Fields(os.Getenv("BROWSER"))
-	if len(argv) == 0 {
-		switch runtime.GOOS {
-		case "darwin":
-			argv = []string{"open"}
-		default:
-			argv = []string{"xdg-open"}
-		}
-	}
-	cmd := exec.Command(argv[0], append(argv[1:], address)...)
-	cmd.Env = env
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	ended := make(chan error, 1)
-	go func() {
-		if err := cmd.Wait(); err != nil {
-			ended <- fmt.Errorf("the browser command %s ended with %w", argv[0], err)
-			return
-		}
-		ended <- nil
-	}()
-	return ended, nil
-}
-
-func browserEnded(ended <-chan error, stderr io.Writer, sanitizer contracts.Sanitizer) error {
-	select {
-	case err := <-ended:
-		if err != nil {
-			return printNotice(stderr, sanitizer.Sanitize(err.Error()))
-		}
-	default:
-	}
-	return nil
 }
 
 func logoutMCP(ctx context.Context, name string, stdout io.Writer, exitCode *int, load configLoader) error {

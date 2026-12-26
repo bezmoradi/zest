@@ -1,0 +1,744 @@
+scenarios:
+  - id: gk-01-tools-and-cost
+    name: "with provider.name \"grok\", Zest reads the model list once, streams from xAI's Responses format with grok-4.7, sends the system prompt as instructions, store false and a hash of the conversation as prompt_cache_key, runs the call it gets, sends the reasoning back whole, and counts the ticks xAI says the reply cost, or the list's prices when it says none"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gk01-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "gk01-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"}}
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["search", "gk-${run.id}-01"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "gk-${run.id}-01/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "alpha\nbeta\ngamma\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: grok_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-4.7","output":[{"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"Look first."}],"encrypted_content":"ENC_${run.id}","status":"completed","future":{"b":1,"a":2}},{"type":"function_call","id":"fc_1","call_id":"call_1","name":"read","arguments":"{\"path\": \"src/main.txt\"}","status":"completed"}],"usage":{"input_tokens":2000,"output_tokens":100,"input_tokens_details":{"cached_tokens":1000},"cost_in_usd_ticks":123000000}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Read it with Grok for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-4.7","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Read it with Grok for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":100,"input_tokens_details":{"cached_tokens":500}}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": ["gk-${run.id}-01/proj", "Read the main file for ${run.id}"], "env": {"ZEST_HOME": "${state}/gk01-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[-1].reason": "finished"
+            "$.stdout_json.records[0].provider": "grok"
+            "$.stdout_json.records[-2].text": "Read it with Grok for ${run.id}."
+          any:
+            "$.stdout_json.records": [{"type": "usage", "input_tokens": 1000, "cache_read_tokens": 1000, "output_tokens": 100, "cost_usd": 0.0123, "price_assumed": false}, {"type": "usage", "cost_usd": 0.00185}]
+        save: {"sid": "$.stdout_json.records[0].session_id"}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "grok_responses"}}
+        expect:
+          equal:
+            "$.count": 2
+            "$.unmatched": 0
+            "$.entries[0].body.model": "grok-4.7"
+            "$.entries[0].body.store": false
+            "$.entries[0].body.stream": true
+            "$.entries[0].body.include": ["reasoning.encrypted_content"]
+            "$.entries[0].body.input[0]": {"role": "user", "content": "Read the main file for ${run.id}"}
+            "$.entries[1].body.input[1]": {"type": "reasoning", "id": "rs_1", "summary": [{"type": "summary_text", "text": "Look first."}], "encrypted_content": "ENC_${run.id}", "status": "completed", "future": {"b": 1, "a": 2}}
+            "$.entries[1].body.input[3].call_id": "call_1"
+          contains:
+            "$.entries[0].body.instructions": "You are running inside Zest"
+          matches:
+            "$.entries[0].body.prompt_cache_key": "[0-9a-f]{32}"
+          length:
+            "$.entries[1].body.input": 4
+          absent: ["$.entries[0].body.caching", "$.entries[0].body.session_id", "$.entries[0].body.cache_control", "$.entries[0].body.reasoning"]
+          excludes:
+            "$.entries[0].body": ["proctor-dummy-key-not-a-secret", "${sid}", "prompt_cache_breakpoint"]
+        save: {"conversation": "$.entries[0].body.prompt_cache_key", "system": "$.entries[0].body.instructions"}
+      - id: same-conversation
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "grok_responses"}}
+        expect: {"equal": {"$.entries[1].body.prompt_cache_key": "${conversation}", "$.entries[1].body.instructions": "${system}"}}
+      - id: list-once
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "grok_models"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: gk-02-errors
+    name: "with Grok, a wrong key as xAI answers it (a 400), an unknown model, a conversation that is too long and a team that grows too fast are each reported as what they are, though xAI writes the error as a text"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gk02-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\nmax_retries = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "gk02-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\nmax_retries = 1\n"
+      - id: config-b
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gk02-${run.id}-b/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n\n[model]\nid = \"grok-9\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-b-there
+        do: files.read
+        with: {"root": "state", "path": "gk02-${run.id}-b/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n\n[model]\nid = \"grok-9\"\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: grok_responses
+          answers:
+            - {"status": 400, "json": {"code": "invalid-argument", "error": "Incorrect API key provided: proctor-dummy-key-not-a-secret. Get one from the console."}}
+            - {"status": 400, "json": {"code": "invalid-argument", "error": "This model's maximum prompt length is 500000 but the request contains 600000 tokens."}}
+            - {"status": 429, "json": {"code": "slow_down", "error": "Usage grows too fast for ${run.id}"}, "headers": {"Retry-After": "1"}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"After the wait for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-4.7","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"After the wait for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: refused-key
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "One ${run.id}"], "env": {"ZEST_HOME": "${state}/gk02-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 1
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "the API refused the API key"
+          excludes:
+            "$.stderr_text": "proctor-dummy-key-not-a-secret"
+      - id: too-long
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Two ${run.id}"], "env": {"ZEST_HOME": "${state}/gk02-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 5, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "context_limit"}}
+      - id: slow-down
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Three ${run.id}"], "env": {"ZEST_HOME": "${state}/gk02-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "After the wait for ${run.id}.\n"}}
+      - id: unlisted
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Four ${run.id}"], "env": {"ZEST_HOME": "${state}/gk02-${run.id}-b"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "Grok (xAI) has no model grok-9"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "grok_responses"}}
+        expect: {"equal": {"$.count": 4, "$.unmatched": 0}}
+
+  - id: gk-03-effort-images-and-names
+    name: "with Grok, xhigh is the highest effort level and max is refused before any request, a GIF is sent as a PNG, and a model's other name in xAI's list works like the model"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gk03-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n\n[model]\nid = \"grok-latest\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "gk03-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n\n[model]\nid = \"grok-latest\"\n"
+      - id: images-config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gk03-${run.id}-max/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\neffort = \"max\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: images-config-there
+        do: files.read
+        with: {"root": "state", "path": "gk03-${run.id}-max/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\neffort = \"max\"\n"
+      - id: images
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["files", "project/img-gk03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: images-there
+        do: files.read
+        with: {"root": "project", "path": "img-gk03-${run.id}/dot.gif"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: grok_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Seen for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-4.7","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Seen for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: max
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/gk03-${run.id}-max"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": "provider.grok.effort must be one of low, medium, high, xhigh, got \"max\""}}
+      - id: gif
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "--effort", "xhigh", "--image", "img-gk03-${run.id}/dot.gif", "Describe for ${run.id}"], "env": {"ZEST_HOME": "${state}/gk03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "grok_responses"}}
+        expect:
+          equal:
+            "$.count": 1
+            "$.unmatched": 0
+            "$.entries[0].body.model": "grok-latest"
+            "$.entries[0].body.reasoning": {"effort": "xhigh"}
+          matches:
+            "$.entries[0].body.input[0].content[0].image_url": "data:image/png;base64,iVBOR.*"
+
+  - id: gk-04-web-search
+    name: "with Grok and web access on, Zest offers xAI's web search; a search is counted once, in the ticks xAI reports or, without them, at its list price"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gk04-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n\n[web]\nenabled = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "gk04-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n\n[web]\nenabled = true\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: grok_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Found for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-4.7","output":[{"type":"web_search_call","id":"ws_1","status":"completed","action":{"type":"search","query":"zest news ${run.id}"}},{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Found for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":100,"cost_in_usd_ticks":75000000}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Found more for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-4.7","output":[{"type":"web_search_call","id":"ws_1","status":"completed","action":{"type":"search","query":"zest news ${run.id}"}},{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Found more for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":100}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: reported
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Search the web for ${run.id}"], "env": {"ZEST_HOME": "${state}/gk04-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+          any:
+            "$.stdout_json.records": [{"type": "usage", "cost_usd": 0.0075}, {"type": "web", "kind": "search"}]
+      - id: listed
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Search the web again for ${run.id}"], "env": {"ZEST_HOME": "${state}/gk04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_usd": 0.0076}]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "grok_responses"}}
+        expect: {"equal": {"$.count": 2}, "any": {"$.entries[0].body.tools": {"type": "web_search"}}}
+
+  - id: gk-05-key-commands-and-check
+    name: "with Grok, zest key status names XAI_API_KEY, zest key rm names its own key file, zest config check looks model.id up in the list with the key, and an approved command does not see the key"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gk05-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "gk05-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"}}
+      - id: status
+        do: services.run
+        with: {"command": "home", "args": ["zest", "key", "status"], "env": {"ZEST_HOME": "${state}/gk05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "The API key comes from $XAI_API_KEY.\n"}}
+      - id: remove
+        do: services.run
+        with: {"command": "home", "args": ["zest", "key", "rm"], "env": {"ZEST_HOME": "${state}/gk05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Nothing to remove", "gk05-${run.id}/grok-api-key"]}}
+      - id: check
+        do: services.run
+        with: {"command": "home", "args": ["zest", "config", "check"], "env": {"ZEST_HOME": "${state}/gk05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "config.toml is valid"}, "excludes": {"$.stdout_text": "model list"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: grok_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-4.7","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"bash","arguments":"{\"command\": \"env > gk05-${run.id}.out && echo dumped-${run.id}\"}","status":"completed"}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Dumped for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-4.7","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Dumped for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "home", "args": ["in:gk05-${run.id}", "zest", "--print", "--autopilot", "Dump the environment for ${run.id}"], "env": {"ZEST_HOME": "${state}/gk05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: child-env
+        do: files.read
+        with: {"root": "project", "path": "gk05-${run.id}/gk05-${run.id}.out"}
+        expect: {"equal": {"$.exists": true}, "contains": {"$.text": "AGENT=zest"}, "excludes": {"$.text": ["XAI_API_KEY", "proctor-dummy-key-not-a-secret"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "grok_responses"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/gk05-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: gk-06-welcome
+    name: "the welcome screen offers Grok, says why xAI refuses a key it doesn't know or has blocked, takes one that works, lists its four models, saves key and provider, and the session answers"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/gk06-${run.id}/config.toml", "schema_version = 1\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "keys/gk06-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"}}
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/keys/gk06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-answer
+        do: anthropic.respond
+        as: key_answers
+        with:
+          route: grok_key
+          answers:
+            - {"status": 400, "json": {"code": "invalid-argument", "error": "Incorrect API key provided"}}
+            - {"json": {"name": "k", "acls": ["api-key:model:*"], "team_blocked": false, "api_key_blocked": true, "api_key_disabled": false}}
+        expect: {"equal": {"$.active": true}}
+        save: {"key_mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-nokey", "g06-${run.id}", "100", "30", "gk06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: providers
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Provider", "  › Anthropic\n", "    Grok (xAI)\n"]}}
+      - id: down
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "g06-${run.id}", "Down", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: found
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Grok (xAI)"]}}
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "g06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-step
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Paste your Grok (xAI) API key and press Enter; Ctrl+C quits without storing it."]}}
+      - id: unknown-key
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "g06-${run.id}", "proctor-unknown-key-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: unknown-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "g06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: unknown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["xAI doesn't know it"]}}
+      - id: blocked-key
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "g06-${run.id}", "proctor-blocked-key-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: blocked-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "g06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: blocked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["xAI has blocked it"]}}
+      - id: type-key
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "g06-${run.id}", "proctor-grok-key-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "g06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: models
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Grok 4.3", "Grok 4.5", "Grok 4.6", "Grok 4.7"]}}
+      - id: choose
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "g06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: session
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: grok_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Welcome from Grok for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-4.7","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Welcome from Grok for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: prompt
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "g06-${run.id}", "Hello ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "g06-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: greeted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g06-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ Welcome from Grok for ${run.id}."]}}
+      - id: key-file
+        do: files.read
+        with: {"root": "state", "path": "keys/gk06-${run.id}/grok-api-key"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "proctor-grok-key-${run.id}"}}
+      - id: config-saved
+        do: files.read
+        with: {"root": "state", "path": "keys/gk06-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "name = \"grok\""}}
+      - id: keys-checked
+        do: anthropic.received
+        with: {"after": "${key_mark}", "where": {"$.route": "grok_key"}}
+        expect: {"equal": {"$.count": 3}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "grok_responses"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: gk-07-telemetry
+    name: "with Grok, each span names the provider x_ai, as OpenTelemetry's conventions do"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gk07-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "gk07-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"}}
+      - id: address
+        do: services.run
+        with: {"command": "home", "args": ["zest", "version"], "env": {"ZEST_HOME": "${state}/gk07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gk07-${run.id}/grok-api-key", "proctor-grok-file-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-private
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/gk07-${run.id}/grok-api-key", "0600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-there
+        do: files.read
+        with: {"root": "state", "path": "gk07-${run.id}/grok-api-key"}
+        expect: {"equal": {"$.type": "file", "$.text": "proctor-grok-file-key-not-a-secret"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: grok_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Spans for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-4.7","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Spans for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: telemetry.run
+        with: {"command": "otel-openai", "args": ["Check gk07-${run.id}"], "env": {"ZEST_HOME": "${state}/gk07-${run.id}", "OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Spans for ${run.id}."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "grok_responses"}}
+        expect: {"equal": {"$.count": 1}}
+      - id: chat-span
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "chat grok-4.7"}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['gen_ai.provider.name']": "x_ai"}}
+
+  - id: gk-08-long-silence
+    name: "with Grok, an answer that stays silent for 100 seconds while the model thinks is waited for, since xAI sends nothing meanwhile"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gk08-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "gk08-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: grok_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Thought long for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-4.7","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Thought long for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "home", "args": ["zest", "--print", "Think long for ${run.id}"], "env": {"ZEST_HOME": "${state}/gk08-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Thought long for ${run.id}.\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "grok_responses"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: gk-09-price-out-of-range
+    name: "with Grok, a listed price no model can have is no known price: the reply has cost_unknown instead of a wrong cost"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gk09-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n\n[model]\nid = \"grok-broken\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "gk09-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n\n[model]\nid = \"grok-broken\"\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: grok_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.output_text.delta
+                data: {"type":"response.output_text.delta","delta":"Unknown for ${run.id}."}
+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-broken","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Unknown for ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":1000,"output_tokens":500}}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": [".", "Count ${run.id}"], "env": {"ZEST_HOME": "${state}/gk09-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": []}, "any": {"$.stdout_json.records": [{"type": "usage", "cost_usd": 0, "cost_unknown": true}]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "grok_responses"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: gk-10-gif-in-an-estimate
+    name: "with Grok, the estimated prompt of an answer without token counts leaves out the PNG that went for a GIF, not the larger GIF, so the text is still counted"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gk10-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "gk10-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"grok\"\n\n[provider.grok]\nbase_url = \"SIMULATOR/grok/v1\"\n"}}
+      - id: images
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["padded", "project/gk10-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: images-there
+        do: files.read
+        with: {"root": "project", "path": "gk10-${run.id}/padded.png"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: grok_responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"id":"resp_1","status":"completed","model":"grok-4.7","output":[{"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Seen for ${run.id}","annotations":[]}]}]}}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: services.run
+        with: {"command": "jsonl", "args": ["gk10-${run.id}", "--image", "padded.gif", "Describe for ${run.id}"], "env": {"ZEST_HOME": "${state}/gk10-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[?@.type=='usage'].estimated": true
+          at_least:
+            "$.stdout_json.records[?@.type=='usage'].input_tokens": 1000
+          at_most:
+            "$.stdout_json.records[?@.type=='usage'].input_tokens": 30000
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "grok_responses"}}
+        expect: {"equal": {"$.count": 1}}

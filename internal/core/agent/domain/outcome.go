@@ -74,9 +74,13 @@ func (o Outcome) Reason() string {
 }
 
 func (o Outcome) WithoutKeys(keys []string) Outcome {
-	o.Content = HideKeys(o.Content, keys)
-	o.Summary = HideKeys(o.Summary, keys)
-	o.Appended = HideKeys(o.Appended, keys)
+	inText := keys
+	if o.Status == StatusRejected || o.Status == StatusNotRun {
+		inText = KeysInProse(keys)
+	}
+	o.Content = HideKeys(o.Content, inText)
+	o.Summary = HideKeys(o.Summary, inText)
+	o.Appended = HideKeys(o.Appended, inText)
 	o.Instructions.Block = HideKeysInProse(o.Instructions.Block, keys)
 	o.Images = slices.Clone(o.Images)
 	for i := range o.Images {

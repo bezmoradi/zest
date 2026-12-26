@@ -10,6 +10,8 @@ const (
 	ruleAdd          = "\x00add"
 	ruleRemove       = "remove"
 	ruleKeep         = "keep"
+	cancelLabel      = "Cancel"
+	removeLabel      = "Remove"
 	rulesTitle       = "Edit rules"
 	hooksTitle       = "Edit hooks"
 	addRuleLabel     = "Add a rule"
@@ -91,7 +93,7 @@ func (m *model) ruleChosen(value string) {
 		r := p.rules[at]
 		p.key = strconv.Itoa(at)
 		p.kind, p.title, p.note = settingRuleRemove, "Remove "+m.reveal(r.label)+" from "+r.key+"?", ""
-		p.choices = []settingChoice{{value: ruleKeep, cols: []string{"keep it"}}, {value: ruleRemove, cols: []string{"remove it"}}}
+		p.choices = []settingChoice{{value: ruleKeep, cols: []string{cancelLabel}}, {value: ruleRemove, cols: []string{removeLabel}}}
 		p.pick = 0
 	case settingRuleList:
 		m.saveRule(permissionPrefix+value, p.key)
@@ -157,6 +159,10 @@ func (m *model) rulesChanged(p *settingsPanel, line []span, warning string) {
 	m.commitDone(line)
 	if warning != "" {
 		m.commitWarning(warning)
+	}
+	if m.noteSaved("") {
+		m.sayKeyUse(keyUse{})
+		return
 	}
 	if m.cfg.Reload != nil {
 		m.reloadCommand(nil)

@@ -23,7 +23,10 @@ const (
 
 const startTimeExact = false
 
-var marksGiven int
+var (
+	marksGiven  int
+	unstoppable = map[int]struct{}{}
+)
 
 func setupProcess() error {
 	return unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
@@ -120,13 +123,23 @@ func killAdopted(ended *endedCommand) (map[int]string, error) {
 			return stopped, errors.Join(errs...)
 		}
 		for _, p := range found {
+			if _, refused := unstoppable[p.pid]; refused {
+				delete(unstoppable, p.pid)
+				continue
+			}
+			names := map[int]string{}
 			if p.own && !p.zombie {
-				errs = append(errs, p.nameInto(stopped, own))
+				errs = append(errs, p.nameInto(names, own))
 			}
 			if p.pgrp > 1 && p.pgrp != own {
 				errs = append(errs, kill(-p.pgrp))
 			}
-			errs = append(errs, kill(p.pid))
+			if err := kill(p.pid); err != nil {
+				errs = append(errs, err)
+				unstoppable[p.pid] = struct{}{}
+				continue
+			}
+			maps.Copy(stopped, names)
 		}
 		if !reap {
 			return stopped, errors.Join(errs...)
@@ -227,6 +240,9 @@ func adopted(ended *endedCommand) ([]adoptee, error) {
 			return nil, err
 		}
 		if skip || fields[1] != parent || fields[3] == session {
+			continue
+		}
+		if _, refused := unstoppable[pid]; refused && fields[0] != "Z" {
 			continue
 		}
 		pgrp, err := strconv.Atoi(fields[2])

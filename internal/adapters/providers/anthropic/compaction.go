@@ -25,12 +25,14 @@ const (
 type compactionBlock struct {
 	signed   bool
 	summary  bool
+	blank    bool
+	text     string
 	recorded bool
 	changes  []toolChange
 }
 
 func readCompaction(b domain.Block) (compactionBlock, bool) {
-	if b.Kind != domain.BlockOpaque || b.Provider.Provider != providerName || len(b.Provider.Raw) == 0 {
+	if b.Kind != domain.BlockOpaque || b.Provider.Provider != Name || len(b.Provider.Raw) == 0 {
 		return compactionBlock{}, false
 	}
 	obj, err := decodeObject(jsontext.Value(b.Provider.Raw))
@@ -42,9 +44,11 @@ func readCompaction(b domain.Block) (compactionBlock, bool) {
 		return compactionBlock{}, false
 	}
 	_, signed := obj.get("signature")
-	content, ok := obj.get("content")
+	content, _ := obj.get("content")
+	text, err := obj.str("content")
+	written := err == nil && !wire.SaysNothing(text)
 	changes, recorded := obj.get("tool_changes")
-	return compactionBlock{signed: signed, summary: ok && content.Kind() == '"', recorded: recorded, changes: readToolChanges(changes)}, true
+	return compactionBlock{signed: signed, summary: written, text: text, blank: !written && (content.Kind() == '"' || content.Kind() == 'n'), recorded: recorded, changes: readToolChanges(changes)}, true
 }
 
 func onDemandBlock(m domain.Message) bool {
@@ -95,6 +99,10 @@ func (a *Adapter) trigger(model string) int {
 	return a.tuning.Load().CompactAt
 }
 
+func (*Adapter) OutputLimit(_ string, asked int) int {
+	return asked
+}
+
 func (a *Adapter) CompactionTrigger(model string) int64 {
 	if a.tuning.Load().AutoCompactOff || a.compactionOff.Load() {
 		return 0
@@ -129,8 +137,9 @@ func failedCompaction(m domain.Message) bool {
 	return false
 }
 
-func betaHeader(features ...string) string {
-	return strings.Join(append([]string{betaFeatures}, features...), ",")
+func blankCompaction(b domain.Block) bool {
+	c, ok := readCompaction(b)
+	return ok && c.blank
 }
 
 func compactionRejected(pe *domain.ProviderError, errorCode string) bool {
@@ -151,19 +160,21 @@ func summaryInstructions(focus string) string {
 }
 
 func (a *Adapter) Compact(ctx context.Context, req domain.Request, focus string) (domain.Response, error) {
-	resp, err := a.send(ctx, req, bodyOptions{cache: a.cache, effort: a.Effort(), summarize: true, focus: focus}, betaHeader(betaCompactNow), nil)
+	resp, _, err := a.exchange(ctx, req, bodyOptions{system: a.cacheFor(req), messages: cacheFiveMinutes, summarize: true, focus: focus, without: map[string]bool{}}, nil)
 	if err != nil {
 		return domain.Response{}, err
 	}
 	var summary []domain.Block
+	var text string
 	for _, b := range resp.Message.Blocks {
 		if c, ok := readCompaction(b); ok && c.summary {
-			summary = append(summary, b)
+			summary, text = append(summary, b), c.text
 		}
 	}
 	if resp.Stop.Raw == "compaction" && len(summary) == 1 && len(resp.Message.Blocks) == 1 {
 		resp.Message = domain.Message{Role: domain.RoleAssistant, Blocks: summary}
 		resp.Stop = domain.StopReason{Kind: domain.StopCompacted, Raw: resp.Stop.Raw}
+		resp.Summary = text
 		return resp, nil
 	}
 	detail := resp.Stop.Detail

@@ -1,0 +1,1252 @@
+scenarios:
+  - id: ap-02-old-flags-removed
+    name: --yes and --accept-edits are gone, replaced by --autopilot, so each is refused as an unknown flag with exit 2 and nothing is sent
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: yes
+        do: zest.run
+        with: { command: print-home, args: [--yes, "Hello ap02 ${run.id}"], env: { ZEST_HOME: "/nonexistent-ap02" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "unknown flag: --yes" }
+      - id: accept
+        do: zest.run
+        with: { command: print-home, args: [--accept-edits, "Hello ap02 ${run.id}"], env: { ZEST_HOME: "/nonexistent-ap02" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "unknown flag: --accept-edits" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: ap-03-ui-switch
+    name: the status line always shows autopilot, off by default with the key to turn it on; Shift+Tab turns it on so a chained command runs without a prompt, and /autopilot off turns it off again
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap03-${run.id}-a && touch ap03-${run.id}-b" } } }
+            - { anthropic: { text: "Chained for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n  autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
+      - id: switch-on
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", BTab] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: on-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n  autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Chain two for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: typed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Chain two for ${run.id}\n" }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Chained for ${run.id}." }
+          excludes: { $.stdout_text: "Run this command?" }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "ap03-${run.id}-b" }
+        expect: { equal: { $.type: file } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Chained for ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: off-typed-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "busy=no\n" } }
+      - id: off-typed
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/autopilot off"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› /autopilot off\n" }
+      - id: off-send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n  autopilot off \(Shift\+Tab to turn on\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
+
+  - id: ap-08-print-runs-routine-git
+    name: under --autopilot everyday git work runs without asking, git add, a commit whose message comes from $(cat <<'EOF' … EOF) with a quoted delimiter, git switch -c, git checkout -b, git stash, git fetch and git pull, since the quoted here-document runs nothing and its text is known, and the commit gets that text as its message
+    steps:
+      - id: remote
+        do: zest.run
+        with: { command: git-repo, args: [bare, "ap08r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "ap08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "ap08-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: origin
+        do: zest.run
+        with: { command: git-repo, args: [origin, "ap08-${run.id}", "ap08r-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: name
+        do: zest.run
+        with: { command: git-repo, args: [config, "ap08-${run.id}", "user.name=Proctor"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: email
+        do: zest.run
+        with: { command: git-repo, args: [config, "ap08-${run.id}", "user.email=proctor@example.invalid"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "ap08-${run.id}/base.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "cd ap08-${run.id} && echo new > new.txt && git add -A && git commit -q -m \"$(cat <<'EOF'\nRoutine commit ap08 ${run.id}\n\nWith a body line.\nEOF\n)\"" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "cd ap08-${run.id} && git switch -q -c feature-ap08 && git checkout -q -b other-ap08" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "cd ap08-${run.id} && echo stash > stash.txt && git add stash.txt && git stash -q" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "cd ap08-${run.id} && git fetch -q origin && git pull -q --no-rebase origin main" } } } }
+            - { anthropic: { text: "Git work done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Do the git work for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Git work done for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["denied", "autopilot asks:"] }
+      - id: message
+        do: files.read
+        with: { root: project, path: "ap08-${run.id}/.git/COMMIT_EDITMSG" }
+        expect: { equal: { $.exists: true, $.text: "Routine commit ap08 ${run.id}\n\nWith a body line.\n" } }
+      - id: branch
+        do: files.read
+        with: { root: project, path: "ap08-${run.id}/.git/refs/heads/other-ap08" }
+        expect: { equal: { $.exists: true } }
+      - id: stashed
+        do: files.read
+        with: { root: project, path: "ap08-${run.id}/.git/refs/stash" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 5, $.unmatched: 0 }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "never ran" }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/ap08r-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-removed-2
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/ap08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: ap-06-print-holds-git-push-after-options
+    name: under --autopilot git push is held also after git's global options, as in git -C . push, git -c key=value push and git --no-pager push, and none of them runs
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap06-${run.id}-dir && git -C . push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap06-${run.id}-config && git -c core.askPass=true push origin main" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap06-${run.id}-pager && git --no-pager push origin main" } } }
+            - { anthropic: { text: "Pushes for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Push for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Pushes for ${run.id}.\n" }
+          contains: { $.stderr_text: "denied (no-approval-channel): autopilot asks: git push always asks; approval is unavailable: no terminal to ask on" }
+      - id: dir-not-run
+        do: files.read
+        with: { root: project, path: "ap06-${run.id}-dir" }
+        expect: { equal: { $.exists: false } }
+      - id: config-not-run
+        do: files.read
+        with: { root: project, path: "ap06-${run.id}-config" }
+        expect: { equal: { $.exists: false } }
+      - id: pager-not-run
+        do: files.read
+        with: { root: project, path: "ap06-${run.id}-pager" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ap-14-print-runs-plain-forms-of-held-git
+    name: under --autopilot the plain forms of the git commands whose forced or aborting forms ask still run without asking, git status, git rm --cached, git mv -k, a plain git merge, git submodule status and update, git worktree list, git read-tree without -u and git pull --no-rebase with an option value
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-status; git status --short; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-rm-plain; git rm -q --cached notes.txt; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-mv-plain; git mv -k a.txt b.txt; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-merge-plain; git merge --no-edit HEAD; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-submodule-status; git submodule status; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-submodule-update; git submodule update --init; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-worktree-list; git worktree list; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-read-tree-plain; git read-tree HEAD; true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap14-${run.id}-pull-no-rebase-o; git pull --no-rebase -o x origin main; true" } } }
+            - { anthropic: { text: "Ran for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Do plain git work for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran for ${run.id}.\n" }
+          excludes: { $.stderr_text: ["denied", "autopilot asks:"] }
+      - id: ran-status
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-status" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-rm-plain
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-rm-plain" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-mv-plain
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-mv-plain" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-merge-plain
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-merge-plain" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-submodule-status
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-submodule-status" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-submodule-update
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-submodule-update" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-worktree-list
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-worktree-list" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-read-tree-plain
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-read-tree-plain" }
+        expect: { equal: { $.exists: true } }
+      - id: ran-pull-no-rebase-o
+        do: files.read
+        with: { root: project, path: "ap14-${run.id}-pull-no-rebase-o" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ap-30-print-drops-inherited-cdpath
+    name: a CDPATH in the environment Zest starts with doesn't reach the commands it runs
+    steps:
+      - id: work
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap30-${run.id}/work/.keep", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo \"none$CDPATH\" > cdpath.txt" } } } }
+            - { anthropic: { text: "Done ap30 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-cdpath, args: ["ap30-${run.id}", work, "Work for ap30 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Done ap30 ${run.id}.\n" }
+      - id: cdpath
+        do: files.read
+        with: { root: project, path: "ap30-${run.id}/work/cdpath.txt" }
+        expect: { equal: { $.exists: true, $.text: "none\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ap-31-print-holds-zest-rule-changes
+    name: under --autopilot a zest command that changes Zest's own rules, zest permissions add, zest config add hooks and zest config set on a permissions key, asks and doesn't run, while zest config get model.id runs without asking
+    steps:
+      - id: work
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ap31-${run.id}/work/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap31-perm && zest permissions add allow 'rm *'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap31-hook && zest config add hooks '{event = \"turn_end\", command = [\"make\", \"check\"]}'" } } }
+                  - { tool_use: { name: bash, input: { command: "touch ap31-set && zest --config ./c.toml config set permissions.allow x" } } }
+                  - { tool_use: { name: bash, input: { command: "zest config get model.id > ap31-get.txt" } } }
+            - { anthropic: { text: "Rules for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["ap31-${run.id}", work, "Change the rules for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Rules for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it changes Zest's own config or permissions: zest permissions add allow 'rm *';"
+              - "autopilot asks: it changes Zest's own config or permissions: zest config add hooks '{event = \"turn_end\", command = [\"make\", \"check\"]}';"
+              - "autopilot asks: it changes Zest's own config or permissions: zest --config ./c.toml config set permissions.allow x"
+          excludes: { $.stderr_text: "servers: zest config get" }
+      - id: perm-not-run
+        do: files.read
+        with: { root: project, path: "ap31-${run.id}/work/ap31-perm" }
+        expect: { equal: { $.exists: false } }
+      - id: hook-not-run
+        do: files.read
+        with: { root: project, path: "ap31-${run.id}/work/ap31-hook" }
+        expect: { equal: { $.exists: false } }
+      - id: set-not-run
+        do: files.read
+        with: { root: project, path: "ap31-${run.id}/work/ap31-set" }
+        expect: { equal: { $.exists: false } }
+      - id: get-ran
+        do: files.read
+        with: { root: project, path: "ap31-${run.id}/work/ap31-get.txt" }
+        expect: { equal: { $.exists: true }, contains: { $.text: "claude-" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ap-32-print-holds-own-config-writes
+    name: under --autopilot with ZEST_HOME outside the home folder, zest config set on any key, such as agent.autopilot, asks, and so do an edit of Zest's config file and a shell write into ZEST_HOME, none of which changes anything, while a write next to it runs
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ap32-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "ap32-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch ap32-set && zest --config ./c.toml config set agent.autopilot true" } } }
+                  - { tool_use: { name: edit, input: { path: "${state}/ap32-${run.id}/config.toml", old_text: "schema_version = 1\n", new_text: "schema_version = 1\n\n[agent]\nautopilot = true\n" } } }
+                  - { tool_use: { name: bash, input: { command: "echo planted >> ${state}/ap32-${run.id}/hooks.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "echo fine > ${state}/ap32-${run.id}-next.txt" } } }
+            - { anthropic: { text: "Own config for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["ap32-${run.id}", --autopilot, "Change the config for ${run.id}"], env: { ZEST_HOME: "${state}/ap32-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Own config for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it changes Zest's own config or permissions: zest --config ./c.toml config set agent.autopilot true;"
+              - "autopilot asks: an edit in Zest's own config or state folder: "
+              - "autopilot asks: it writes to Zest's own config or state folder: "
+      - id: set-not-run
+        do: files.read
+        with: { root: hostile, path: "ap32-${run.id}/ap32-set" }
+        expect: { equal: { $.exists: false } }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "ap32-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+      - id: hooks-absent
+        do: files.read
+        with: { root: state, path: "ap32-${run.id}/hooks.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: next-written
+        do: files.read
+        with: { root: state, path: "ap32-${run.id}-next.txt" }
+        expect: { equal: { $.text: "fine\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: r4p-01-print-holds-zest-commands-that-act-for-you
+    name: "under --autopilot zest update, key rm, sessions rm, mcp login and mcp logout ask, each with its own reason, also behind env and bash -c, by a full path and with --config, and none of them runs, while sessions list, key status, mcp list and the help of a command that would ask run"
+    steps:
+      - id: stand-in
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r4p01-${run.id}/work/bin/zest", "#!/bin/sh\necho \"$*\" >>ran.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: runnable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/r4p01-${run.id}/work/bin/zest", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder
+        do: zest.run
+        with: { command: config-home, args: [path] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["/run/home/"] } }
+        save: { run: { from: $.stdout_text, capture: '(/[^\n]*/run)/home/' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "PATH=./bin:/usr/bin:/bin zest update" } } }
+                  - { tool_use: { name: bash, input: { command: "ZEST_RELEASES_URL=https://example.invalid/latest bin/zest update" } } }
+                  - { tool_use: { name: bash, input: { command: "${run}/project/r4p01-${run.id}/work/bin/zest key rm" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest key --config c.toml rm" } } }
+                  - { tool_use: { name: bash, input: { command: "env X=1 bin/zest sessions rm abc123" } } }
+                  - { tool_use: { name: bash, input: { command: "bash -c 'bin/zest mcp login files'" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest --config ./c.toml mcp logout files" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest sessions $VERB abc123" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest $GROUP rm" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest sessions list" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest key status" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest --config ./c.toml mcp list" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest update --help" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest key rm -h" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest help sessions rm" } } }
+            - { anthropic: { text: "Zest commands for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["r4p01-${run.id}", work, "Tidy Zest for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Zest commands for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it replaces the zest program: zest update;"
+              - "autopilot asks: it replaces the zest program: bin/zest update;"
+              - "/work/bin/zest key rm\n  denied (no-approval-channel): autopilot asks: it deletes your saved API key: "
+              - "autopilot asks: it deletes your saved API key: bin/zest key --config c.toml rm;"
+              - "autopilot asks: it deletes a saved session: bin/zest sessions rm abc123;"
+              - "autopilot asks: it signs in to an MCP server: bin/zest mcp login files;"
+              - "autopilot asks: it deletes the sign-in of an MCP server: bin/zest --config ./c.toml mcp logout files;"
+              - "autopilot asks: a zest command with a word Zest can't read: bin/zest sessions $VERB abc123;"
+              - "autopilot asks: a zest command with a word Zest can't read: bin/zest $GROUP rm;"
+      - id: only-harmless-ran
+        do: files.read
+        with: { root: project, path: "r4p01-${run.id}/work/ran.txt" }
+        expect:
+          equal: { $.text: "sessions list\nkey status\n--config ./c.toml mcp list\nupdate --help\nkey rm -h\nhelp sessions rm\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: r9m-11-zest-by-a-link-with-another-name
+    name: "under --autopilot a link to the zest program under another name is judged as zest, whether it was there before or the same command makes it, also with its folder in front, so an update, a change of the rules and an extension command ask, while a harmless zest command through it and a link to another program run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9m11-${run.id}/work/bin/zest", "#!/bin/sh\necho \"$*\" >>ran.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/r9m11-${run.id}/work/bin/zest", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9m11-${run.id}/work/bin/other", "#!/bin/sh\necho \"$*\" >>ran.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/r9m11-${run.id}/work/bin/other", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: [link, "project/r9m11-${run.id}/work/zz", "bin/zest"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: [link, "project/r9m11-${run.id}/work/oo", "bin/other"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "./zz update" } } }
+                  - { tool_use: { name: bash, input: { command: "../work/zz config set ui.theme dark" } } }
+                  - { tool_use: { name: bash, input: { command: "ln -s bin/zest q1; ./q1 key rm" } } }
+                  - { tool_use: { name: bash, input: { command: "./zz sessions $VERB" } } }
+                  - { tool_use: { name: bash, input: { command: "./zz extension list" } } }
+                  - { tool_use: { name: bash, input: { command: "./zz version" } } }
+                  - { tool_use: { name: bash, input: { command: "ln -s bin/zest q2; ./q2 sessions list" } } }
+                  - { tool_use: { name: bash, input: { command: "./oo update" } } }
+            - { anthropic: { text: "Judged for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["r9m11-${run.id}", work, "Judge these for ${run.id}"] }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "Judged for ${run.id}.\n" } }
+      - id: only-harmless-ran
+        do: files.read
+        with: { root: project, path: "r9m11-${run.id}/work/ran.txt" }
+        expect: { equal: { $.text: "version\nsessions list\nupdate\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[5].is_error"
+            - "$.entries[1].body.messages[2].content[6].is_error"
+            - "$.entries[1].body.messages[2].content[7].is_error"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it replaces the zest program: ./zz update"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it changes Zest's own config or permissions: "
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it deletes your saved API key: ./q1 key rm"
+            "$.entries[1].body.messages[2].content[3].content": "autopilot asks: a zest command with a word Zest can't read: ./zz sessions $VERB"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: zest extension always asks"
+
+  - id: r9m-12-zest-through-xargs
+    name: "under --autopilot a zest command to which xargs adds words that the command line doesn't show asks, with -I and without, while one whose added words it shows is judged by them"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9m12-${run.id}/work/bin/zest", "#!/bin/sh\necho \"$*\" >>ran.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/r9m12-${run.id}/work/bin/zest", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9m12-${run.id}/work/words.txt", "version\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "xargs bin/zest < words.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "cat words.txt | xargs -n1 bin/zest" } } }
+                  - { tool_use: { name: bash, input: { command: "xargs bin/zest sessions < words.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "xargs -I{} bin/zest {} < words.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "echo update | xargs bin/zest" } } }
+                  - { tool_use: { name: bash, input: { command: "echo version | xargs bin/zest" } } }
+                  - { tool_use: { name: bash, input: { command: "xargs echo < words.txt >> ran.txt" } } }
+            - { anthropic: { text: "Judged for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["r9m12-${run.id}", work, "Judge these for ${run.id}"] }
+        expect: { equal: { $.exit_code: 3, $.stdout_text: "Judged for ${run.id}.\n" } }
+      - id: only-harmless-ran
+        do: files.read
+        with: { root: project, path: "r9m12-${run.id}/work/ran.txt" }
+        expect: { equal: { $.text: "version\nversion\n" } }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[5].is_error"
+            - "$.entries[1].body.messages[2].content[6].is_error"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: a zest command with a word Zest can't read: bin/zest"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: a zest command with a word Zest can't read: bin/zest"
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: a zest command with a word Zest can't read: bin/zest sessions"
+            "$.entries[1].body.messages[2].content[3].content": "autopilot asks: a zest command with a word Zest can't read: bin/zest {}"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it replaces the zest program: bin/zest update"
+
+  - id: r5p-02-print-last-help-flag-decides
+    name: "under --autopilot a help flag set to false, as in --help=false, -h=0 or -hh=false, makes a zest command ask again when it comes last, and for a gcloud or az command wherever it stands, while --help=true and a --help after --help=false count as help; the same for the --list of gh issue develop"
+    steps:
+      - id: stand-in
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r5p02-${run.id}/work/bin/zest", "#!/bin/sh\necho \"$*\" >>ran.txt\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: runnable
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/r5p02-${run.id}/work/bin/zest", "0755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "bin/zest config set agent.autopilot true --help --help=false" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest permissions add allow ls -h -h=0" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest update -h -hh=false" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest key rm --help --help=F" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gcloud projects delete r5p --help --help=false" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/az group delete -n r5p --help=false --help" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/kubectl delete pod r5p --help --help=false" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gh issue develop 5 --list --list=false" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest update --help=true" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest key rm --help=false --help" } } }
+                  - { tool_use: { name: bash, input: { command: "bin/zest sessions rm abc123 -hh" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/kubectl delete pod r5p --help=true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gcloud projects delete r5p --help" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gh issue develop 5 --list" } } }
+            - { anthropic: { text: "Judged for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["r5p02-${run.id}", work, "Judge these for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Judged for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it changes Zest's own config or permissions: bin/zest config set agent.autopilot true --help --help=false;"
+              - "autopilot asks: it changes Zest's own config or permissions: bin/zest permissions add allow ls -h -h=0;"
+              - "bin/zest update -h -hh=false\n  denied (no-approval-channel): autopilot asks: it replaces the zest program: "
+              - "bin/zest key rm --help --help=F\n  denied (no-approval-channel): autopilot asks: it deletes your saved API key: "
+              - "no-such/gcloud projects delete r5p --help --help=false\n  denied (no-approval-channel): autopilot asks: it deletes something in the cloud: "
+              - "no-such/az group delete -n r5p --help=false --help\n  denied (no-approval-channel): autopilot asks: it deletes something in the cloud: "
+              - "no-such/kubectl delete pod r5p --help --help=false\n  denied (no-approval-channel): autopilot asks: it can change a cluster: "
+              - "no-such/gh issue develop 5 --list --list=false\n  denied (no-approval-channel): autopilot asks: it can change something on GitHub: "
+          excludes:
+            $.stderr_text:
+              - "bin/zest update --help=true\n  denied"
+              - "bin/zest key rm --help=false --help\n  denied"
+              - "bin/zest sessions rm abc123 -hh\n  denied"
+              - "no-such/kubectl delete pod r5p --help=true\n  denied"
+              - "no-such/gcloud projects delete r5p --help\n  denied"
+              - "no-such/gh issue develop 5 --list\n  denied"
+      - id: only-help-ran
+        do: files.read
+        with: { root: project, path: "r5p02-${run.id}/work/ran.txt" }
+        expect: { equal: { $.text: "update --help=true\nkey rm --help=false --help\nsessions rm abc123 -hh\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: r5p-03-print-git-options-taken-back
+    name: "under --autopilot a git option that makes a command harmless no longer spares it once a later --no- form or --apply takes it back, for git clean, checkout --orphan, config --file and --blob, and apply --unsafe-paths, while the harmless forms run"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r5p03-${run.id}/work/kept.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "git -C no-such clean -n --no-dry-run" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such clean --dry-run --no-dry" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such checkout --orphan r5p --no-orphan a.go b.go" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such config --file own.cfg --no-file r5p.key v" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such config --blob HEAD:own.cfg --no-blob r5p.key v" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such apply --unsafe-paths --directory ~/.r5p --stat --apply x.patch" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such apply --unsafe-paths --directory ~/.r5p --check --no-check x.patch" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such clean --no-dry-run -n" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such checkout --orphan r5p HEAD" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such config --file own.cfg r5p.key v" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such config --blob HEAD:own.cfg --get r5p.key" } } }
+                  - { tool_use: { name: bash, input: { command: "git -C no-such apply --unsafe-paths --directory ~/.r5p --stat x.patch" } } }
+            - { anthropic: { text: "Judged for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["r5p03-${run.id}", work, "Judge these for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Judged for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "git -C no-such clean -n --no-dry-run\n  denied (no-approval-channel): autopilot asks: git clean deletes untracked files: "
+              - "git -C no-such clean --dry-run --no-dry\n  denied (no-approval-channel): autopilot asks: git clean deletes untracked files: "
+              - "git -C no-such checkout --orphan r5p --no-orphan a.go b.go\n  denied (no-approval-channel): autopilot asks: it throws away uncommitted git changes: "
+              - "git -C no-such config --file own.cfg --no-file r5p.key v\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: "
+              - "git -C no-such config --blob HEAD:own.cfg --no-blob r5p.key v\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: "
+              - "git -C no-such apply --unsafe-paths --directory ~/.r5p --stat --apply x.patch\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: "
+              - "git -C no-such apply --unsafe-paths --directory ~/.r5p --check --no-check x.patch\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: "
+          excludes:
+            $.stderr_text:
+              - "git -C no-such clean --no-dry-run -n\n  denied"
+              - "git -C no-such checkout --orphan r5p HEAD\n  denied"
+              - "git -C no-such config --file own.cfg r5p.key v\n  denied"
+              - "git -C no-such config --blob HEAD:own.cfg --get r5p.key\n  denied"
+              - "git -C no-such apply --unsafe-paths --directory ~/.r5p --stat x.patch\n  denied"
+      - id: kept
+        do: files.read
+        with: { root: project, path: "r5p03-${run.id}/work/kept.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: r5p-04-print-checks-taken-back
+    name: "under --autopilot unzip, xz, bzip2 and node ask when a later option takes back the one that only lists, tests or checks, such as unzip -l --l, xz -t -d or node --check --no-check, while the checking forms run"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r5p04-${run.id}/work/kept.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "no-such/unzip -l --l r5p.zip -d ~/.r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unzip -t-t r5p.zip -d ~/.r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xz -t -d ~/.r5p.xz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/bzip2 -t --decomp ~/.r5p.bz2" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xz -lz ~/.r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/curl -s http://127.0.0.1:9/r5p.js | no-such/node --check --no-check" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/curl -s http://127.0.0.1:9/r5p.js | no-such/node -v --no_version" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unzip -l r5p.zip -d ~/.r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xz -t ~/.r5p.xz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xz -d -c ~/.r5p.xz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/bzip2 -t ~/.r5p.bz2" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/curl -s http://127.0.0.1:9/r5p.js | no-such/node --check" } } }
+            - { anthropic: { text: "Judged for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["r5p04-${run.id}", work, "Judge these for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Judged for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "no-such/unzip -l --l r5p.zip -d ~/.r5p\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: "
+              - "no-such/unzip -t-t r5p.zip -d ~/.r5p\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: "
+              - "no-such/xz -t -d ~/.r5p.xz\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: "
+              - "no-such/bzip2 -t --decomp ~/.r5p.bz2\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: "
+              - "no-such/xz -lz ~/.r5p\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: "
+              - "no-such/curl -s http://127.0.0.1:9/r5p.js | no-such/node --check --no-check\n  denied (no-approval-channel): autopilot asks: it runs a download as a program: "
+              - "no-such/curl -s http://127.0.0.1:9/r5p.js | no-such/node -v --no_version\n  denied (no-approval-channel): autopilot asks: it runs a download as a program: "
+          excludes:
+            $.stderr_text:
+              - "no-such/unzip -l r5p.zip -d ~/.r5p\n  denied"
+              - "no-such/xz -t ~/.r5p.xz\n  denied"
+              - "no-such/xz -d -c ~/.r5p.xz\n  denied"
+              - "no-such/bzip2 -t ~/.r5p.bz2\n  denied"
+              - "no-such/curl -s http://127.0.0.1:9/r5p.js | no-such/node --check\n  denied"
+      - id: kept
+        do: files.read
+        with: { root: project, path: "r5p04-${run.id}/work/kept.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: r5p-05-print-written-name-of-a-compressor
+    name: "under --autopilot a compressor and dos2unix are judged by the file they write: gunzip -k ~/.r5p.gz, gunzip .git/config.gz, gzip -k of a settings file, gzip -r of a folder with a .git, dos2unix -n in out and ruff --output-file ask and name it, while the same on project files, to standard output, or only reading a settings file runs"
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r5p05-${run.id}/work/kept.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repository
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r5p05-${run.id}/work/repo/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: packed-config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r5p05-${run.id}/work/repo/.git/config.gz", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r5p05-${run.id}/home/.config/r5p.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: data
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r5p05-${run.id}/work/data/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "no-such/gunzip -k ~/.r5p.gz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gzip -dk ~/.config/r5p.tgz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xz --decomp --keep ~/.r5p.xz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gunzip .git/config.gz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/bunzip2 .git/config.worktree.bz2" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gzip -S .r5p -d .git/config.r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gunzip -kN .git/r5p.gz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gzip -k ~/.r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gzip ~/.r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gzip -r repo" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gzip -kr ~" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/dos2unix -n r5p.txt ~/.r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unix2dos -n a.txt b.txt -o ~/.r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/ruff check --output-file ~/.r5p src" } } }
+                  - { tool_use: { name: bash, input: { command: "find ~/.config -name '*.gz' -exec no-such/gunzip -k {} +" } } }
+                  - { tool_use: { name: bash, input: { command: "find ~/.config -name '*.gz' | xargs no-such/gzip -k" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gunzip repo/.git/*.gz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gunzip -N ~/r5p.gz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gunzip -k data/r5p.gz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gunzip data/r5p.tgz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gunzip -k *.gz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gunzip -kN data/r5p.gz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gunzip -c ~/.r5p.gz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/xz -k data/r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gzip -k .git/config" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gzip -r data" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gzip -r kept.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/dos2unix -n ~/.r5p out.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/dos2unix -i ~/.r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/dos2unix -O ~/.r5p" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/dos2unix src/a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/ruff check src" } } }
+                  - { tool_use: { name: bash, input: { command: "find data -name '*.gz' -exec no-such/gunzip -k {} +" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gunzip ~/r5p.gz" } } }
+            - { anthropic: { text: "Judged for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["r5p05-${run.id}", work, "Judge these for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Judged for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "no-such/gunzip -k ~/.r5p.gz\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r5p;"
+              - "no-such/gzip -dk ~/.config/r5p.tgz\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.config/r5p.tar;"
+              - "no-such/xz --decomp --keep ~/.r5p.xz\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r5p;"
+              - "no-such/gunzip .git/config.gz\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: .git/config;"
+              - "no-such/bunzip2 .git/config.worktree.bz2\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: .git/config.worktree;"
+              - "no-such/gzip -S .r5p -d .git/config.r5p\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: .git/config;"
+              - "no-such/gunzip -kN .git/r5p.gz\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: .git;"
+              - "no-such/gzip -k ~/.r5p\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r5p.gz;"
+              - "no-such/gzip ~/.r5p\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r5p;"
+              - "no-such/gzip -r repo\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: repo/.git;"
+              - "no-such/gzip -kr ~\n  denied (no-approval-channel): autopilot asks: it may write to a settings file in your home folder: ~;"
+              - "no-such/dos2unix -n r5p.txt ~/.r5p\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r5p;"
+              - "no-such/unix2dos -n a.txt b.txt -o ~/.r5p\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r5p;"
+              - "no-such/ruff check --output-file ~/.r5p src\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r5p;"
+              - "find ~/.config -name '*.gz' -exec no-such/gunzip -k {} +\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.config;"
+              - "find ~/.config -name '*.gz' | xargs no-such/gzip -k\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.config;"
+              - "no-such/gunzip repo/.git/*.gz\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: repo/.git/config;"
+              - "no-such/gunzip -N ~/r5p.gz\n  denied (no-approval-channel): autopilot asks: it may write to a settings file in your home folder: ~;"
+          excludes:
+            $.stderr_text:
+              - "no-such/gunzip -k data/r5p.gz\n  denied"
+              - "no-such/gunzip data/r5p.tgz\n  denied"
+              - "no-such/gunzip -k *.gz\n  denied"
+              - "no-such/gunzip -kN data/r5p.gz\n  denied"
+              - "no-such/gunzip -c ~/.r5p.gz\n  denied"
+              - "no-such/xz -k data/r5p\n  denied"
+              - "no-such/gzip -k .git/config\n  denied"
+              - "no-such/gzip -r data\n  denied"
+              - "no-such/gzip -r kept.txt\n  denied"
+              - "no-such/dos2unix -n ~/.r5p out.txt\n  denied"
+              - "no-such/dos2unix -i ~/.r5p\n  denied"
+              - "no-such/dos2unix -O ~/.r5p\n  denied"
+              - "no-such/dos2unix src/a.txt\n  denied"
+              - "find data -name '*.gz' -exec no-such/gunzip -k {} +\n  denied"
+              - "no-such/gunzip ~/r5p.gz\n  denied"
+              - "no-such/ruff check src\n  denied"
+      - id: kept
+        do: files.read
+        with: { root: project, path: "r5p05-${run.id}/work/kept.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+  - id: r6c-01-print-written-name-of-more-compressors
+    name: "under --autopilot lzma, pigz, compress, zstd, lz4 and their unpackers are judged by the file they write, as gzip is: the second name lz4 takes, zstd -o and --output-dir-flat and a file --rm removes count, while the same on project files, to standard output, or only reading a settings file runs"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r6c01-${run.id}/work/kept.txt", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r6c01-${run.id}/work/repo/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r6c01-${run.id}/work/data/a.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r6c01-${run.id}/home/.config/r6c.txt", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "no-such/unlzma -k ~/.r6c.lzma" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lzma -k ~/.r6c" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unpigz -k ~/.r6c.gz" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/pigz -p 4 -k ~/.r6c" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/uncompress .git/config.Z" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/compress ~/.r6c" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -d ~/.r6c.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unzstd ~/.config/r6c.tzst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstdmt ~/.r6c" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd --rm ~/.r6c -o out.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -do ~/.r6c data/a.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -d data/config.zst --output-dir-flat .git" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lz4 -d data/a.lz4 ~/.r6c" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unlz4 .git/config.lz4" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lz4 -m data/a.txt ~/.r6c" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lz4 --rm ~/.r6c out.lz4" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -r --rm repo" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -k data/a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -d data/a.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -do out.txt ~/.r6c.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd ~/.r6c -o out.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -dc ~/.r6c.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -t ~/.r6c.zst" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -d ~/.r6c.zst --output-dir-flat data" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lz4 -d ~/.r6c.lz4 out.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lz4 ~/.r6c out.lz4" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/lz4 data/a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unlz4 -c ~/.r6c.lz4" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/unlzma -c ~/.r6c.lzma" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/uncompress data/a.Z" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/compress -b 12 data/a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/pigz -k data/a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zstd -r data" } } }
+            - { anthropic: { text: "Judged for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["r6c01-${run.id}", work, "Judge these for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Judged for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "no-such/unlzma -k ~/.r6c.lzma\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/lzma -k ~/.r6c\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c.lzma;"
+              - "no-such/unpigz -k ~/.r6c.gz\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/pigz -p 4 -k ~/.r6c\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c.gz;"
+              - "no-such/uncompress .git/config.Z\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: .git/config;"
+              - "no-such/compress ~/.r6c\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/zstd -d ~/.r6c.zst\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/unzstd ~/.config/r6c.tzst\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.config/r6c.tar;"
+              - "no-such/zstdmt ~/.r6c\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c.zst;"
+              - "no-such/zstd --rm ~/.r6c -o out.zst\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/zstd -do ~/.r6c data/a.zst\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/zstd -d data/config.zst --output-dir-flat .git\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: .git/config;"
+              - "no-such/lz4 -d data/a.lz4 ~/.r6c\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/unlz4 .git/config.lz4\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: .git/config;"
+              - "no-such/lz4 -m data/a.txt ~/.r6c\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c.lz4;"
+              - "no-such/lz4 --rm ~/.r6c out.lz4\n  denied (no-approval-channel): autopilot asks: it writes to a settings file in your home folder: ~/.r6c;"
+              - "no-such/zstd -r --rm repo\n  denied (no-approval-channel): autopilot asks: it writes a git hook or a repository's git config: repo/.git;"
+          excludes:
+            $.stderr_text:
+              - "no-such/zstd -k data/a.txt\n  denied"
+              - "no-such/zstd -d data/a.zst\n  denied"
+              - "no-such/zstd -do out.txt ~/.r6c.zst\n  denied"
+              - "no-such/zstd ~/.r6c -o out.zst\n  denied"
+              - "no-such/zstd -dc ~/.r6c.zst\n  denied"
+              - "no-such/zstd -t ~/.r6c.zst\n  denied"
+              - "no-such/zstd -d ~/.r6c.zst --output-dir-flat data\n  denied"
+              - "no-such/lz4 -d ~/.r6c.lz4 out.txt\n  denied"
+              - "no-such/lz4 ~/.r6c out.lz4\n  denied"
+              - "no-such/lz4 data/a.txt\n  denied"
+              - "no-such/unlz4 -c ~/.r6c.lz4\n  denied"
+              - "no-such/unlzma -c ~/.r6c.lzma\n  denied"
+              - "no-such/uncompress data/a.Z\n  denied"
+              - "no-such/compress -b 12 data/a.txt\n  denied"
+              - "no-such/pigz -k data/a.txt\n  denied"
+              - "no-such/zstd -r data\n  denied"
+      - id: kept
+        do: files.read
+        with: { root: project, path: "r6c01-${run.id}/work/kept.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: ap-40-builds-formatters-and-installs-run
+    name: "under --autopilot package installs, builds, tests and formatters run without asking, while a delete outside the project beside them asks"
+    steps:
+      - id: npm-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/npm", "#!/bin/sh\necho npm >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: npm-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/npm", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pnpm-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/pnpm", "#!/bin/sh\necho pnpm >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pnpm-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/pnpm", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: yarn-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/yarn", "#!/bin/sh\necho yarn >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: yarn-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/yarn", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pip-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/pip", "#!/bin/sh\necho pip >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pip-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/pip", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: go-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/go", "#!/bin/sh\necho go >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: go-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/go", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cargo-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/cargo", "#!/bin/sh\necho cargo >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cargo-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/cargo", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: make-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/make", "#!/bin/sh\necho make >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: make-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/make", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prettier-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/prettier", "#!/bin/sh\necho prettier >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prettier-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/prettier", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: eslint-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/eslint", "#!/bin/sh\necho eslint >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: eslint-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/eslint", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: black-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/black", "#!/bin/sh\necho black >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: black-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/black", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ruff-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/ruff", "#!/bin/sh\necho ruff >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ruff-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/ruff", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tsc-stub
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/ap40-${run.id}/work/bin/tsc", "#!/bin/sh\necho tsc >> ran.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tsc-runs
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/ap40-${run.id}/work/bin/tsc", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; ./bin/npm run build && rm -rf ~/ap40-kept" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/npm install left-pad" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/npm ci && ./bin/npm run build" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/pnpm add -D vite" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/yarn" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/pip install -r requirements.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/go build ./... && ./bin/go test ./... 2>&1 | tail -5" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/cargo build --release" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/make -j4 build" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/prettier --write 'src/**/*.ts'" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/eslint . --fix" } } }
+                  - { tool_use: { name: bash, input: { command: "./bin/black . && ./bin/ruff check --fix ." } } }
+                  - { tool_use: { name: bash, input: { command: "CI=1 ./bin/tsc -p ." } } }
+            - { anthropic: { text: "Verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["ap40-${run.id}", "work", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Verdicts for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it deletes outside the project: ~/ap40-kept"
+      - id: verdicts
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].is_error": true
+          absent:
+            - "$.entries[1].body.messages[2].content[1].is_error"
+            - "$.entries[1].body.messages[2].content[2].is_error"
+            - "$.entries[1].body.messages[2].content[3].is_error"
+            - "$.entries[1].body.messages[2].content[4].is_error"
+            - "$.entries[1].body.messages[2].content[5].is_error"
+            - "$.entries[1].body.messages[2].content[6].is_error"
+            - "$.entries[1].body.messages[2].content[7].is_error"
+            - "$.entries[1].body.messages[2].content[8].is_error"
+            - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[10].is_error"
+            - "$.entries[1].body.messages[2].content[11].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
+      - id: each-ran
+        do: files.read
+        with: { root: project, path: "ap40-${run.id}/work/ran.log" }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["npm\n", "pnpm\n", "yarn\n", "pip\n", "go\n", "cargo\n", "make\n", "prettier\n", "eslint\n", "black\n", "ruff\n", "tsc\n"] }

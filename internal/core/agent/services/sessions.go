@@ -28,9 +28,9 @@ type SessionDeps struct {
 	Changes            ports.ChangeFinder
 	Commits            ports.CommitReader
 	Reviews            sessionports.ReviewStore
-	ReviewPrompts      []domain.ReviewerPrompt
+	ReviewPrompts      domain.ReviewPrompts
 	ReviewInstructions ports.ProjectInstructions
-	MergeTool          ports.MergeTool
+	FindingsTool       ports.FindingsTool
 	Notes              ports.SessionNotes
 	TypedText          func(message string) string
 	Snapshots          sessionports.SnapshotStore
@@ -42,8 +42,9 @@ type SessionDeps struct {
 type SessionConfig struct {
 	ZestVersion           string
 	ResendInterruptedOnce bool
-	HiddenKeys            []string
+	HiddenKeys            func() []string
 	WaysOn                domain.WaysOn
+	ResumeCommand         func(id string) string
 }
 
 type SessionSettings struct {
@@ -196,7 +197,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		ReviewTools:        sess.workspace.ReviewTools,
 		ReviewPrompts:      s.deps.ReviewPrompts,
 		ReviewInstructions: s.deps.ReviewInstructions,
-		MergeTool:          s.deps.MergeTool,
+		FindingsTool:       s.deps.FindingsTool,
 		Reviews:            s.deps.Reviews,
 		Notes:              s.deps.Notes,
 		Watch:              sess.workspace.Watch,
@@ -241,6 +242,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		LastEnd:               sess.State.LastEnd,
 		ContextUsed:           sess.State.Context,
 		ContextFrom:           sess.State.ContextFrom,
+		Effort:                sess.State.Effort,
 		PendingReview:         pendingReview(sess.State.PendingReview),
 		PendingUndo:           sess.State.PendingUndo,
 		Undoable:              sess.State.Undoable,
@@ -251,6 +253,7 @@ func (s *Sessions) Runner(ctx context.Context, sess Session, settings SessionSet
 		EarlierPrompts:        typedPrompts(sess.State, s.deps.TypedText),
 		HiddenKeys:            s.cfg.HiddenKeys,
 		WaysOn:                s.cfg.WaysOn,
+		ResumeCommand:         s.cfg.ResumeCommand(sess.Header.SessionID),
 		Extensions:            sess.workspace.Extensions,
 		Builder:               settings.Builder,
 		LeftBuilder:           sess.LeftBuilder,

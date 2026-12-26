@@ -24,6 +24,8 @@ const (
 	exportExtension  = ".md"
 )
 
+var errNothingToExport = errors.New("nothing to export yet: this session has no prompt")
+
 type folderError struct {
 	path string
 	err  error
@@ -55,7 +57,7 @@ func (m *model) exportCommand(typed string) {
 	}
 	loaded, err := m.sessions.Transcript(id)
 	if errors.Is(err, fs.ErrNotExist) {
-		m.commitInfo([]span{{"nothing to export yet: this session has no prompt", m.th.muted}})
+		m.commitNothingToDo(errNothingToExport)
 		return
 	}
 	if err != nil {
@@ -193,7 +195,7 @@ func markdown(l session.Loaded, s contracts.Sanitizer, modelName func(string) st
 		switch e.Type {
 		case session.RecordUserMessage:
 			if e.Note != "" {
-				section(&b, "## Zest", s.Sanitize(e.Note))
+				section(&b, "## Zest", s.Sanitize(conversation.WithoutTagLines(e.Note)))
 			}
 			section(&b, "## You", s.Sanitize(e.Prompt(instructions.StripBlocks)))
 			for _, img := range e.Images {

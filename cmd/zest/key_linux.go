@@ -6,4 +6,7 @@ const (
 	getTermios      = unix.TCGETS
 	setTermios      = unix.TCSETS
 	setTermiosFlush = unix.TCSETSF
+	noControlKey    = 0
 )
+
+var suspendKeys = []int{unix.VSUSP}

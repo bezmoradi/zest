@@ -16,16 +16,17 @@ import (
 	"github.com/bezmoradi/zest/internal/core/permission/services"
 )
 
-func withExplore(ctx context.Context, ws agentports.Workspace, cfg configs.Config, root string, sanitizer contracts.Sanitizer, saved *savedOutputFolder) (agentports.Workspace, error) {
+func withExplore(ctx context.Context, ws agentports.Workspace, cfg configs.Config, root string, sanitizer contracts.Sanitizer) (agentports.Workspace, error) {
+	noSavedOutput := &savedOutputFolder{}
 	inner := tools.NewRegistry()
-	readTool, err := newReadTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: exploreInside, neverAsks: exploreAsks})
+	readTool, err := newReadTool(ctx, cfg, root, sanitizer, noSavedOutput, readScope{insideOnly: exploreInside, neverAsks: exploreAsks})
 	if err != nil {
 		return ws, err
 	}
 	if err := inner.Register(readTool); err != nil {
 		return ws, err
 	}
-	searchTool, err := newSearchTool(ctx, cfg, root, sanitizer, saved, readScope{insideOnly: exploreInside, neverAsks: exploreAsks})
+	searchTool, err := newSearchTool(ctx, cfg, root, sanitizer, noSavedOutput, readScope{insideOnly: exploreInside, neverAsks: exploreAsks})
 	if err != nil {
 		return ws, err
 	}

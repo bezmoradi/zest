@@ -107,20 +107,21 @@ check_secrets() {
 
 check_suites() {
 	missed=
-	found=$(grep -rnE '^ +os: ' proctor/specs | grep -v linux)
+	found=$(grep -rnE '^ +os: ' proctor/main/specs | grep -v linux)
 	[ -z "$found" ] || {
 		printf '%s\n' "$found"
-		echo "lint: CI runs the main suite on Linux and must run every scenario in it; move these to proctor-macos/"
+		echo "lint: CI runs the main suite on Linux and must run every scenario in it; move these to proctor/macos/"
 		missed=1
 	}
 	repocheck timing || missed=1
+	repocheck schemas || missed=1
 	[ -z "$missed" ]
 }
 
 golangci() {
 	run_as=$1 module=$2
 	echo "golangci-lint: $module, $run_as"
-	(cd "$module" && GOWORK=off go run -exec "env $run_as" "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$golangci_version" run --config "$root/.golangci.yml" ./...) || missed="$missed
+	(cd "$module" && GOWORK=off go run -exec "env $run_as" "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$golangci_version" run --allow-parallel-runners --config "$root/.golangci.yml" ./...) || missed="$missed
   $module, $run_as"
 }
 
@@ -152,10 +153,11 @@ required) repocheck required ;;
 pins) repocheck pins ;;
 instructions) repocheck instructions "$instructions_max_bytes" ;;
 changelog) repocheck changelog ;;
+settings) repocheck settings ;;
 suites) check_suites ;;
 go) check_go ;;
 *)
-	echo "usage: scripts/lint.sh tests|spelling|actionlint|zizmor|shell|markdown|links|secrets|comments|required|pins|instructions|changelog|suites|go" >&2
+	echo "usage: scripts/lint.sh tests|spelling|actionlint|zizmor|shell|markdown|links|secrets|comments|required|pins|instructions|changelog|settings|suites|go" >&2
 	exit 2
 	;;
 esac

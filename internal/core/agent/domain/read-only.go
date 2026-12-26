@@ -42,7 +42,11 @@ func ModeRefusal(name string, mode ToolMode, tools string) string {
 	case mode.Builder:
 		why = "builder mode is on and doesn't allow it here"
 	}
-	return fmt.Sprintf("%s can't be used now: %s, so nothing ran; the tools are %s", name, why, tools)
+	then := ""
+	if mode == (ToolMode{}) {
+		then = "do the work yourself: "
+	}
+	return fmt.Sprintf("%s can't be used now: %s, so nothing ran; %sthe tools are %s", name, why, then, tools)
 }
 
 func UnknownToolRefusal(name, tools string) string {

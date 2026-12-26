@@ -58,13 +58,13 @@ jobs:
           set -u
           case "$GITHUB_EVENT_NAME" in
             push)
-              "$PROCTOR_BIN/proctor" diff --github-event --config proctor/proctor.yaml --json > "$RUNNER_TEMP/diff.json"
+              "$PROCTOR_BIN/proctor" diff --github-event --config proctor/main/proctor.yaml --json > "$RUNNER_TEMP/diff.json"
               changes=$(jq -e '.protected_changes | numbers' "$RUNNER_TEMP/diff.json")
               echo "A push to main is a merged pull request: main takes changes only through pull requests that passed verdict."
               approved_head=$GITHUB_SHA
               ;;
             pull_request | pull_request_review)
-              "$PROCTOR_BIN/proctor" ci approval --config proctor/proctor.yaml --label review-override --owner "$OWNER" > "$RUNNER_TEMP/approval.json"
+              "$PROCTOR_BIN/proctor" ci approval --config proctor/main/proctor.yaml --label review-override --owner "$OWNER" > "$RUNNER_TEMP/approval.json"
               jq . "$RUNNER_TEMP/approval.json"
               changes=$(jq -e '.protected_changes | numbers' "$RUNNER_TEMP/approval.json")
               approved_head=$(jq -r '.approved_head // empty' "$RUNNER_TEMP/approval.json")
@@ -139,7 +139,7 @@ jobs:
         id: image
         run: |
           set -u
-          id=$(proctor/env/build-image.sh "$TEST_IMAGE" "$GITHUB_WORKSPACE")
+          id=$(proctor/main/env/build-image.sh "$TEST_IMAGE" "$GITHUB_WORKSPACE")
           docker save "$TEST_IMAGE" -o "$RUNNER_TEMP/image.tar"
           sum=$(sha256sum "$RUNNER_TEMP/image.tar" | cut -d ' ' -f 1)
           echo "$TEST_IMAGE is $id; image.tar sha256 $sum"
@@ -198,7 +198,11 @@ jobs:
             echo "::error::image.tar loaded something other than $TEST_IMAGE alone."
             exit 1
           fi
-          test "$(docker image inspect --format '{{.Id}}' "$TEST_IMAGE")" = "$IMAGE_ID"
+          loaded_id=$(docker image inspect --format '{{.Id}}' "$TEST_IMAGE")
+          if [ "$loaded_id" != "$IMAGE_ID" ]; then
+            echo "::error::$TEST_IMAGE is $loaded_id here, not $IMAGE_ID, the image the build job built."
+            exit 1
+          fi
           rm -f "$tarball"
       - name: Run the specifications against the base commit's environment
         if: github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
@@ -216,7 +220,7 @@ jobs:
           if [ -n "$APPROVED_HEAD" ]; then
             set -- --approved-head "$APPROVED_HEAD"
           fi
-          "$PROCTOR_BIN/proctor" run --authoritative --github-event --instances 8 --config proctor/proctor.yaml --no-progress \
+          "$PROCTOR_BIN/proctor" run --authoritative --github-event --instances 8 --config proctor/main/proctor.yaml --no-progress \
             --environment-var "ZEST_IMAGE=$TEST_IMAGE" --environment-var "ZEST_BUILT_DIGEST=$IMAGE_ID" \
             --report "$RUNNER_TEMP/report-$GITHUB_RUN_ATTEMPT.json" "$@"
       - name: Run the specifications against main's own environment, since an authoritative run refuses this event
@@ -230,7 +234,7 @@ jobs:
           set -u
           sudo install -d -m 755 /private/var/folders/zz
           sudo install -d -m 700 -o "$(id -u)" -g "$(id -g)" "$(dirname "$TMPDIR")" "$TMPDIR"
-          "$PROCTOR_BIN/proctor" run --instances 8 --config proctor/proctor.yaml --no-progress --report "$RUNNER_TEMP/report-$GITHUB_RUN_ATTEMPT.json"
+          "$PROCTOR_BIN/proctor" run --instances 8 --config proctor/main/proctor.yaml --no-progress --report "$RUNNER_TEMP/report-$GITHUB_RUN_ATTEMPT.json"
       - name: Attest the pull request's passing report, so main's push can tell it came from this workflow at the tested commit
         if: startsWith(github.event_name, 'pull_request')
         continue-on-error: true
@@ -297,7 +301,11 @@ jobs:
             echo "::error::image.tar loaded something other than $TEST_IMAGE alone."
             exit 1
           fi
-          test "$(docker image inspect --format '{{.Id}}' "$TEST_IMAGE")" = "$IMAGE_ID"
+          loaded_id=$(docker image inspect --format '{{.Id}}' "$TEST_IMAGE")
+          if [ "$loaded_id" != "$IMAGE_ID" ]; then
+            echo "::error::$TEST_IMAGE is $loaded_id here, not $IMAGE_ID, the image the build job built."
+            exit 1
+          fi
           rm -f "$tarball"
       - name: Check that the runner's own Docker runs nothing and holds no test image
         env:
@@ -312,7 +320,7 @@ jobs:
           ZEST_VM_PORT_BASE: ${{ env.VM_PORT_BASE }}
         run: |
           set -u
-          proctor run --config proctor-docker/proctor.yaml --no-progress --report "$RUNNER_TEMP/docker-report-$GITHUB_RUN_ATTEMPT.json"
+          proctor run --config proctor/docker/proctor.yaml --no-progress --report "$RUNNER_TEMP/docker-report-$GITHUB_RUN_ATTEMPT.json"
       - name: Check again that the runner's own Docker runs nothing
         if: always()
         env:

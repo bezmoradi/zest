@@ -2,9 +2,7 @@ package domain
 
 import "errors"
 
-const AutopilotOnEffect = "Commands and edits now run without asking, except the few autopilot still asks for; /undo takes back only their file changes in the project, so commit first."
-
-const AutopilotOnNotice = "autopilot: on. " + AutopilotOnEffect
+const AutopilotOnNotice = "autopilot is on"
 
 const HomeRootReason = "the session root is your home folder or holds it, so autopilot could change files such as ~/.gitconfig and ~/.ssh/config without asking; start Zest in a project folder"
 
@@ -28,12 +26,13 @@ const (
 )
 
 type Effect struct {
-	Kind  EffectKind
-	Entry Entry
-	Tool  string
-	List  ToolList
-	Path  string
-	Err   error
+	Kind    EffectKind
+	Entry   Entry
+	Tool    string
+	List    ToolList
+	Path    string
+	Err     error
+	Warning string
 }
 
 type ToolList struct {
@@ -51,9 +50,13 @@ var (
 	ExtensionToolList = ToolList{Key: ExtensionAllowKey, Digest: "SHA-256"}
 )
 
+func (e Effect) Saved() bool {
+	return e.Kind == EffectAllowlistAdded || e.Kind == EffectAllowlistUpdated
+}
+
 func (e Effect) TakenBackWith() string {
 	switch {
-	case e.Kind != EffectAllowlistAdded && e.Kind != EffectAllowlistUpdated:
+	case !e.Saved():
 		return ""
 	case e.Tool != "":
 		return "zest config remove " + e.List.Key + " takes it back"
@@ -67,13 +70,13 @@ func (e Effect) Describe(path, reason string) string {
 	}
 	switch e.Kind {
 	case EffectAllowlistAdded:
-		return "added " + e.Entry.String() + " to the allowlist in " + path
+		return "added " + e.Entry.Typed() + " to the allowlist in " + path
 	case EffectAllowlistHad:
-		return e.Entry.String() + " is already in the allowlist in " + path
+		return e.Entry.Typed() + " is already in the allowlist in " + path
 	case EffectAllowlistFailed:
 		return "couldn't add to the allowlist: " + reason + "; running it once"
 	case EffectSessionGranted:
-		return "allowed " + e.Entry.String() + " for the rest of this session"
+		return "allowed " + e.Entry.Typed() + " for the rest of this session"
 	}
 	return ""
 }

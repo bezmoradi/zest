@@ -30,7 +30,7 @@ const (
 var localCommands = []availableCommand{
 	{Type: "command", Name: commandCompact, Description: "Summarize the conversation so far to free context, keeping what the optional focus names.", Input: &commandInput{Hint: "what the summary should keep (optional)"}},
 	{Type: "command", Name: commandRetry, Description: "Send the request whose answer was discarded again."},
-	{Type: "command", Name: commandReview, Description: "Review uncommitted work, or else this branch, with several reviewers.", Input: &commandInput{Hint: "where the reviewers should start (optional)"}},
+	{Type: "command", Name: commandReview, Description: "One adversarial reviewer tries to break your uncommitted work or branch.", Input: &commandInput{Hint: "where the reviewer should start (optional)"}},
 }
 
 const (
@@ -105,7 +105,7 @@ func (a *Agent) prompt(id jsontext.Value, params jsontext.Value) {
 
 func (a *Agent) promptJob(params jsontext.Value) (*job, *sess, error) {
 	var p promptParams
-	if err := json.Unmarshal(params, &p); err != nil || p.SessionID == nil {
+	if err := json.Unmarshal(params, &p); err != nil || p.SessionID == nil || p.Prompt == nil {
 		return nil, nil, invalidParams("Invalid params: session/prompt needs sessionId and prompt")
 	}
 	s := a.active(*p.SessionID)
@@ -242,7 +242,7 @@ func (s *sess) command(j *job) error {
 	if !ok {
 		if skill, arguments, found := s.host.Skills.Command(j.line); found {
 			j.skill, j.arguments = skill, arguments
-		} else if word := slashWord(j.line); s.a.cfg.TerminalCommand(word) {
+		} else if word := slashWord(j.line); s.a.cfg.TerminalCommand(word) || s.a.cfg.SettingName(word) {
 			j.kind, j.command = jobTerminal, word
 		}
 		return nil
@@ -274,6 +274,9 @@ func (s *sess) command(j *job) error {
 func (s *sess) terminalNotice(command string) string {
 	if advice, ok := commandAdvice[command]; ok {
 		return fmt.Sprintf(terminalNotice, command, advice)
+	}
+	if s.a.cfg.SettingName(command) {
+		return fmt.Sprintf(terminalNotice, command, configAdvice)
 	}
 	s.mu.Lock()
 	sent := s.users > 0

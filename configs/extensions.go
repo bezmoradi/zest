@@ -106,7 +106,7 @@ func (d *userDecoder) extension(where string, table map[string]any) (Extension, 
 	if entry.SHA256, err = d.requiredText(where, table, "sha256"); err != nil {
 		return Extension{}, err
 	}
-	if !lowerHex(entry.SHA256, sha256HexDigits) {
+	if !sha256Hex(entry.SHA256) {
 		return Extension{}, d.err("%s: sha256 must be %d lowercase hex digits; zest extension add writes it", where, sha256HexDigits)
 	}
 	if entry.Grants, err = d.grants(where, table); err != nil {
@@ -123,8 +123,8 @@ func (d *userDecoder) extension(where string, table map[string]any) (Extension, 
 	return entry, nil
 }
 
-func lowerHex(s string, digits int) bool {
-	if len(s) != digits {
+func sha256Hex(s string) bool {
+	if len(s) != sha256HexDigits {
 		return false
 	}
 	for _, r := range s {
@@ -279,7 +279,7 @@ func runCopy(copyModule ModuleCopy, undo *func() error) error {
 
 func AddExtension(ctx context.Context, src Sources, e Extension, copyModule ModuleCopy) (string, error) {
 	var undo func() error
-	path, _, err := editList(ctx, src, extensionsKey, func(data []byte, old User, blank bool) ([]byte, error) {
+	path, err := editList(ctx, src, extensionsKey, func(data []byte, old User, blank bool) ([]byte, error) {
 		if slices.ContainsFunc(old.Extensions, func(o Extension) bool { return o.Name == e.Name }) {
 			return nil, &ValueError{Problem: fmt.Sprintf("there is already an extension named %s; pick another --name, or remove it first", e.Name)}
 		}
@@ -303,7 +303,7 @@ func undone(err error, undo func() error) error {
 func UpdateExtension(ctx context.Context, src Sources, e Extension, copyModule ModuleCopy) (string, error) {
 	var undo func() error
 	at := -1
-	path, _, err := editList(ctx, src, extensionsKey, func(data []byte, old User, _ bool) ([]byte, error) {
+	path, err := editList(ctx, src, extensionsKey, func(data []byte, old User, _ bool) ([]byte, error) {
 		at = slices.IndexFunc(old.Extensions, func(o Extension) bool { return o.Name == e.Name })
 		if at < 0 {
 			return nil, &ValueError{Problem: fmt.Sprintf("there is no extension named %s; zest extension list shows them", e.Name)}
@@ -326,7 +326,7 @@ func UpdateExtension(ctx context.Context, src Sources, e Extension, copyModule M
 
 func RemoveExtension(ctx context.Context, src Sources, name string) (string, error) {
 	at := -1
-	path, _, err := editList(ctx, src, extensionsKey, func(data []byte, old User, _ bool) ([]byte, error) {
+	path, err := editList(ctx, src, extensionsKey, func(data []byte, old User, _ bool) ([]byte, error) {
 		at = slices.IndexFunc(old.Extensions, func(o Extension) bool { return o.Name == name })
 		if at < 0 {
 			return nil, &ValueError{Problem: fmt.Sprintf("there is no extension named %s; zest extension list shows them", name)}

@@ -29,16 +29,6 @@ const (
 	gitShell        = "sh"
 )
 
-type wrapper struct {
-	options
-
-	assigns  bool
-	dash     bool
-	account  bool
-	operands int
-	verb     string
-}
-
 var (
 	homeSpellings   = []string{"~", "$HOME", "${HOME}"}
 	inputQuotes     = strings.NewReplacer(`"`, "", "'", "", `\`, "")
@@ -60,91 +50,6 @@ var (
 	foreachOptions = []string{"--quiet", "-q", "--recursive"}
 
 	findRunsInFolder = []string{"-execdir", "-okdir"}
-
-	commandWrappers = map[string]wrapper{
-		"sudo": {
-			short: table(map[option][]byte{optFlag: []byte("AbBEeHiKklnNPSsVv"), optValue: []byte("CRTUcgprtu"), optFolder: []byte("D")}),
-			long: table(map[option][]string{
-				optFlag:   {"askpass", "background", "bell", "edit", "help", "list", "login", "non-interactive", "preserve-env", "preserve-groups", "remove-timestamp", "reset-timestamp", "set-home", "shell", "stdin", "validate", "version"},
-				optFolder: {"chdir"},
-				optValue:  {"chroot", "close-from", "command-timeout", "group", "host", "login-class", "other-user", "prompt", "role", "type", "user"},
-			}),
-			assigns: true,
-			account: true,
-		},
-		"doas": {short: table(map[option][]byte{optFlag: []byte("Lns"), optValue: []byte("Cu")}), account: true},
-		"env": {
-			short: table(map[option][]byte{optFlag: []byte("0v"), optClear: []byte("i"), optValue: []byte("P"), optUnset: []byte("u"), optFolder: []byte("C"), optSplit: []byte("S")}),
-			long: table(map[option][]string{
-				optFlag:   {"block-signal", "debug", "default-signal", "ignore-signal", "list-signal-handling", "null"},
-				optClear:  {"ignore-environment"},
-				optUnset:  {"unset"},
-				optFolder: {"chdir"},
-				optSplit:  {"split-string"},
-			}),
-			assigns: true,
-			dash:    true,
-		},
-		"arch": {
-			long: table(map[option][]string{
-				optFlag:   {"32", "64", "arm64", "arm64e", "c", "h", "i386", "x86_64", "x86_64h"},
-				optAssign: {"e"},
-				optValue:  {"arch", "d"},
-			}),
-			exact:  true,
-			dashed: true,
-		},
-		"-":         {},
-		"noglob":    {},
-		"nocorrect": {},
-		"repeat":    {operands: 1},
-		"builtin":   {},
-		"command":   {short: table(map[option][]byte{optFlag: []byte("p"), optLookup: []byte("vV")})},
-		"exec":      {short: table(map[option][]byte{optFlag: []byte("l"), optClear: []byte("c"), optValue: []byte("a")})},
-		"nohup":     {},
-		"nice": {
-			short: table(map[option][]byte{optValue: []byte("n")}),
-			long:  table(map[option][]string{optValue: {"adjustment"}}),
-		},
-		"time": {
-			short: table(map[option][]byte{optFlag: []byte("ahlpqvV"), optValue: []byte("of")}),
-			long:  table(map[option][]string{optFlag: {"append", "portability", "quiet", "verbose"}, optValue: {"format", "output"}}),
-		},
-		"timeout": {
-			short:    table(map[option][]byte{optFlag: []byte("fpv"), optValue: []byte("ks")}),
-			long:     table(map[option][]string{optFlag: {"foreground", "preserve-status", "verbose"}, optValue: {"kill-after", "signal"}}),
-			operands: 1,
-		},
-		"uv": {
-			verb:  "run",
-			exact: true,
-			short: table(map[option][]byte{optFlag: []byte("Uqsv"), optValue: []byte("Ccfipw")}),
-			long: table(map[option][]string{
-				optFlag:   {"active", "all-extras", "all-groups", "all-packages", "exact", "frozen", "gui-script", "isolated", "locked", "managed-python", "no-config", "no-dev", "no-env-file", "no-project", "no-sync", "offline", "only-dev", "quiet", "refresh", "reinstall", "script", "upgrade", "verbose"},
-				optValue:  {"cache-dir", "color", "config-file", "default-index", "env-file", "extra", "find-links", "group", "index", "index-url", "no-extra", "no-group", "only-group", "package", "project", "python", "with", "with-editable", "with-requirements"},
-				optFolder: {"directory"},
-			}),
-		},
-		"poetry": {
-			verb:  "run",
-			exact: true,
-			short: table(map[option][]byte{optFlag: []byte("nqv"), optValue: []byte("P"), optFolder: []byte("C")}),
-			long: table(map[option][]string{
-				optFlag:   {"ansi", "no-ansi", "no-cache", "no-interaction", "no-plugins", "quiet", "verbose"},
-				optValue:  {"project"},
-				optFolder: {"directory"},
-			}),
-		},
-		"xargs": {
-			short: table(map[option][]byte{optFlag: []byte("0oprtx"), optAttached: []byte("eil"), optEach: []byte("n"), optValue: []byte("ELPRSads"), optReplace: []byte("IJ")}),
-			long: table(map[option][]string{
-				optFlag:    {"eof", "exit", "interactive", "max-lines", "no-run-if-empty", "null", "open-tty", "show-limits", "verbose"},
-				optReplace: {"replace"},
-				optEach:    {"max-args"},
-				optValue:   {"arg-file", "delimiter", "max-chars", "max-procs", "process-slot-var"},
-			}),
-		},
-	}
 )
 
 func Reach(effort *Effort, call Call) Reached {
@@ -317,6 +222,8 @@ func (u *unwrapper) command(call Call, start int) {
 		}
 	case slices.Contains(lineReaders, name):
 		u.script(inner.script(lineOptions.arguments(call.Words[1:]).last(optScript)))
+	case slices.Contains(followsNone, name):
+		u.open = true
 	case name == "find":
 		u.open = true
 		u.find(inner, start)
@@ -380,7 +287,7 @@ func (u *unwrapper) script(s Script) {
 }
 
 func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awaitsVerb bool) bool {
-	words := call.Words
+	words, asWritten := call.Words, false
 	if !u.first(name, awaitsVerb, call, start, i) {
 		return false
 	}
@@ -428,6 +335,11 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 				call.Place = call.Enter(option.value)
 			case optReplace:
 				call = call.replaces(option.value)
+			case optScript:
+				u.open = true
+				u.script(call.script(option.value))
+			case optPasses:
+				asWritten = true
 			case optEach:
 				call.OneByOne = option.value == "1"
 			case optAssign:
@@ -438,6 +350,7 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 			case optUnset:
 				call.Values = call.Values.Over()
 				call.Values.Remove(Written(option.value))
+				call.Given = call.Given.With(Written(option.value))
 			case optUnknown:
 				guesses = true
 			}
@@ -468,9 +381,23 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 			call.assigns(words[i])
 		}
 	}
-	open := i+w.operands >= len(words) && w.verb == ""
+	i += w.operands
+	open := i >= len(words) && (w.verb == "" || w.operands > 0)
 	u.open = u.open || open
-	u.command(call.from(i+w.operands), start+i+w.operands)
+	rest := call.from(i)
+	switch {
+	case w.trailing && strings.HasPrefix(wordAt(words, i), loneDash):
+		u.open = true
+		w.operands, w.trailing = 0, false
+		u.wrapped(name, w, call, start, i, false)
+		return false
+	case w.joins && !asWritten && !open && needsShell(rest.Words):
+		if u.pays(rest.Words) {
+			u.script(call.script(rest.Words...))
+		}
+		return false
+	}
+	u.command(rest, start+i)
 	if name == xargsProgram && !open && call.Args.Text != "" && u.effort.Spend(1+len(call.Args.Text)/shownPerStep) {
 		seen := u.seen
 		for _, run := range call.from(i).withInputWords(u.effort) {
@@ -480,6 +407,10 @@ func (u *unwrapper) wrapped(name string, w wrapper, call Call, start, i int, awa
 		u.seen = seen
 	}
 	return open
+}
+
+func needsShell(words []string) bool {
+	return strings.Contains(words[0], "=") || slices.ContainsFunc(words, func(word string) bool { return !Unread(word) && !PlainWord(word) })
 }
 
 func (c *Call) clearsHome() {
@@ -509,6 +440,11 @@ func (c *Call) assigns(word string) {
 	name, _ := AssignedName(word)
 	c.Values.Hold(name, c.origin([]string{word}))
 	c.Values.Assign(name, AssignedValue(word))
+	if value := AssignedValue(word); !Unread(name) && !Unread(value) {
+		c.Given = c.Given.With(name, []string{value})
+	} else {
+		c.Given = c.Given.With(name)
+	}
 	c.LastStaysIn, c.KeepsTraps = c.LastStaysIn || ShellSettings(name), c.KeepsTraps || ShellSettings(name)
 	c.Globs = c.Globs.With(GlobSettingsFrom(name))
 }
@@ -604,6 +540,9 @@ func (u *unwrapper) shell(name string, call Call) {
 		return
 	}
 	call.Context = call.Holding(PositionalValues, call.origin(args[run.at+1:]))
+	if call.Args.Kind == InputNone && !call.Found {
+		call.Context = call.binds(args[run.at+1:])
+	}
 	u.script(call.script(args[run.at]))
 }
 
@@ -657,6 +596,8 @@ func (u *unwrapper) git(call Call, start int) bool {
 	call.Shell = gitShell
 	sub, rest := wordAt(call.Words, at), call.from(at+1).Words
 	switch sub {
+	case "config":
+		u.open = u.open || opensGitConfig(rest)
 	case "bisect":
 		return u.bisect(call, rest, start+at+1)
 	case "rebase":

@@ -91,6 +91,7 @@ type Event struct {
 	Usage           conversation.Usage
 	RunCostMicroUSD int64
 	UsagePurpose    string
+	UsageAside      bool
 	End             RunEnd
 	Hook            HookRun
 	Skill           string

@@ -109,7 +109,7 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 			rn.noteRepeat(call, out)
 			out = out.WithSavedNote()
 		}
-		out = out.WithoutKeys(rn.cfg.HiddenKeys)
+		out = out.WithoutKeys(rn.cfg.HiddenKeys())
 		if out.Status == domain.StatusNotRun && !rn.shown[call.ID] {
 			if err := rn.showUnrun(call); err != nil && h == nil {
 				h = &halt{end: outputError(err), rest: domain.NotRunInterrupted}
@@ -125,6 +125,11 @@ func (rn *run) runCalls(resp conversation.Response) (domain.RunEnd, bool) {
 		}
 	}
 	for i := 0; i < len(calls); {
+		if taken, ok := rn.findings.take(calls[i]); ok {
+			results = append(results, taken)
+			i++
+			continue
+		}
 		if h != nil {
 			out := notRun(h.rest)
 			rn.traceUnrun(calls[i], out)
@@ -220,7 +225,11 @@ func (rn *run) callsTogether(resp conversation.Response, batch, later []conversa
 }
 
 func (rn *run) toolNames() string {
-	return rn.usableTools(rn.deps.Tools.Specs(), rn.mode(), rn.webNow())
+	names := rn.usableTools(rn.deps.Tools.Specs(), rn.mode(), rn.webNow())
+	if rn.findings != nil {
+		names += ", " + domain.FindingsTool
+	}
+	return names
 }
 
 type admittedCall struct {
@@ -265,7 +274,7 @@ func (rn *run) traceUnrun(call conversation.ToolCall, out domain.Outcome) {
 	}
 	rn.trace("tool", "call_id", call.ID, "tool", name, "status", string(resultStatus(out)), "duration_ms", int64(0),
 		"arguments", rn.tracedArguments(call),
-		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys).Content }))
+		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys()).Content }))
 }
 
 func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall, later []conversation.ToolCall, denied *bool) (*admittedCall, domain.Outcome, *halt) {
@@ -345,7 +354,7 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	*denied = err == nil && refusedByDecision(decision)
 	rn.trace("approval", "call_id", call.ID, "tool", prepared.Tool, "allowed", decision.Allowed, "denied", *denied, "source", string(decision.Source), "detail", decision.Detail, "waited_ms", since(asked))
 	if err != nil {
-		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("deciding on call %s: %v", call.ID, err)}
+		end := domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("couldn't decide whether a call may run: %v", err)}
 		return nil, notRun(domain.NotRunInterrupted), &halt{end: end, rest: domain.NotRunInterrupted}
 	}
 	if err := rn.emitWarnings(warned, decision.Prompted); err != nil {
@@ -470,7 +479,7 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 	}
 	rn.trace("tool", "call_id", a.id, "tool", a.prepared.Tool, "status", string(resultStatus(out)), "duration_ms", since(r.started),
 		"arguments", rn.tracedArguments(a.call),
-		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys).Content }))
+		"result", contracts.Content(func() any { return out.WithoutKeys(rn.cfg.HiddenKeys()).Content }))
 	if err := rn.emitHelperEvents(a.id); err != nil {
 		return out, haltFor(err)
 	}
@@ -500,6 +509,7 @@ func (rn *run) finishTool(a *admittedCall, r toolRun) (domain.Outcome, *halt) {
 	}
 	if a.prepared.Action.Kind == permission.ActionEdit && out.Status == domain.StatusCompleted {
 		rn.noteEdited(a.prepared.Action.Edit.Path)
+		rn.noteOutsideEdit(a.prepared.Action.Edit)
 	}
 	if !out.NeverStarted {
 		rn.unasked = domain.AddUnasked(rn.unasked, a.prepared.Action.Kind, a.decision)

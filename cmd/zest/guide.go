@@ -17,12 +17,12 @@ import (
 const (
 	guideName        = "zest"
 	guideDescription = "A guide to Zest, the coding agent you run in: its commands, settings and keys. Load it when the user asks what Zest can do, or how to use it or set it up."
-	guideDocs        = "https://github.com/bezmoradi/zest/blob/%s/docs/README.md"
+	docsAddress      = "https://github.com/bezmoradi/zest/blob/" + VERSION + "/docs/"
 	guideIntro       = "You run inside Zest %s, a minimalist coding agent for the terminal. This guide is made from Zest's own help, so it fits this version. " +
 		"Answer the user's question from it in a few words, with the exact command, key or setting. The user types the commands of the session and presses the keys; you can't. " +
 		"When the guide doesn't answer the question, say so and name the documentation, %s: don't guess.\n"
 	guideSettings = "Each line is a key with its default, and the values it takes when there are only a few. The user's own values can differ: `zest config show` prints them with the config file's path. " +
-		"`zest config set <key> <value>` changes one, `zest config unset <key>` takes it back to the default, and `zest config add <key> <entry>` and `zest config remove <key> <entry>` change a list; `/settings` changes the most used ones in the session.\n\n"
+		"`zest config set <key> <value>` changes one, `zest config unset <key>` takes it back to the default, and `zest config add <key> <entry>` and `zest config remove <key> <entry>` change a list; in the session, `/settings` changes any setting that has a name here, and so does its name in lowercase with hyphens, as in `/command-timeout 300`.\n\n"
 )
 
 func builtInGuide() instructions.BuiltIn {
@@ -31,7 +31,7 @@ func builtInGuide() instructions.BuiltIn {
 
 func guideText() (string, error) {
 	var b strings.Builder
-	fmt.Fprintf(&b, guideIntro, zestVersion, fmt.Sprintf(guideDocs, VERSION))
+	fmt.Fprintf(&b, guideIntro, zestVersion, docsAddress+"README.md")
 	b.WriteString("\n## Commands in the session\n\n")
 	for _, row := range tui.CommandHelp() {
 		fmt.Fprintf(&b, "- `%s`: %s\n", row[0], row[1])
@@ -62,15 +62,20 @@ func writeGuideSettings(b *strings.Builder) error {
 		for _, s := range defaults.Settings() {
 			if !written[s.Key] {
 				written[s.Key] = true
-				writeGuideSetting(b, src, s)
+				writeGuideSetting(b, src, provider, s)
 			}
 		}
 	}
 	return nil
 }
 
-func writeGuideSetting(b *strings.Builder, src configs.Sources, s configs.Setting) {
-	fmt.Fprintf(b, "- `%s`", s.Key)
+func writeGuideSetting(b *strings.Builder, src configs.Sources, provider string, s configs.Setting) {
+	row, named := tui.SettingHelp(s.Key, provider)
+	b.WriteString("- ")
+	if named {
+		b.WriteString(row.Name + ", ")
+	}
+	fmt.Fprintf(b, "`%s`", s.Key)
 	if s.Value != "" {
 		fmt.Fprintf(b, " = `%s`", s.Value)
 	}
@@ -79,6 +84,9 @@ func writeGuideSetting(b *strings.Builder, src configs.Sources, s configs.Settin
 	}
 	if s.Note != "" {
 		b.WriteString(": " + s.Note)
+	}
+	if named {
+		b.WriteString(". " + row.About + ".")
 	}
 	b.WriteString("\n")
 }

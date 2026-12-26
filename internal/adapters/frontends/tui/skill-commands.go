@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -10,6 +11,18 @@ import (
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+)
+
+const (
+	skillAboutWidth = 80
+	skillAboutFloor = 20
+)
+
+var (
+	sentenceEnd = regexp.MustCompile(`[.!?]\s+\p{Lu}`)
+	whenToUse   = regexp.MustCompile(`,? (?:when|whenever)\b`)
+	clauseEnd   = regexp.MustCompile(`[,;:] | \(`)
+	wordEnd     = regexp.MustCompile(` `)
 )
 
 type skillFailedMsg struct {
@@ -22,6 +35,11 @@ var builtInNames = func() map[string]bool {
 	for _, c := range slashCommands {
 		name, _, _ := strings.Cut(strings.TrimPrefix(c.key, "/"), " ")
 		names[name] = true
+	}
+	for _, s := range settingsTable {
+		if s.reserved {
+			names[s.typed()] = true
+		}
 	}
 	return names
 }()
@@ -71,6 +89,46 @@ func (m *model) commitSkillStarted(name string) {
 
 func (m *model) slashItems() []slashCommand {
 	items := slices.Clip(listedCommands)
+	for _, s := range settingsTable {
+		items = append(items, m.settingItem(s))
+	}
+	return append(items, m.skillItems()...)
+}
+
+func skillAbout(text string, room int) string {
+	room = min(room, skillAboutWidth)
+	if end := sentenceEnd.FindStringIndex(text); end != nil {
+		text = text[:end[0]+1]
+	}
+	if at := whenToUse.FindStringIndex(text); at != nil && cellWidth(text[:at[0]]) >= skillAboutFloor {
+		text = text[:at[0]]
+	}
+	text = strings.TrimSuffix(text, ".")
+	if cellWidth(text) <= room {
+		return text
+	}
+	if clause := lastWithin(text, clauseEnd, room); cellWidth(clause) >= skillAboutFloor {
+		return clause
+	}
+	if words := lastWithin(text, wordEnd, room-1); words != "" {
+		return words + ellipsis
+	}
+	return cellTruncate(text, room, ellipsis)
+}
+
+func lastWithin(text string, ends *regexp.Regexp, room int) string {
+	out := ""
+	for _, at := range ends.FindAllStringIndex(text, -1) {
+		if cellWidth(text[:at[0]]) > room {
+			break
+		}
+		out = text[:at[0]]
+	}
+	return out
+}
+
+func (m *model) skillItems() []slashCommand {
+	var items []slashCommand
 	for _, e := range m.session.Skills.Entries {
 		if !e.Command {
 			continue
@@ -78,8 +136,9 @@ func (m *model) slashItems() []slashCommand {
 		name := m.reveal(e.Name)
 		items = append(items, slashCommand{
 			key:   "/" + name + " [<arguments>]",
-			about: "Skill: " + m.sanitize(e.Description),
+			about: m.sanitize(e.Description),
 			fill:  "/" + name,
+			skill: true,
 		})
 	}
 	return items

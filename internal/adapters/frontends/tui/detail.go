@@ -46,7 +46,7 @@ func (m *model) outputTitle(callID string) string {
 		delete(m.callCommands, callID)
 		return glyphCommand + " " + command
 	}
-	return lastOutputTitle
+	return sideMargin + lastOutputTitle
 }
 
 func (m *model) openDetail() tea.Cmd {
@@ -103,23 +103,24 @@ func (m *model) layOutDetail() {
 		topLine = d.rows[d.top].line
 	}
 	d.rows, d.width = nil, m.width
-	wrap := glyphWrap + " "
+	inner := m.width - len(sideMargin)
 	for i, line := range d.lines {
 		if i == topLine {
 			d.top = len(d.rows)
 		}
 		spaced := spacedText(line)
 		spaced.marks = nil
-		pieces := exactRows(spaced.text, m.width, m.width-cellWidth(wrap))
+		pieces := exactRows(spaced.text, inner, inner)
 		start := 0
 		for n, piece := range pieces {
 			marks := spaced.rowMarks(start, piece, n > 0, n < len(pieces)-1)
 			start += len(piece)
 			parts := markedSpans(piece, marks, m.th.plain, m.th.muted)
+			lead := span{sideMargin, m.th.plain}
 			if n > 0 {
-				parts = append([]span{{wrap, m.th.muted}}, parts...)
+				lead = span{glyphWrap + " ", m.th.muted}
 			}
-			d.rows = append(d.rows, detailRow{line: i, text: spans(parts...)})
+			d.rows = append(d.rows, detailRow{line: i, text: spans(append([]span{lead}, parts...)...)})
 		}
 	}
 }
@@ -137,7 +138,7 @@ func (m *model) detailLines() []string {
 	for _, row := range d.rows[d.top:end] {
 		lines = append(lines, row.text)
 	}
-	return append(lines, th.muted.Render(firstFitting(detailKeys, m.width)))
+	return append(lines, sideMargin+th.muted.Render(firstFitting(detailKeys, m.width-len(sideMargin))))
 }
 
 func (m *model) closeDetail() tea.Cmd {

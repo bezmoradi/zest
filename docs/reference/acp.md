@@ -19,13 +19,13 @@ zest acp setup
 | `--effort <level>` | The effort level, as `--effort` for `zest` ([Commands](commands.md)). The editor can switch it per session. |
 | `--read-only` | Start every session in [read-only mode](commands.md#read-only-mode), as `--read-only` for `zest` does; `agent.read_only = true` in the config file does the same, and `--read-only=false` overrides it. The editor sees it as the `read_only` option. |
 
-`zest acp setup` opens Zest's welcome screen in a terminal, which asks for the API key and the default model ([`zest acp setup`](commands.md#zest-acp-setup)): it is the sign-in method an editor that can open a terminal offers (below). `zest acp` refuses a prompt argument and the flags whose job the editor does, such as `--print`, `--autopilot`, `--resume` and `--continue`, saying which, as `zest acp doesn't take -p: the editor sends each prompt`: prompts, approvals and sessions come from the editor. A `--model` or `--effort` it can't use, an empty one included, makes it exit with code 2 at start, naming the flag on stderr, before it answers any message.
+`zest acp setup` opens Zest's welcome screen in a terminal, which asks for the provider, its API key or a browser sign-in, and the default model ([`zest acp setup`](commands.md#zest-acp-setup)): it is the sign-in method an editor that can open a terminal offers (below). `zest acp` refuses a prompt argument and the flags whose job the editor does, such as `--print`, `--autopilot`, `--resume` and `--continue`, saying which, as `zest acp doesn't take -p: the editor sends each prompt`: prompts, approvals and sessions come from the editor. A `--model` or `--effort` it can't use, an empty one included, makes it exit with code 2 at start, naming the flag on stderr, before it answers any message.
 
 Stdout carries only protocol messages. Zest keeps a private copy of it for the protocol and points file descriptor 1 at stderr before anything else runs, so nothing else can write to the protocol stream, and no command or MCP server it starts gets the protocol's descriptor. Zest logs to its log file ([Where Zest keeps its files](files.md)) and writes warnings to stderr, which editors usually show in a log panel.
 
 ### Zed
 
-In Zed's `settings.json`, add Zest as a custom agent server, with the same key file or key variable (`ANTHROPIC_API_KEY`, or `OPENAI_API_KEY` under OpenAI) that `zest` uses:
+In Zed's `settings.json`, add Zest as a custom agent server, with the same key file or key variable (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` under OpenAI, `GEMINI_API_KEY` under Google Gemini, or [that of another provider](keys.md)) that `zest` uses:
 
 ```json
 {
@@ -51,10 +51,10 @@ An editor started from the Dock or a launcher doesn't read your shell's startup 
 
 `initialize` advertises two sign-in methods:
 
-- `zest-key` (type `agent`): `auth/login` with it checks that Zest has an API key for the provider in use, from the key file or the variable, exactly as `zest` finds it ([The API key](keys.md)). Without one it fails with `-32000` and says to run `zest acp setup`. Zest never puts the key, or any part of it, in a message.
+- `zest-key` (type `agent`): `auth/login` with it checks that Zest has an API key for the provider in use, from the key file or the variable, or the [ChatGPT sign-in](openai.md#your-chatgpt-plan) that `key_source` names, exactly as `zest` finds it ([The API key](keys.md)). Without one it fails with `-32000` and says to run `zest acp setup`. With [Ollama](ollama.md), which needs no key, it always succeeds. It never opens a browser. Zest never puts the key, or any part of it, in a message.
 - `zest-setup` (type `terminal`), only for an editor that says it can run a terminal: the editor runs `zest acp setup` in a terminal, then starts a new connection.
 
-A connection starts signed in when Zest has a key. `auth/logout` signs out only that connection: `session/new`, `session/resume` and `session/prompt` then fail with `-32000` until `auth/login`, and the key stays where it is (`zest key rm` removes it). `auth/status` reports `authenticated` or `unauthenticated`, with the key's source, never the key, and `auth/status_update` reports each change.
+A connection starts signed in when Zest has what the provider needs: a key, the ChatGPT sign-in, or nothing with Ollama. `auth/logout` signs out only that connection: `session/new`, `session/resume` and `session/prompt` then fail with `-32000` until `auth/login`, and the key or sign-in stays where it is (`zest key rm` and `zest key logout` remove them). `auth/status` reports `authenticated` or `unauthenticated`, with the key's source, never the key, and `auth/status_update` reports each change.
 
 ## Sessions
 
@@ -68,7 +68,20 @@ A session is a Zest session: its ID is the one `zest sessions list` shows, its j
 | `session/close` | Cancels the session's work, closes its journal and its MCP servers. Closing a session that isn't open succeeds. |
 | `session/delete` | Closes the session if it is open, then deletes its journal, as `zest sessions rm` does. Deleting one that doesn't exist succeeds. |
 
-The editor's MCP servers in `session/new` and `session/resume` (stdio, with an absolute `command`, and http) start for that session only, beside those in your config file, in your home folder, never the session's folder, with the editor's `env` entries added to Zest's command environment. Their names follow the config file's rules. When your config file has a server of the same name, both run: the editor's is named `<name>-editor` in Zest, and a notice says so. Two servers of the editor with one name both run too, the second as `<name>-2`. Another number follows when a name is taken as well, and a long name is shortened to fit. The names are the same each time the editor lists the same servers. The very same server, with the same program or address, arguments, variables and headers, starts once, as your config file or the editor's first entry has it, without a notice. Zest never saves them, logs them or shows their `env` and header values. A header value that the server repeats isn't hidden ([mcp.md](mcp.md#keys-a-remote-server-repeats)). Zest can't sign in to an editor's http server with OAuth, since `zest mcp login` takes only servers in your config file, and it never uses a sign-in saved for a configured server, even one of the same name and address: one that needs a sign-in is off for the session, with a notice saying to add it to your config file and run `zest mcp login` there, or to have the editor send a header that signs in. Their tools reach the model as `<server>__<tool>` and ask before each call, like a configured server's; *always allow* adds the tool to `permissions.allow_mcp_tools` in your config under the name the server has in Zest, so an entry for your own server never covers the editor's. It covers the tool only while the editor names the same program with the same arguments, or the same address: another server of that name asks again, also when its tool is identical, while other environment variables or header values don't matter ([mcp.md](mcp.md#fingerprints)).
+### The editor's MCP servers
+
+The editor can name MCP servers in `session/new` and `session/resume`: stdio, with an absolute `command`, and http. They start for that session only, beside those in your config file, in your home folder, never the session's folder, with the editor's `env` entries added to Zest's command environment. Zest never saves them, logs them or shows their `env` and header values. A header value that the server repeats isn't hidden ([mcp.md](mcp.md#keys-a-remote-server-repeats)).
+
+**Names** follow the config file's rules, and are the same each time the editor lists the same servers:
+
+- When your config file has a server of the same name, both run: the editor's is named `<name>-editor` in Zest, and a notice says so.
+- Two servers of the editor with one name both run too, the second as `<name>-2`.
+- Another number follows when a name is taken as well, and a long name is shortened to fit.
+- The very same server, with the same program or address, arguments, variables and headers, starts once, as your config file or the editor's first entry has it, without a notice.
+
+**Approval.** Their tools reach the model as `<server>__<tool>` and ask before each call, like a configured server's. *Always allow* adds the tool to `permissions.allow_mcp_tools` in your config under the name the server has in Zest, so an entry for your own server never covers the editor's. It covers the tool only while the editor names the same program with the same arguments, or the same address: another server of that name asks again, also when its tool is identical, while other environment variables or header values don't matter ([mcp.md](mcp.md#fingerprints)).
+
+**Sign-in.** Zest can't sign in to an editor's http server with OAuth, since `zest mcp login` takes only servers in your config file, and it never uses a sign-in saved for a configured server, even one of the same name and address. One that needs a sign-in is off for the session, with a notice saying to add it to your config file and run `zest mcp login` there, or to have the editor send a header that signs in.
 
 ## Prompts
 
@@ -84,7 +97,28 @@ The editor's MCP servers in `session/new` and `session/resume` (stdio, with an a
 
 A prompt that by Zest's estimate can't fit in the model's context window even after compaction is refused with `-32602`, naming its estimated size and the window, and nothing is sent ([Compaction](config.md#compaction)).
 
-A prompt whose first text starts with `/compact` or `/retry` runs that command, as in the terminal UI, and appears as its own user message, and with a file or image in it, before or after the text, it is refused: text after `/compact` is its focus, up to 10,000 characters, and `/retry` takes none. A prompt that starts with another command of the terminal session, such as `/undo` or `/status`, sends nothing to the model and costs nothing, whatever text, file or image comes with it: it appears as its own user message, a `warning` notice says so and what to do instead: for most commands how to open the session in a terminal, where the command works (or, before the session's first message, that there is nothing to resume yet), for a command that needs no session of yours, such as `/settings` or `/hooks`, to run `zest` there (what `/settings`, `/permissions`, `/hooks`, `/allowlist-defaults` and `/extensions` change applies here once the editor starts `zest acp` again), and for one the editor has its own way for, such as `/new`, `/model` or `/exit`, that way, and the session goes idle with `end_turn`. `/undo` there also takes back what a run in the editor changed. A prompt `/review [focus]` runs a review of the change ([Reviews](review.md)), with the same focus limit, and is refused with a file or image in it: each reviewer, the merge and each adjudicator is a `tool_call_update` named `review`, kind `other`, titled `<name> reviewer`, `merge` or `adjudicator: <claim>`, `in_progress` while it works and then `completed`, `failed`, or `cancelled` with its result; a finished review ends with an `info` notice giving the summary and an `agent_message` with the report, a stopped one with a `warning` notice saying where it was saved, and one that can't start with an `error` notice. `session/cancel` stops the whole review. A prompt `/<skill> [arguments]` starts a skill that can be started as a command ([Skills](skills.md)), as `/<skill>` does in the terminal UI: The model gets the skill's instructions with the arguments, the editor's user message stays as typed, and a notice says the skill started. Any other `/word` is an ordinary prompt.
+### Commands in a prompt
+
+A prompt whose first text starts with a command appears as its own user message:
+
+| Command | What happens |
+|---|---|
+| `/compact [focus]`, `/retry` | Runs as in the terminal UI. The focus is up to 10,000 characters, and `/retry` takes none. Refused with a file or image in the prompt, before or after the text |
+| `/review [focus]` | Reviews the change ([Reviews](review.md)), with the same focus limit; refused with a file or image in it |
+| `/<skill> [arguments]` | Starts a skill that can be started as a command ([Skills](skills.md)): the model gets the skill's instructions with the arguments, the user message stays as typed, and a notice says the skill started |
+| Another command of the terminal session, such as `/undo` or `/status` | Sends nothing to the model and costs nothing, whatever text, file or image comes with it. A `warning` notice says so and what to do instead, and the session goes idle with `end_turn` |
+| Any other `/word` | An ordinary prompt |
+
+What the notice for another command says to do:
+
+- For most commands, how to open the session in a terminal, where the command works, or, before the session's first message, that there is nothing to resume yet. `/undo` there also takes back what a run in the editor changed.
+- For a command that needs no session of yours, such as `/settings`, a [setting's name](commands.md#settings) such as `/command-timeout`, or `/hooks`, to run `zest` there. What these, `/permissions`, `/allowlist-defaults` and `/extensions` change applies here once the editor starts `zest acp` again.
+- For a command the editor has its own way for, such as `/new`, `/model` or `/exit`, that way.
+
+A review shows as follows, and `session/cancel` stops the whole of it:
+
+- The reviewer and each adjudicator are a `tool_call_update` each, named `review`, kind `other`, titled `adversarial reviewer` or `adjudicator: <finding's title>`, `in_progress` while it works and then `completed`, `failed`, or `cancelled` with its result.
+- A finished review ends with an `info` notice giving the summary and an `agent_message` with the report, a stopped one with a `warning` notice saying where it was saved, and one that can't start with an `error` notice.
 
 ## What the editor sees
 
@@ -94,8 +128,8 @@ A prompt whose first text starts with `/compact` or `/retry` runs that command, 
 | `user_message` | The prompt, once added. |
 | `agent_message_chunk` | The model's answer as it streams; a reply Zest discards is cleared, and one that breaks off, because the connection dropped or you stopped the run, stays, marked `(interrupted)`. |
 | `tool_call_update` | Each tool call: `pending` with its title, kind (`execute` for `bash`, titled with the command's first line and, for a command of more than one line, its line count, such as `ls (3 lines)`, command tools, `shell_output` and `shell_stop`, a background command titled `In the background: …`, `edit`, `read` for `read` and `skill`, with the file and first line as its location for `read`, `search` for `search`, with the folder as its location, `read` for `explore`, titled with its question, `think` for `notes`, titled `Update the session notes`, `other` for MCP), raw input and, for an edit, its file and a diff (`changes` plus a git patch); `in_progress` once allowed; then `completed`, `failed`, also for a call refused before approval, such as a read of a missing file or a call of an unknown tool, or `cancelled` for a call that was denied or never ran, with its output. Command output arrives when the command ends. A [web search or page read](web.md) the provider ran is one update of kind `search` or `fetch` under the provider's call ID, titled as the terminal shows it, with its query or URL as raw input and status `completed`, or `failed` with the error code as raw output; a resumed session replays them. In [builder mode](builder.md), `build` is kind `other`, titled `Build:` and the task's first line, and each of the builder's calls carries `_meta.parentToolCallId`, the `build` call's ID; an approval request for one is titled `The builder asks:` and the question. |
-| `usage_update` | After each reply: the tokens of that request and the session's cost so far in USD. |
-| `notice` | Zest's notices, such as those the terminal UI shows at its start, after `session/new` and `session/resume` (the safety notice of Zest's first run, once, with the first session; `--isolate` on; an API endpoint other than the default), why a cancelled run's records couldn't be saved, an MCP server that failed to start, an allowlist entry added, a command allowed for the session, a skill started, a reply cut off at the output limit that the model is asked to continue in smaller steps, why Zest waits 2 seconds or longer before it sends a request again and how long (`rate limited, trying again in 27s`, with the reviewer's name in front during `/review`), after a commit made under [autopilot](commands.md#autopilot) the files it added whose names suggest secrets, and at a run's end the line saying what ran without asking, as `--print` writes it, and, with severity `warning`, the line naming the files the model changed that a `turn_end` hook may depend on ([hooks.md](hooks.md#when-the-model-changed-what-a-check-reads)). |
+| `usage_update` | After each reply: the tokens of that request and the session's cost so far in USD. Once a reply's cost is unknown, as with your ChatGPT plan, the session's is too: the update then has no `cost` and carries `_meta.costUnknown` (`true`), also after a resume. `_meta.priceAssumed` (`true`) says that a model's price isn't in Zest's price table, so the table's highest was counted. |
+| `notice` | Zest's notices, such as those the terminal UI shows at its start, after `session/new` and `session/resume` (the safety notice of Zest's first run, once, with the first session; `--isolate` on; an API endpoint other than the default), why a cancelled run's records couldn't be saved, an MCP server that failed to start, an allowlist entry added, a command allowed for the session, a skill started, a reply cut off at the output limit that the model is asked to continue in smaller steps, why Zest waits 2 seconds or longer before it sends a request again and how long (`rate limited, trying again in 27s`, with the reviewer's or adjudicator's name in front during `/review`), after a commit made under [autopilot](commands.md#autopilot) the files it added whose names suggest secrets, and at a run's end the line saying what ran without asking, as `--print` writes it, and, with severity `warning`, the line naming the files the model changed that a `turn_end` hook may depend on ([hooks.md](hooks.md#when-the-model-changed-what-a-check-reads)). |
 | `session_info_update` | The title, from the first prompt. |
 | `config_option_update` | After each change of an option. |
 | `compaction_update` | After `/compact`, and for each compaction in a replay. |
@@ -121,10 +155,10 @@ A dismissed request, an answer Zest doesn't recognize and a failed request all c
 
 | `configId` | Category | Values |
 |---|---|---|
-| `model` | `model` | The models Zest knows, and the session's model if it isn't one of them. |
-| `effort` | `thought_level` | `default` (the model's own), always offered, also when an effort is configured, so the editor can go back to it; then every level the provider accepts, `low`, `medium`, `high`, `xhigh` and `max`; and the configured level if it is another. |
+| `model` | `model` | The models Zest knows for the provider, or with Ollama and a ChatGPT plan those listed when `zest acp` started, and the session's model if it isn't one of them. |
+| `effort` | `thought_level` | `default` (the model's own), always offered, also when an effort is configured, so the editor can go back to it; then the levels Zest offers for the model, such as `low`, `medium`, `high`, `xhigh` and `max` with Anthropic ([each provider's levels](config.md#every-key)). |
 | `mode` | `mode` | `ask`, or `autopilot` ([autopilot](commands.md#autopilot)), which the home-folder guard refuses. A session starts in `autopilot` when `agent.autopilot = true` is in the [config file](config.md), unless its folder is your home folder or holds it; then it starts in `ask` with a notice that says why. |
-| `read_only` | `_read_only` | `on` with `zest acp --read-only` or `agent.read_only = true` in the config file (`--read-only=false` overrides it), or `off`; only the current value is offered, since the editor can't switch [read-only mode](commands.md#read-only-mode). In it the model can use only the tools that can't change anything: Zest refuses a call to any other tool, naming the mode, without a permission request. |
+| `read_only` | `_read_only` | `on` with `zest acp --read-only` or `agent.read_only = true` in the config file (`--read-only=false` overrides it), or `off`; only the current value is offered, since the editor can't switch [read-only mode](commands.md#read-only-mode). In it the model can use only the tools that can't change your files or run commands, an [extension's tools](extensions.md#tool) with their changing and network doors closed among them: Zest refuses a call to any other tool, naming the mode, without a permission request. |
 
 A model or effort chosen during a run applies when the run ends. They also return the commands `compact` and `review`, each with an optional focus, and `retry`, and each skill that can be started as a command, with its description.
 
@@ -135,7 +169,7 @@ A model or effort chosen during a run applies when the run ends. They also retur
 | Version 1 | Not in this release. |
 | `audio` prompts, `session.systemPrompt`, `session.additionalDirectories` | Zest has no audio input, and no way yet to add to its system prompt or widen what a session may write. |
 | `session/set_title` | Zest stores no title; the first prompt is the title. |
-| `tool_call/cancel`, `terminal/cancel`, display terminals, background work | Zest runs one call at a time in the foreground and shows its output when it ends; `session/cancel` stops it. During `/review`, `session/cancel` stops the whole review: one reviewer can't be stopped by itself. |
+| `tool_call/cancel`, `terminal/cancel`, display terminals, background work | Zest runs one call at a time in the foreground and shows its output when it ends; `session/cancel` stops it. During `/review`, `session/cancel` stops the whole review: one adjudicator can't be stopped by itself. |
 | Plans, agent thoughts, subagents, elicitation, session-directed messages | Zest produces none of them. |
 | *Reject always* | Zest keeps no list of refused commands. |
 | The context window `size` in `usage_update` | Zest doesn't know it for every model. |
@@ -148,7 +182,7 @@ A model or effort chosen during a run applies when the run ends. They also retur
 | `-32600` | A batch, a line that isn't a JSON-RPC object, a `jsonrpc` other than `"2.0"`, an ID that isn't a string or an integer, a request with a `null` ID, a message with no ID that is neither a request, a notification nor a response, a request whose ID is that of a request still in progress, a request before `initialize`, `initialize` after another request, or a line over 16 MiB. A message with an ID but no method, `result` or `error` looks like a broken response, so it gets no answer and is only logged. |
 | `-32601` | A method Zest doesn't implement. |
 | `-32602` | Invalid parameters, a value Zest doesn't take, a relative path, a session of another folder or runner, or one another Zest process has open. |
-| `-32000` | No API key, or the connection signed out. |
+| `-32000` | No API key or ChatGPT sign-in where the provider needs one, or the connection signed out. |
 | `-32603` | Something failed inside Zest: a session or the session list couldn't be read or written, a setting couldn't be changed or saved, a skill couldn't be started, or a run ended with an error before its prompt was taken. A run that ends with an error after that ends its turn with `stopReason` `error` and the same code in the `state_update`'s `error`. |
 | `-32002` | A session that isn't open on this connection, with its ID in `data.sessionId`. |
 | `-32022` | A protocol version below 2. |

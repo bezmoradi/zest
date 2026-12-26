@@ -50,9 +50,8 @@ var runtimeNames = []string{"docker", "podman"}
 var errTimedOut = errors.New("timed out")
 
 func detect(ctx context.Context, root string, env []string) (Runtime, error) {
-	names := runtimeNames
 	var problems []string
-	for _, name := range names {
+	for _, name := range runtimeNames {
 		found, err := exec.LookPath(name)
 		if errors.Is(err, exec.ErrNotFound) {
 			continue
@@ -77,7 +76,7 @@ func detect(ctx context.Context, root string, env []string) (Runtime, error) {
 		return rt, nil
 	}
 	if len(problems) == 0 {
-		return Runtime{}, fmt.Errorf("neither %s is on PATH", strings.Join(names, " nor "))
+		return Runtime{}, fmt.Errorf("neither %s is on PATH", strings.Join(runtimeNames, " nor "))
 	}
 	return Runtime{}, errors.New(strings.Join(problems, "; "))
 }

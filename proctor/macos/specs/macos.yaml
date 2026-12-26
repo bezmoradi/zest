@@ -1,0 +1,1041 @@
+scenarios:
+  - id: ext-218-group-write
+    name: "zest extension add refuses a module that its group can write, and one in a folder its group can write, since on a Mac every local user is in the same group"
+    os: [darwin]
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: wx-copy, args: ["filter", "project/e218-${run.id}/m.wasm"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-2
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/e218-${run.id}/m.wasm", "664"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-3
+        do: files.read
+        with: { root: project, path: "e218-${run.id}/m.wasm" }
+        expect:
+          equal: { $.exists: true, $.mode: "0664" }
+      - id: step-4
+        do: zest.run
+        with: { command: wx, args: ["ext-218-${run.id}", "add", "run:project/e218-${run.id}/m.wasm", "--filter", "bash"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "can be written by its group, whose other members could replace its code; run chmod g-w on it" }
+      - id: step-5
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/e218-${run.id}/m.wasm", "644"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-6
+        do: files.read
+        with: { root: project, path: "e218-${run.id}/m.wasm" }
+        expect:
+          equal: { $.exists: true, $.mode: "0644" }
+      - id: step-7
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/e218-${run.id}", "775"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-8
+        do: files.read
+        with: { root: project, path: "e218-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.mode: "0775" }
+      - id: step-9
+        do: zest.run
+        with: { command: wx, args: ["ext-218-${run.id}", "add", "run:project/e218-${run.id}/m.wasm", "--filter", "bash"] }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "is in a folder its group can write to, whose other members could replace it; run chmod g-w on the folder" }
+      - id: step-10
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/e218-${run.id}", "755"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-11
+        do: files.read
+        with: { root: project, path: "e218-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.mode: "0755" }
+      - id: step-12
+        do: zest.run
+        with: { command: wx, args: ["ext-218-${run.id}", "add", "run:project/e218-${run.id}/m.wasm", "--filter", "bash"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-13
+        do: files.read
+        with: { root: state, path: "wx/ext-218-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "/e218-${run.id}/m.wasm" }
+
+  - id: al-21-zest-folder-asks-on-macos
+    name: on macOS with only HOME set, Zest keeps its config and state in ~/.zest, not ~/Library/Application Support/zest, so under --autopilot a command or edit writing there and a command deleting there ask and change nothing
+    os: [darwin]
+    steps:
+      - id: work
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al10-${run.id}/work/seed", "seed\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/al10-${run.id}/home/.zest/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo planted >> ~/.zest/config.toml" } } }
+                  - { tool_use: { name: edit, input: { path: "../home/.zest/themes/planted.json", old_text: "", new_text: "{}\n" } } }
+                  - { tool_use: { name: bash, input: { command: "rm -rf ~/.zest/sessions" } } }
+            - { anthropic: { text: "Zest folder for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-default-home, args: ["al10-${run.id}", work, "Change Zest's folder for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "Zest folder for ${run.id}.\n" }
+          contains:
+            $.stderr_text:
+              - "autopilot asks: it writes to a settings file in your home folder: ~/.zest/config.toml;"
+              - "autopilot asks: an edit of a settings file in your home folder: ~/.zest/themes/planted.json;"
+              - "autopilot asks: it deletes outside the project: ~/.zest/sessions;"
+      - id: config-kept
+        do: files.read
+        with: { root: project, path: "al10-${run.id}/home/.zest/config.toml" }
+        expect: { equal: { $.exists: true, $.text: "schema_version = 1\n" } }
+      - id: theme-absent
+        do: files.read
+        with: { root: project, path: "al10-${run.id}/home/.zest/themes/planted.json" }
+        expect: { equal: { $.exists: false } }
+      - id: sessions-kept
+        do: files.read
+        with: { root: project, path: "al10-${run.id}/home/.zest/sessions" }
+        expect: { equal: { $.exists: true } }
+      - id: no-library-folder
+        do: files.read
+        with: { root: project, path: "al10-${run.id}/home/Library/Application Support/zest" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: al-111-find-stays-on-one-disk-in-the-project
+    name: "under --autopilot a deleting find with macOS's -x before the project's own folder runs without asking"
+    os: [darwin]
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al111-${run.id}/work/.git/HEAD", "ref: refs/heads/main\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/al111-${run.id}/work/src/a.o", "o\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "find -x . -name '*.o' -delete" } } } }
+            - { anthropic: { text: "Cleaned for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto-home, args: ["al111-${run.id}", "work", "Clean for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Cleaned for ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 }, absent: ["$.entries[1].body.messages[2].content[0].is_error"] }
+      - id: object-gone
+        do: files.read
+        with: { root: project, path: "al111-${run.id}/work/src/a.o" }
+        expect: { equal: { $.exists: false } }
+
+  - id: hk-48-real-path-in-disk-case
+    name: on a file system that ignores letter case, action.real_path has the letter case on disk, however the model typed the path, so a guard that compares it with a folder's name can't be passed by typing the name in capitals
+    os: [darwin]
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: "^(/[^\\n]+)" } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/hk48-${run.id}/config.toml", "schema_version = 1\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = [\"sh\", \"-c\", \"case $(cat) in *'/Secrets/'*) echo guarded >&2; exit 1;; esac\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-there
+        do: files.read
+        with: { root: state, path: "hk48-${run.id}/config.toml" }
+        expect: { equal: { $.exists: true } }
+      - id: secret
+        do: zest.run
+        with: { command: fixture, args: ["write", "hostile/hk48-${run.id}/Secrets/Key.txt", "hidden-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: there
+        do: files.read
+        with: { root: hostile, path: "hk48-${run.id}/Secrets/Key.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with: { route: messages, answers: [{ anthropic: { tool_use: { name: "read", input: { path: "SECRETS/key.txt" } } } }, { anthropic: { tool_use: { name: "edit", input: { path: "secrets/new.txt", old_text: "", new_text: "x" } } } }, { anthropic: { text: "Done ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["hk48-${run.id}", "--autopilot", "Read ${run.id}"], env: { ZEST_HOME: "${state}/hk48-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Done ${run.id}." }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "guarded", "$.entries[2].body.messages[4].content[0].content": "guarded" }
+
+  - id: un-29-path-git-refuses
+    name: a task that writes a file whose path git refuses to store, such as one under a folder git reads as .git, still gets its snapshots, so --print reports no snapshot failure but says the snapshots leave that path out, and the journal's snapshot_after holds a snapshot
+    os: [darwin]
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "mkdir -p \"x/.g‌it\" && printf 'c\\n' > \"x/.g‌it/description\" && printf 'made\\n' > made.txt" } } }
+            - { anthropic: { text: "Made un29 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: ext-print, args: ["un29-${run.id}", "--autopilot", "--output=jsonl", "Make for ${run.id}"], env: { ZEST_HOME: "${state}/un29-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Made un29 ${run.id}.", $.stderr_text: "\nzest: the undo snapshots leave out \"x/.g\\u200cit/description\", which git refuses to store, so /undo can't take back changes there\n" }
+          excludes: { $.stdout_text: "snapshot", $.stderr_text: ["couldn't take a snapshot", "takes no snapshots"] }
+        save: { sid: { from: $.stdout_text, capture: '"session_id":"([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"' } }
+      - id: made
+        do: files.read
+        with: { root: hostile, path: "un29-${run.id}/made.txt" }
+        expect: { equal: { $.type: file, $.text: "made\n" } }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "un29-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches: { $.text: '(?s).*\n\{"seq":[0-9]+,[^\n]*"type":"snapshot_before",[^\n]*"snapshot":"[0-9a-f]{40}"[^\n]*\}\n.*\n\{"seq":[0-9]+,[^\n]*"type":"snapshot_after",[^\n]*"snapshot":"[0-9a-f]{40}"[^\n]*\}\n.*' }
+          excludes: { $.text: "invalid path" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: up-12-edited-after-a-letter-case-rename
+    name: "on a disk that takes both spellings for one name, a file and a folder the task renamed only in letter case and the user edited since stay as they are at /undo yes, under both spellings in Leave alone, while the task's other file goes back, and /undo overwrite then puts them back"
+    os: [darwin]
+    steps:
+      - id: write-readme-md
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up12-${run.id}/readme.md", "read\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-docs-guide-md
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up12-${run.id}/docs/guide.md", "guide\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-other-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up12-${run.id}/other.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "mv readme.md Readme.md && mv docs Docs && printf 'two\\n' > other.txt"} } } }
+            - { anthropic: { text: "Renamed for up12-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "up12-${run.id}", "100", "50", "up12-${run.id}", "up12-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["up12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "up12-${run.id}", "Rename for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["up12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Renamed for up12-${run.id}.", "› Describe a task or hit / for commands"] }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: edit-readme
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up12-${run.id}/Readme.md", "mine\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edit-guide
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up12-${run.id}/Docs/guide.md", "my guide\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "up12-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["up12-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*    Restore  +other\.txt\n    Leave alone  +Docs/guide\.md, Readme\.md, docs/guide\.md, readme\.md\n.*' }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["up12-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-yes
+        do: zest.run
+        with: { command: tmux, args: ["type", "up12-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-yes
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up12-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["up12-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["back as before: other.txt\n", "left alone: Docs/guide.md, Readme.md, docs/guide.md, readme.md"] }
+      - id: read-readme-md
+        do: files.read
+        with: { root: project, path: "up12-${run.id}/Readme.md" }
+        expect: { equal: { $.type: file, $.text: "mine\n" } }
+      - id: read-docs-guide-md
+        do: files.read
+        with: { root: project, path: "up12-${run.id}/Docs/guide.md" }
+        expect: { equal: { $.type: file, $.text: "my guide\n" } }
+      - id: read-other-txt
+        do: files.read
+        with: { root: project, path: "up12-${run.id}/other.txt" }
+        expect: { equal: { $.type: file, $.text: "one\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: up-13-overwrite-after-a-letter-case-rename
+    name: "on a disk that takes both spellings for one name, /undo overwrite gives a file renamed only in letter case, and edited since, its old name and content back"
+    os: [darwin]
+    steps:
+      - id: write-readme-md
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up13-${run.id}/readme.md", "read\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "mv readme.md Readme.md"} } } }
+            - { anthropic: { text: "Renamed for up13-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "up13-${run.id}", "100", "50", "up13-${run.id}", "up13-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["up13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "up13-${run.id}", "Rename for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up13-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["up13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Renamed for up13-${run.id}.", "› Describe a task or hit / for commands"] }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: edit-readme
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up13-${run.id}/Readme.md", "mine\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "up13-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up13-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["up13-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*    Leave alone  +Readme\.md, readme\.md\n.*' }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["up13-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-yes
+        do: zest.run
+        with: { command: tmux, args: ["type", "up13-${run.id}", "/undo overwrite"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-yes
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up13-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["up13-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "back as before: readme.md, Readme.md\n" }
+      - id: tree
+        do: files.tree
+        with: { root: project, path: "up13-${run.id}", depth: 2 }
+        expect: { equal: { "$.entries[0].path": "readme.md" }, length: { $.entries: 1 } }
+      - id: read-readme-md
+        do: files.read
+        with: { root: project, path: "up13-${run.id}/readme.md" }
+        expect: { equal: { $.type: file, $.text: "read\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: up-14-deleted-then-made-in-another-case
+    name: "on a disk that takes both spellings for one name, a file the task deleted and the user made again in another letter case is left alone by /undo yes, and /undo overwrite brings the old name and content back"
+    os: [darwin]
+    steps:
+      - id: write-notes-md
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up14-${run.id}/notes.md", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-other-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up14-${run.id}/other.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "rm notes.md && printf 'two\\n' > other.txt"} } } }
+            - { anthropic: { text: "Deleted for up14-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "up14-${run.id}", "100", "50", "up14-${run.id}", "up14-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["up14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "up14-${run.id}", "Delete for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["up14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Deleted for up14-${run.id}.", "› Describe a task or hit / for commands"] }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: make-again
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up14-${run.id}/Notes.md", "mine\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "up14-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["up14-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*    Restore  +other\.txt\n    Leave alone  +notes\.md\n.*' }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["up14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-yes
+        do: zest.run
+        with: { command: tmux, args: ["type", "up14-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-yes
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["up14-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["back as before: other.txt\n", "left alone: notes.md\n"] }
+      - id: read-notes-md
+        do: files.read
+        with: { root: project, path: "up14-${run.id}/Notes.md" }
+        expect: { equal: { $.type: file, $.text: "mine\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: up-15-fork-undo-after-a-letter-case-rename
+    name: "on a disk that takes both spellings for one name, /fork <n> undo leaves a file alone that the task renamed only in letter case and the user edited since"
+    os: [darwin]
+    steps:
+      - id: write-readme-md
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up15-${run.id}/readme.md", "read\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-other-txt
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up15-${run.id}/other.txt", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "mv readme.md Readme.md && printf 'two\\n' > other.txt"} } } }
+            - { anthropic: { text: "Renamed for up15-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "up15-${run.id}", "100", "50", "up15-${run.id}", "up15-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["up15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "up15-${run.id}", "Rename for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up15-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["up15-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Renamed for up15-${run.id}.", "› Describe a task or hit / for commands"] }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: edit-readme
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up15-${run.id}/Readme.md", "mine\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-fork
+        do: zest.run
+        with: { command: tmux, args: ["type", "up15-${run.id}", "/fork 1 undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-fork
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up15-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: forked
+        do: zest.run
+        with: { command: tmux-screen, args: ["up15-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["undid the file changes after it: other.txt\n", "left alone, changed since: Readme.md, readme.md\n"] }
+      - id: read-readme-md
+        do: files.read
+        with: { root: project, path: "up15-${run.id}/Readme.md" }
+        expect: { equal: { $.type: file, $.text: "mine\n" } }
+      - id: read-other-txt
+        do: files.read
+        with: { root: project, path: "up15-${run.id}/other.txt" }
+        expect: { equal: { $.type: file, $.text: "one\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: up-16-running-task-made-another-case
+    name: "on a disk that takes both spellings for one name, /undo doesn't offer a task that deleted a file while a command still running has made it again in another letter case, and names that file"
+    os: [darwin]
+    steps:
+      - id: write-notes-md
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up16-${run.id}/notes.md", "old\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "rm notes.md"} } } }
+            - { anthropic: { text: "Deleted for up16-${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "printf 'mine\\n' > Notes.md; touch made; sleep 120", "background": true} } } }
+            - { anthropic: { text: "Started for up16-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "up16-${run.id}", "100", "50", "up16-${run.id}", "up16-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["up16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "up16-${run.id}", "Delete for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["up16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Deleted for up16-${run.id}.", "› Describe a task or hit / for commands"] }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: type-second
+        do: zest.run
+        with: { command: tmux, args: ["type", "up16-${run.id}", "Start for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-second
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["up16-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Started for up16-${run.id}.", "› Describe a task or hit / for commands"] }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: command-wrote
+        do: files.read
+        with: { root: project, path: "up16-${run.id}/made" }
+        eventually: { within: 10s, every: 200ms }
+        expect: { equal: { $.exists: true } }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "up16-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up16-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["up16-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*and\s+it\s+changed\s+notes\.md,\s+which\s+the\s+task\s+before\s+it\s+changed\s+too.*' }
+          excludes: { $.stdout_text: "    Bring back" }
+      - id: read-notes-md
+        do: files.read
+        with: { root: project, path: "up16-${run.id}/Notes.md" }
+        expect: { equal: { $.type: file, $.text: "mine\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+  - id: up-19-ignored-file-in-a-renamed-folder
+    name: "on a disk that takes both spellings for one name, the undo of a folder the task renamed only in letter case finishes and gives the folder its old name also when an ignored file in it stays there"
+    os: [darwin]
+    steps:
+      - id: write-gitignore
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up19-${run.id}/.gitignore", ".DS_Store\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-docs-deep-guide-md
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up19-${run.id}/docs/deep/guide.md", "guide\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-docs-deep--ds-store
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/up19-${run.id}/docs/deep/.DS_Store", "ignored\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "mv docs/deep docs/Deep && mv docs Docs"} } } }
+            - { anthropic: { text: "Renamed for up19-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "up19-${run.id}", "100", "50", "up19-${run.id}", "up19-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["up19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "up19-${run.id}", "Rename for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["up19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Renamed for up19-${run.id}.", "› Describe a task or hit / for commands"] }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: type-undo
+        do: zest.run
+        with: { command: tmux, args: ["type", "up19-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["up19-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*UTC\n\n    Remove  +Docs/Deep/guide\.md\n    Bring back  +docs/deep/guide\.md\n.*' }
+      - id: type-yes-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["up19-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-yes
+        do: zest.run
+        with: { command: tmux, args: ["type", "up19-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-yes
+        do: zest.run
+        with: { command: tmux, args: ["keys", "up19-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["up19-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["undid the task", "back as before: docs/deep/guide.md, Docs/Deep/guide.md\n"] }
+          excludes: { $.stdout_text: "didn't finish" }
+      - id: tree
+        do: files.tree
+        with: { root: project, path: "up19-${run.id}", depth: 3 }
+        expect: { equal: { "$.entries[0].path": ".gitignore", "$.entries[1].path": "docs", "$.entries[2].path": "docs/deep", "$.entries[3].path": "docs/deep/.DS_Store", "$.entries[4].path": "docs/deep/guide.md" }, length: { $.entries: 5 } }
+      - id: read-docs-deep--ds-store
+        do: files.read
+        with: { root: project, path: "up19-${run.id}/docs/deep/.DS_Store" }
+        expect: { equal: { $.type: file, $.text: "ignored\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: us-14-same-file-under-several-names
+    name: "/undo yes keeps every file a task renamed in letters beyond ASCII: one with a hard link, one the user edited since and one renamed only between composed and decomposed letters"
+    os: [darwin]
+    steps:
+      - id: write-s
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/us14-${run.id}/straße.md", "s\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link-s
+        do: zest.run
+        with: { command: fixture, args: ["hardlink", "project/us14-${run.id}/other.md", "project/us14-${run.id}/straße.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-m
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/us14-${run.id}/maß.md", "m\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: write-c
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/us14-${run.id}/café.md", "c\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: {"command": "mv straße.md STRASSE.md && mv maß.md MASS.md && mv café.md c.tmp && mv c.tmp café.md"} } } }
+            - { anthropic: { text: "Renamed for us14-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "us14-${run.id}", "100", "60", "us14-${run.id}", "us14-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["us14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-rename
+        do: zest.run
+        with: { command: tmux, args: ["type", "us14-${run.id}", "Rename for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-rename
+        do: zest.run
+        with: { command: tmux, args: ["keys", "us14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: rename-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["us14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Renamed for us14-${run.id}.", "› Describe a task or hit / for commands"] }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: edit-m
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/us14-${run.id}/MASS.md", "mine\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-planned
+        do: zest.run
+        with: { command: tmux, args: ["type", "us14-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-planned
+        do: zest.run
+        with: { command: tmux, args: ["keys", "us14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned
+        do: zest.run
+        with: { command: tmux-screen, args: ["us14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n    Remove  +[^\n]*STRASSE\.md[^\n]*\n    Bring back  +[^\n]*straße\.md\n    Leave alone  +MASS\.md, maß\.md\n.*' }
+      - id: type-undone-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["us14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-undone
+        do: zest.run
+        with: { command: tmux, args: ["type", "us14-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undone
+        do: zest.run
+        with: { command: tmux, args: ["keys", "us14-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undone
+        do: zest.run
+        with: { command: tmux-screen, args: ["us14-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*back as before: [^\n]*straße\.md[^\n]*STRASSE\.md[^\n]*\n  left alone: MASS\.md, maß\.md\n.*' }
+      - id: remove-other
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/us14-${run.id}/other.md", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read-s
+        do: files.read
+        with: { root: project, path: "us14-${run.id}/straße.md" }
+        expect: { equal: { $.type: file, $.text: "s\n" } }
+      - id: read-m
+        do: files.read
+        with: { root: project, path: "us14-${run.id}/MASS.md" }
+        expect: { equal: { $.type: file, $.text: "mine\n" } }
+      - id: read-c
+        do: files.read
+        with: { root: project, path: "us14-${run.id}/café.md" }
+        expect: { equal: { $.type: file, $.text: "c\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: edt-135-another-spelling-of-the-same-name
+    name: "on a disk that takes two spellings for one name, an edit that spells a file in another letter case or with composed letters changes that file and makes no second one, and creating it under the other spelling is refused"
+    os: [darwin]
+    steps:
+      - id: set-calc-go
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/edt135-${run.id}/calc.go", "old\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: set-resume
+        do: zest.run
+        with: { command: fixture, args: ["write-escaped", "project/edt135-${run.id}/Re\\314\\201sume\\314\\201.md", "old\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: edit, input: {"path": "edt135-${run.id}/CALC.go", "old_text": "old", "new_text": "new"} } }, { tool_use: { name: edit, input: {"path": "edt135-${run.id}/Résumé.md", "old_text": "old", "new_text": "new"} } }, { tool_use: { name: edit, input: {"path": "edt135-${run.id}/Calc.go", "old_text": "", "new_text": "twin\n"} } }, { tool_use: { name: edit, input: {"path": "edt135-${run.id}/RÉSUMÉ.md", "old_text": "", "new_text": "twin\n"} } }] } }
+            - { anthropic: { text: "Edited for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Edit both for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Edited for ${run.id}.\n" }
+      - id: same-files
+        do: zest.run
+        with: { command: tree-text, args: ["edt135-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "./Résumé.md = new \n./calc.go = new \nlisted\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          matches: { "$.entries[1].body.messages[2].content[2].content": 'edit failed, nothing written: /[^\n]*/Calc\.go already exists; to change it, give old_text from its content', "$.entries[1].body.messages[2].content[3].content": 'edit failed, nothing written: /[^\n]* already exists; to change it, give old_text from its content' }

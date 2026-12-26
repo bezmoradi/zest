@@ -26,6 +26,7 @@ const (
 
 type ProviderData struct {
 	Provider string
+	Model    string
 	Raw      []byte
 }
 
@@ -57,6 +58,7 @@ type Message struct {
 	Date   string
 	Mode   Mode
 	Web    WebSwitch
+	Effort string
 }
 
 func ToolResults(results []ToolResult) Message {
@@ -65,6 +67,10 @@ func ToolResults(results []ToolResult) Message {
 		blocks = append(blocks, Block{Kind: BlockToolResult, ToolResult: r})
 	}
 	return Message{Role: RoleUser, Blocks: blocks}
+}
+
+func (m Message) SaysSomethingNew() bool {
+	return m.Role == RoleUser && slices.ContainsFunc(m.Blocks, func(b Block) bool { return b.Kind == BlockText || b.Kind == BlockImage })
 }
 
 func (m Message) ToolCalls() []ToolCall {

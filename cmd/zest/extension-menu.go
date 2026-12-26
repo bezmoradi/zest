@@ -10,7 +10,10 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
+
+const extensionMenuNo = "no, change nothing"
 
 type extensionMenu struct {
 	load    configLoader
@@ -20,7 +23,12 @@ type extensionMenu struct {
 }
 
 func (e extensionMenu) manager(ctx context.Context, out *strings.Builder) *extensionManager {
-	return &extensionManager{ctx: ctx, stdin: strings.NewReader(""), stdout: out, exitCode: new(int), load: e.load, sources: e.sources, loader: processExtensionLoader(), sanitizer: newSanitizer(), words: menuWords}
+	return &extensionManager{ctx: ctx, stdin: strings.NewReader(""), stdout: out, exitCode: new(int), load: e.load, sources: e.sources, loader: processExtensionLoader(), sanitizer: newSanitizer(), words: menuWords, declared: declaredInProcess}
+}
+
+func declaredInProcess(e configs.Extension) ([]permission.Door, bool, error) {
+	doors, known := processExtensionLoader().Declared(e.SHA256)
+	return doors, known, nil
 }
 
 func (e extensionMenu) run(ctx context.Context, act func(*extensionManager) error) (string, error) {
@@ -47,7 +55,7 @@ func (e extensionMenu) List(ctx context.Context) (tui.ExtensionList, error) {
 	list := tui.ExtensionList{File: cfg.Paths.UserConfig(), Entries: make([]tui.ExtensionEntry, len(listed))}
 	down := e.down()
 	for i, l := range listed {
-		list.Entries[i] = tui.ExtensionEntry{Name: l.name, On: l.on, Down: down[l.name], Kinds: l.kinds, Doors: l.doors, Module: l.module, Copy: l.copied, Hash: l.hash, File: strings.TrimPrefix(l.file, ", ")}
+		list.Entries[i] = tui.ExtensionEntry{Name: l.name, On: l.on, Down: down[l.name], Kinds: l.kinds, Doors: l.doors, Unused: l.unused, Module: l.module, Copy: l.copied, Hash: l.hash, File: strings.TrimPrefix(l.file, ", ")}
 	}
 	return list, nil
 }
@@ -130,6 +138,7 @@ func (e extensionMenu) PlanAdd(ctx context.Context, add tui.ExtensionAdd) (tui.E
 		Prompt:   m.doorList(plan.entry.Name+" asks for:", plan.loaded.Description.Doors, nil),
 		Question: words.question,
 		Yes:      words.yes,
+		No:       extensionMenuNo,
 		Declined: words.declined,
 		Apply: func(context.Context) (string, error) {
 			if err := m.finishAdd(plan); err != nil {
@@ -162,6 +171,7 @@ func (e extensionMenu) PlanPin(ctx context.Context, name, path string) (tui.Exte
 		Prompt:   m.doorList(plan.heading, plan.loaded.Description.Doors, plan.entry.Grants),
 		Question: words.question,
 		Yes:      words.yes,
+		No:       extensionMenuNo,
 		Declined: words.declined,
 		Apply: func(context.Context) (string, error) {
 			if err := m.finishPin(plan); err != nil {

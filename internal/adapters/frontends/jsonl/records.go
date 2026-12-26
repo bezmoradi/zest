@@ -122,6 +122,8 @@ type buildReport struct {
 	Outcome        string         `json:"outcome"`
 	Received       bool           `json:"received"`
 	SentBack       bool           `json:"sent_back"`
+	Unchanged      bool           `json:"unchanged,omitzero"`
+	EditedOutside  []string       `json:"edited_outside,omitzero"`
 	Tasks          []reportedTask `json:"tasks"`
 	Missing        []string       `json:"missing"`
 	Unknown        []string       `json:"unknown"`
@@ -190,6 +192,7 @@ type usageRecord struct {
 	RunCostUSD         float64 `json:"run_cost_usd"`
 	Estimated          bool    `json:"estimated"`
 	PriceAssumed       bool    `json:"price_assumed"`
+	CostUnknown        bool    `json:"cost_unknown,omitzero"`
 	Compactions        int64   `json:"compactions,omitzero"`
 	Purpose            string  `json:"purpose,omitempty"`
 }

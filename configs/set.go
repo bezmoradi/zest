@@ -2,7 +2,6 @@ package configs
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +13,9 @@ import (
 	"unicode/utf8"
 
 	"github.com/pelletier/go-toml/v2/unstable"
+
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 type valueKind int
@@ -29,7 +31,7 @@ var valueKinds = map[string]valueKind{
 	"model.max_output_tokens":    kindWhole,
 	"agent.max_turns":            kindWhole,
 	"agent.max_tool_calls":       kindWhole,
-	runCostKey:                   kindDollars,
+	RunCostKey:                   kindDollars,
 	BuilderKey:                   kindBool,
 	AutopilotKey:                 kindBool,
 	ReadOnlyKey:                  kindBool,
@@ -67,11 +69,13 @@ func KeyChoices(src Sources, key string) []string {
 	if kindOf(key) == kindBool {
 		return []string{"true", "false"}
 	}
-	if key == providerNameKey {
+	if key == ProviderNameKey {
 		return sortedKeys(src.Providers)
 	}
-	if rest, ok := strings.CutPrefix(key, providerPrefix); ok && strings.HasSuffix(rest, ".key_source") {
-		return slices.Clone(src.KeySources)
+	if rest, ok := strings.CutPrefix(key, providerPrefix); ok && src.KeySources != nil {
+		if provider, ok := strings.CutSuffix(rest, ".key_source"); ok {
+			return src.KeySources(provider)
+		}
 	}
 	return slices.Clone(keyChoices[key])
 }
@@ -88,13 +92,14 @@ const (
 	allowKey      = "permissions.allow"
 	denyKey       = "permissions.deny"
 	askKey        = "permissions.ask"
-	allowMCPKey   = "permissions.allow_mcp_tools"
-	allowExtKey   = "permissions.allow_extension_tools"
+	allowMCPKey   = permission.MCPAllowKey
+	allowExtKey   = permission.ExtensionAllowKey
 	mcpServersKey = "mcp.servers"
-	runCostKey    = "agent.max_run_cost_usd"
+	RunCostKey    = "agent.max_run_cost_usd"
 	BuilderKey    = "agent.builder"
 	AutopilotKey  = "agent.autopilot"
 	ReadOnlyKey   = "agent.read_only"
+	commandsKey   = "ui.commands_key"
 )
 
 type KeyError struct{ Problem string }
@@ -118,8 +123,6 @@ type Change struct {
 	Path    string
 	Literal string
 	Wrote   bool
-
-	StillWrong error
 }
 
 func SettableKeys(src Sources) []string {
@@ -147,7 +150,7 @@ func SettableKeys(src Sources) []string {
 
 const (
 	providerPrefix  = "provider."
-	providerNameKey = "provider.name"
+	ProviderNameKey = "provider.name"
 )
 
 func lastProviderKey(keys []string) int {
@@ -166,7 +169,7 @@ func ValidRunCost(dollars string) bool {
 }
 
 func ParseRunCost(dollars string) (int64, error) {
-	literal, want, err := parseValue(runCostKey, dollars)
+	literal, want, err := parseValue(RunCostKey, dollars)
 	if err != nil {
 		return 0, err
 	}
@@ -233,7 +236,7 @@ var listKinds = map[string]string{
 	allowMCPKey:         "a list of tables",
 	allowExtKey:         "a list of tables",
 	mcpServersKey:       "a table of servers",
-	telemetryHeadersKey: "a table of secret header values",
+	TelemetryHeadersKey: "a table of secret header values",
 	extensionsKey:       "a list of tables",
 }
 
@@ -253,11 +256,11 @@ func refusal(key, command string) (string, bool) {
 	}
 	hint := "zest config add and zest config remove change it"
 	switch {
-	case command == getCommand && key == telemetryHeadersKey:
+	case command == getCommand && key == TelemetryHeadersKey:
 		hint = "zest config show prints its header names, never their values"
 	case command == getCommand:
 		hint = "zest config show prints it"
-	case key == telemetryHeadersKey:
+	case key == TelemetryHeadersKey:
 		hint = "edit the file by hand, so no value lands in your shell history"
 	case key == extensionsKey:
 		hint = extensionsHint
@@ -278,8 +281,6 @@ func checkKey(src Sources, key, command string) error {
 	return unknownKeyError(src, key, command)
 }
 
-const closeKeyEdits = 2
-
 func unknownKeyError(src Sources, key, command string) error {
 	keys := SettableKeys(src)
 	if command == addCommand || command == removeCommand {
@@ -290,44 +291,39 @@ func unknownKeyError(src Sources, key, command string) error {
 			return &KeyError{Problem: fmt.Sprintf("unknown key %q; keys are case-sensitive: did you mean %q?", key, k)}
 		}
 	}
-	if near, ok := closestKey(key, keys); ok {
+	if near, ok := conversation.Closest(key, keys); ok {
 		return &KeyError{Problem: fmt.Sprintf("unknown key %q; did you mean %q? zest config show lists every key", key, near)}
+	}
+	if same, ok := sameLastPart(src, key, keys); ok {
+		return &KeyError{Problem: fmt.Sprintf("unknown key %q; did you mean %q? zest config show lists every key", key, same)}
 	}
 	return &KeyError{Problem: fmt.Sprintf("unknown key %q; zest config show lists every key", key)}
 }
 
-func closestKey(key string, keys []string) (string, bool) {
-	best, bestEdits, ties := "", closeKeyEdits+1, 0
+func sameLastPart(src Sources, key string, keys []string) (string, bool) {
+	var same []string
 	for _, k := range keys {
-		switch d := editDistance(key, k); {
-		case d < bestEdits:
-			best, bestEdits, ties = k, d, 1
-		case d == bestEdits:
-			ties++
+		if k != ProviderNameKey && lastPart(k) == lastPart(key) {
+			same = append(same, k)
 		}
 	}
-	return best, bestEdits <= closeKeyEdits && ties == 1
+	if len(same) > 1 {
+		cfg, err := Load(src)
+		if err != nil {
+			return "", false
+		}
+		same = slices.DeleteFunc(same, func(k string) bool {
+			return strings.HasPrefix(k, providerPrefix) && !strings.HasPrefix(k, providerPrefix+cfg.Provider+".")
+		})
+	}
+	if len(same) != 1 {
+		return "", false
+	}
+	return same[0], true
 }
 
-func editDistance(a, b string) int {
-	ra, rb := []rune(a), []rune(b)
-	row := make([]int, len(rb)+1)
-	for j := range row {
-		row[j] = j
-	}
-	for i := 1; i <= len(ra); i++ {
-		diag := row[0]
-		row[0] = i
-		for j := 1; j <= len(rb); j++ {
-			cost := 1
-			if ra[i-1] == rb[j-1] {
-				cost = 0
-			}
-			next := min(row[j]+1, row[j-1]+1, diag+cost)
-			diag, row[j] = row[j], next
-		}
-	}
-	return row[len(rb)]
+func lastPart(key string) string {
+	return key[strings.LastIndex(key, ".")+1:]
 }
 
 func parseValue(key, value string) (string, any, error) {
@@ -402,7 +398,7 @@ func edit(ctx context.Context, src Sources, key string, literal *string, want an
 	}
 	_, broken := loadable(src, paths, path, data)
 	wasLoadable := broken == nil
-	if change.StillWrong, err = holds(src, paths, path, updated, parts, want, wasLoadable); err != nil {
+	if err := holds(src, paths, path, updated, parts, want, wasLoadable); err != nil {
 		return Change{}, fmt.Errorf("%w; nothing was written", err)
 	}
 	if bytes.Equal(updated, data) {
@@ -416,7 +412,7 @@ func edit(ctx context.Context, src Sources, key string, literal *string, want an
 	if err != nil {
 		return Change{}, fmt.Errorf("reading %s again: %w", path, err)
 	}
-	if change.StillWrong, err = holds(src, paths, path, written, parts, want, wasLoadable); err != nil {
+	if err := holds(src, paths, path, written, parts, want, wasLoadable); err != nil {
 		return Change{}, fmt.Errorf("%s changed after it was written: %w", path, err)
 	}
 	return change, nil
@@ -449,50 +445,82 @@ func loadable(src Sources, paths Paths, path string, data []byte) (Config, error
 	return settle(src, paths, user)
 }
 
-func holds(src Sources, paths Paths, path string, data []byte, parts []string, want any, wasLoadable bool) (stillWrong, err error) {
+func holds(src Sources, paths Paths, path string, data []byte, parts []string, want any, wasLoadable bool) error {
 	doc, err := decodeDoc(path, data)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	cfg, problem := loadable(src, paths, path, data)
 	if problem != nil {
 		if wasLoadable {
-			return nil, problem
+			return problem
 		}
 		if cfg, err = alone(src, paths, path, doc, parts); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if src.Startable != nil {
-		unfit, refused := src.Startable(strings.Join(parts, "."), wasLoadable, cfg)
-		if refused != nil {
-			return nil, &ValueError{Problem: refused.Error()}
+		if refused := src.Startable(strings.Join(parts, "."), wasLoadable, cfg); refused != nil {
+			return &ValueError{Problem: refused.Error()}
 		}
-		problem = cmp.Or(problem, unfit)
 	}
 	got, ok := lookup(doc, parts)
 	if want == nil && !ok {
-		return problem, nil
+		return nil
 	}
 	if want == nil || !ok || got != want {
-		return nil, fmt.Errorf("the file wouldn't hold exactly the new value of %s", strings.Join(parts, "."))
+		return fmt.Errorf("the file wouldn't hold exactly the new value of %s", strings.Join(parts, "."))
 	}
-	return problem, nil
+	return nil
 }
 
 func alone(src Sources, paths Paths, path string, doc map[string]any, parts []string) (Config, error) {
+	keys := [][]string{parts}
+	provider := strings.Split(ProviderNameKey, ".")
+	if name, ok := lookup(doc, provider); ok {
+		if text, isText := name.(string); isText && src.Providers[text] != nil {
+			keys = append(keys, provider)
+		}
+	}
+	return holding(src, paths, path, doc, keys)
+}
+
+func LoadProviderAndModel(src Sources) (Config, error) {
+	paths, err := Locate(src)
+	if err != nil {
+		return Config{}, err
+	}
+	path := paths.UserConfig()
+	data, err := readUserFile(path)
+	if err != nil {
+		return Config{}, userError(path, "%v", err)
+	}
+	doc, err := decodeDoc(path, data)
+	if err != nil {
+		return Config{}, err
+	}
+	provider := strings.Split(ProviderNameKey, ".")
+	keys := [][]string{provider, {"model", "id"}}
+	if name, ok := lookup(doc, provider); ok {
+		if text, isText := name.(string); isText {
+			keySource := []string{"provider", text, "key_source"}
+			if source, set := lookup(doc, keySource); set && slices.ContainsFunc(src.KeySources(text), func(known string) bool { return known == source }) {
+				keys = append(keys, keySource)
+			}
+		}
+	}
+	return holding(src, paths, path, doc, keys)
+}
+
+func holding(src Sources, paths Paths, path string, doc map[string]any, keys [][]string) (Config, error) {
 	only := map[string]any{}
 	if version, ok := doc[schemaKey]; ok {
 		only[schemaKey] = version
 	}
-	provider := strings.Split(providerNameKey, ".")
-	if name, ok := lookup(doc, provider); ok {
-		if text, isText := name.(string); isText && src.Providers[text] != nil {
-			place(only, provider, name)
+	for _, key := range keys {
+		if value, ok := lookup(doc, key); ok {
+			place(only, key, value)
 		}
-	}
-	if value, ok := lookup(doc, parts); ok {
-		place(only, parts, value)
 	}
 	user, err := validateUser(path, only)
 	if err != nil {

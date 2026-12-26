@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"regexp"
 	"time"
 )
 
@@ -50,6 +51,12 @@ type SkillRead struct {
 }
 
 const ExtensionToolPrefix = "x_"
+
+var toolName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+func ValidToolName(name string) bool {
+	return toolName.MatchString(name)
+}
 
 func (a Action) AllowsWholeTool() bool {
 	return a.Kind == ActionMCP || a.Kind == ActionExtension

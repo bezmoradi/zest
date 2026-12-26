@@ -1,0 +1,755 @@
+scenarios:
+  - id: eh-01-run-together
+    name: three explore calls in one reply all start before any of them finishes, so the run takes about as long as one helper, not three; each result names its helper, explore-1 to explore-3 in the reply's order, and the helpers still open close when the run ends, with a line saying so
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "eh-${run.id}-tg"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "eh-${run.id}-tg/proj/src/main.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: explore, input: { question: "First eh01 ${run.id}" } } }
+                  - { tool_use: { name: explore, input: { question: "Second eh01 ${run.id}" } } }
+                  - { tool_use: { name: explore, input: { question: "Third eh01 ${run.id}" } } }
+            - { delay: 6s, anthropic: { text: "Answer to {{body.messages.0.content.0.text}}." } }
+            - { delay: 6s, anthropic: { text: "Answer to {{body.messages.0.content.0.text}}." } }
+            - { delay: 6s, anthropic: { text: "Answer to {{body.messages.0.content.0.text}}." } }
+            - { anthropic: { text: "Explored together for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["eh-${run.id}-tg", "Explore three things at once for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested' && @.action.question=='First eh01 ${run.id}'].action.helper": explore-1
+            "$.stdout_json.records[?@.type=='action_requested' && @.action.question=='Second eh01 ${run.id}'].action.helper": explore-2
+            "$.stdout_json.records[?@.type=='action_requested' && @.action.question=='Third eh01 ${run.id}'].action.helper": explore-3
+            "$.stdout_json.records[-1].reason": finished
+          contains:
+            $.stderr_text: "zest: closed the explore helpers explore-1, explore-2 and explore-3 as the run ended\n"
+          at_most: { $.duration_ms: 15000 }
+          count:
+            $.stdout_json.records: { where: { type: action_requested }, is: 3 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[4].body.messages[2].content[0].content": "Answer to First eh01 ${run.id}.\n\n[explore-1 stays open: send it a follow-up with helper \"explore-1\" and a question, and close it with close \"explore-1\" once you have what you need]"
+            "$.entries[4].body.messages[2].content[1].content": "Answer to Second eh01 ${run.id}.\n\n[explore-2 stays open: send it a follow-up with helper \"explore-2\" and a question, and close it with close \"explore-2\" once you have what you need]"
+            "$.entries[4].body.messages[2].content[2].content": "Answer to Third eh01 ${run.id}.\n\n[explore-3 stays open: send it a follow-up with helper \"explore-3\" and a question, and close it with close \"explore-3\" once you have what you need]"
+          contains:
+            "$.entries[0].body.tools[?@.name=='explore'].description": ["run at the same time", "follow-up", "Close a helper"]
+
+  - id: eh-02-follow-up-and-close
+    name: a follow-up with helper reaches the same helper with its earlier conversation, so it answers without reading the file again; close closes it, after which a question to it is refused naming it, as is one to an ID never given out; the journal records each question, follow-up and close with the helper's ID
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "eh-${run.id}-fu"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "eh-${run.id}-fu/proj/src/main.txt" }
+        expect: { equal: { $.exists: true, $.text: "alpha\nbeta\ngamma\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is beta eh02 ${run.id}?" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: src/main.txt } } } }
+            - { anthropic: { text: "beta is on line 2 eh02 ${run.id}." } }
+            - { anthropic: { tool_use: { name: explore, input: { helper: explore-1, question: "And gamma eh02 ${run.id}?" } } } }
+            - { anthropic: { text: "gamma is on line 3, from what I read eh02 ${run.id}." } }
+            - { anthropic: { tool_use: { name: explore, input: { close: explore-1 } } } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: explore, input: { helper: explore-1, question: "Still there eh02 ${run.id}?" } } }
+                  - { tool_use: { name: explore, input: { close: explore-9 } } }
+            - { anthropic: { text: "Followed up for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["eh-${run.id}-fu", "Follow up on beta for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested' && @.action.question=='And gamma eh02 ${run.id}?'].action.operation": follow_up
+            "$.stdout_json.records[?@.type=='action_requested' && @.action.question=='And gamma eh02 ${run.id}?'].action.helper": explore-1
+            "$.stdout_json.records[?@.type=='action_requested' && @.action.helper=='explore-9'].action.operation": close
+            "$.stdout_json.records[-1].reason": finished
+          count:
+            $.stdout_json.records: { where: { type: action_requested }, is: 5 }
+          excludes:
+            $.stderr_text: "as the run ended"
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 8
+            $.unmatched: 0
+            "$.entries[4].body.messages[0].content[0].text": "Where is beta eh02 ${run.id}?"
+            "$.entries[4].body.messages[2].content[0].content": "     1\talpha\n     2\tbeta\n     3\tgamma\n\n[lines 1-3 of 3: the whole file]"
+            "$.entries[4].body.messages[3].content[0].text": "beta is on line 2 eh02 ${run.id}."
+            "$.entries[4].body.messages[4].content[0].text": "And gamma eh02 ${run.id}?"
+            "$.entries[6].body.messages[6].content[0].content": "closed explore-1"
+            "$.entries[7].body.messages[8].content[0].is_error": true
+            "$.entries[7].body.messages[8].content[0].content": "explore-1 is closed, so it takes no more questions; ask explore without helper to start a new helper"
+            "$.entries[7].body.messages[8].content[1].is_error": true
+            "$.entries[7].body.messages[8].content[1].content": "there is no explore helper explore-9; ask explore without helper to start one"
+          length: { "$.entries[4].body.messages": 5 }
+          contains:
+            "$.entries[5].body.messages[4].content[0].content": "gamma is on line 3, from what I read eh02 ${run.id}."
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches:
+            $.text: '(?s).*"action":\{"kind":"explore","question":"Where is beta eh02 ${run.id}\?","helper":"explore-1"\}.*"action":\{"kind":"explore","question":"And gamma eh02 ${run.id}\?","helper":"explore-1","operation":"follow_up"\}.*"action":\{"kind":"explore","helper":"explore-1","operation":"close"\}.*'
+
+  - id: eh-03-closed-on-ctrl-c
+    name: in the terminal UI each explore line names its helper, and stopping the run with Ctrl+C while a helper works, in each of two runs, closes the helpers still open, with a line saying which
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "eh-${run.id}-esc"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "eh-${run.id}-esc/proj/src/main.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Slow one eh03 ${run.id}" } } } }
+            - { delay: 30s, anthropic: { text: "Too late eh03 ${run.id}." } }
+            - { anthropic: { tool_use: { name: explore, input: { question: "Slow two eh03 ${run.id}" } } } }
+            - { delay: 30s, anthropic: { text: "Too late again eh03 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "160", "40", "eh-${run.id}-esc/proj"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Explore slowly for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: working
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "◎ explore-1 Slow one eh03 ${run.id}" }
+      - id: ctrl-c-one
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed-one
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["closed the explore helper explore-1 as the run ended", "cursor-row=› continue · Tab to use it\n"] }
+      - id: prompt-two
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Explore slowly again for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send-two
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: working-two
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "◎ explore-2 Slow two eh03 ${run.id}" }
+      - id: ctrl-c
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed-ctrl-c
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["closed the explore helper explore-2 as the run ended", "cursor-row=› continue · Tab to use it\n"] }
+          excludes: { $.stdout_text: ["Too late eh03", "Too late again eh03"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[1].body.messages[0].content[0].text": "Slow one eh03 ${run.id}"
+            "$.entries[3].body.messages[0].content[0].text": "Slow two eh03 ${run.id}"
+
+  - id: eh-04-explore-model
+    name: explore.model sends the explore helper's requests to that model while the main conversation keeps the session's model, and /status shows it; a model that isn't the provider's makes Zest refuse to start, naming it
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "eh-${run.id}-model"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/eh04-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bad-config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/eh04-${run.id}-bad/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"gpt-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: configs-written
+        do: files.read
+        with: { root: state, path: "eh04-${run.id}-bad/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "gpt-5" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Which model eh04 ${run.id}?" } } } }
+            - { anthropic: { text: "Small model answer eh04 ${run.id}." } }
+            - { anthropic: { text: "Main model done eh04 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["Use the explore model for ${run.id}"], env: { ZEST_HOME: "${state}/eh04-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          contains:
+            "$.stdout_json.records[?@.type=='action_result'].output": "Small model answer eh04 ${run.id}."
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[0].body.model": claude-opus-5-6
+            "$.entries[1].body.model": claude-haiku-5-5
+            "$.entries[2].body.model": claude-opus-5-6
+      - id: refused
+        do: zest.run
+        with: { command: jsonl-home, args: ["Never sent eh04 ${run.id}"], env: { ZEST_HOME: "${state}/eh04-${run.id}-bad" } }
+        expect:
+          equal: { $.exit_code: 2 }
+          contains: { $.stderr_text: "explore.model \"gpt-5\" isn't a model of the anthropic provider" }
+      - id: none-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages }, text_contains: "Never sent eh04 ${run.id}" }
+        expect: { equal: { $.count: 0 } }
+      - id: home-config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/eh04s-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: home-config-written
+        do: files.read
+        with: { root: state, path: "keys/eh04s-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "claude-haiku-5-5" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "120", "40", "eh04s-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: status
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/status"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: status-shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n    Model +Opus 5\.6[^\n]*\n    Explore +Haiku 5\.5\n.*' }
+
+  - id: eh-05-close-line
+    name: in the terminal UI closing an explore helper shows ↳ explore-1 closed, as explore.md documents, without a time or a cost, since a close sends no request, while an answer still shows both
+    steps:
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/eh05-${run.id}/notes.txt", "eh05\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-there
+        do: files.read
+        with: { root: project, path: "eh05-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "eh05\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where are the notes eh05 ${run.id}?" } } } }
+            - { anthropic: { text: "In notes.txt eh05 ${run.id}.", usage: { input_tokens: 812, output_tokens: 9 } } }
+            - { anthropic: { tool_use: { name: explore, input: { close: explore-1 } } } }
+            - { anthropic: { text: "Closed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "80", "30", "eh05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Explore and close ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n◎ close explore-1\n  ↳ explore-1 closed\n", "Closed for ${run.id}."] }
+          matches: { $.stdout_text: '(?s).*\n  ↳ explore-1 answered[^\n]* · [0-9]+s · \$[0-9]+\.[0-9]{2}\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4 } }
+
+  - id: eh-06-each-helper-its-own-time-and-cost
+    name: "of three explore helpers that run together, each line shows that helper's own time and cost, not the time and cost of all of them: the one that answers at once shows less time than the slow one, and the one whose request fails shows no cost"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: ["init", "eh06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: ["commit", "eh06-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/eh06-${run.id}/notes.txt", "Plain notes ${run.id}.\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "eh06-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: main
+        do: anthropic.respond
+        as: main
+        with: { route: messages, answers: [{ anthropic: { content: [{ tool_use: { name: "explore", input: { question: "First eh06 ${run.id}?" } } }, { tool_use: { name: "explore", input: { question: "Second eh06 ${run.id}?" } } }, { tool_use: { name: "explore", input: { question: "Third eh06 ${run.id}?" } } }] } }, { anthropic: { text: "Quick.", usage: { input_tokens: 3000, output_tokens: 10 } } }, { delay: "4s", anthropic: { text: "Slow.", usage: { input_tokens: 3000, output_tokens: 10 } } }, { status: 400, json: { type: "error", error: { type: "invalid_request_error", message: "refused eh06" } } }, { anthropic: { text: "All in ${run.id}." } }] }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "200", "40", "eh06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Explore three things ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lines
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["All in ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: quick
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*↳ explore-[1-3] answered[^\\n]* · [0-2]s · \\$0\\.0[1-9]\\n.*" }
+      - id: slow
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*↳ explore-[1-3] answered[^\\n]* · [4-9]s · \\$0\\.0[1-9]\\n.*" }
+      - id: failed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*↳ explore failed: explore-[1-3][^\\n]*(\\n[^\\n↳]*)* · [0-2]s\\n.*" }
+      - id: main-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 5 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/eh06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: eh-30-explore-model-gone
+    name: "when the explore helper's model is gone, what the main conversation gets back names explore.model, not /model"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: "fixture", args: ["path", "zest-home", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: "fixture", args: ["write", "zest-home/eh30-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-there
+        do: files.read
+        with: { root: "state", path: "eh30-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: "file" }
+          contains: { $.text: "claude-haiku-5-5" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "explore", input: { question: "Which model eh30 ${run.id}?" } } } }, { status: 404, json: { type: "error", error: { type: "not_found_error", message: "model: claude-haiku-5-5" } } }, { anthropic: { text: "Done eh30 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: "jsonl-home", args: ["--", "Use the explore model for eh30 ${run.id}"], env: { ZEST_HOME: "${state}/eh30-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 3, "$.entries[1].body.model": "claude-haiku-5-5" }
+          contains: { "$.entries[2].body.messages[2].content[0].content": ["the helpers' model is claude-haiku-5-5, from explore.model in the config file"] }
+          excludes: { "$.entries[2].body.messages[2].content[0].content": ["--model picks"] }
+
+  - id: eh-07-gone-explore-model-named
+    name: "when the provider no longer has explore.model's model, the failed helper's result names the model and the setting it comes from"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home/eh07-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: step-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/eh07-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-3
+        do: files.read
+        with: { root: state, path: "eh07-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - {"anthropic": {"tool_use": {"name": "explore", "input": {"question": "Where is eh07 ${run.id}?"}}}}
+            - { status: 404, json: { type: error, error: { type: not_found_error, message: "model: claude-haiku-5-5" } } }
+            - {"anthropic": {"text": "Main went on ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-5
+        do: zest.run
+        with: { command: print-home, args: ["Explore for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Main went on ${run.id}.\n" }
+          contains: { $.stderr_text: "the helpers' model is claude-haiku-5-5, from explore.model in the config file" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains: { "$.entries[2].body.messages[2].content[0].content": "the helpers' model is claude-haiku-5-5, from explore.model in the config file" }
+
+  - id: eh-08-other-helper-errors-plain
+    name: "a helper that fails for another reason than its model, such as a request the provider refuses, reports that reason alone, without naming explore.model"
+    steps:
+      - id: step-1
+        do: zest.run
+        with: { command: fixture, args: ["path", "zest-home/eh08-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: step-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/eh08-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: step-3
+        do: files.read
+        with: { root: state, path: "eh08-${run.id}/config.toml" }
+        expect:
+          equal: { $.exists: true }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: 
+          route: messages
+          answers:
+            - {"anthropic": {"tool_use": {"name": "explore", "input": {"question": "Where is eh08 ${run.id}?"}}}}
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "refused eh08 ${run.id}" } } }
+            - {"anthropic": {"text": "Main went on ${run.id}."}}
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: step-5
+        do: zest.run
+        with: { command: print-home, args: ["Explore for ${run.id}"], env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Main went on ${run.id}.\n" }
+          contains: { $.stderr_text: "refused eh08 ${run.id}" }
+          excludes: { $.stderr_text: "from explore.model" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains: { "$.entries[2].body.messages[2].content[0].content": "refused eh08 ${run.id}" }
+          excludes: { "$.entries[2].body.messages[2].content[0].content": "from explore.model" }
+
+  - id: eh-40-waits-of-helpers-told
+    name: "while an explore helper waits out a rate limit, --print says how long on stderr under the helper's line, JSON Lines say it too, and the working line counts down; of two helpers that wait at once the line shows the longer wait"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where eh40 ${run.id}?" } } } }
+            - { status: 429, headers: { retry-after: "3" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { anthropic: { text: "Found eh40 ${run.id}." } }
+            - { anthropic: { text: "Printed eh40 ${run.id}." } }
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where again eh40 ${run.id}?" } } } }
+            - { status: 529, headers: { retry-after: "2" }, json: { type: error, error: { type: overloaded_error, message: Overloaded. } } }
+            - { anthropic: { text: "Found again eh40." } }
+            - { anthropic: { text: "Recorded eh40 ${run.id}." } }
+            - { anthropic: { content: [{ tool_use: { name: explore, input: { question: "First eh40?" } } }, { tool_use: { name: explore, input: { question: "Second eh40?" } } }] } }
+            - { status: 429, headers: { retry-after: "25" }, json: { type: error, error: { type: rate_limit_error, message: Slow down. } } }
+            - { delay: 1s, status: 529, headers: { retry-after: "3" }, json: { type: error, error: { type: overloaded_error, message: Overloaded. } } }
+            - { anthropic: { text: "Answer of the short wait eh40." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: print
+        do: zest.run
+        with: { command: print, args: ["Print through a helper's wait eh40 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Printed eh40 ${run.id}.\n" }
+          matches: { $.stderr_text: '(?s).*» explore-1 Where eh40 ${run.id}\?\n  zest: rate limited, trying again in 3s\n  completed: explore-1 answered.*' }
+      - id: jsonl
+        do: zest.run
+        with: { command: jsonl, args: ["Record through a helper's wait eh40 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          contains: { $.stderr_text: "zest: the API is overloaded, trying again in 2s\n" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start", "eh40-${run.id}", "80", "24"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["eh40-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "eh40-${run.id}", "Explore two things eh40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "eh40-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: longer
+        do: zest.run
+        with: { command: tmux-screen, args: ["eh40-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  [•·]{3} rate limited, trying again in 1[0-9]s · [0-9]+s · Ctrl\+C to stop\n.*' }
+      - id: stop
+        do: zest.run
+        with: { command: tmux, args: ["keys", "eh40-${run.id}", "C-c"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["eh40-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› continue · Tab to use it\n" }
+          excludes: { $.stdout_text: "trying again" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 12 } }
+
+  - id: eh-41-full-context-of-a-helper
+    name: "an explore helper whose conversation no longer fits the context window says so in its result, and names no command, since the model that reads it can type none"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where eh41 ${run.id}?" } } } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "prompt is too long: 1000321 tokens > 1000000 maximum" } } }
+            - { anthropic: { text: "Went on eh41 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Explore too much eh41 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Went on eh41 ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3 }
+          contains: { "$.entries[2].body.messages[2].content[0].content": "longer fits the model's context window" }
+          excludes: { "$.entries[2].body.messages[2].content[0].content": ["/compact", "/new", "/retry"] }
+
+  - id: eh-42-refused-conversation-of-a-helper
+    name: "the error of a helper whose conversation the API refuses says that starting it again gives it a new conversation, which is true of a reviewer too, and names no command"
+    steps:
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where eh42 ${run.id}?" } } } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "thinking: the block is bound to a different conversation" } } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "thinking: the block is bound to a different conversation" } } }
+            - { anthropic: { text: "Went on eh42 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Explore too much eh42 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Went on eh42 ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4 }
+          contains: { "$.entries[3].body.messages[2].content[0].content": "gives it a new conversation" }
+          excludes: { "$.entries[3].body.messages[2].content[0].content": ["/compact", "/new", "/retry"] }

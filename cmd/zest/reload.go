@@ -120,11 +120,11 @@ var reloadKeys = map[string]reloadKey{
 	"MaxOutputTokens":    {"model.max_output_tokens", fromNextRequest},
 	"MaxTurns":           {"agent.max_turns", fromNextRequest},
 	"MaxToolCalls":       {"agent.max_tool_calls", fromNextRequest},
-	"MaxRunCostMicroUSD": {"agent.max_run_cost_usd", fromNextRequest},
+	"MaxRunCostMicroUSD": {configs.RunCostKey, fromNextRequest},
 	"Shell":              {"shell.executable", fromNextSession},
 	"ShellTimeout":       {"shell.timeout_seconds", fromNextSession},
 	"MaxOutputBytes":     {"shell.max_output_bytes", fromNextSession},
-	"Provider":           {"provider.name", afterRestart},
+	"Provider":           {configs.ProviderNameKey, afterRestart},
 	"APIKeyEnv":          {providerKeyPrefix + "api_key_env", afterRestart},
 	"BaseURL":            {providerKeyPrefix + "base_url", afterRestart},
 	"CompactAtTokens":    {"context.compact_at_tokens", afterRestart},
@@ -152,7 +152,7 @@ var reloadKeys = map[string]reloadKey{
 
 var namedApart = map[string]bool{"OtherKeyEnvs": true, "ProviderKeySources": true, "Telemetry": true}
 
-var reloadedApart = map[string]bool{"Model": true, "Theme": true, "Notify": true, "SettingsScope": true, "Verbosity": true, "User": true, "Paths": true, "ContextUsage": true, "Suggestions": true, "HighlightCode": true, "PasteChipLines": true, "PasteChipChars": true, "ResumedMessages": true}
+var reloadedApart = map[string]bool{"Model": true, "Theme": true, "Notify": true, "SettingsScope": true, "Verbosity": true, "User": true, "Paths": true, "ContextUsage": true, "Suggestions": true, "HighlightCode": true, "PasteChipLines": true, "PasteChipChars": true, "ResumedMessages": true, "CommandsKey": true}
 
 func displayOf(cfg configs.Config) tui.Display {
 	return tui.Display{
@@ -162,6 +162,7 @@ func displayOf(cfg configs.Config) tui.Display {
 		PasteChipLines:  cfg.PasteChipLines,
 		PasteChipChars:  cfg.PasteChipChars,
 		ResumedMessages: cfg.ResumedMessages,
+		CommandsKey:     cfg.CommandsKey,
 	}
 }
 
@@ -187,7 +188,7 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	if r.clean {
 		fresh = cleanConfig(fresh)
 	}
-	if err := checkExploreModel(fresh); err != nil {
+	if err := checkModelSettings(fresh); err != nil {
 		return tui.Reloaded{}, &tui.FileError{What: "config", Path: fresh.Paths.UserConfig(), Problem: err.Error()}
 	}
 	theme, err := r.themes.Load(fresh.Theme)
@@ -236,15 +237,15 @@ func (r *reloader) reload() (tui.Reloaded, error) {
 	}
 	s.mu.Lock()
 	s.reloadExtensions = s.reloadExtensions || restartExtensions
-	if fresh.Provider != old.Provider {
+	s.nextProvider = ""
+	if differentWay(old, fresh) {
 		s.nextProvider = fresh.Provider
-		if slices.Contains(out.Restart, exploreModelKey) {
-			out.NextSession = append([]string{exploreModelKey}, out.NextSession...)
+		withProvider := func(key string) bool {
+			return key == configs.ProviderNameKey || key == exploreModelKey || strings.HasPrefix(key, "provider."+fresh.Provider+".")
 		}
-		out.Restart = slices.DeleteFunc(out.Restart, func(key string) bool { return key == providerKey || key == exploreModelKey })
-		out.NextSession = append([]string{providerKey}, out.NextSession...)
-	} else {
-		s.nextProvider = ""
+		sooner := slices.DeleteFunc(slices.Clone(out.Restart), func(key string) bool { return !withProvider(key) })
+		out.Restart = slices.DeleteFunc(out.Restart, withProvider)
+		out.NextSession = append(sooner, out.NextSession...)
 	}
 	if r.flagModel == "" && fresh.Model != r.fileModel && fresh.Provider == old.Provider {
 		next.Model = fresh.Model
@@ -409,12 +410,13 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded, er
 	next := fresh
 	var out tui.Reloaded
 	oldValue, freshValue, nextValue := reflect.ValueOf(old), reflect.ValueOf(fresh), reflect.ValueOf(&next).Elem()
-	for i := range oldValue.NumField() {
-		name := oldValue.Type().Field(i).Name
-		if reloadedApart[name] {
+	for _, field := range reflect.VisibleFields(oldValue.Type()) {
+		name := field.Name
+		if field.Anonymous || reloadedApart[name] {
 			continue
 		}
-		changed := !reflect.DeepEqual(oldValue.Field(i).Interface(), freshValue.Field(i).Interface())
+		oldField, freshField := oldValue.FieldByIndex(field.Index), freshValue.FieldByIndex(field.Index)
+		changed := !reflect.DeepEqual(oldField.Interface(), freshField.Interface())
 		k, known := reloadKeys[name]
 		if !known && !namedApart[name] {
 			return old, tui.Reloaded{}, fmt.Errorf("/reload has no rule for the setting %s; this is a bug in Zest", name)
@@ -422,7 +424,7 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded, er
 		ownKey := strings.HasPrefix(k.key, providerKeyPrefix)
 		k.key = strings.Replace(k.key, providerKeyPrefix, "provider."+old.Provider+".", 1)
 		if namedApart[name] || k.when == afterRestart {
-			nextValue.Field(i).Set(oldValue.Field(i))
+			nextValue.FieldByIndex(field.Index).Set(oldField)
 		}
 		if !changed || namedApart[name] || ownKey && old.Provider != fresh.Provider {
 			continue
@@ -438,6 +440,7 @@ func reloadedConfig(old, fresh configs.Config) (configs.Config, tui.Reloaded, er
 	}
 	out.Restart = append(out.Restart, fresh.Telemetry.ChangedKeys(old.Telemetry)...)
 	next.Model = old.Model
+	next.OtherKeyEnvs = keyVariablesOfBoth(old, fresh)
 	next.Paths = old.Paths
 	return next, out, nil
 }

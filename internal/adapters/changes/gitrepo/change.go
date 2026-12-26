@@ -416,7 +416,7 @@ func (f Finder) Moved(ctx context.Context, c domain.ReviewChange) (string, []str
 	return head, changed, err
 }
 
-func (Finder) Nowhere(c domain.ReviewChange, sessionRoot string, findings []domain.MergedFinding) (nowhere map[int]string, err error) {
+func (Finder) Nowhere(c domain.ReviewChange, sessionRoot string, findings []domain.ReviewFinding) (nowhere map[int]string, err error) {
 	start, err := filepath.EvalSymlinks(sessionRoot)
 	if err != nil {
 		return nil, err
@@ -490,25 +490,11 @@ func countLines(root *os.Root, path string) (lines int, err error) {
 		return 0, err
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
-	last := byte('\n')
-	buf := make([]byte, 64<<10)
-	for {
-		n, err := f.Read(buf)
-		if n > 0 {
-			lines += bytes.Count(buf[:n], []byte{'\n'})
-			last = buf[n-1]
-		}
-		if errors.Is(err, io.EOF) {
-			break
-		}
-		if err != nil {
-			return 0, err
-		}
+	var counted domain.LineCounter
+	if _, err := io.Copy(&counted, f); err != nil {
+		return 0, err
 	}
-	if last != '\n' {
-		lines++
-	}
-	return lines, nil
+	return counted.Lines(), nil
 }
 
 func (g git) merging(ctx context.Context) (bool, error) {

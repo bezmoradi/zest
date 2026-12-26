@@ -20,6 +20,7 @@ type saveJob struct {
 	stop    context.CancelFunc
 	work    func(ctx context.Context) error
 	done    func(err error)
+	slow    string
 	started bool
 }
 
@@ -32,7 +33,7 @@ type slowSaveMsg struct{ job *saveJob }
 
 func (m *model) save(work func(ctx context.Context) error, done func(err error)) *saveJob {
 	ctx, stop := context.WithCancel(m.parent)
-	job := &saveJob{ctx: ctx, stop: stop, work: work, done: done}
+	job := &saveJob{ctx: ctx, stop: stop, work: work, done: done, slow: slowSaveNotice}
 	m.saves = append(m.saves, job)
 	return job
 }
@@ -64,8 +65,8 @@ func (m *model) onSaved(msg savedMsg) {
 }
 
 func (m *model) onSlowSave(msg slowSaveMsg) {
-	if slices.Contains(m.saves, msg.job) {
-		m.commitInfo([]span{{slowSaveNotice, m.th.muted}})
+	if slices.Contains(m.saves, msg.job) && (m.panel == nil || m.panel.note != connectLeave) {
+		m.commitInfo([]span{{msg.job.slow, m.th.muted}})
 	}
 }
 
@@ -76,13 +77,15 @@ func (m *model) stopSaves() {
 }
 
 func (m *model) saveChoice(when string, shown []span, save func(ctx context.Context) error) *saveJob {
+	use := m.takeUse()
 	return m.save(save, func(err error) {
 		if err != nil {
 			m.commitWarning(shownText(shown) + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
 			return
 		}
+		m.countUse(use)
 		m.commitChoice(when, append(slices.Clone(shown), span{savedLine(when), m.th.muted})...)
-		m.noteFileProblem()
+		m.noteSaved("")
 	})
 }
 
@@ -96,19 +99,36 @@ func shownText(parts []span) string {
 
 func (m *model) saveInPanel(note string, work func(ctx context.Context) error, done func()) {
 	p := m.panel
+	var job *saveJob
+	job = m.saveInPanelOr(note, work, done, func(err error) {
+		stopped := job.ctx.Err() != nil
+		switch {
+		case p.typed && stopped:
+			m.panelLeft(p)
+			m.commitInfo([]span{{panelTypedStop, m.th.muted}})
+		case p.typed:
+			m.panelLeft(p)
+			m.commitFailure(err, "")
+		case !stopped:
+			p.problem = m.sanitize(err.Error())
+		}
+	})
+}
+
+func (m *model) saveInPanelOr(note string, work func(ctx context.Context) error, done func(), failed func(err error)) *saveJob {
+	p := m.panel
 	before := p.note
 	job := m.save(work, nil)
 	p.stopSaving, p.problem, p.note = job.stop, "", note
 	job.done = func(err error) {
-		stopped := job.ctx.Err() != nil
 		p.stopSaving, p.note = nil, before
-		switch {
-		case err == nil:
-			done()
-		case !stopped:
-			p.problem = m.sanitize(err.Error())
+		if err != nil {
+			failed(err)
+			return
 		}
+		done()
 	}
+	return job
 }
 
 func (m *model) panelBusy() bool {

@@ -23,7 +23,7 @@ type Attachments struct {
 	clipboard ports.Clipboard
 	limits    conversation.ImageLimits
 	tempDir   string
-	keys      []string
+	keys      func() []string
 }
 
 type noFile struct{ path string }
@@ -32,7 +32,7 @@ func (e noFile) Error() string { return e.path + ": no such file" }
 
 func (e noFile) Unwrap() error { return fs.ErrNotExist }
 
-func NewAttachments(files ports.ImageFiles, clipboard ports.Clipboard, limits conversation.ImageLimits, tempDir string, hiddenKeys []string) *Attachments {
+func NewAttachments(files ports.ImageFiles, clipboard ports.Clipboard, limits conversation.ImageLimits, tempDir string, hiddenKeys func() []string) *Attachments {
 	return &Attachments{files: files, clipboard: clipboard, limits: limits, tempDir: tempDir, keys: hiddenKeys}
 }
 
@@ -133,7 +133,7 @@ func (a *Attachments) StillNamed(prompt string, images []conversation.Image) ([]
 }
 
 func (a *Attachments) shownName(path string) string {
-	return domain.HideKeysInProse(filepath.Base(path), a.keys)
+	return domain.HideKeysInProse(filepath.Base(path), a.keys())
 }
 
 func (a *Attachments) Dropped(text string) ([]conversation.Prepared, error) {

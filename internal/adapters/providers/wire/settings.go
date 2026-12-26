@@ -15,7 +15,10 @@ const (
 	maxKeyEnvBytes    = 128
 )
 
-var settingKeys = []string{"api_key_env", "key_source", "base_url", "effort", "max_retries"}
+var (
+	keySettings   = []string{"api_key_env", "key_source"}
+	otherSettings = []string{"base_url", "effort", "max_retries"}
+)
 
 type Settings struct {
 	APIKeyEnv   string
@@ -27,12 +30,15 @@ type Settings struct {
 }
 
 type SettingsReader struct {
-	Provider      string
-	APIKeyEnv     string
-	BaseURL       string
-	BaseURLEnv    string
-	CheckBaseURL  func(base string) error
-	EffortProblem func(level string) string
+	Provider   string
+	APIKeyEnv  string
+	BaseURL    string
+	BaseURLEnv string
+
+	ReadBaseURLEnv func(value string) string
+
+	CheckBaseURL func(base string) error
+	Efforts      []string
 }
 
 type BaseURLEnvError struct {
@@ -69,7 +75,7 @@ func (r SettingsReader) Read(table map[string]any, getenv func(string) string) (
 		}
 		s.BaseURL, s.BaseURLFrom = base, fromFile
 	}
-	if s.Effort, err = r.text(table, "effort", r.EffortProblem); err != nil {
+	if s.Effort, err = r.text(table, "effort", func(level string) string { return EffortProblem(r.Efforts, level) }); err != nil {
 		return Settings{}, err
 	}
 	if raw, ok := table["max_retries"]; ok {
@@ -80,6 +86,9 @@ func (r SettingsReader) Read(table map[string]any, getenv func(string) string) (
 		s.MaxRetries = int(n)
 	}
 	if base := getenv(r.BaseURLEnv); base != "" {
+		if r.ReadBaseURLEnv != nil {
+			base = r.ReadBaseURLEnv(base)
+		}
 		if err := r.CheckBaseURL(base); err != nil {
 			return Settings{}, &BaseURLEnvError{name: r.BaseURLEnv, err: err}
 		}
@@ -94,16 +103,24 @@ func (r SettingsReader) checkKeys(table map[string]any) error {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	settings := otherSettings
+	if r.APIKeyEnv != "" {
+		settings = slices.Concat(keySettings, otherSettings)
+	}
+	last := len(settings) - 1
 	for _, k := range keys {
-		if slices.Contains(settingKeys, k) {
+		if r.APIKeyEnv == "" && slices.Contains(keySettings, k) {
+			return fmt.Errorf("provider.%s.%s has no use, since %s needs no API key; remove it", r.Provider, k, r.Provider)
+		}
+		if slices.Contains(settings, k) {
 			continue
 		}
-		for _, known := range settingKeys {
+		for _, known := range settings {
 			if strings.EqualFold(known, k) {
 				return fmt.Errorf("unknown key %q in [provider.%s]; keys are case-sensitive: did you mean %q?", k, r.Provider, known)
 			}
 		}
-		return fmt.Errorf("unknown key %q in [provider.%s]; it takes api_key_env, key_source, base_url, effort and max_retries", k, r.Provider)
+		return fmt.Errorf("unknown key %q in [provider.%s]; it takes %s and %s", k, r.Provider, strings.Join(settings[:last], ", "), settings[last])
 	}
 	return nil
 }
@@ -121,6 +138,13 @@ func (r SettingsReader) text(table map[string]any, key string, problem func(stri
 		return "", fmt.Errorf("provider.%s.%s %s, got %q", r.Provider, key, p, value)
 	}
 	return value, nil
+}
+
+func EffortProblem(levels []string, level string) string {
+	if slices.Contains(levels, level) {
+		return ""
+	}
+	return "must be one of " + strings.Join(levels, ", ")
 }
 
 func keyEnvProblem(name string) string {

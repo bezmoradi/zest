@@ -2,8 +2,11 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
+
+	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 )
 
 const (
@@ -11,16 +14,13 @@ const (
 	leaveTitle       = "Leave read-only mode?"
 	leaveMeans       = "The model can then run commands and edit files again, as your approval rules and autopilot allow."
 	readOnlyUsage    = "usage: /read-only [on|off]"
-	readOnlyCommands = "never run: read-only mode is on, so the model can only read, search and explore"
+	readOnlyCommands = "never run: read-only mode is on"
 	readOnlyEdits    = "never applied: read-only mode is on"
+	hooksOffWhile    = "no hook runs while it is on"
 	readOnlyFixed    = "read-only mode can't be switched in this session"
 )
 
 func (m *model) readOnlyCommand(args []string) tea.Cmd {
-	if len(args) == 0 {
-		m.openPicker(settingReadOnly)
-		return nil
-	}
 	if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
 		m.commitUsage(readOnlyUsage)
 		return nil
@@ -34,8 +34,9 @@ func (m *model) readOnlyCommand(args []string) tea.Cmd {
 			m.commitDone([]span{{"read-only: off", m.th.plain}})
 			return nil
 		}
+		use := m.takeUse()
 		return m.askLeave(func() tea.Cmd {
-			m.switchReadOnly(false)
+			m.counted(use, func() { m.switchReadOnly(false) })
 			return nil
 		})
 	}
@@ -49,10 +50,24 @@ func (m *model) askLeave(leave func() tea.Cmd) tea.Cmd {
 }
 
 func (m *model) hooksOffNote() string {
-	if len(m.session.Hooks) == 0 {
+	switch {
+	case len(m.session.Hooks) == 0:
 		return ""
+	case m.hasGuards():
+		return hooksOffWhile + ", so your before_tool guards are off too"
 	}
-	return "; no hook runs while it is on, so your before_tool guards are off too"
+	return hooksOffWhile
+}
+
+func (m *model) hooksOffTail() string {
+	if note := m.hooksOffNote(); note != "" {
+		return "; " + note
+	}
+	return ""
+}
+
+func (m *model) hasGuards() bool {
+	return slices.ContainsFunc(m.session.Hooks, func(h agentdomain.Hook) bool { return h.Event == agentdomain.HookBeforeTool })
 }
 
 func (m *model) switchReadOnly(on bool) {
@@ -65,7 +80,7 @@ func (m *model) switchReadOnly(on bool) {
 		m.commitDone([]span{{"read-only: off", m.th.plain}})
 		return
 	}
-	m.commitDone([]span{{"read-only: on" + m.hooksOffNote() + m.runningShellsNote(), m.th.plain}})
+	m.commitDone([]span{{"read-only: on" + m.hooksOffTail() + m.runningShellsNote(), m.th.plain}})
 }
 
 func (m *model) runningShellsNote() string {

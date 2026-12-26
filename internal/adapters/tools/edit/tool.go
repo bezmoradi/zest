@@ -36,7 +36,7 @@ const (
 	description   = "Edits one text file by exact replacement. `path` is relative to the session root, or absolute. " +
 		"With a non-empty `old_text`, the file must contain `old_text` exactly once, and that occurrence is replaced by `new_text`; " +
 		"include enough surrounding text to make it unique, and copy it exactly, whitespace included. " +
-		"To add text at the end of a file, give its last lines as `old_text` and the same lines followed by the new text as `new_text`; never append with bash, such as `cat >>`, `tee -a` or `sed -i`, since that skips this tool's checks and its diff. " +
+		"To add text at the end of a file, give its last lines as `old_text` and the same lines followed by the new text as `new_text`; never append with bash, such as `cat >>`, `tee -a` or `sed -i`, since that skips this tool's checks and its diff, unless the user asks for that very command. " +
 		"With an empty `old_text`, a new file is created with `new_text` as its content, along with missing parent folders; the file must not exist yet, or be empty. " +
 		"Files over 1 MiB, files with NUL bytes or invalid UTF-8, files with more than one hard link, symbolic links and anything that isn't a regular file are refused. " +
 		"A file with CRLF line breaks keeps them: write plain \\n in `old_text` and `new_text`. " +

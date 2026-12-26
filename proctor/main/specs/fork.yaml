@@ -1,0 +1,2505 @@
+scenarios:
+  - id: fork-01-fork-and-undo
+    name: /fork lists the user's earlier prompts newest first; /fork <n> with file changes after that prompt asks whether to undo them; /fork <n> undo undoes them in the original session, starts a new session whose journal names the original and the prompt, whose first request holds exactly the turns before that prompt and tells the model what was undone, puts the prompt in the input, /export shows that note as a message from Zest before the prompt, and /sessions marks it as a fork
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'one\\n' > one.txt" } } }
+            - { anthropic: { text: "Did one fork01 ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'two\\n' > two.txt" } } }
+            - { anthropic: { text: "Did two fork01 ${run.id}." } }
+            - { anthropic: { text: "Forked answer fork01 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/fork01-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "fk-${run.id}", "200", "50", "fork01-${run.id}", "fork01-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-first
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", "First fork01 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-first
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: did-one
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Did one fork01 ${run.id}." }
+      - id: type-second
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", "Second fork01 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-second
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: did-two
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Did two fork01 ${run.id}." }
+      - id: journal-before
+        do: files.tree
+        with: { root: state, path: "keys/fork01-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { original: { from: "$.entries[0].path", capture: '^([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.jsonl$' } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Did two fork01 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: type-picker-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-picker
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", "/fork"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-picker
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*Fork from a prompt · ↑↓ to move · Enter to fork from it · Esc to close\n[^\n]*2 +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC +Second fork01 ${run.id}\n[^\n]*1 +[0-9]{2}:[0-9]{2}:[0-9]{2} UTC +First fork01 ${run.id}\n.*' }
+      - id: close-picker
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker-closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+          excludes: { $.stdout_text: "Enter to fork from it" }
+      - id: type-ask-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-ask
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", "/fork 2"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-ask
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: confirm
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /fork 2\n\n  Fork\n    From  +2 · Second fork01 ${run.id}\n\n    Task  +Second fork01 ${run.id} · [0-9]{2}:[0-9]{2}:[0-9]{2} UTC\n    Forking starts a new session.*' }
+      - id: two-still
+        do: files.read
+        with: { root: project, path: "fork01-${run.id}/two.txt" }
+        expect: { equal: { $.type: file, $.text: "two\n" } }
+      - id: type-go-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-go
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", "/fork 2 undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-go
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: forked
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=[0-9,]+\ncursor-row=› Second fork01 ${run.id}\n.*✓ forked session [0-9]{8}-[0-9]{6}-[0-9a-f]{8} from prompt 2 of ${original}\n  undid the file changes after it: two\.txt\n.*' }
+        save: { fork: { from: $.stdout_text, capture: '✓ forked session ([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) from' } }
+      - id: two-gone
+        do: files.read
+        with: { root: project, path: "fork01-${run.id}/two.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: one-kept
+        do: files.read
+        with: { root: project, path: "fork01-${run.id}/one.txt" }
+        expect: { equal: { $.type: file, $.text: "one\n" } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fork-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Forked answer fork01 ${run.id}." }
+      - id: first-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[4].body.messages[3].content[0].text": "Did one fork01 ${run.id}."
+          length: { "$.entries[4].body.messages": 5 }
+          contains:
+            "$.entries[4].body.messages[4].content[0].text":
+              - "Zest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: two.txt. Read a file again before you rely on its content.\n\nSecond fork01 ${run.id}"
+              - "Second fork01 ${run.id}"
+            "$.entries[4].body.messages[0].content[0].text": "First fork01 ${run.id}"
+      - id: fork-journal
+        do: files.read
+        with: { root: state, path: "keys/fork01-${run.id}/sessions/${fork}.jsonl" }
+        expect:
+          matches: { $.text: '(?s)^\{"schema_version":6,"type":"header","session_id":"${fork}",[^\n]*,"forked_from":"${original}","forked_at_seq":[1-9][0-9]*\}\n.*"time":"20[0-9]{2}-[0-9]{2}-[0-9]{2}T[^"]*Z","type":"forked"[^\n]*\n.*' }
+      - id: original-journal
+        do: files.read
+        with: { root: state, path: "keys/fork01-${run.id}/sessions/${original}.jsonl" }
+        expect:
+          matches: { $.text: '(?s).*"type":"undo",[^\n]*"removed":\["two\.txt"\]}\n$' }
+      - id: fork-run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Forked answer fork01 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: type-export-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-export
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", "/export fork01.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-export
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ exported the conversation to " }
+      - id: export-file
+        do: files.read
+        with: { root: project, path: "fork01-${run.id}/fork01.md" }
+        expect:
+          contains:
+            $.text:
+              - "- Model: Opus 5.6\n"
+              - "## You\n\nFirst fork01 ${run.id}\n"
+              - "## Zest\n\nZest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: two.txt. Read a file again before you rely on its content.\n\n## You\n\nSecond fork01 ${run.id}\n\n## Opus 5.6\n\nForked answer fork01 ${run.id}.\n"
+      - id: type-sessions-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-sessions
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", "/sessions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-sessions
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: marked
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\(fork of ${original}\).*' }
+
+  - id: fork-02-fork-keep-files
+    name: /fork in a session with no earlier prompt says so; /fork <n> keep starts the new session without touching the files or a byte of the original journal; arguments it doesn't take, a word in place of the number included, get its usage; and the fork, kept out of zest sessions list until its first prompt, is then listed with the session it came from
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'one\\n' > one.txt" } } }
+            - { anthropic: { text: "Did one fork02 ${run.id}." } }
+            - { anthropic: { text: "Forked answer fork02 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/fork02-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "fk2-${run.id}", "200", "50", "fork02-${run.id}", "fork02-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-none
+        do: zest.run
+        with: { command: tmux, args: [type, "fk2-${run.id}", "/fork"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-none
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk2-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: no-prompt
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› /fork\n  this session has no earlier prompt to fork from\n" }
+      - id: type-first
+        do: zest.run
+        with: { command: tmux, args: [type, "fk2-${run.id}", "First fork02 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-first
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk2-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: did-one
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Did one fork02 ${run.id}." }
+      - id: journal-file
+        do: files.tree
+        with: { root: state, path: "keys/fork02-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { original: { from: "$.entries[0].path", capture: '^([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.jsonl$' } }
+      - id: journal-before
+        do: files.read
+        with: { root: state, path: "keys/fork02-${run.id}/sessions/${original}.jsonl" }
+        expect:
+          matches: { $.text: '(?s).*"type":"run_completed".*' }
+        save: { sha: $.sha256 }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Did one fork02 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: type-bad-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-bad
+        do: zest.run
+        with: { command: tmux, args: [type, "fk2-${run.id}", "/fork 1 later"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-bad
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk2-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: usage
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "usage: /fork, /fork <n>, /fork <n> undo or /fork <n> keep, with n a prompt's number in the /fork list" }
+      - id: type-word-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-word
+        do: zest.run
+        with: { command: tmux, args: [type, "fk2-${run.id}", "/fork x"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-word
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk2-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: word-usage
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*\n› /fork x\n✗ usage: /fork, /fork <n>, /fork <n> undo or /fork <n> keep, with n a prompt's number in the /fork list\n.*" }
+          excludes: { $.stdout_text: "there is no prompt x" }
+      - id: type-out-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-out
+        do: zest.run
+        with: { command: tmux, args: [type, "fk2-${run.id}", "/fork 9"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-out
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk2-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: out-of-range
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "there is no prompt 9 to fork from: /fork lists prompts 1 to 1" }
+      - id: type-keep-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-keep
+        do: zest.run
+        with: { command: tmux, args: [type, "fk2-${run.id}", "/fork 1 keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-keep
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk2-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: forked
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=[0-9,]+\ncursor-row=› First fork02 ${run.id}\n.*✓ forked session [0-9]{8}-[0-9]{6}-[0-9a-f]{8} from prompt 1 of ${original}\n  the files stay as they are\n.*' }
+      - id: one-kept
+        do: files.read
+        with: { root: project, path: "fork02-${run.id}/one.txt" }
+        expect: { equal: { $.type: file, $.text: "one\n" } }
+      - id: journal-after
+        do: files.read
+        with: { root: state, path: "keys/fork02-${run.id}/sessions/${original}.jsonl" }
+        expect:
+          equal: { $.sha256: "${sha}" }
+      - id: not-listed-yet
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/fork02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT\n${original} [^\n]*\n$' }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk2-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fork-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk2-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Forked answer fork02 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: listed
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/fork02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n[0-9]{8}-[0-9]{6}-[0-9a-f]{8} [^\n]*  \(fork of ${original}\)\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+
+  - id: fork-03-fork-after-compaction-from-picker
+    name: Enter in the /fork list forks at the selected prompt; a fork from a prompt after a /compact keeps the compaction block and the turns after it, so its first request starts with the block, then the kept turns, then the edited prompt
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "A1 fork03 ${run.id}." } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_hand_fork03","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary fork03 for ${run.id}.","signature":"sig-fork03-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":300,"output_tokens":40}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "A2 fork03 ${run.id}." } }
+            - { anthropic: { text: "A3 fork03 ${run.id}." } }
+            - { anthropic: { text: "Forked fork03 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/fork03-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kept
+        do: files.read
+        with: { root: project, path: "fork03-${run.id}/keep.txt" }
+        expect: { equal: { $.type: file, $.text: "keep\n" } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "fk3-${run.id}", "200", "50", "fork03-${run.id}", "fork03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-q1
+        do: zest.run
+        with: { command: tmux, args: [type, "fk3-${run.id}", "Q1 fork03 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-q1
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk3-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: a1
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "A1 fork03 ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*A1 fork03 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: type-compact-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-compact
+        do: zest.run
+        with: { command: tmux, args: [type, "fk3-${run.id}", "/compact"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-compact
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk3-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: compacted
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "conversation compacted" }
+      - id: type-q2
+        do: zest.run
+        with: { command: tmux, args: [type, "fk3-${run.id}", "Q2 fork03 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-q2
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk3-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: a2
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "A2 fork03 ${run.id}." }
+      - id: type-q3
+        do: zest.run
+        with: { command: tmux, args: [type, "fk3-${run.id}", "Q3 fork03 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-q3
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk3-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: a3
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "A3 fork03 ${run.id}." }
+      - id: run-ended-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*A3 fork03 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: type-fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-fork
+        do: zest.run
+        with: { command: tmux, args: [type, "fk3-${run.id}", "/fork"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-fork
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk3-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*· Enter to fork from it · Esc to close\n› 3 +[0-9:]+ UTC +Q3 fork03 ${run.id}\n  2 +[0-9:]+ UTC +Q2 fork03 ${run.id}\n  1 +[0-9:]+ UTC +Q1 fork03 ${run.id}\n.*' }
+      - id: choose
+        do: zest.run
+        wait: 500ms
+        with: { command: tmux, args: [keys, "fk3-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: forked
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=[0-9,]+\ncursor-row=› Q3 fork03 ${run.id}\n.*✓ forked session [0-9]{8}-[0-9]{6}-[0-9a-f]{8} from prompt 3 of [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\n.*' }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk3-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk3-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Forked fork03 ${run.id}." }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[4].body.messages[0].content": [{ type: compaction, content: "Summary fork03 for ${run.id}.", signature: "sig-fork03-${run.id}" }]
+            "$.entries[4].body.messages[1].content[0].text": "Q2 fork03 ${run.id}"
+            "$.entries[4].body.messages[2].content[0].text": "A2 fork03 ${run.id}."
+            "$.entries[4].body.messages[3].content[0].text": "Q3 fork03 ${run.id}"
+          length: { "$.entries[4].body.messages": 4 }
+
+  - id: fork-04-fork-refused-during-run
+    name: /fork typed while a run is active is refused and stays in the input, so nothing forks; once the run ends, the same /fork opens the list
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "sleep 6" } } }
+            - { anthropic: { text: "Slept fork04 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/fork04-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kept
+        do: files.read
+        with: { root: project, path: "fork04-${run.id}/keep.txt" }
+        expect: { equal: { $.type: file, $.text: "keep\n" } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "fk4-${run.id}", "200", "50", "fork04-${run.id}", "fork04-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk4-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-q1
+        do: zest.run
+        with: { command: tmux, args: [type, "fk4-${run.id}", "Sleep fork04 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-q1
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk4-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: running
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk4-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["busy=yes\n", "▶ sleep 6"] }
+      - id: type-fork
+        do: zest.run
+        with: { command: tmux, args: [type, "fk4-${run.id}", "/fork"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-fork
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk4-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk4-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["a run is in progress: wait for it, or press Ctrl+C to stop it", "cursor-row=› /fork\n"] }
+      - id: one-session
+        do: files.tree
+        with: { root: state, path: "keys/fork04-${run.id}/sessions", depth: 1 }
+        expect:
+          equal: { $.count: 2 }
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl', "$.entries[1].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.lock' }
+      - id: slept
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk4-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Slept fork04 ${run.id}." }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk4-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Slept fork04 ${run.id}." }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: enter-again
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk4-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk4-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*· Enter to fork from it · Esc to close\n› 1 +[0-9:]+ UTC +Sleep fork04 ${run.id}\n.*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: fork-05-undo-stops-partway
+    name: when /fork <n> undo undoes the newest task and then can't finish undoing an older one, it forks nothing and says which files went back, which didn't and that nothing was forked, and the original session's journal records the undo that changed files
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "mkdir z && printf 'y\\n' > z/y.txt" } } }
+            - { anthropic: { text: "Did one fork05 ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "rm keep.txt" } } }
+            - { anthropic: { text: "Did two fork05 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/fork05-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "fk5-${run.id}", "220", "50", "fork05-${run.id}", "fork05-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk5-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-first
+        do: zest.run
+        with: { command: tmux, args: [type, "fk5-${run.id}", "First fork05 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-first
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk5-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk5-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Did one fork05 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: type-second
+        do: zest.run
+        with: { command: tmux, args: [type, "fk5-${run.id}", "Second fork05 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-second
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk5-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk5-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Did two fork05 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: session-snapshots
+        do: files.tree
+        with: { root: state, path: "keys/fork05-${run.id}/snapshots", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}' } }
+        save: { sid: "$.entries[0].path" }
+      - id: kept-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/fork05-${run.id}/snapshots/${sid}/kept/0/x", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lock
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/keys/fork05-${run.id}/snapshots/${sid}/kept", "500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-go-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk5-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-go
+        do: zest.run
+        with: { command: tmux, args: [type, "fk5-${run.id}", "/fork 1 undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-go
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk5-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: not-forked
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk5-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /fork 1 undo\n✗ the undo of the task "First fork05 ${run.id}" didn.t finish: removing z/y\.txt: it was left alone, since keeping a copy of it failed: permission denied\n  undid the file changes after it: keep\.txt\n  still not as before: z/y\.txt\n  nothing was forked\n.*' }
+      - id: keep-back
+        do: files.read
+        with: { root: project, path: "fork05-${run.id}/keep.txt" }
+        expect: { equal: { $.type: file, $.text: "keep\n" } }
+      - id: y-kept
+        do: files.read
+        with: { root: project, path: "fork05-${run.id}/z/y.txt" }
+        expect: { equal: { $.type: file, $.text: "y\n" } }
+      - id: one-session
+        do: files.tree
+        with: { root: state, path: "keys/fork05-${run.id}/sessions", depth: 1 }
+        expect:
+          equal: { $.count: 2 }
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { journal: "$.entries[0].path" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "keys/fork05-${run.id}/sessions/${journal}" }
+        expect:
+          matches: { $.text: '(?s).*"type":"undo","text":"Zest note: [^\n]*","undone_id":"[^"]+","brought_back":\["keep\.txt"\]}\n.*' }
+          excludes: { $.text: '"failed":' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+    cleanup:
+      - id: unlock
+        do: zest.run
+        with: { command: fixture, args: [mode, "zest-home/keys/fork05-${run.id}/snapshots/${sid}/kept", "700"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: fork-06-no-file-before-a-prompt
+    name: a session /fork starts gets no file until its first prompt, so a fork left without one leaves nothing in the session list; a fork of a fork copies its parent's conversation but not its forked and policy_changed records, so its journal has one forked record
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answer one fork06 ${run.id}." } }
+            - { anthropic: { text: "Answer two fork06 ${run.id}." } }
+            - { anthropic: { text: "Answer two again fork06 ${run.id}." } }
+            - { anthropic: { text: "Answer two once more fork06 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/fork06-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "f6-${run.id}", "200", "50", "fork06-${run.id}", "fork06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-one
+        do: zest.run
+        with: { command: tmux, args: [type, "f6-${run.id}", "One fork06 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-one
+        do: zest.run
+        with: { command: tmux, args: [keys, "f6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Answer one fork06 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: type-two
+        do: zest.run
+        with: { command: tmux, args: [type, "f6-${run.id}", "Two fork06 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-two
+        do: zest.run
+        with: { command: tmux, args: [keys, "f6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: two-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Answer two fork06 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: original
+        do: files.tree
+        with: { root: state, path: "keys/fork06-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { original: { from: "$.entries[0].path", capture: '^([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.jsonl$' } }
+      - id: fork-snapshot
+        do: files.read
+        with: { root: state, path: "keys/fork06-${run.id}/snapshots/${original}/last-take" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exists: true } }
+      - id: type-fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-fork
+        do: zest.run
+        with: { command: tmux, args: [type, "f6-${run.id}", "/fork 2"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-fork
+        do: zest.run
+        with: { command: tmux, args: [keys, "f6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: forked
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*cursor-row=› Two fork06 ${run.id}\n.*✓ forked session [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\s+from\s+prompt\s+2\s+of\s+${original}\n.*' }
+        save: { fork: { from: $.stdout_text, capture: '✓ forked session ([0-9]{8}-[0-9]{6}-[0-9a-f]{8})' } }
+      - id: no-fork-file-yet
+        do: files.read
+        with: { root: state, path: "keys/fork06-${run.id}/sessions/${fork}.jsonl" }
+        expect: { equal: { $.exists: false } }
+      - id: send-fork
+        do: zest.run
+        with: { command: tmux, args: [keys, "f6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fork-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Answer two again fork06 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: refork-snapshot
+        do: files.read
+        with: { root: state, path: "keys/fork06-${run.id}/snapshots/${fork}/last-take" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exists: true } }
+      - id: type-refork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-refork
+        do: zest.run
+        with: { command: tmux, args: [type, "f6-${run.id}", "/fork 2"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-refork
+        do: zest.run
+        with: { command: tmux, args: [keys, "f6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reforked
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*✓ forked session [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\s+from\s+prompt\s+2\s+of\s+${fork}\n.*' }
+        save: { refork: { from: $.stdout_text, capture: '(?s).*✓ forked session ([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\s+from\s+prompt\s+2\s+of' } }
+      - id: send-refork
+        do: zest.run
+        with: { command: tmux, args: [keys, "f6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refork-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Answer two once more fork06 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: refork-journal
+        do: files.read
+        with: { root: state, path: "keys/fork06-${run.id}/sessions/${refork}.jsonl", format: jsonl }
+        expect:
+          equal: { "$.jsonl[0].forked_from": "${fork}", "$.jsonl[?@.type=='forked'].type": forked }
+          none: { "$.jsonl": [{ type: policy_changed }] }
+      - id: last-snapshot
+        do: files.read
+        with: { root: state, path: "keys/fork06-${run.id}/snapshots/${refork}/last-take" }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exists: true } }
+      - id: type-last-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-last
+        do: zest.run
+        with: { command: tmux, args: [type, "f6-${run.id}", "/fork 1"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-last
+        do: zest.run
+        with: { command: tmux, args: [keys, "f6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: last-forked
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*✓ forked session [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\s+from\s+prompt\s+1\s+of\s+${refork}\n.*' }
+      - id: quit-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: quit
+        do: zest.run
+        with: { command: tmux, args: [keys, "f6-${run.id}", C-u, C-d] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exited
+        do: zest.run
+        with: { command: tmux-screen, args: ["f6-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exited=1\nexit-code=0\n" }
+      - id: three-sessions
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/fork06-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '^ID +LAST ACTIVITY +MODEL +SIZE +ROOT\n[^\n]+\n[^\n]+\n[^\n]+\n$' }
+      - id: no-snapshot-left
+        do: files.tree
+        with: { root: state, path: "keys/fork06-${run.id}/snapshots", depth: 1 }
+        expect: { equal: { $.count: 3 } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: fork-07-fork-after-undo
+    name: a fork from a prompt whose earlier task an /undo after that prompt took back tells the model so, with the files /fork <n> undo took back, so the copied history doesn't claim a file that is gone; a fork of that fork at the prompt that carried the note tells the model the same
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'one\\n' > one.txt" } } }
+            - { anthropic: { text: "Did one fork07 ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'two\\n' > two.txt" } } }
+            - { anthropic: { text: "Did two fork07 ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "printf 'three\\n' > three.txt" } } }
+            - { anthropic: { text: "Did three fork07 ${run.id}." } }
+            - { anthropic: { text: "Forked answer fork07 ${run.id}." } }
+            - { anthropic: { text: "Forked again fork07 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/fork07-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "f7-${run.id}", "200", "50", "fork07-${run.id}", "fork07-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-first
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "First fork07 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-first
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: did-one
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Did one fork07 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: type-second
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "Second fork07 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-second
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: did-two
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Did two fork07 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: type-plan-two-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-plan-two
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan-two
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-two
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n    Task  +Second fork07 ${run.id}\n.*/undo yes undoes it\..*' }
+      - id: type-undo-two-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-undo-two
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo-two
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undid-two
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ undid the task \"Second fork07 ${run.id}\"\n  back as before: two.txt\n" }
+      - id: type-plan-one-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-plan-one
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "/undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plan-one
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: planned-one
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n    Task  +First fork07 ${run.id}\n.*/undo yes undoes it\..*' }
+      - id: type-undo-one-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-undo-one
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-undo-one
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: undid-one
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ undid the task \"First fork07 ${run.id}\"\n  back as before: one.txt\n" }
+      - id: one-gone
+        do: files.read
+        with: { root: project, path: "fork07-${run.id}/one.txt" }
+        expect: { equal: { $.exists: false } }
+      - id: type-third
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "Third fork07 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-third
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: did-three
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Did three fork07 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: journal-before
+        do: files.tree
+        with: { root: state, path: "keys/fork07-${run.id}/sessions", depth: 1 }
+        expect:
+          matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.jsonl' }
+        save: { original: { from: "$.entries[0].path", capture: '^([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.jsonl$' } }
+      - id: original-time
+        do: files.read
+        with: { root: state, path: "keys/fork07-${run.id}/sessions/${original}.jsonl" }
+        expect:
+          matches: { $.text: '(?s).*"time":"[^"]+","type":"user_message","run_id":"[^"]+","text":"First fork07 ${run.id}".*' }
+        save: { first_time: { from: $.text, capture: '"time":"([^"]+)","type":"user_message","run_id":"[^"]+","text":"First fork07 ' } }
+      - id: type-fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-fork
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "/fork 2 undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-fork
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: forked
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=[0-9,]+\ncursor-row=› Second fork07 ${run.id}\n.*✓ forked session [0-9]{8}-[0-9]{6}-[0-9a-f]{8} from prompt 2 of ${original}\n  undid the file changes after it: three\.txt\n.*' }
+        save: { fork: { from: $.stdout_text, capture: '✓ forked session ([0-9]{8}-[0-9]{6}-[0-9a-f]{8}) from' } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fork-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Forked answer fork07 ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: type-refork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-refork
+        do: zest.run
+        with: { command: tmux, args: [type, "f7-${run.id}", "/fork 2"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-refork
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reforked
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=[0-9,]+\ncursor-row=› Second fork07 ${run.id}\n.*✓ forked session [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\s+from\s+prompt\s+2\s+of\s+[^\n]*\n.*' }
+      - id: resend
+        do: zest.run
+        with: { command: tmux, args: [keys, "f7-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refork-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["f7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Forked again fork07 ${run.id}." }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 8
+            $.unmatched: 0
+            "$.entries[6].body.messages[0].content[0].text": "First fork07 ${run.id}"
+            "$.entries[6].body.messages[3].content[0].text": "Did one fork07 ${run.id}."
+            "$.entries[7].body.messages[3].content[0].text": "Did one fork07 ${run.id}."
+          length: { "$.entries[6].body.messages": 5, "$.entries[7].body.messages": 5 }
+          contains:
+            "$.entries[6].body.messages[4].content[0].text": "Zest note: the user undid your earlier task \"First fork07 ${run.id}\". These files went back to how they were before it: one.txt. Read a file again before you rely on its content.\n\nZest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: three.txt. Read a file again before you rely on its content.\n\nSecond fork07 ${run.id}"
+            "$.entries[7].body.messages[4].content[0].text": "Zest note: the user undid your earlier task \"First fork07 ${run.id}\". These files went back to how they were before it: one.txt. Read a file again before you rely on its content.\n\nZest note: this conversation was forked from another session at this point, and the user undid the file changes that session made after it. These files went back to how they were: three.txt. Read a file again before you rely on its content.\n\nSecond fork07 ${run.id}"
+      - id: fork-keeps-times
+        do: files.read
+        with: { root: state, path: "keys/fork07-${run.id}/sessions/${fork}.jsonl" }
+        expect:
+          contains: { $.text: '"time":"${first_time}","type":"user_message","run_id":' }
+  - id: fork-08-fork-mark-whole-at-80-columns
+    name: on an 80-column window /sessions and the /resume picker show a forked session's whole fork of mark, the parent's ID and its closing parenthesis, not cut with …
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer fork07 ${run.id}." } }
+            - { anthropic: { text: "Forked answer fork07 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: earlier
+        do: zest.run
+        with: { command: print-at-home, args: ["fork07-${run.id}", "First fork07 ${run.id}"], env: { ZEST_HOME: "${state}/keys/fork07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "First answer fork07 ${run.id}.\n" }
+      - id: saved
+        do: files.tree
+        with: { root: state, path: "keys/fork07-${run.id}/sessions", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.(jsonl|lock)' } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { "$.entries[0].body.messages[0].content[0].text": "First fork07 ${run.id}" }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "s-${run.id}", "80", "30", "fork07-${run.id}", "fork07-${run.id}", --continue] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: resumed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["First answer fork07 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: type-fork
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/fork 1"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-fork
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: forked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ forked session ", "cursor-row=› First fork07 ${run.id}\n"] }
+      - id: send-fork
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fork-answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Forked answer fork07 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: all-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[0].content[0].text": "First fork07 ${run.id}" }
+      - id: type-sessions-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-sessions
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/sessions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-sessions
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: sessions-listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  → [0-9]{8}-[0-9]{6}-[0-9a-f]{8}  [^\n]*\(fork(?: of|\n +of)(?: |\n +)[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\)\n.*' }
+          excludes: { $.stdout_text: "(fork of 2026…" }
+      - id: heading-whole
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  Sessions in [^…\n]+(?:\n  [^…\n]+)*\n  → [0-9]{8}-[0-9]{6}-[0-9a-f]{8}  .*' }
+      - id: type-resume-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: type-resume
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/resume"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-resume
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n(?:› |  )[0-9]{8}-[0-9]{6}-[0-9a-f]{8}   [^\n]*\n +\(fork of [0-9]{8}-[0-9]{6}-[0-9a-f]{8}\)\n.*' }
+          excludes: { $.stdout_text: "(fork of 2026…" }
+
+  - id: fork-09-long-prompts-keep-one-row
+    name: "at 80 columns, and at 40, the /fork list gives each prompt one row, its number, time and first line, a line too long for the window cut with …, however long the prompt; the title and the marked row stay on screen, and closing the list leaves no copy of a prompt in the scrollback"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First done ${run.id}." } }
+            - { anthropic: { text: "Second done ${run.id}." } }
+            - { anthropic: { text: "Third done ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "80", "24"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Describe a task or hit / for commands\n"] }
+      - id: type-1
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Rename the add function"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send-1
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: did-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*First done ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: type-2
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Now please add a subtract function next to it and call it from main too"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send-2
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: did-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Second done ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: type-3
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Long prompt lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor lorem ipsum dolor end"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send-3
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: did-3
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Third done ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+      - id: clear-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/clear"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clear-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s)cursor=2,2\ncursor-row=› Describe a task or hit / for commands\n.*' }
+      - id: fork
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/fork"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fork-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n\n› /fork\n\n  Fork from a prompt · ↑↓ to move · Enter to fork from it · Esc to close\n› 3   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Long prompt lorem ipsum dolor lorem ipsum dolor lorem ipsu…\n  2   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Now please add a subtract function next to it and call it …\n  1   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Rename the add function\n  a new session starts with the conversation before the prompt you choose\n─{80}\n[^\n]+\n\n*' }
+      - id: narrow
+        do: zest.run
+        with: { command: tmux, args: [resize, "s-${run.id}", "40", "16"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrow-listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› 3   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Long prompt lorem …\n  2   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Now please add a s…\n  1   [0-9]{2}:[0-9]{2}:[0-9]{2} UTC   Rename the add fun…\n.*' }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+          excludes: { $.stdout_text: ["Fork from a prompt"] }
+      - id: no-copy
+        do: zest.run
+        with: { command: tmux-history, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["› Describe a task or hit / for commands\n"] }
+          excludes: { $.stdout_text: ["lorem", "subtract", "Fork from a prompt"] }
+  - id: fork-20-first-save-fails
+    name: "when the first prompt of a fork can't be saved, sending it again once the disk takes it still tells the model which files /fork undid"
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/fork20-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "fork20-${run.id}/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "echo made > made.txt" } } } }, { anthropic: { text: "Made fork20 ${run.id}." } }, { anthropic: { text: "Again fork20 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start-in-home", "s-${run.id}", "120", "50", "fork20-${run.id}", "fork20-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: make
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "Make a file fork20 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: make-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: make-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Made fork20 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: fork
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/fork 1 undo"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: fork-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: fork-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["undid the file changes after it: made.txt", "cursor-row=› Make a file fork20 ${run.id}\n"] }
+      - id: block
+        do: zest.run
+        with: { command: "fixture", args: ["mode", "zest-home/keys/fork20-${run.id}/sessions", "500"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: refused
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✗ error: recording the session journal:", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: unblock
+        do: zest.run
+        with: { command: "fixture", args: ["mode", "zest-home/keys/fork20-${run.id}/sessions", "700"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: again
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "Make it again fork20 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: again-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: again-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Again fork20 ${run.id}."] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 3 }
+          contains: { "$.entries[2].body.messages[0].content[-1].text": ["made.txt", "Make it again fork20 ${run.id}"] }
+      - id: undone
+        do: files.read
+        with: { root: "project", path: "fork20-${run.id}/made.txt" }
+        expect:
+          equal: { $.exists: false }
+
+  - id: fork-21-key-in-an-undone-name
+    name: "/fork <n> undo hides an API key in the name of a file it took back, on the screen and in what the model is told"
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/fork21-${run.id}/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "fork21-${run.id}/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "echo made > $(printf %s proctor-dummy-key- not-a-secret).txt" } } } }, { anthropic: { text: "Made fork21 ${run.id}." } }, { anthropic: { text: "Again fork21 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start-in", "s-${run.id}", "120", "50", "fork21-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: make
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "Make a file fork21 ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: make-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: make-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Made fork21 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: made
+        do: files.read
+        with: { root: "project", path: "fork21-${run.id}/proctor-dummy-key-not-a-secret.txt" }
+        expect:
+          equal: { $.exists: true }
+      - id: plan-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: plan
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/undo"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: plan-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: planned
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Remove", "[Zest's API key, hidden].txt"] }
+          excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+      - id: fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: fork
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/fork 1 undo"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: fork-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: fork-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["undid the file changes after it: [Zest's API key, hidden].txt"] }
+          excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answered
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Again fork21 ${run.id}."] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 3 }
+          contains: { "$.entries[2].body.messages[0].content[-1].text": "[Zest's API key, hidden].txt" }
+          excludes: { "$.entries[2].body.messages[0]": proctor-dummy-key-not-a-secret }
+
+  - id: fork-22-key-in-a-failed-undo
+    name: "an undo that fails on a file whose name holds an API key hides it in the error of /undo yes and of /fork <n> undo, and in the notes the session and its fork keep"
+    steps:
+      - id: file-1
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/fork22-${run.id}/s/a.txt", "a\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: file-1-there
+        do: files.read
+        with: { root: "project", path: "fork22-${run.id}/s/a.txt" }
+        expect:
+          equal: { $.exists: true, $.text: "a\n" }
+      - id: file-2
+        do: zest.run
+        with: { command: "fixture", args: ["write", "project/fork22-${run.id}/b.txt", "b\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: { route: "messages", answers: [{ anthropic: { tool_use: { name: "bash", input: { command: "rm b.txt && echo made > s/$(printf %s proctor-dummy-key- not-a-secret).txt" } } } }, { anthropic: { text: "Made fork22 ${run.id}." } }, { anthropic: { text: "Again fork22 ${run.id}." } }] }
+        expect:
+          equal: { $.active: true }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: "tmux-server" }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: "tmux", args: ["start-in-home", "s-${run.id}", "200", "50", "fork22-${run.id}", "fork22-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: start-ready
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: make
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "Make files fork22"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: make-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: make-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Made fork22 ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: session-snapshots
+        do: files.tree
+        with: { root: "state", path: "keys/fork22-${run.id}/snapshots", depth: 1 }
+        expect: { matches: { "$.entries[0].path": '[0-9]{8}-[0-9]{6}-[0-9a-f]{8}' } }
+        save: { snapshots: "$.entries[0].path" }
+      - id: kept-folder
+        do: zest.run
+        with: { command: "fixture", args: ["write", "zest-home/keys/fork22-${run.id}/snapshots/${snapshots}/kept/0/x", ""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lock
+        do: zest.run
+        with: { command: "fixture", args: ["mode", "zest-home/keys/fork22-${run.id}/snapshots/${snapshots}/kept", "500"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: locked
+        do: files.read
+        with: { root: "project", path: "fork22-${run.id}/s/proctor-dummy-key-not-a-secret.txt" }
+        expect:
+          equal: { $.exists: true }
+      - id: plan-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: plan
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/undo"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: plan-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: plan-shown
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Remove", "Bring back", "This can't be undone.", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: undo-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: undo
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/undo yes"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: undo-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: undo-failed
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["didn't finish: removing s/[Zest's API key, hidden].txt", "back as before: b.txt", "cursor-row=› Describe a task or hit / for commands\n"] }
+          excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+      - id: fork-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: fork
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/fork 1 undo"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: fork-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: fork-failed
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["nothing was forked", "didn't finish: removing s/[Zest's API key, hidden].txt", "cursor-row=› Describe a task or hit / for commands\n"] }
+          excludes: { $.stdout_text: ["proctor-dummy-key-not-a-secret"] }
+      - id: unlock
+        do: zest.run
+        with: { command: "fixture", args: ["mode", "zest-home/keys/fork22-${run.id}/snapshots/${snapshots}/kept", "700"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: still-there
+        do: files.read
+        with: { root: "project", path: "fork22-${run.id}/s/proctor-dummy-key-not-a-secret.txt" }
+        expect:
+          equal: { $.exists: true }
+      - id: fork-again-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: fork-again
+        do: zest.run
+        with: { command: "tmux", args: ["type", "s-${run.id}", "/fork 1 undo"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: fork-again-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: forked
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["forked session ", "cursor-row=› Make files fork22\n"] }
+          excludes: { $.stdout_text: "proctor-dummy-key-not-a-secret" }
+        save: { fork: { from: $.stdout_text, capture: 'forked session ([^ ]+) from prompt' }, sid: { from: $.stdout_text, capture: 'from prompt 1 of ([^ \n]+)' } }
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: { command: "tmux", args: ["keys", "s-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: answered
+        do: zest.run
+        with: { command: "tmux-screen", args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Again fork22 ${run.id}."] }
+      - id: journal
+        do: files.read
+        with: { root: "state", path: "keys/fork22-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          contains: { $.text: ["the undo didn't finish.", "s/[Zest's API key, hidden].txt."] }
+      - id: fork-journal
+        do: files.read
+        with: { root: "state", path: "keys/fork22-${run.id}/sessions/${fork}.jsonl" }
+        expect:
+          contains: { $.text: ["this conversation was forked from another session", "s/[Zest's API key, hidden].txt"] }
+          excludes: { $.text: "proctor-dummy-key-not-a-secret" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: "messages" } }
+        expect:
+          equal: { $.count: 3 }
+          excludes: { "$.entries[2].body.messages[0]": "proctor-dummy-key-not-a-secret" }
+    cleanup:
+      - id: open-folder
+        do: zest.run
+        with: { command: "fixture", args: ["mode", "zest-home/keys/fork22-${run.id}/snapshots/${snapshots}/kept", "700"] }
+        expect:
+          equal: { $.exit_code: 0 }
+  - id: fork-23-undo-passes-over-changed-files
+    name: "/fork <n> undo passes over a task whose files all changed since and leaves them, takes back the task before it, and names both those files and an edited file that undo doesn't cover"
+    steps:
+      - id: set-1
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/fork23-${run.id}/.gitignore", "notes\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-2
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/fork23-${run.id}/notes", "one\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-3
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/fork23-${run.id}/a", "a\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set-4
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/fork23-${run.id}/b", "b\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: notes, old_text: "one", new_text: "two" } } } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo z > a"} } } }
+            - { anthropic: { text: "Done 1 for fork23-${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: {"command": "echo z > b"} } } }
+            - { anthropic: { text: "Done 2 for fork23-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "fork23-${run.id}", "100", "60", "fork23-${run.id}", "fork23-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["fork23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] } }
+      - id: type-task
+        do: zest.run
+        with: { command: tmux, args: ["type", "fork23-${run.id}", "Turn 1 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task
+        do: zest.run
+        with: { command: tmux, args: ["keys", "fork23-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-task
+        do: zest.run
+        with: { command: tmux-screen, args: ["fork23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 1 for fork23-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: type-task-2
+        do: zest.run
+        with: { command: tmux, args: ["type", "fork23-${run.id}", "Turn 2 for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-task-2
+        do: zest.run
+        with: { command: tmux, args: ["keys", "fork23-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ended-task-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["fork23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Done 2 for fork23-${run.id}.", "› Describe a task or hit / for commands"] }, excludes: { $.stdout_text: ["Ctrl+C to stop"] } }
+      - id: set-5
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/fork23-${run.id}/b", "mine\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: type-fork
+        do: zest.run
+        with: { command: tmux, args: ["type", "fork23-${run.id}", "/fork 1 undo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-fork
+        do: zest.run
+        with: { command: tmux, args: ["keys", "fork23-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: forked
+        do: zest.run
+        with: { command: tmux-screen, args: ["fork23-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: '(?s).*✓ forked session [0-9]{8}-[0-9]{6}-[0-9a-f]{8} from prompt 1 of .*\n  undid the file changes after it: a\n.*  left alone, changed since: b\n.*  not covered, left as it is: notes\n.*' } }
+      - id: forked-tree
+        do: zest.run
+        with: { command: tree-text, args: ["fork23-${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "./.gitignore = notes \n./a = a \n./b = mine \n./notes = two \nlisted\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 5, $.unmatched: 0 } }
+
+  - id: sh-60-leaving-a-fork-names-its-session
+    name: "leaving Zest right after /fork, before the fork has a prompt, prints the Continue line of the session it was forked from; once a prompt was sent in the fork, the line names the fork"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "First answer for ${run.id}."}}
+            - {"anthropic": {"text": "Second answer for ${run.id}."}}
+            - {"anthropic": {"text": "Fork answer for ${run.id}."}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sh60-${run.id}/keep.txt", "keep\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-written
+        do: files.read
+        with: {"root": "project", "path": "sh60-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "keep\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "sh60-${run.id}", "100", "50", "sh60-${run.id}", "sh60-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}
+      - id: one-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh60-${run.id}", "First sh60 for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["First answer for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"]}
+          excludes: {"$.stdout_text": ["Ctrl+C to stop"]}
+      - id: two-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh60-${run.id}", "Second sh60 for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["Second answer for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"]}
+          excludes: {"$.stdout_text": ["Ctrl+C to stop"]}
+      - id: fork-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh60-${run.id}", "/fork 2"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: forked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["✓ forked session ", "cursor-row=› Second sh60 for ${run.id}\n"]}
+        save: {"sid": {"from": "$.stdout_text", "capture": "from prompt 2 of ([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: clear
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "C-u"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}
+      - id: leave-type-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["sh60-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: leave-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh60-${run.id}", "/exit"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: leave-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: way-back
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          matches: {"$.stdout_text": "(?s).*\\nContinue: zest --resume ${sid}\\n.*"}
+      - id: again
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "sh60-${run.id}", "100", "50", "sh60-${run.id}", "sh60-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: resumed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["resumed session ${sid}", "cursor-row=› Describe a task or hit / for commands\n"]}
+      - id: fork-again-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh60-${run.id}", "/fork 2"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-again-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: forked-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["✓ forked session ", "cursor-row=› Second sh60 for ${run.id}\n"]}
+        save: {"fork": {"from": "$.stdout_text", "capture": "forked session ([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["Fork answer for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"]}
+          excludes: {"$.stdout_text": ["Ctrl+C to stop"]}
+      - id: leave-fork-type-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["sh60-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: leave-fork-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh60-${run.id}", "/exit"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: leave-fork-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh60-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fork-named
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh60-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          matches: {"$.stdout_text": "(?s).*\\nContinue: zest --resume ${fork}\\n.*"}
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}

@@ -13,6 +13,7 @@ type gitRunner struct {
 
 const (
 	gitOutputOption = "--output-directory"
+	gitFolderOption = "--directory"
 	bareLess        = `(?:cat|less(?: -[EFIJKMNQRSXeimqsw]+)*)`
 	bareDelta       = `delta(?: (?:--dark|--light|--line-numbers|--navigate|--paging=never|--side-by-side|-n|-s))*`
 )
@@ -27,6 +28,7 @@ var (
 		"ls-remote":     {options: []string{"--upload-pack"}},
 		"pull":          {options: []string{"--upload-pack"}},
 	}
+	gitChecksPatch   = []string{"--check", "--numstat", "--stat", "--summary"}
 	gitOutputLetters = []string{"archive", "format-patch"}
 
 	gitProgramKeys = []string{
@@ -35,6 +37,7 @@ var (
 	}
 	gitProgramSections = []string{"alias", "includeif", gitPagerSection}
 	gitProgramNames    = []string{"clean", "cmd", "command", "driver", gitHelperName, "process", "program", "smudge", "textconv"}
+	gitConfigSafe      = []string{"advice", "branch", "color", "column", "commit", "fetch", "pull", "push", "rerere", "status", "user"}
 	gitPlainSections   = []string{"http", "url"}
 	gitPlainPrograms   = []string{"", "/dev/null", ":", "0", "cat", "false", "less", "true"}
 	gitPlainHelpers    = []string{"cache", "osxkeychain", "store"}
@@ -57,11 +60,32 @@ func gitOutputs(sub string, given gitWords) []string {
 	if slices.Contains(gitOutputLetters, sub) {
 		names = append(names, "-o")
 	}
+	if sub == "apply" && given.has("--unsafe-paths") && !onlyChecksPatch(given) {
+		names = append(names, gitFolderOption)
+	}
 	var out []string
 	for _, option := range given.given(names...) {
 		out = append(out, option.value)
 	}
 	return out
+}
+
+func onlyChecksPatch(given gitWords) bool {
+	return given.keeps("--cached") || !given.has("--apply") && slices.ContainsFunc(gitChecksPatch, func(check string) bool { return given.keeps(check) })
+}
+
+func opensGitConfig(args []string) bool {
+	given := readGit("config", args)
+	keys := given.operands
+	writes, named := gitConfigVerbs[wordAt(keys, 0)]
+	switch {
+	case named && !writes, !named && given.has(gitConfigReads...) && !given.has(gitConfigWrites...):
+		return false
+	case named:
+		keys = keys[1:]
+	}
+	section, _, dotted := strings.Cut(strings.ToLower(wordAt(keys, 0)), ".")
+	return !dotted || !slices.Contains(gitConfigSafe, section)
 }
 
 func gitSettingHold(option gitOption) string {

@@ -1,0 +1,567 @@
+scenarios:
+  - id: ovf-01-prompt-too-long
+    name: a 400 "prompt is too long" ends the run as context_limit with exit code 5, sends the request once, and names /compact and /new
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "prompt is too long: 1000321 tokens > 1000000 maximum" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Overflow ovf01 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 5, $.stdout_text: "" }
+          contains: { $.stderr_text: [context_limit, "prompt is too long", "/compact", "/new", "Open the session in a terminal, where /compact summarizes it and /new starts a new one"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: ovf-02-request-too-large
+    name: a 413 request_too_large ends the run as context_limit with exit code 5 and names /compact and /new
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 413, json: { type: error, error: { type: request_too_large, message: "Request exceeds the maximum allowed number of bytes." } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Too large ovf02 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 5, $.stdout_text: "" }
+          contains: { $.stderr_text: [context_limit, "/compact", "/new"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: ovf-03-rejected-then-too-long
+    name: when the endpoint rejected compaction and the conversation then passes the window, the context_limit message says compaction was rejected
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "context_management: Extra inputs are not permitted" } } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "prompt is too long: 1000321 tokens > 1000000 maximum" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Overflow without compaction ovf03 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 5, $.stdout_text: "" }
+          contains: { $.stderr_text: [context_limit, "rejected compaction", "/compact"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: ovf-04-compact-leaves-out-what-does-not-fit
+    name: after a run ends because the conversation passed the window, /retry refuses and points at /compact, and /compact, whose whole request is too long too, compacts the older messages that fit, says it left the newest out, and the next request starts at the block; a resumed session sends the same view
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First answer ovf04 for ${run.id}" } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "prompt is too long: 1000321 tokens > 1000000 maximum" } } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "prompt is too long: 1002000 tokens > 1000000 maximum" } } }
+            - { anthropic: { content: [{ compaction: { content: "Summary ovf04 for ${run.id}.", encrypted_content: "enc-ovf04-${run.id}", signature: "sig-ovf04-${run.id}" } }], usage: { iterations: [{ type: compaction, input_tokens: 900000, output_tokens: 40 }] } } }
+            - { anthropic: { text: "Answer after compaction ovf04 for ${run.id}" } }
+            - { anthropic: { text: "Answer after resume ovf04 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/ovf04-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: first-prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "First question ovf04 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ovf04 for ${run.id}.*' }
+      - id: second-prompt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Second question ovf04 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: offer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: [context_limit, "prompt is too long", "/compact", "/new"] }
+          matches: { $.stdout_text: '(?s).*Summarize(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+it(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+with(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+/compact,(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+or(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+start(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+a(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+new(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+session(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+\(/new\).*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*First answer ovf04 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: retry
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/retry\r" }
+        expect: { equal: { $.closed: false } }
+      - id: retry-refused
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*nothing to retry: the conversation no longer fits[^\n]*/compact.*' }
+      - id: compact
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/compact\r" }
+        expect: { equal: { $.closed: false } }
+      - id: compacted
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["conversation compacted", "left out the newest"] }
+      - id: compact-requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[2].body.compaction.type": summarize
+            "$.entries[3].body.compaction.type": summarize
+            "$.entries[3].body.messages[0].content[0].text": "First question ovf04 for ${run.id}"
+            "$.entries[3].body.messages[1].content[0].text": "First answer ovf04 for ${run.id}"
+          length: { "$.entries[2].body.messages": 3, "$.entries[3].body.messages": 2 }
+      - id: third-prompt
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "Third question ovf04 for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: third-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Answer after compaction ovf04 for ${run.id}.*' }
+      - id: after-compact-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            "$.entries[4].body.messages[0].role": assistant
+            "$.entries[4].body.messages[0].content": [{ type: compaction, content: "Summary ovf04 for ${run.id}.", encrypted_content: "enc-ovf04-${run.id}", signature: "sig-ovf04-${run.id}" }]
+            "$.entries[4].body.messages[1].role": user
+            "$.entries[4].body.messages[1].content[0].text": "Third question ovf04 for ${run.id}"
+          length: { "$.entries[4].body.messages": 2 }
+          excludes: { "$.entries[4].body.messages": ["Second question ovf04", "First question ovf04"] }
+      - id: run-ended-2
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*◆(?:\x1b\[[0-9;:]*m|[ ])*Answer after compaction ovf04 for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: resume
+        do: zest.run
+        with: { command: jsonl-home, args: [--continue, "After resuming ovf04 for ${run.id}"], env: { ZEST_HOME: "${state}/ovf04-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "ovf04-${run.id}/sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true, $.type: file }
+          contains: { $.text: ['"type":"compaction"', "sig-ovf04-${run.id}", "Second question ovf04 for ${run.id}"] }
+      - id: resumed-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 6
+            "$.entries[5].body.messages[0].content": [{ type: compaction, content: "Summary ovf04 for ${run.id}.", encrypted_content: "enc-ovf04-${run.id}", signature: "sig-ovf04-${run.id}" }]
+            "$.entries[5].body.messages[1].content[0].text": "Third question ovf04 for ${run.id}"
+            "$.entries[5].body.messages[3].content[0].text": "After resuming ovf04 for ${run.id}"
+          length: { "$.entries[5].body.messages": 4 }
+
+  - id: ovf-05-openai-context-length
+    name: with OpenAI, a 400 whose code is context_length_exceeded ends the run as context_limit with exit code 5 and names /compact
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/ovf05-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ovf05-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { status: 400, json: { error: { type: invalid_request_error, code: context_length_exceeded, message: "This model's maximum context length is 272000 tokens." } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: [".", "Overflow ovf05 for ${run.id}"], env: { ZEST_HOME: "${state}/ovf05-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 5
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": context_limit
+          contains: { "$.stdout_json.records[-1].message": "/compact" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: ovf-06-compact-before-the-window
+    name: when the next request would leave less room than max_output_tokens in the context window, as with a large compact_at_tokens, Zest compacts on demand before sending it instead of sending a request that can't fit
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo ovf06-${run.id}" } }, usage: { input_tokens: 940000, output_tokens: 20 } } }
+            - { anthropic: { content: [{ compaction: { content: "Summary ovf06 for ${run.id}.", encrypted_content: "enc-ovf06-${run.id}", signature: "sig-ovf06-${run.id}" } }], usage: { iterations: [{ type: compaction, input_tokens: 940100, output_tokens: 40 }] } } }
+            - { anthropic: { text: "Final answer ovf06 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Fill the window ovf06 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Final answer ovf06 for ${run.id}.\n" }
+          contains: { $.stderr_text: "compacted automatically" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.compaction.type": summarize
+            "$.entries[2].body.messages[0].content[0].type": compaction
+          absent: ["$.entries[1].body.context_management"]
+
+  - id: ovf-07-refused-key-advice
+    name: a 401 ends the run with the API's message and points at zest key status, which shows the key Zest used and where it came from
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 401, headers: { request-id: "req-ovf07-${run.id}" }, json: { type: error, error: { type: authentication_error, message: invalid x-api-key } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print, args: ["Use a refused key ovf07 for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 1, $.stdout_text: "" }
+          contains: { $.stderr_text: ["req-ovf07-${run.id}", "zest key status"] }
+          excludes: { $.stderr_text: proctor-dummy-key-not-a-secret }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+  - id: ovf-08-openai-string-too-long
+    name: with OpenAI, a 400 saying a string is too long, OpenAI's limit of 10 MiB per string, ends the run as context_limit with exit code 5, like context_length_exceeded, instead of as a plain error
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/ovf08-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ovf08-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { status: 400, json: { error: { type: invalid_request_error, param: "input[0].content", message: "Invalid 'input[0].content': string too long. Expected a string with maximum length 10485760, but got a string with length 20971520 instead." } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-jsonl, args: [".", "Overflow ovf08 for ${run.id}"], env: { ZEST_HOME: "${state}/ovf08-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 5
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": context_limit
+          contains: { "$.stdout_json.records[-1].message": ["string too long", "/compact"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: ovf-09-openai-stream-error-reasons
+    name: with OpenAI, a stream error event that gives no reason says so instead of printing an empty one, also after the one resend, and one saying a string is too long ends the run as context_limit with no estimated usage saved for a request that could never fit
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/ovf09-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ovf09-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: error
+                data: {"type":"error","code":null,"message":"","param":null}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: error
+                data: {"type":"error","code":null,"message":"","param":null}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: error
+                data: {"type":"error","code":null,"message":"Invalid 'input[0].content': string too long. Expected a string with maximum length 10485760, but got a string with length 20971520 instead.","param":"input[0].content"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: no-reason
+        do: zest.run
+        with: { command: openai-jsonl, args: [".", "No reason ovf09 for ${run.id}"], env: { ZEST_HOME: "${state}/ovf09-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": response_interrupted
+          contains: { "$.stdout_json.records[-1].message": "the stream reported an error: no reason given" }
+          excludes: { "$.stdout_json.records[-1].message": "error:  " }
+      - id: too-long
+        do: zest.run
+        with: { command: openai-jsonl, args: [".", "Too long ovf09 for ${run.id}"], env: { ZEST_HOME: "${state}/ovf09-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 5
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": context_limit
+          contains: { "$.stdout_json.records[-1].message": "string too long" }
+          excludes: { $.stdout_json.types: usage }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+
+  - id: ovf-10-openai-prompt-past-the-window-refused
+    name: with OpenAI, a --print prompt that Zest's own estimate puts past the 272,000-token window, here 1,040,000 characters from stdin and ten images, is refused with exit code 2 before anything is sent, naming its estimated size and the window, and leaves no session behind
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/ovf10-${run.id}/config.toml", 'schema_version = 1\n\n[provider]\nname = "openai"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ovf10-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: openai } }
+      - id: images
+        do: zest.run
+        with: { command: img-fixture, args: [files, "project/ovf10-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: big-input
+        do: zest.run
+        with: { command: fixture, args: [fill, "project/ovf10-${run.id}.txt", "1040000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: big-input-made
+        do: files.read
+        with: { root: project, path: "ovf10-${run.id}.txt" }
+        expect: { equal: { $.type: file, $.size: 1040000 } }
+      - id: image-made
+        do: files.read
+        with: { root: project, path: "ovf10-${run.id}/dot.png" }
+        expect: { equal: { $.type: file } }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: openai-stdin-file, args: ["ovf10-${run.id}.txt", --image, "ovf10-${run.id}/dot.png", --image, "ovf10-${run.id}/dot.png", --image, "ovf10-${run.id}/dot.png", --image, "ovf10-${run.id}/dot.png", --image, "ovf10-${run.id}/dot.png", --image, "ovf10-${run.id}/dot.png", --image, "ovf10-${run.id}/dot.png", --image, "ovf10-${run.id}/dot.png", --image, "ovf10-${run.id}/dot.png", --image, "ovf10-${run.id}/dot.png", "Read all of this for ovf10 ${run.id}"], env: { ZEST_HOME: "${state}/ovf10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          matches: { $.stderr_text: "(?s).*zest: the prompt is too large to send: by Zest's estimate it is about 276,[0-9]{3} tokens, so it can't fit in the 272,000-token context window of gpt-6.2-sol, even after compaction; shorten it, or save the large part to a file and ask the model to read it\n.*" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 0 } }
+      - id: no-session
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/ovf10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "No saved sessions.\n" }
+      - id: no-snapshots
+        do: files.read
+        with: { root: state, path: "ovf10-${run.id}/snapshots" }
+        expect: { equal: { $.exists: false } }
+
+  - id: ovf-11-ui-prompt-past-the-window-kept
+    name: in the terminal UI at 80 columns, a pasted prompt that Zest's own estimate puts past the model's 1,000,000-token window, even after compaction, isn't sent; the error names its estimated size and the window, the paste stays in the input box, and nothing is sent or saved
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: big-input
+        do: zest.run
+        with: { command: fixture, args: [fill, "project/ovf11-${run.id}.txt", "4200000"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: big-input-made
+        do: files.read
+        with: { root: project, path: "ovf11-${run.id}.txt" }
+        expect: { equal: { $.type: file, $.size: 4200000 } }
+      - id: mark
+        do: anthropic.received
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "ovf11-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: paste
+        do: zest.run
+        with: { command: tmux, args: [paste-file, "s-${run.id}", "ovf11-${run.id}.txt"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pasted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 500ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*cursor-row=› \[pasted text[^\n]*\]\n.*' }
+      - id: send
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*cursor-row=› \[pasted text, 1 line\]\n.*\n✗ the prompt is too large to send: by Zest''s estimate it is about\s+1,050,000\s+tokens,\s+and\s+with\s+the\s+system\s+prompt\s+and\s+tool\s+definitions,\s+about\s+[1-9][0-9,]*\s+more,\s+it\s+can''t\s+fit\s+in\s+the\s+1,000,000-token\s+context\s+window\s+of\s+claude-opus-5-6,\s+even\s+after\s+compaction;.*\n› \[pasted text, 1 line\]\n.*' }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect: { equal: { $.count: 0 } }
+      - id: no-session
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}/keys/ovf11-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "No saved sessions.\n" }
+

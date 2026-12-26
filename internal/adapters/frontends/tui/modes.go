@@ -77,7 +77,7 @@ func (m *model) modeRow(kind settingKind) string {
 	saved, err := m.savedMode(kind)
 	switch {
 	case err != nil:
-		return onOff(on) + ", the saved value can't be read: " + m.sanitize(err.Error())
+		return onOff(on) + ", the saved value " + cantBeRead
 	case saved != on:
 		return onOff(on) + thisSession
 	}
@@ -155,16 +155,18 @@ func (m *model) applyMode(kind settingKind, value string, write modeWrite) error
 		}
 		m.modeChosen(kind, on, when, tail)
 	case modeSave:
+		use := m.takeUse()
 		m.save(m.modeSaver(kind, on), func(err error) {
 			if err != nil {
 				m.commitWarning(modeNames[kind] + ": " + value + when + ", but it couldn't be saved: " + m.sanitize(err.Error()))
 				return
 			}
+			m.countUse(use)
 			if m.startWith[kind] == on {
 				m.startMode(kind, on)
 			}
 			m.modeChosen(kind, on, when, savedLine(when))
-			m.noteFileProblem()
+			m.noteSaved("")
 		})
 	}
 	return nil
@@ -175,10 +177,10 @@ func (m *model) modeChosen(kind settingKind, on bool, when, tail string) {
 	switch {
 	case when == alreadyInUse:
 	case kind == settingAutopilot && on:
-		m.commitWarning(shown + tail + ". " + permission.AutopilotOnEffect)
+		m.commitNotice(shown + tail)
 		return
 	case kind == settingReadOnly && on:
-		tail += m.runningShellsNote()
+		tail += m.hooksOffTail() + m.runningShellsNote()
 	}
 	m.commitChoice(when, span{shown, m.th.plain}, span{tail, m.th.muted})
 }

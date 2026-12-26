@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 
@@ -19,9 +20,33 @@ import (
 	"github.com/bezmoradi/zest/internal/core/permission/services"
 )
 
-func newApprover(sanitizer contracts.Sanitizer, store *userConfig, cfg configs.Config, home bool) *services.Policy {
-	prompter := terminal.New(terminal.Config{Sanitizer: sanitizer})
-	return services.NewPolicy(policyConfig(store, home, cfg), openPrompter{prompter})
+func newApprover(prompter permissionports.Prompter, store *userConfig, cfg configs.Config, home bool) *services.Policy {
+	return newPolicy(openPrompter{prompter}, store, cfg, home)
+}
+
+func newPolicy(prompter permissionports.Prompter, store *userConfig, cfg configs.Config, home bool) *services.Policy {
+	return services.NewPolicy(policyConfig(store, home, cfg), fileCheckingPrompter{Prompter: prompter, src: configSources(cfg.Paths.File)})
+}
+
+type fileCheckingPrompter struct {
+	permissionports.Prompter
+	src configs.Sources
+}
+
+func (p fileCheckingPrompter) Report(ctx context.Context, effect permission.Effect) error {
+	if effect.Saved() {
+		effect.Warning, _ = savedWarnings(p.src, "")
+	}
+	return p.Prompter.Report(ctx, effect)
+}
+
+func newLinePrompter(sanitizer contracts.Sanitizer, stderr io.Writer) *terminal.Prompter {
+	return terminal.New(terminal.Config{Sanitizer: sanitizer, Waiting: func() error {
+		if isTerminal(stderr) {
+			return nil
+		}
+		return printNotice(stderr, "waiting for your answer on the terminal")
+	}})
 }
 
 type openPrompter struct {

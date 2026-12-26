@@ -44,7 +44,7 @@ unseen() {
 	for m in $wasm; do GOFLAGS=$wasm_flags listed wasip1 wasm "$m"; done
 	git -C "$root" ls-files -co --exclude-standard -- '*.go' | while IFS= read -r f; do
 		[ ! -e "$root/$f" ] || printf '%s/%s\n' "$root" "$f"
-	done | sort >"$logs/files"
+	done | sort -u >"$logs/files"
 	sort -u "$logs/listed" | comm -13 - "$logs/files" >"$logs/unseen"
 	[ ! -s "$logs/unseen" ] || {
 		cat "$logs/unseen"

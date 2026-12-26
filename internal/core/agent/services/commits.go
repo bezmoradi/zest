@@ -31,9 +31,9 @@ func (rn *run) nameCommitted(callID string, c committing) *halt {
 	if err == nil {
 		added, err = rn.deps.Commits.Added(context.WithoutCancel(rn.ctx), c.dir, c.since)
 	}
-	notice := domain.CommittedSecrets(added, rn.cfg.HiddenKeys)
+	notice := domain.CommittedSecrets(added, rn.cfg.HiddenKeys())
 	if err != nil {
-		notice = domain.CommittedUnread(domain.HideKeysInError(err, rn.cfg.HiddenKeys))
+		notice = domain.CommittedUnread(domain.HideKeysInError(err, rn.cfg.HiddenKeys()))
 	}
 	if notice == "" {
 		return nil

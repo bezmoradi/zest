@@ -12,7 +12,7 @@ import (
 
 const (
 	accountNotice  = `Zest edits files with the permissions of your operating-system account. Review each edit before you approve it: under --isolate only commands run in a container, and --autopilot skips that review.`
-	firstRunNotice = `Zest runs commands and edits files with the permissions of your operating-system account. Your project folder is only where commands start; it is not a sandbox. Commands can read other files, use the network, and reach anything your account can, and a command can leave a process running after Zest stops it. Review each command before you approve it. The allowlist and --autopilot skip that review. For stronger isolation, use zest --isolate, or run Zest inside a container or virtual machine.`
+	firstRunNotice = "Zest isn't a sandbox: commands can reach anything your account can. Review each one, or use zest --isolate"
 )
 
 const (

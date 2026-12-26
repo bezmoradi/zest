@@ -51,7 +51,7 @@ func (s *sess) Emit(ev agentdomain.Event) error {
 	case agentdomain.EventActionResult:
 		s.toolResult(ev.CallID, ev.ParentCallID, ev.Outcome)
 	case agentdomain.EventUsage:
-		s.usage(ev.Usage)
+		s.usage(ev.Usage, ev.UsageAside || ev.ParentCallID != "")
 	case agentdomain.EventNotice:
 		s.notice("info", ev.Text)
 	case agentdomain.EventWaiting:
@@ -257,7 +257,7 @@ func mcpArguments(raw string) any {
 
 func (s *sess) withoutKeys(e permission.EditChange) permission.EditChange {
 	for _, text := range []*string{&e.OldText, &e.NewText, &e.Diff} {
-		*text = agentdomain.HideKeysInProse(*text, s.a.cfg.HiddenKeys)
+		*text = agentdomain.HideKeysInProse(*text, s.a.cfg.HiddenKeys())
 	}
 	return e
 }
@@ -378,14 +378,16 @@ func (s *sess) finalizeTools(cancelled bool) {
 	}
 }
 
-func (s *sess) usage(u conversation.Usage) {
+func (s *sess) usage(u conversation.Usage, aside bool) {
 	s.mu.Lock()
 	s.responses++
-	s.costMicro += u.CostMicroUSD
-	total := s.costMicro
+	s.spent = s.spent.Add(u)
+	update := costUpdate(s.spent)
 	s.mu.Unlock()
-	used := u.InputTokens + u.CacheReadTokens + u.CacheWrite5mTokens + u.CacheWrite1hTokens + u.OutputTokens
-	s.send(usageUpdate{SessionUpdate: "usage_update", Used: &used, Cost: cost{Amount: float64(total) / microUSD, Currency: "USD"}})
+	if used, known := u.ContextAfter(true); known && !aside {
+		update.Used = &used
+	}
+	s.send(update)
 }
 
 func (s *sess) hookRun(h agentdomain.HookRun) {

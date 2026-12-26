@@ -16,11 +16,11 @@ Input is decoded strictly, like the other tools': an unknown field, a duplicate 
 
 - **A text file:** numbered lines, at most 2,000 lines (`read.max_lines`) and 64 KiB per call, whichever comes first. Each line starts with its number, padded to six places, and a tab, as `cat -n` writes them; the tool's description tells the model they aren't part of the file, and an `edit` whose `old_text` matches nothing says to copy it again without them. A byte order mark at the start of the file isn't shown, here or by [search](search.md), and the footer says so: `old_text` works without it, and an edit keeps it. A line longer than 2,000 characters (`read.max_line_chars`) is cut and ends in `…`, and the footer then adds `lines ending in … were cut at 2000 characters`, with the configured number. The tool's description states both limits as configured ([Configuration](config.md)). A footer gives the lines shown and the file's line count, and when lines are left, the `offset` to read on from: `[lines 1-2000 of 3000, the most one call shows; to read on, call read with offset 2001]`. An offset past the end gives a note, not an error. Zest reads the file as a stream and never holds more than one call's lines; past the lines it shows, it only counts line breaks, up to 256 MiB, and says `of at least N` beyond that.
 - **A folder:** its names sorted, folders ending in `/`, at most 500, with a note of how many more there are and that `search` with `name` and `path` finds the rest. In a folder of more than 100,000 entries, the 500 shown are sorted among the first 100,000 Zest read, and the note says so.
-- **An image** (PNG, JPEG, GIF or WebP, told apart by its content, not its name): the image itself, inside the tool result, with a line naming it. It goes through the same size checks and scaling as [an image you attach](images.md), and the session journal keeps it, so a resumed session sends it again.
+- **An image** (PNG, JPEG, GIF or WebP, told apart by its content, not its name): the image itself, inside the tool result, with a line naming it. It goes through the same size checks and scaling as [an image you attach](images.md), and the session journal keeps it, so a resumed session sends it again. A model that takes no images, as some do with Ollama, OpenRouter and Vercel AI Gateway, gets a line saying that the image was left out.
 - **A binary file** (a NUL byte in its first 8 KiB): a failed read, with a one-line reason the model sees; a read that asks has asked before that.
 - **Refused before anything is asked, with a one-line reason the model sees:** a named pipe, a socket, a device or any other special file, and a path that doesn't exist, which adds that `search` with `name` finds a file by name. Zest checks what a path is before it opens it and opens it without blocking, so a named pipe never hangs a run.
 
-What the model gets goes through the same sanitizing as command output, and like every file it is untrusted: it can't change what Zest asks you.
+What the model gets goes through the same sanitizing as command output, with every API key Zest knows [hidden](keys.md#where-zest-hides-the-key), and like every file it is untrusted: it can't change what Zest asks you.
 
 ## When it asks
 
@@ -29,16 +29,32 @@ The real path, after following every link, decides where a file is: a link insid
 | What | Asks? |
 |---|---|
 | a file or folder inside the project | no; recorded with the approval source `inside-project` |
-| inside the project, but a name that looks like a secret: `.env`, `.env.*`, `*.env`, `.envrc`, `*.pem`, `*.key`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`, `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.git-credentials`, `.htpasswd`, `credentials`, `credentials.json`, `kubeconfig`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.tfstate`, `*.tfstate.backup`, `*.tfvars`, a `config` anywhere under a `.git` folder (`.git/config`, `.git/modules/<name>/config`), `.docker/config.json`, `.kube/config`, `.aws/config`, and anything in a folder named `.ssh` or `.gnupg`; compared without letter case or invisible format characters. The three names of files with example values, `.env.example`, `.env.sample` and `.env.template` in any letter case, don't ask, unless they lead to a file with another secret-looking name or are in a `.ssh` or `.gnupg` folder. A `.ssh` or `.gnupg` folder inside the project is itself listed without asking, so its file names reach the model; reading a file in it still asks | yes |
+| inside the project, but a [name that looks like a secret](#names-that-look-secret), such as `.env` or `id_rsa` | yes |
 | anything, when the session root is your home folder or holds it, since then the project would hold `~/.ssh`, `~/.aws` and every other private file | yes |
 | outside the project | yes, showing the path, where a link leads, and the lines asked for; there is no *always allow* |
 | a file inside the project with more than one hard link, which may be a file outside it under another name | yes, as outside the project: the prompt says `more than one hard link, may be outside the project`, and so does its `asks:` line, with no *always allow* |
 | a file where this session saved the [full output of a cut result](#saved-full-output) | no, also when the session root holds your home folder and under `--isolate`; recorded with the approval source `saved-output` |
 | Zest's own config and state folders, which hold the key file, the config and the sessions ([Where Zest keeps its files](files.md)), other sessions' saved outputs included | refused, even under autopilot |
 | on Linux, another process's environment, `/proc/<process ID>/environ` or `/proc/<process ID>/task/<thread ID>/environ`, where or however it is reached, since it may hold that process's keys and passwords | yes, as a secret-looking name, also under autopilot |
-| on Linux, Zest's own process folder under `/proc` (`/proc/self`, `/proc/thread-self` and `/proc/<Zest's process or thread ID>`) and anything in it, after following links, since it holds Zest's environment, API key included | refused, even under autopilot |
+| on Linux, Zest's own process folder under `/proc` (`/proc/self`, `/proc/thread-self` and `/proc/<Zest's process or thread ID>`) and anything in it, after following links, since it holds Zest's environment, API keys included | refused, even under autopilot |
 
 Under [autopilot](commands.md#autopilot), a read outside the project runs without asking; one of a secret-looking name, or of another process's environment under `/proc`, still asks. Under `--isolate`, the tool reads only inside the project and this session's saved outputs, and refuses anything else, since the container it runs commands in sees nothing else. A read is never part of an "allow these N" prompt; it asks on its own.
+
+### Names that look secret
+
+Compared without letter case or invisible format characters:
+
+- **Environment files:** `.env`, `.env.*`, `*.env` and `.envrc`.
+- **Keys and certificates:** `*.pem`, `*.key`, `id_rsa*`, `id_dsa*`, `id_ecdsa*`, `id_ed25519*`, `*.p12`, `*.pfx`, `*.jks`, `*.keystore`, `*.kdbx` and `*.ovpn`, and anything in a folder named `.ssh` or `.gnupg`.
+- **Credentials:** `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.git-credentials`, `.htpasswd`, `credentials`, `credentials.json`, `credentials.db`, `credentials.toml`, `credentials.tfrc.json`, `application_default_credentials.json`, `service-account.json`, `accessTokens.json`, `msal_token_cache.json`, `.vault-token` and `kubeconfig`.
+- **Terraform:** `*.tfstate`, `*.tfstate.backup` and `*.tfvars`.
+- **Settings of one tool:** a `config` anywhere under a `.git` folder (`.git/config`, `.git/modules/<name>/config`), `.docker/config.json`, `.kube/config`, `.aws/config`, `gh/hosts.yml` and `.codex/auth.json`.
+
+These don't ask:
+
+- a name that often stands for an ordinary file, such as `auth.json` elsewhere, `secrets.yaml`, `gradle.properties` or one that only holds the word `secret`;
+- `.env.example`, `.env.sample` and `.env.template`, in any letter case, unless they lead to a file with another secret-looking name or are in a `.ssh` or `.gnupg` folder;
+- listing a `.ssh` or `.gnupg` folder inside the project, so its file names reach the model; reading a file in it still asks.
 
 ## Saved full output
 

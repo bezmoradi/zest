@@ -37,7 +37,7 @@ type forkOpening struct {
 func (m *model) forkPoints() ([]session.ForkPoint, bool) {
 	loaded, err := m.sessions.Transcript(m.session.Info.ID)
 	if errors.Is(err, fs.ErrNotExist) {
-		m.commitWrapped(span{"  ", m.th.plain}, session.ErrNoForkPoint.Error(), m.th.muted)
+		m.commitNothingToDo(session.ErrNoForkPoint)
 		return nil, false
 	}
 	if err != nil {
@@ -46,7 +46,7 @@ func (m *model) forkPoints() ([]session.ForkPoint, bool) {
 	}
 	points := session.ForkPoints(loaded.Entries, instructions.StripBlocks)
 	if len(points) == 0 {
-		m.commitWrapped(span{"  ", m.th.plain}, session.ErrNoForkPoint.Error(), m.th.muted)
+		m.commitNothingToDo(session.ErrNoForkPoint)
 		return nil, false
 	}
 	return points, true
@@ -85,10 +85,10 @@ func (m *model) forkCommand(args []string) tea.Cmd {
 	}
 	f := &forkOpening{point: point, from: m.session.Info.ID, model: m.session.Info.Model, autopilot: m.autopilotOn, keptFiles: len(after) > 0 && mode == forkKeep}
 	if mode == forkUndo && len(after) > 0 {
-		undoer := m.session.Undoer
+		undoer, use := m.session.Undoer, m.takeUse()
 		return m.startPuttingBack(hintForking, func(ctx context.Context) tea.Msg {
 			done, err := undoer.UndoSince(ctx, point.Time)
-			return forkUndoneMsg{fork: f, done: done, err: err}
+			return forkUndoneMsg{fork: f, done: done, err: err, use: use}
 		})
 	}
 	return m.openFork(f, "")
@@ -98,6 +98,7 @@ type forkUndoneMsg struct {
 	fork *forkOpening
 	done session.UndoneSince
 	err  error
+	use  string
 }
 
 func (m *model) onForkUndone(msg forkUndoneMsg) tea.Cmd {
@@ -115,6 +116,7 @@ func (m *model) onForkUndone(msg forkUndoneMsg) tea.Cmd {
 	if done.Blocked != nil {
 		f.cant = m.reveal(done.Blocked.Target.Named()) + ": " + m.sanitize(done.Blocked.Reason)
 	}
+	m.using = msg.use
 	return m.openFork(f, m.cfg.HideKeys(done.ForkNotice()))
 }
 
@@ -203,7 +205,9 @@ func (m *model) forkOpened(s Session, f *forkOpening) tea.Cmd {
 	if f.keptFiles {
 		m.commitInfo([]span{{"the files stay as they are", m.th.muted}})
 	}
+	m.commitInfo([]span{{"the forked session is saved with its first prompt", m.th.muted}})
 	flushed := m.flushTyped()
+	m.leaveCommand()
 	m.putDraftAway()
 	m.emptyInput()
 	chips, others := m.labelledImages(f.point.Text, f.point.Images)

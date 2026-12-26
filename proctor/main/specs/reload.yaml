@@ -1,0 +1,1188 @@
+scenarios:
+  - id: rl-01-reload-applies
+    name: /reload with nothing changed says so; after the file changes, /reload applies the new theme at once and the new allowlist from the next request, while the system prompt and tools of the session stay as they were
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl01-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"rl01-${run.id}\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl01-${run.id}/themes/probe.json", "{\"schema_version\": 1, \"name\": \"probe\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-written
+        do: files.read
+        with: { root: state, path: "rl01-${run.id}/themes/probe.json" }
+        expect: { equal: { $.type: file }, contains: { $.text: "\"name\": \"probe\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Before the reload for ${run.id}" } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch rl01-${run.id}-marker" } } } }
+            - { anthropic: { text: "After the reload for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/rl01-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: reload-same
+        do: zest.stdin
+        on: zest
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: nothing-changed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains:
+            $.stdout_text:
+              - 'config reloaded: nothing changed'
+      - id: first-prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "First question before the reload for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;185m◆(?:\x1b\[[0-9;:]*m|[ ])*Before the reload for ${run.id}.*' }
+      - id: first-user-default
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;215m› (?:\x1b\[[0-9;:]*m)*First question before the reload for ${run.id}.*' }
+      - id: config-changed
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl01-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"rl01-${run.id}\"], [\"touch\", \"rl01-${run.id}-marker\"]]\n\n[ui]\ntheme = \"probe\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-changed-written
+        do: files.read
+        with: { root: state, path: "rl01-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "theme = \"probe\"" } }
+      - id: first-run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Before the reload for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: reload
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: reloaded
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*config reloaded.*applied now:(?:\x1b\[[0-9;:]*m|[ ])+theme probe.*applies from the next request:(?:\x1b\[[0-9;:]*m|[ ])+permissions\.allow.*' }
+      - id: second-prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Make the marker after the reload for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: marker
+        do: files.read
+        with: { root: project, path: "rl01-${run.id}-marker" }
+        eventually: { within: 20s, every: 100ms }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: second-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;21m◆(?:\x1b\[[0-9;:]*m|[ ])*After the reload for ${run.id}.*' }
+      - id: second-user-probe
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Make the marker after the reload for ${run.id}.*' }
+          excludes:
+            $.stdout_text:
+              - 'Run this command?'
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*After the reload for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: first-request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+        save: { system: "$.entries[0].body.system[0].text", bash: "$.entries[0].body.tools[0].description", edit: "$.entries[0].body.tools[1].description" }
+      - id: same-prompt-and-tools
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.system[0].text": "${system}"
+            "$.entries[2].body.system[0].text": "${system}"
+            "$.entries[1].body.tools[0].description": "${bash}"
+            "$.entries[2].body.tools[0].description": "${bash}"
+            "$.entries[1].body.tools[1].description": "${edit}"
+            "$.entries[2].body.tools[1].description": "${edit}"
+          length: { "$.entries[1].body.tools": 14, "$.entries[2].body.tools": 14 }
+          absent: ["$.entries[2].body.messages[2].content[0].is_error"]
+
+  - id: rl-02-reload-invalid
+    name: /reload of an invalid config or of a config naming an invalid theme says why and changes nothing, so the old allowlist and theme stay and the command still asks
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl02-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"rl02-${run.id}\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl02-${run.id}/themes/broken.json", "{\"schema_version\": 1, \"name\": \"broken\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken-written
+        do: files.read
+        with: { root: state, path: "rl02-${run.id}/themes/broken.json" }
+        expect: { equal: { $.type: file }, contains: { $.text: "\"name\": \"broken\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch rl02-${run.id}-marker" } } } }
+            - { anthropic: { text: "Still asked for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/rl02-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: config-bad
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl02-${run.id}/config.toml", "schema_version = 1\nbogus = 1\n\n[permissions]\nallow = [[\"true\", \"rl02-${run.id}\"], [\"touch\", \"rl02-${run.id}-marker\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-bad-written
+        do: files.read
+        with: { root: state, path: "rl02-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "bogus = 1" } }
+      - id: reload-bad-config
+        do: zest.stdin
+        on: zest
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: bad-config-refused
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*✗(?:\x1b\[[0-9;:]*m|[ ])*.*unknown key \"bogus\".*nothing changed.*' }
+      - id: config-bad-theme
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl02-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"rl02-${run.id}\"], [\"touch\", \"rl02-${run.id}-marker\"]]\n\n[ui]\ntheme = \"broken\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-bad-theme-written
+        do: files.read
+        with: { root: state, path: "rl02-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "theme = \"broken\"" } }
+      - id: reload-bad-theme
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: bad-theme-refused
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*✗(?:\x1b\[[0-9;:]*m|[ ])*theme broken.*colors\.rule is missing.*nothing changed.*' }
+      - id: no-reload
+        do: zest.output
+        on: zest
+        expect:
+          excludes:
+            $.stdout_text:
+              - 'config reloaded'
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Try the marker after the failed reloads for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: still-asks
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains:
+            $.stdout_text:
+              - 'Run this command?'
+              - 'touch rl02-${run.id}-marker'
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: denied
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;185m◆(?:\x1b\[[0-9;:]*m|[ ])*Still asked for ${run.id}.*' }
+      - id: default-colors
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;215m› (?:\x1b\[[0-9;:]*m)*Try the marker after the failed reloads for ${run.id}.*' }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "rl02-${run.id}-marker" }
+        expect: { equal: { $.exists: false } }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Still asked for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "denied" }
+
+  - id: rl-03-reload-during-run
+    name: /reload while a run is active is refused with the run-in-progress hint and stays in the input box; Enter after the run ends reloads
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl03-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"rl03-${run.id}\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl03-${run.id}/themes/probe.json", "{\"schema_version\": 1, \"name\": \"probe\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-written
+        do: files.read
+        with: { root: state, path: "rl03-${run.id}/themes/probe.json" }
+        expect: { equal: { $.type: file }, contains: { $.text: "\"name\": \"probe\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "A slow answer arriving word by word for ${run.id}", stream: { pause: 700ms } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/rl03-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: config-changed
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl03-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"rl03-${run.id}\"]]\n\n[ui]\ntheme = \"probe\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-changed-written
+        do: files.read
+        with: { root: state, path: "rl03-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "theme = \"probe\"" } }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Answer slowly for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: reload-early
+        do: zest.stdin
+        on: zest
+        wait: 1500ms
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: refused
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains:
+            $.stdout_text:
+              - 'a run is in progress: wait for it, or press Ctrl+C to stop it'
+      - id: not-reloaded
+        do: zest.output
+        on: zest
+        expect:
+          excludes:
+            $.stdout_text:
+              - 'config reloaded'
+              - 'slow answer arriving word by word for ${run.id}'
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 30s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;185m◆(?:\x1b\[[0-9;:]*m|[ ])*A slow answer arriving word by word for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;185m◆(?:\x1b\[[0-9;:]*m|[ ])*A slow answer arriving word by word for ${run.id}.*\x07.*' }
+      - id: reload-now
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: reloaded
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*config reloaded.*applied now:(?:\x1b\[[0-9;:]*m|[ ])+theme probe.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Answer slowly for ${run.id}" }
+
+  - id: rl-04-reload-restart-only
+    name: /reload names a changed setting that applies only when Zest starts again, and requests keep the old value
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl04-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"rl04-${run.id}\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Old trigger kept for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/rl04-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: config-changed
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl04-${run.id}/config.toml", "schema_version = 1\n\n[context]\ncompact_at_tokens = 60000\n\n[permissions]\nallow = [[\"true\", \"rl04-${run.id}\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-changed-written
+        do: files.read
+        with: { root: state, path: "rl04-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "compact_at_tokens = 60000" } }
+      - id: reload
+        do: zest.stdin
+        on: zest
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: restart-named
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*config reloaded.*waits for a restart of Zest:(?:\x1b\[[0-9;:]*m|[ ])+context\.compact_at_tokens.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Check the trigger after the reload for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;185m◆(?:\x1b\[[0-9;:]*m|[ ])*Old trigger kept for ${run.id}.*' }
+      - id: old-trigger
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.context_management.edits[0].trigger": { type: input_tokens, value: 300000 }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;185m◆(?:\x1b\[[0-9;:]*m|[ ])*Old trigger kept for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+  - id: rl-06-reload-reads-config-flag
+    name: with --config naming a file, /reload reads that same file again, not config.toml in Zest's config folder
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: alt
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl06-${run.id}/alt.toml", "schema_version = 1\n\n[ui]\ntheme = \"probe\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl06-${run.id}/themes/probe.json", "{\"schema_version\": 1, \"name\": \"probe\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: state, path: "rl06-${run.id}/alt.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "theme = \"probe\"" } }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, args: [--config, "${state}/rl06-${run.id}/alt.toml"], env: { ZEST_HOME: "${state}/rl06-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;196mzest.*' }
+      - id: reload-same
+        do: zest.stdin
+        on: zest
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: nothing-changed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ['config reloaded: nothing changed'] }
+          excludes: { $.stdout_text: ['applied now'] }
+      - id: edit-alt
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/rl06-${run.id}/alt.toml", "schema_version = 1\n\n[ui]\ntheme = \"probe\"\n\n[agent]\nmax_turns = 7\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edited
+        do: files.read
+        with: { root: state, path: "rl06-${run.id}/alt.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_turns = 7" } }
+      - id: reload-edited
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/reload\r" }
+        expect: { equal: { $.closed: false } }
+      - id: limit-applied
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*applies from the next request:(?:\x1b\[[0-9;:]*m|[ ])+agent\.max_turns.*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: rl-07-reload-verbosity
+    name: /reload applies a changed ui.verbosity at once, so the next command that succeeds shows its result line
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo before-${run.id}" } } } }
+            - { anthropic: { text: "Before done ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo after-${run.id}" } } } }
+            - { anthropic: { text: "After done ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "40", "rl07-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Describe a task or hit / for commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Before ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quiet
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Before done ${run.id}." }
+          excludes: { $.stdout_text: "exit 0" }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rl07-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/rl07-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "verbosity = \"normal\"" } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Before done ${run.id}\..*\n› Describe a task or hit / for commands.*' }
+      - id: reload-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: reload
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /reload] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reloaded
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "verbosity normal" }
+      - id: prompt-two
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "After ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send-two
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: loud
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▶ echo after-${run.id}\n  ↳ exit 0 · 1 line\n", "After done ${run.id}."] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4 } }
+
+  - id: rl-32-reload-names-session-only-choices
+    name: /reload after the config file names another theme than one chosen for this session only keeps the session's theme and says so, naming what the file says, instead of saying nothing changed
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "30", "rl08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: theme
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/theme calm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n› save as the default for this session and new ones\n  this session only\n" }
+      - id: session-only
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: kept
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["theme calm now, this session only", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/rl08-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"high-contrast\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/rl08-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "theme = \"high-contrast\"" } }
+      - id: reload
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /reload] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reloaded
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n✓ config reloaded\n", "\n  kept for this session only: theme calm (the file says high-contrast)\n"] }
+          excludes: { $.stdout_text: "nothing changed" }
+
+  - id: rl-11-reload-names-the-changed-keys
+    name: /reload names a changed setting of the provider that isn't in use, explore.model and each telemetry key by name, names no key that didn't change, and says nothing changed when only an empty provider table is left
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl11-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/rl11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "rl11-${run.id}", "100", "40", "rl11-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: config-openai
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl11-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\nmax_retries = 4\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-openai-written
+        do: files.read
+        with: { root: state, path: "keys/rl11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider.openai]\nmax_retries = 4\n" } }
+      - id: reload
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl11-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl11-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: openai-named
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl11-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n✓ config reloaded\n  applies when you switch to that provider: provider.openai.max_retries\n"] }
+          excludes: { $.stdout_text: ["provider.*"] }
+      - id: config-empty-table
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl11-${run.id}/config.toml", "schema_version = 1\n\n[provider.openai]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-empty-table-written
+        do: files.read
+        with: { root: state, path: "keys/rl11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider.openai]\n" } }
+      - id: reload-empty
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl11-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-empty-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl11-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: nothing
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl11-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  config reloaded: nothing changed\n"] }
+          excludes: { $.stdout_text: ["provider.*"] }
+      - id: config-others
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl11-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n\n[telemetry]\ninclude_content = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-others-written
+        do: files.read
+        with: { root: state, path: "keys/rl11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n\n[telemetry]\ninclude_content = true\n" } }
+      - id: reload-others
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl11-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-others-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl11-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: others-named
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl11-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  waits for a restart of Zest: explore.model, telemetry.include_content\n"] }
+          excludes: { $.stdout_text: ["other settings"] }
+      - id: config-source
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl11-${run.id}/config.toml", "schema_version = 1\n\n[provider.anthropic]\nkey_source = \"env\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-source-written
+        do: files.read
+        with: { root: state, path: "keys/rl11-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider.anthropic]\nkey_source = \"env\"\n" } }
+      - id: reload-source
+        do: zest.run
+        with: { command: tmux, args: ["type", "rl11-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-source-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "rl11-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: source-named
+        do: zest.run
+        with: { command: tmux-screen, args: ["rl11-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  waits for a restart of Zest: provider.anthropic.key_source\n"] }
+          excludes: { $.stdout_text: ["provider.*"] }
+
+  - id: rl-30-reload-refuses-what-a-start-refuses
+    name: "/reload refuses a shell.executable inside the project, without running it, or one that isn't there, and an explore.model the provider doesn't have, as starting Zest does; nothing changes, the next /new still starts, and a changed allowlist beside such a value isn't applied either"
+    steps:
+      - id: link
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/rl30-${run.id}/bash", "#!/bin/sh\n: >\"$0.ran\"\necho 5.2.0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: runnable
+        do: zest.run
+        with: { command: fixture, args: ["mode", "project/rl30-${run.id}/bash", "755"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl30-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/rl30-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "60", "rl30-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: shell-inside
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl30-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\"]]\n\n[shell]\nexecutable = \"./rl30-${run.id}/bash\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell-inside-written
+        do: files.read
+        with: { root: state, path: "keys/rl30-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"true\"]]\n\n[shell]\nexecutable = \"./rl30-${run.id}/bash\"\n" } }
+      - id: reload-inside
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-inside-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: inside-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*✗ [^✗]*shell\.executable: refusing shell[^✗]*it\s+is\s+inside\s+the\s+session\s+root[^✗]*nothing changed.*' }
+          excludes: { $.stdout_text: "config reloaded" }
+      - id: never-ran
+        do: files.read
+        with: { root: project, path: "rl30-${run.id}/bash.ran" }
+        expect: { equal: { $.exists: false } }
+      - id: shell-gone
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl30-${run.id}/config.toml", "schema_version = 1\n\n[shell]\nexecutable = \"no-such-shell-${run.id}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shell-gone-written
+        do: files.read
+        with: { root: state, path: "keys/rl30-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[shell]\nexecutable = \"no-such-shell-${run.id}\"\n" } }
+      - id: reload-gone
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-gone-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: gone-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*✗ [^✗]*shell\.executable: no\s+program\s+named\s[^✗]*nothing changed.*' }
+          excludes: { $.stdout_text: "config reloaded" }
+      - id: explore
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl30-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\"]]\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: explore-written
+        do: files.read
+        with: { root: state, path: "keys/rl30-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"true\"]]\n\n[explore]\nmodel = \"gpt-6.2-sol\"\n" } }
+      - id: reload-explore
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-explore-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: explore-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*✗ [^✗]*explore\.model "gpt-6\.2-sol" isn.t\s+a\s+model[^✗]*nothing changed.*' }
+          excludes: { $.stdout_text: "config reloaded" }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-started
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ new session", "cursor-row=› Describe a task or hit / for commands\n"] }
+          excludes: { $.stdout_text: "couldn't start" }
+      - id: good
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl30-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: good-written
+        do: files.read
+        with: { root: state, path: "keys/rl30-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"true\"]]\n" } }
+      - id: reload-good
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-good-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: allowlist-applied
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ config reloaded\n  applies from the next request: permissions.allow\n" }
+
+tables:
+  - id: rl-31-new-provider-with-its-explore-model
+    name: "after the config file gets another provider and explore.model goes or names a model of that provider, /reload says that both wait for /new, the next /new starts on the new provider, and its explore helper asks for the model the file then names, or for the session's"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl31-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/rl31-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[explore]\nmodel = \"claude-haiku-5-5\"\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "80", "50", "rl31-${row.key}-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: switched
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/rl31-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"${row.explore}\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: switched-written
+        do: files.read
+        with: { root: state, path: "keys/rl31-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"${row.explore}\n\n[provider.openai]\napi_key_env = \"ANTHROPIC_API_KEY\"\n" } }
+      - id: reload
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/reload"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reloaded
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ config reloaded\n  waits for /new: provider.name, explore.model" }
+          excludes: { $.stdout_text: "waits for a restart" }
+      - id: answers
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"function_call","id":"fc_1","call_id":"call_1","name":"explore","arguments":"{\"question\":\"Which model rl31?\"}","status":"completed"}],"usage":{"input_tokens":10,"output_tokens":5}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Helper answer rl31 ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":10,"output_tokens":5}}}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: response.completed
+                data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","phase":"final_answer","content":[{"type":"output_text","text":"Main answer rl31 ${run.id}.","annotations":[]}]}],"usage":{"input_tokens":10,"output_tokens":5}}}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: new
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "/new"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-started
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["provider OpenAI from this session, as provider.name says\n", "cursor-row=› Describe a task or hit / for commands\n"] }
+          excludes: { $.stdout_text: "couldn't start" }
+      - id: ask
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Explore on OpenAI ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ask-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Main answer rl31 ${run.id}." }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[0].body.model": gpt-6.2-sol
+            "$.entries[1].body.model": "${row.model}"
+            "$.entries[2].body.model": gpt-6.2-sol
+    columns: [case, key, explore, model]
+    rows:
+      - ["rl-31-gone", "gone", "", "gpt-6.2-sol"]
+      - ["rl-31-named", "named", "\n\n[explore]\nmodel = \"gpt-6.3-astra\"", "gpt-6.3-astra"]

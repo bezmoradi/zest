@@ -49,6 +49,7 @@ const (
 	RecordExtensionIO         RecordType = "extension_io"
 	RecordBuilderStarted      RecordType = "builder_started"
 	RecordThinkingDropped     RecordType = "thinking_dropped"
+	RecordEffort              RecordType = "effort"
 )
 
 const (
@@ -91,6 +92,7 @@ type Entry struct {
 	Mode         conversation.Mode
 	Web          conversation.WebSwitch
 	ShellEnded   bool
+	Effort       string
 	Images       []conversation.Image
 	Assistant    Assistant
 	CallID       string
@@ -234,6 +236,8 @@ type BuildReport struct {
 	Outcome        string
 	Received       bool
 	SentBack       bool
+	Unchanged      bool
+	EditedOutside  []string
 	Tasks          []ReportedTask
 	Missing        []string
 	Unknown        []string
@@ -407,6 +411,7 @@ type DoorModel struct {
 	InputTokens  int64
 	OutputTokens int64
 	CostMicroUSD int64
+	CostUnknown  bool
 }
 
 type DoorNet struct {

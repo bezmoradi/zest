@@ -18,6 +18,7 @@ type Display struct {
 	PasteChipLines  int
 	PasteChipChars  int
 	ResumedMessages int
+	CommandsKey     string
 }
 
 func (m *model) paint() theme {
@@ -42,6 +43,13 @@ func (d Display) changedFrom(old Display) []string {
 	}
 	if d.ResumedMessages != old.ResumedMessages {
 		changed = append(changed, "resumed messages "+strconv.Itoa(d.ResumedMessages))
+	}
+	if d.CommandsKey != old.CommandsKey {
+		shown := notSet
+		if d.CommandsKey != "" {
+			shown = shortcutShown(d.CommandsKey)
+		}
+		changed = append(changed, "command list key "+shown)
 	}
 	return changed
 }

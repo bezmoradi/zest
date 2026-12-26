@@ -53,8 +53,8 @@ type Deps struct {
 	Changes            ports.ChangeFinder
 	Commits            ports.CommitReader
 	ReviewTools        ports.ToolRegistry
-	MergeTool          ports.MergeTool
-	ReviewPrompts      []domain.ReviewerPrompt
+	FindingsTool       ports.FindingsTool
+	ReviewPrompts      domain.ReviewPrompts
 	ReviewInstructions ports.ProjectInstructions
 	Reviews            sessionports.ReviewStore
 	Notes              ports.SessionNotes
@@ -106,7 +106,9 @@ type Config struct {
 	LastActivity          time.Time
 	Forked                bool
 	ContextFrom           int
+	Effort                conversation.Effort
 	ParentCallID          string
+	ParentRunID           string
 	NeverAsks             string
 	PendingReview         string
 	PendingUndo           string
@@ -116,8 +118,9 @@ type Config struct {
 	ReviewRan             bool
 	Worked                bool
 	EarlierPrompts        []string
-	HiddenKeys            []string
+	HiddenKeys            func() []string
 	WaysOn                domain.WaysOn
+	ResumeCommand         string
 	Builder               bool
 	LeftBuilder           bool
 	BuilderState          *session.Resumed
@@ -126,6 +129,8 @@ type Config struct {
 	LastPolicy            *session.Policy
 	Extensions            []domain.ActiveExtension
 	NoFilters             bool
+	AnswerBegun           func()
+	Brief                 bool
 	ChangesClosed         bool
 }
 
@@ -153,6 +158,7 @@ type Runner struct {
 	readOnly         bool
 	recordedReadOnly bool
 	activeRun        string
+	awaitsRun        bool
 	steers           []string
 	steerWake        chan struct{}
 	lastEnd          string
@@ -190,16 +196,19 @@ type Runner struct {
 	passed           bool
 	reviewRan        atomic.Bool
 	passedOver       map[string]bool
+	unchanged        map[string]bool
+	asBefore         bool
 	edited           []string
-	opened           <-chan *session.TooBigError
-	warmCtx          context.Context
-	measuring        sync.Mutex
 	parent           *Runner
 	changedTools     *changedTools
+	effort           conversation.Effort
+	effortModel      string
+	measured         conversation.Measured
 	lent             *domain.Budget
 	worked           atomic.Bool
 	denials          int
 	noLongerFits     bool
+	findings         *findingsIntake
 }
 
 var (
@@ -260,6 +269,10 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		builderUndo:      cfg.BuilderUndo,
 		lastPolicy:       cfg.LastPolicy,
 		changedTools:     newChangedTools(cfg.ChangedTools),
+		effort:           conversation.Effort{Start: cmp.Or(cfg.Effort.Start, conversation.EffortDefault), Top: cfg.Effort.Top},
+	}
+	if cfg.Effort.Top != "" {
+		r.effortModel = cfg.Model
 	}
 	r.worked.Store(cfg.Worked)
 	r.reviewRan.Store(cfg.ReviewRan)
@@ -273,6 +286,7 @@ type run struct {
 	budget           *domain.Budget
 	repeats          *domain.RepeatWatch
 	maxOutputTokens  int
+	nudgePending     bool
 	noChannel        int
 	unasked          []domain.Unasked
 	checkHooks       []domain.Hook
@@ -330,7 +344,7 @@ func (r *Runner) execute(ctx context.Context, body func(*run) domain.RunEnd) dom
 func (r *Runner) runClaimed(rn *run, body func(*run) domain.RunEnd) domain.RunEnd {
 	defer r.endActiveRun()
 	started := time.Now()
-	rn.trace("run_start", "session_id", rn.cfg.SessionID, "provider", rn.deps.Provider.Name(), "model", rn.cfg.Model)
+	rn.traceStart()
 	end := rn.endRun(rn.finishTask(rn.summarize(body(rn))))
 	rn.trace("run_end", "reason", end.Reason.String(), "exit_code", end.ExitCode, "duration_ms", since(started))
 	return end
@@ -375,7 +389,7 @@ func (rn *run) endRun(end domain.RunEnd) domain.RunEnd {
 }
 
 func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
-	prompt, hidden := prompt.WithoutKeys(rn.cfg.HiddenKeys)
+	prompt, hidden := prompt.WithoutKeys(rn.cfg.HiddenKeys())
 	if hidden != "" && rn.cfg.ParentCallID == "" {
 		if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: hidden}); err != nil {
 			return outputError(err)
@@ -399,7 +413,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 			notes = append(notes, note)
 		}
 	}
-	note := domain.HideKeysInProse(strings.Join(notes, "\n\n"), rn.cfg.HiddenKeys)
+	note := domain.HideKeysInProse(strings.Join(notes, "\n\n"), rn.cfg.HiddenKeys())
 	if note != "" {
 		sent, typed = note+"\n\n"+prompt.Text, prompt.Shown()
 	}
@@ -408,7 +422,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	} else if rn.resendNotes {
 		sent = domain.WithBlocks(sent, rn.notesBlock(true))
 	}
-	sent = domain.HideKeysInProse(sent, rn.cfg.HiddenKeys)
+	sent = domain.HideKeysInProse(sent, rn.cfg.HiddenKeys())
 	if typed == "" && rn.cfg.ParentCallID == "" && session.StripBlocks(sent, rn.deps.TypedText) != prompt.Text {
 		typed = prompt.Text
 	}
@@ -425,6 +439,11 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	rn.asked = append(rn.asked[:0], prompt.Text)
 	rn.addTyped(domain.ReviewPromptLine(prompt.Shown(), len(prompt.Images)))
 	rn.worked.Store(false)
+	if rn.ctx.Err() == nil {
+		if end, ok, _ := rn.applySteers(); !ok {
+			return end
+		}
+	}
 	return rn.turns()
 }
 
@@ -517,7 +536,11 @@ func (rn *run) turns() domain.RunEnd {
 			if end, ok := rn.keep(resp); !ok {
 				return end
 			}
-			if end, stop := rn.runCalls(resp); stop {
+			end, stop := rn.runCalls(resp)
+			if rn.findings.over() && end.Reason != domain.EndError {
+				return domain.RunEnd{Reason: domain.EndFinished}
+			}
+			if stop {
 				return end
 			}
 			if rn.awaitsServerTool() {
@@ -623,6 +646,9 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		if rn.ctx.Err() != nil {
 			return conversation.Response{}, domain.CancelledEnd(), false
 		}
+		if err := rn.tellEffort(); err != nil {
+			return conversation.Response{}, journalEnd(err), false
+		}
 		req := conversation.Request{
 			Model:           rn.cfg.Model,
 			System:          rn.cfg.System,
@@ -631,7 +657,10 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 			MaxOutputTokens: rn.maxOutputTokens,
 			NoToolUse:       kind == summaryRequest,
 			Web:             rn.cfg.WebDeclared,
+			Brief:           rn.cfg.Brief,
+			Effort:          rn.effortLevels(),
 			DropThinking:    rn.dropThinking,
+			Measured:        rn.measured,
 			Trace:           rn.scope(),
 			OnWait:          rn.emitWait,
 		}
@@ -642,10 +671,24 @@ func (rn *run) request(kind requestKind) (conversation.Response, domain.RunEnd, 
 		rn.streamed = conversation.TextParts{}
 		resp, err := rn.callModel(purpose, req, func() (conversation.Response, error) { return rn.deps.Provider.Stream(rn.ctx, req, rn.emitText) })
 		if err == nil {
+			rn.measured = conversation.Measured{Model: req.Model, Messages: len(req.Messages), Tokens: resp.Usage.Tokens() - resp.Usage.OutputTokens, At: time.Now()}
+			rn.effort, rn.effortModel = req.Effort, req.Model
 			rn.compactAt = resp.CompactAt
 			rn.budget.CountReply()
 			if err := rn.countUsage(resp.Usage); err != nil {
 				return conversation.Response{}, outputError(err), false
+			}
+			notices := []string{resp.Notice}
+			if resp.EffortResent {
+				notices = append(notices, effortResentNotice)
+			}
+			for _, text := range notices {
+				if text == "" {
+					continue
+				}
+				if err := rn.emit(domain.Event{Kind: domain.EventNotice, Text: text}); err != nil {
+					return conversation.Response{}, outputError(err), false
+				}
 			}
 			return resp, domain.RunEnd{}, true
 		}
@@ -686,7 +729,7 @@ func (rn *run) providerEnd(err error, perr *conversation.ProviderError, resent b
 		return domain.RunEnd{Reason: domain.EndContextLimit, Message: rn.contextLimitMessage(err.Error())}
 	}
 	msg := err.Error()
-	if perr != nil && perr.Kind == conversation.ErrorAuthentication {
+	if perr != nil && perr.Kind == conversation.ErrorAuthentication && (perr.Status != 0 || perr.StreamStarted) {
 		msg += keyRefusedHint
 	}
 	switch {
@@ -743,15 +786,21 @@ func (rn *run) wait(d time.Duration) bool {
 }
 
 func (rn *run) countUsage(u conversation.Usage) error {
-	return rn.countUsageFor(u, "")
+	return rn.countUsageOf(domain.Event{Usage: u})
 }
 
-func (rn *run) countUsageFor(u conversation.Usage, purpose string) error {
+func (rn *run) countAside(u conversation.Usage, purpose string) error {
+	return rn.countUsageOf(domain.Event{Usage: u, UsagePurpose: purpose, UsageAside: true})
+}
+
+func (rn *run) countUsageOf(ev domain.Event) error {
+	u := ev.Usage
 	rn.budget.AddCost(u.CostMicroUSD)
-	if err := rn.emit(domain.Event{Kind: domain.EventUsage, Usage: u, RunCostMicroUSD: rn.budget.CostMicroUSD(), UsagePurpose: purpose}); err != nil {
+	ev.Kind, ev.RunCostMicroUSD = domain.EventUsage, rn.budget.CostMicroUSD()
+	if err := rn.emit(ev); err != nil {
 		return err
 	}
-	if u.PriceAssumed && !rn.priceNoticeShown {
+	if hasPriceNotice(u) && !rn.priceNoticeShown {
 		rn.priceNoticeShown = true
 		text := unpricedNotice(u)
 		return rn.emit(domain.Event{Kind: domain.EventNotice, Text: text})
@@ -785,6 +834,12 @@ func (rn *run) emitText(d conversation.TextDelta) {
 	if rn.textErr != nil {
 		return
 	}
+	if d.Begun {
+		if rn.cfg.AnswerBegun != nil {
+			rn.cfg.AnswerBegun()
+		}
+		return
+	}
 	if d.Apart {
 		rn.streamed.Apart()
 		return
@@ -794,7 +849,7 @@ func (rn *run) emitText(d conversation.TextDelta) {
 	}
 	if d.Web.Kind != 0 {
 		rn.worked.Store(true)
-		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWeb, Web: domain.HideKeysInWebCall(d.Web, rn.cfg.HiddenKeys)})
+		rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventWeb, Web: domain.HideKeysInWebCall(d.Web, rn.cfg.HiddenKeys())})
 		return
 	}
 	rn.textErr = rn.deps.Sink.Emit(domain.Event{Kind: domain.EventTextDelta, Text: rn.streamed.Next(d.Text), Discard: d.Discard, Broken: d.Broken})
@@ -817,6 +872,13 @@ func withDetail(msg, detail string) string {
 	return msg + ": " + detail
 }
 
+func hasPriceNotice(u conversation.Usage) bool {
+	return u.UnpricedModel != ""
+}
+
 func unpricedNotice(u conversation.Usage) string {
+	if u.CostUnknown {
+		return fmt.Sprintf("Zest doesn't know what the model %q costs, so its cost isn't counted, and a spending limit can't stop it", u.UnpricedModel)
+	}
 	return fmt.Sprintf("the model %q isn't in Zest's price table; its cost is counted at the highest price in the table", u.UnpricedModel)
 }

@@ -1,6 +1,6 @@
 # Web search and page reading
 
-The model can search the web and, with Anthropic, read a web page. Both are the provider's own tools: the provider runs them on its side while it writes the reply, so Zest neither makes the request nor sees the page itself, and there is no approval prompt before each one. They are on unless you turn them off.
+The model can search the web with every provider but Google Gemini and Ollama, and read a web page with Anthropic. Both are the provider's own tools: the provider runs them on its side while it writes the reply, so Zest neither makes the request nor sees the page itself, and there is no approval prompt before each one. They are on unless you turn them off.
 
 ## What the model gets
 
@@ -8,6 +8,13 @@ The model can search the web and, with Anthropic, read a web page. Both are the 
 |---|---|---|
 | Anthropic | `web_search` (`web_search_20250305`) | `web_fetch` (`web_fetch_20250910`) |
 | OpenAI | the Responses API's `web_search` | none |
+| Google Gemini | none | none |
+| Grok (xAI) | the Responses API's `web_search` | none |
+| Ollama | none | none |
+| OpenRouter | OpenRouter's `openrouter:web_search` | none |
+| Vercel AI Gateway | `web_search`, for models whose list entry has it with a price | none |
+
+With Google Gemini and Ollama, `web.enabled` has no effect, and the Web search row of `/settings` says so, such as `not with Google Gemini`; the setting you save there counts for the other providers.
 
 Zest offers the basic versions of Anthropic's tools, not the later ones whose dynamic filtering runs code on Anthropic's side. Anthropic's fetch tool reads only a URL that already appeared in the conversation: in your messages or in an earlier search or fetch result. Zest also tells it not to take URLs from the results of Zest's own tools (`bash`, `read` and the others), so a command that prints a URL the model wrote, with data in it, can't make that URL readable. Anthropic refuses private addresses and URLs that look like they carry a credential.
 
@@ -15,14 +22,16 @@ Only the session's own conversation gets them, read-only mode included: not an [
 
 ## Turning them off
 
-While web is on, a [command tool](command-tools.md) can't be named `web_search` or `web_fetch`: Zest refuses the config file, naming the clash and `web.enabled = false` as the way out. MCP tools can't clash, since the model reaches them through the toolbox as `<server>__<tool>`.
-
 ```toml
 [web]
 enabled = false
 ```
 
-`web.enabled = false` turns search and page reading off together: at once when you choose it in the Web search row of `/settings`, else from the next start, also in a session you open again. The next request, from a prompt or from `/retry`, takes the tools away, and a search that still waited for its result is left out, so it doesn't run. Set back to `true`, it gives them back to a session that started with them; one that started without them goes on without them, and Zest says so when it opens. `zest config set web.enabled false` writes it, and so does the Web search row of `/settings`, from the next prompt of the open session and for every new one. An organization admin can also turn either tool off in the Anthropic Console; a request then fails with a 400 that says so: set `web.enabled = false` to go on.
+`web.enabled = false` turns search and page reading off together. Set it with the Web search row of `/settings` or `zest config set web.enabled false`; it takes effect as [any saved setting](commands.md#when-a-saved-setting-applies) does, also in a session you open again. From then on requests leave the tools out, and a search that still waited for its result is left out too, so it doesn't run.
+
+Set back to `true`, it gives the tools back to a session that started with them. One that started without them goes on without them, and Zest says so when it opens.
+
+An organization admin can also turn either tool off in the Anthropic Console. A request then fails with a 400 that says so: set `web.enabled = false` to go on.
 
 Some gateways and proxies in front of the API, set through `base_url` or `ANTHROPIC_BASE_URL` (`OPENAI_BASE_URL` with OpenAI), refuse requests that offer the provider's web tools. When an endpoint other than the provider's own answers 400 while web is on, the error ends with a line saying so, which doesn't claim the web tools are the cause:
 
@@ -62,7 +71,7 @@ The provider's result blocks, encrypted search results included, are kept in the
 
 ## Cost
 
-A search costs $10 per 1,000 ($0.01 each) on both providers, plus the result text as input tokens, now and in every later request. A failed search costs nothing. Anthropic charges nothing for a page read beyond its tokens: a 10 kB page is about 2,500 input tokens, a large PDF can be over 100,000. Zest adds each search's cost to the reply's cost, the run's cost and the session's, and so to `agent.max_run_cost_usd`; the limit is checked between requests, so the searches of one reply can take a run slightly past it.
+A search costs $10 per 1,000 ($0.01 each) with Anthropic and OpenAI. [Grok](grok.md) and [OpenRouter](openrouter.md) report what an answer cost, its searches included, and [Vercel](vercel.md) lists a price for each model. The result text also counts as input tokens, now and in every later request. A failed search costs nothing with Anthropic and OpenAI. With [your ChatGPT plan](openai.md#your-chatgpt-plan) Zest counts no cost for a search. Anthropic charges nothing for a page read beyond its tokens: a 10 kB page is about 2,500 input tokens, a large PDF can be over 100,000. Zest adds each search's cost to the reply's cost, the run's cost and the session's, and so to `agent.max_run_cost_usd`; the limit is checked between requests, so the searches of one reply can take a run slightly past it.
 
 ## What leaves your machine
 

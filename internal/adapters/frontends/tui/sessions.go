@@ -39,11 +39,12 @@ type openingSession struct {
 	waiting  string
 	fork     *forkOpening
 	then     string
+	use      string
 }
 
 func (m *model) openSession(purpose openPurpose, target string, open func(context.Context) (Session, error)) tea.Cmd {
 	ctx, cancel := context.WithCancel(m.parent)
-	o := &openingSession{purpose: purpose, target: target, cancel: cancel, done: make(chan struct{}), started: time.Now()}
+	o := &openingSession{purpose: purpose, target: target, cancel: cancel, done: make(chan struct{}), started: time.Now(), use: m.takeUse()}
 	m.opening = o
 	m.frameGen++
 	work := func() tea.Msg {
@@ -120,6 +121,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 		}
 		return tea.Batch(failed, m.wakeIfDue())
 	}
+	m.countUse(o.use)
 	m.resume = ""
 	old := m.session
 	m.session, m.forkedFrom = msg.session, ""
@@ -160,7 +162,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 		m.next = ""
 		m.switchProvider(msg.session.Provider)
 		m.keepSessionOnly()
-		m.commitDone([]span{{"new session ", m.th.muted}, {m.reveal(msg.session.Info.ID), m.th.accent}},
+		m.commitDone([]span{{"new session ", m.th.muted}, {m.reveal(msg.session.Info.ID), m.th.accent}, {", saved with its first prompt", m.th.muted}},
 			[]span{{"model ", m.th.muted}, {m.friendlyModel(msg.session.Info.Model), m.th.plain}})
 	case msg.session.Resumed:
 		m.keepSessionOnly()
@@ -173,7 +175,10 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	for _, n := range msg.session.Notices {
 		m.commitNotice(m.sanitize(n))
 	}
-	listen := tea.Batch(opened, m.listenWatch(), m.waitOpened())
+	if off := m.hooksOffNote(); m.readOnly && off != "" && (o.purpose == openFirst || msg.session.Resumed) {
+		m.commitNotice("read-only mode is on: " + off)
+	}
+	listen := tea.Batch(opened, m.listenWatch())
 	if o.purpose == openFirst {
 		listen = tea.Batch(listen, m.scanLeftovers())
 	}
@@ -295,6 +300,7 @@ func closeSession(s Session) error {
 }
 
 func (m *model) commitError(text string) {
+	m.using = ""
 	m.commit(func() string {
 		return strings.Join(problemRows(m.th, text, m.width), "\n")
 	})
@@ -383,7 +389,7 @@ func (m *model) folderSessions() (mine []session.Summary, folder string) {
 		}
 	}
 	if len(mine) == 0 {
-		m.commitInfo([]span{{"no saved sessions in ", m.th.muted}, {folder, m.th.plain}})
+		m.commitInfo([]span{{"no saved sessions in ", m.th.muted}, {folder, m.th.plain}, {" yet; a session is saved with its first prompt", m.th.muted}})
 	}
 	return mine, folder
 }
@@ -427,30 +433,37 @@ const (
 	pastNotice
 	pastHook
 	pastWeb
+	pastBuild
 )
 
 type pastText struct {
-	kind pastKind
-	text string
-	hook agentdomain.HookRun
-	web  conversation.WebCall
+	kind  pastKind
+	text  string
+	hook  agentdomain.HookRun
+	web   conversation.WebCall
+	facts []string
 }
 
-func resumedTexts(history []conversation.Message, typed map[int]string, fromZest map[int]session.ZestMessage, web map[int][]conversation.WebCall, shown int) ([]pastText, int) {
+func resumedTexts(s Session, shown int) ([]pastText, int) {
 	var all []pastText
-	for i, msg := range history {
-		if z, ok := fromZest[i]; ok {
+	for i, msg := range s.History {
+		if z, ok := s.FromZest[i]; ok {
 			if past, shown := zestText(z); shown {
 				all = append(all, past)
 			}
 			continue
 		}
-		for _, call := range web[i] {
+		for _, call := range s.WebCalls[i] {
 			all = append(all, pastText{kind: pastWeb, web: call})
+		}
+		for _, b := range s.Builds[i] {
+			if facts := agentdomain.BuildFacts(b.Unchanged, b.EditedOutside); len(facts) > 0 {
+				all = append(all, pastText{kind: pastBuild, facts: facts})
+			}
 		}
 		user := msg.Role == conversation.RoleUser
 		text := msg.Text()
-		if line, ok := typed[i]; ok {
+		if line, ok := s.Typed[i]; ok {
 			text = line
 		} else if user {
 			text = typedText(text)
@@ -498,7 +511,7 @@ func tokensInContext(n int64) string {
 func (m *model) commitResumed(s Session) {
 	id := m.reveal(s.Info.ID)
 	model := m.friendlyModel(s.Info.Model)
-	texts, earlier := resumedTexts(s.History, s.Typed, s.FromZest, s.WebCalls, m.cfg.Display.ResumedMessages)
+	texts, earlier := resumedTexts(s, m.cfg.Display.ResumedMessages)
 	draws := make([]func() []string, 0, len(texts))
 	for _, t := range texts {
 		draws = append(draws, m.pastLines(t))
@@ -528,6 +541,9 @@ func (m *model) pastLines(t pastText) func() []string {
 	}
 	if t.kind == pastWeb {
 		return m.webLines(t.web)
+	}
+	if t.kind == pastBuild {
+		return m.buildFactLines(t.facts)
 	}
 	if t.kind == pastNotice {
 		text := m.sanitize(t.text)

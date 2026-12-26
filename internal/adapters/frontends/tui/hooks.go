@@ -61,6 +61,10 @@ func (m *model) hookRow(h agentdomain.Hook) reportRow {
 	return reportRow{cols: []span{{string(h.Event), m.th.accentRegular}}, value: value}
 }
 
+func (m *model) hidesHook(run agentdomain.HookRun) bool {
+	return m.cfg.Verbosity == VerbosityMinimal && run.Status == agentdomain.HookPassed && run.IgnoredDecision() == ""
+}
+
 func (m *model) commitHook(run agentdomain.HookRun) {
 	draw := m.hookLines(run)
 	m.commit(func() string { return strings.Join(draw(), "\n") })

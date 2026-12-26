@@ -15,6 +15,5 @@ type Snapshots interface {
 	Diff(ctx context.Context, from, to, path string) (string, error)
 	NotCovered(ctx context.Context, target domain.Undoable) ([]string, error)
 	Repository(ctx context.Context) (string, error)
-	Largest(ctx context.Context) (domain.Largest, error)
 	LeftOut() []string
 }

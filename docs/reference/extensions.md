@@ -1,8 +1,6 @@
 # Extensions
 
-An extension is a WebAssembly module you install to shape what Zest does: filter what the model reads from a tool (`output_filter`), check a command or an edit before it runs (`command_check`, `edit_check`), or add tools the model can call (`tool`). Zest runs it inside its own process with the [wazero](https://wazero.io) interpreter, in a sandbox whose memory and time are capped, and it reaches files, the network or commands only through the doors you allowed when you installed it.
-
-This release installs, checks, lists and loads extensions, and runs their filters, checks and tools during a session ([what each kind does](#what-each-kind-does)), with every door below ([what the doors give](#what-the-doors-give)), for every kind: a tool of an extension that holds a door is offered like any other.
+An extension is a WebAssembly module you install to shape what Zest does: filter what the model reads from a tool (`output_filter`), check a command or an edit before it runs (`command_check`, `edit_check`), or add tools the model can call (`tool`) ([what each kind does](#what-each-kind-does)). Zest runs it inside its own process with the [wazero](https://wazero.io) interpreter, in a sandbox whose memory and time are capped, and it reaches files, the network or commands only through the [doors](#doors) you allowed when you installed it.
 
 ## Trust
 
@@ -41,14 +39,38 @@ Every change applies from the next session: a new Zest, or in the one running `/
 | Command | What it does |
 |---|---|
 | `zest extension add <path> <kinds> [--name <name>] [--copy] [--grant <door>]...` | Check, confirm and add a module, as above |
-| `zest extension pin <name> [--copy <path>] [--grant <door>]... [--yes]` | Trust a new build: load the entry's module as it is now, or with `--copy <path>` the file at that path, show the pinned and new hash, the module's path and modification time and every door it asks for, new ones marked `(new)` before their words, and ask, even when no door is new, since a new build is new code. Without a terminal, `--yes` confirms the new build and each door it asks for still needs its `--grant <door>`; with either missing, nothing is written, Zest exits 2 and one message names every flag needed and every `--grant` to leave out. In a terminal `--yes` and `--grant` are refused, since Zest asks there. `y` writes the new `sha256` and `grants`; with `--copy` the new bytes replace Zest's copy, and are put back if the config file can't be written. The same hash says `already pinned`, asks nothing and needs no flag. `--copy` on an entry that points at your own file is refused |
+| `zest extension pin <name> [--copy <path>] [--grant <door>]... [--yes]` | Trust a new build of the module ([below](#pinning-a-new-build)) |
 | `zest extension off <name>` | Set `enabled = false`: the extension acts as if it weren't installed, and its module isn't read |
 | `zest extension on <name>` | Load and check the module against its pin and grants, then turn it on; a changed file or a door not granted is refused, pointing at `pin` |
-| `zest extension clear <name>` | Empty the entry's `state` folder and keep the extension: the entry, its pin, grants and on or off setting stay as they are, and the module isn't loaded, so it works on an entry that is off or whose file changed. It deletes everything in the folder without following links, keeps the empty folder (0700), sets the count to 0 and prints `Cleared go-tools: 12.4 MiB deleted.`, or `go-tools has no data; nothing was deleted.` when the folder is missing or empty. A session running the extension holds the folder; `clear` waits up to 10 s for it, then exits 1 with `go-tools is running; try again`, deleting nothing |
-| `zest extension remove <name>` | Delete the entry, its `state` folder with the count and lock files beside it (waiting for running sessions as `clear` does), and Zest's copy of the module when the entry uses one; never your own file. It says what it deleted |
-| `zest extension list` | Each entry's name, on or off, kinds and tools, doors, module path (marked when it is Zest's copy), short hash, `file changed since pinned` or `file missing`, and `data`: the `state` folder's size as its cap counts it, such as `12.4 MiB`, `4.0 KiB` below 1 MiB, `256 MiB (full)` or `empty`, or `-` when there is no folder. `list` counts the folder again, so the size includes files written into it by other programs |
+| `zest extension clear <name>` | Empty the entry's `state` folder and keep the extension ([below](#clearing-and-removing)) |
+| `zest extension remove <name>` | Delete the entry, its `state` folder with the count and lock files beside it, and Zest's copy of the module when the entry uses one; never your own file ([below](#clearing-and-removing)) |
+| `zest extension list` | Show each entry and its state ([below](#what-list-shows)) |
 
-In the session, `/extensions` lists the same entries as `list` but without their data sizes, with the config file's path, and opens a panel under the list at once: `Add an extension`, then each entry with on or off, `copy` for Zest's copy, `unavailable in this session` when it is on but couldn't start, `file changed since pinned` or `file missing`, and its data size, `data counting` until Zest has counted the entry's state folder. The printed list leaves the data size out because it can't change once printed, and counting a large folder takes a while. For an extension that couldn't start in the open session, the list also gives the reason: `on, but unavailable in this session: it didn't answer describe: …`. When the window is too short for every entry, a line under them says how many are hidden, such as `↑ 2 more · ↓ 3 more`. Enter on an entry offers `Turn off` or `Turn on`, `Re-pin`, `Clear data` (only once its folder is counted and holds something), `Remove` and `Back`. `Add an extension` asks for the module's path (relative to the session's folder, or starting with `~/`), then offers a `Copy into Zest's folder` checkbox, off by default (the CLI's `--copy`; Space or Enter checks and unchecks a box), then the name, filled in with the file's name without `.wasm`, then a checkbox for each kind the module declares, then the tools, separated by commas: for `output_filter` any tools, such as `bash,read`, and for `command_check` only `bash` and your command tools. Tool names an entry can't have are refused there, with what you typed kept for correcting. `Re-pin` of an entry that uses Zest's copy asks for the new build's path (`pin --copy <path>`); of one that uses your own file, it loads that file again. Before `Add` or `Re-pin` writes anything, the panel shows the doors (and for `Re-pin` both hashes) in the CLI's words and asks `Allow all of these?`, or for a module that asks for no doors `Add it?` or `Trust this build?`, with `no, change nothing` preselected; `zest extension pin` in a terminal asks the same. When the doors don't fit the window, the panel shows them from the top with `lines 1-9 of 31 · scroll to the end to say yes`; ↑, ↓, PgUp, PgDn, Home and End scroll them, and the yes answer appears only once you reached the end. When you make the window wider or narrower before that, the lines wrap anew and the list starts over from the top. `Clear data` and `Remove` say what they delete and ask `Clear <name>'s data?` or `Remove <name>?`, also with `no, change nothing` preselected. Each action runs the same code as the matching `zest extension` command and prints its messages; a refusal shows the CLI's reason. Changes are written to the config file at once and apply from the next session. Esc goes back, and closes the panel from the list; while an action works, Esc stops a `clear` or `remove` waiting for a running session.
+In the session, `/extensions` lists the same entries, without data sizes, and opens a panel to add, turn on or off, re-pin, clear or remove one. It shows the doors and asks before it writes or deletes; changes apply from the next session.
+
+### Pinning a new build
+
+`zest extension pin` loads the entry's module as it is now, or with `--copy <path>` the file at that path. It shows the pinned and new hash, the module's path and modification time and every door it asks for, new ones marked `(new)` before their words. It asks even when no door is new, since a new build is new code. `y` writes the new `sha256` and `grants`; with `--copy` the new bytes replace Zest's copy, and are put back if the config file can't be written. `--copy` on an entry that points at your own file is refused.
+
+- **Without a terminal,** `--yes` confirms the new build and each door it asks for still needs its `--grant <door>`. With either missing, nothing is written, Zest exits 2 and one message names every flag needed and every `--grant` to leave out. In a terminal `--yes` and `--grant` are refused, since Zest asks there.
+- **The same hash** says `already pinned`, asks nothing and needs no flag, unless the module declares a door that `grants` lacks. Then it shows the doors and asks as for a new build, and without a terminal each door needs its `--grant` but no `--yes`.
+
+### Clearing and removing
+
+`zest extension clear` deletes everything in the `state` folder without following links, keeps the empty folder (0700), sets the count to 0 and prints `Cleared go-tools: 12.4 MiB deleted.`, or `go-tools has no data; nothing was deleted.` when the folder is missing or empty. The entry, its pin, grants and on or off setting stay as they are, and the module isn't loaded, so it works on an entry that is off or whose file changed.
+
+A session running the extension holds the folder. `clear` and `remove` wait up to 10 s for it, then exit 1 with `go-tools is running; try again`, deleting nothing. `remove` says what it deleted.
+
+### What `list` shows
+
+- the entry's name, on or off, its kinds and tools, the module path (marked when it is Zest's copy) and a short hash;
+- `file changed since pinned`, `file missing` or why the module doesn't load;
+- `doors`: the ones the extension gets. A grant the module doesn't declare is under `unused` instead. To tell them apart, `list` loads each module that is on; for an entry that is off, or whose module doesn't load, `doors` shows the `grants` as written;
+- `data`: the `state` folder's size as its cap counts it, such as `12.4 MiB`, `4.0 KiB` below 1 MiB, `256 MiB (full)` or `empty`, or `-` when there is no folder. `list` counts the folder again, so the size includes files written into it by other programs.
+
+`/extensions` loads no module: `unused` shows only for a module this Zest has already loaded, and any other entry shows its `grants` as written. `unavailable in this session` marks an entry that is on but couldn't start, and the list gives the reason: `on, but unavailable in this session: it didn't answer describe: …`.
+
+### Exit codes and the model
 
 Exit codes: 0 done, 2 refused or not confirmed with nothing written, 1 when the config file couldn't be written or, for `clear` and `remove`, the state folder couldn't be emptied (the message names the file and how much is left). `zest config set`, `add` and `remove` refuse the `extensions` key and point here.
 
@@ -73,7 +95,7 @@ command_check = { tools = ["bash"] }
 | `name` | Required. 1 to 32 lowercase letters, digits and hyphens, starting with a letter; unique |
 | `module` | Required. The absolute path of the module: a regular file you (or root) own, that other users can't write, in a folder other users can't write. The file's or folder's group counts as other users, since on a Mac every local user is in the group `staff`, except a group with the same number as its owner, the private group that many Linux systems give each user |
 | `sha256` | Required. The module's SHA-256, 64 lowercase hex digits: the pin |
-| `grants` | The doors you allowed (below); default `[]`. Must cover every door the module declares |
+| `grants` | The doors you allowed (below); default `[]`. Must cover every door the module declares. A door listed here that the module doesn't declare opens nothing, and each start warns about it |
 | `enabled` | `false` turns the extension off; default `true` |
 | `output_filter` | `{ tools = [...] }`: the tools whose results it filters. Each tool must belong to a source the module declares: `bash` and command tools are `command`, `shell_output` and `shell_stop` are `background`, `read`, `search`, `skill` and `explore` are their own, and an MCP tool, named `<server>__<tool>` as the toolbox names it, is `mcp`. A call through the toolbox is filtered under that MCP tool's own name, so `toolbox` names no tool to filter: list `<server>__<tool>` instead. Any other tool is refused |
 | `command_check` | `{ tools = [...] }`: `bash` or command tools whose commands it checks |
@@ -103,28 +125,100 @@ A door string names what the extension may reach. `<folder>` is `{project}` (the
 
 `net.listen` takes only a literal IP address or `*`, since a name could lead to an address you didn't see.
 
-Refused at every load even when granted: a `files` folder that is or lies inside Zest's config or state folder, the key file's folder, the `--config` file's folder, `/proc`, `/sys` or `/dev`; for an extension with `state`, a `files` folder that is `/state`, inside it, or `/`; two `files` grants on one folder or one inside the other, such as `files.read:{project}` with `files.write:{project}` (`files.write` reads too, so declare one); and `env:` of a variable Zest keeps from the programs it starts. When the refusal depends on where the session runs, such as `files.write:~` with `files.read:{project}` in a project under your home folder, the extension is unavailable for that session with a warning naming the grants and the folder, and Zest starts; the same entry works in a session started elsewhere.
+Refused at every load when the module declares it, even when granted: a `files` folder that is or lies inside Zest's config or state folder, the key file's folder, the `--config` file's folder, `/proc`, `/sys` or `/dev`; for an extension with `state`, a `files` folder that is `/state`, inside it, or `/`; two `files` doors on one folder or one inside the other, such as `files.read:{project}` with `files.write:{project}` (`files.write` reads too, so declare one); and `env:` of a variable Zest keeps from the programs it starts. When the refusal depends on where the session runs, such as `files.write:~` with `files.read:{project}` in a project under your home folder, the extension is unavailable for that session with a warning naming the grants and the folder, and Zest starts; the same entry works in a session started elsewhere.
 
 ### What the doors give
 
-Each request starts with only what the extension's grants open; without a door the instance gets what `describe` gets (below).
+Each request starts with only what the doors that the module declares and you granted open; without a door the instance gets what `describe` gets (below).
 
 - `env:<NAME>`: the variable's value from Zest's own environment when the session started; absent when it was unset. Only granted variables are there, never one Zest keeps from the programs it starts.
 - `clock`: the real wall clock and monotonic clock, and a sleep that takes real time. Sleeping counts against the extension's `timeout_seconds`, so a sleep past it ends the run as `timed_out` when the time is up. Without `clock`, the clock is fake (it starts at 2022-01-01 and moves 1 ms per reading) and a sleep returns at once and moves the clock on by its length.
 - `random`: the operating system's random source. Without it, random bytes come from a fixed seed, the same in every run.
-- `files.read:<folder>` and `files.write:<folder>`: the folder, mounted through WASI at its own path, so `/home/me/notes` is `/home/me/notes` to the extension too (`{project}` at the session's folder). Zest opens the folder once, when the first session that grants it starts; a later session in the same process, such as another editor session over `zest acp`, reuses it only while the folder's path still leads to that same folder, and when a link on the path was re-pointed or the folder replaced since, the extension is unavailable for that session with a warning until Zest restarts. Every path the extension opens is walked from there one name at a time, without following a link in one step: a relative link is followed the same way, at most 40 of them, while an absolute link, or one that goes above the granted folder, answers "permission denied". Zest's config, state and key file folders, the `--config` file's folder, `/proc`, `/sys` and `/dev`, and anything on a `proc`, `sysfs` or `devfs` file system, are "not found" wherever they sit under the grant, and listing a folder leaves them out. Opening a file with more than one hard link, or anything that isn't a file or a folder (a FIFO, a device, a socket), answers "permission denied" and leaves it untouched, even an open that would truncate it; listing a folder that holds one works. Creating a hard link is refused. A general input/output error (WASI's `io`) can also mean that the disk is full, here and in `state`: the WebAssembly runtime Zest uses has no code of its own for a full disk. `files.read` refuses every change as a read-only file system. With `files.write`, a create, write, rename, delete or folder change of a protected path asks first, naming the extension, exactly when the `edit` tool's change of that path would: under autopilot, what autopilot still asks for an edit (`.git/hooks` and `.git/config` of any repository, a settings file in your home folder, Zest's own folders, a secret-looking name such as `.env`, also as the old name of a rename); with autopilot off, all of those and every other protected path in the project (`.git`, `Makefile`, `.github/workflows` and the rest of the edit tool's list), so turning autopilot off never lets a change through unasked. A read-only file is the exception, since the extension writes files itself: a write to one fails with "permission denied", as a shell's does, instead of asking, also when its path is protected, and so does a change in a folder you can't write; and a rename onto one replaces it, as `mv -f` does. A `n`, or nobody to answer, fails that change with "permission denied", records it refused, and fails it again without asking for the rest of the request. Under `--isolate` only `{project}` folders are mounted, and what isolation keeps read-only in the container (every `.git`, its hooks and the config files its settings name) is read-only through the door too.
-- `state`: the extension's own folder, `<state folder>/extensions/<name>` (mode 0700, made when a session first starts it), mounted through WASI at `/state`, read and write, kept across calls, sessions and projects, so what it keeps from one project it can show in another. Each entry has its own, also two entries of the same module. Using it never asks and isn't recorded, it stays writable in read-only mode, in explore helpers, `/review` and builder mode, and Zest never deletes anything in it by itself, at any age or size; only `zest extension clear` and `remove` do. The folder holds at most 256 MiB, counted as every regular file's size, holes included, plus 4 KiB for every file, folder and link, so many empty files fill it too. The count is kept in `<name>.usage` beside the folder, shared by every Zest process under a lock, and counted again by walking the folder once per process at the extension's first request, which also takes in files other programs, such as the extension's own `exec` commands, wrote there; that walk doesn't count against the request's timeout. A write, a create or a growing write that would pass the cap fails and changes nothing; reads, deletes and shrinking still work, so the extension can make room. The extension sees WASI's `io` error, not `nospc`, which the WebAssembly runtime Zest uses can't send. The first time it happens in a request the transcript shows `⚑ go-tools: storage full (256 MiB); run zest extension clear go-tools to empty it`, and the journal and JSONL get an `extension_io` record with `door` `state` and `error` `nospc`; the request fails only if the extension then fails. While it runs, the extension holds a shared lock on `<name>.lock`, which `clear` and `remove` take exclusively. After a re-pin that drops `state`, the folder stays until `clear` or `remove`.
-- `model` (`zest.model`): one side request to the AI through the session's provider and model, with the extension's own system text and messages and no tools; it isn't added to any conversation, and the extension never sees the API key. At most 20 calls per request. Its cost counts in the session's cost and against the run's spending limit (`agent.max_run_cost_usd`): once the run has reached it, the call answers `limit` and sends nothing. The time it takes counts against the request's timeout, and Ctrl+C cancels it. Each call is a `usage` record with `purpose` `extension` in the JSONL output and an `extension_io` record with its tokens and cost; the transcript shows `⚑ go-tools asked the model: 812 input and 9 output tokens, $0.00`.
-- `user` (`zest.user`): `show` puts a line in the session, `⚑ go-tools: …` (the text's first line); `ask` asks you a question, with up to 9 choices or for a free-text answer of at most 4 KiB. The terminal UI draws it as *Question from the extension go-tools*, with the choices numbered: a number answers, or for free text you type the answer and press Enter; it never takes the `y` and `n` of an approval, so an extension can't pass a question off as one. With `--print` and a terminal it is a line prompt, `Question from the extension go-tools: …`, with the choices numbered `1` to `9` and answered by number, or a line of free text. `zest acp` asks through the editor's permission dialog, one option per choice, titled `Question from the extension go-tools: …`; a free-text question there, `--print` without a terminal, explore helpers and `/review` reviewers answer `no_user` at once. Esc answers `cancelled` and lets the run go on; Ctrl+C stops the run, and the question answers `cancelled`. Waiting for your answer doesn't count against the request's timeout. Each `show` and `ask` is a recorded operation with an `extension_io` record of `op` `show` or `ask`, its `text` and, for an answered question, the `answer`; the session shows `⚑ go-tools asked: Which workspace? → staging`.
-- `exec` (`zest.exec`): runs a command without a shell, as `bash` runs one, in the same environment. First your `before_tool` hooks whose `tools` is empty or names `bash` see it as a `bash` call, with an `extension` field naming the entry ([hooks](hooks.md)); one that fails makes the door answer `denied` with its reason, and the command doesn't run. No `command_check` runs for it, and no `after_tool` hook. Then the approval decides it, behind the deny list: an allowlist entry that matches lets it run; anything autopilot would ask about if the same line came as `bash`, run in the `cwd` folder as after a `cd` to it (the always-ask list, `permissions.ask`, autopilot's holds such as a write to a settings file in your home folder) asks, whether autopilot is on or off, with the same reason, which starts with `asks:` while it is off and `autopilot asks:` while it is on; everything else runs without asking. The prompt is a command's prompt with the line `asked by the extension <name> (a filter on bash)` (or `a check on …`), followed by `, to run in <cwd>` when the command runs in a folder other than the session root. Such a prompt stands only for the command: it neither uses nor drops an *allow these* answer you gave for the call a check runs on, so that call still runs without asking again. With nobody to answer, such as `--print` without a terminal, the door answers `denied` with "needs your answer, and nobody can answer". Hooks and waiting for your answer don't count against the extension's `timeout_seconds`; the command itself does.
+- `files.read:<folder>` and `files.write:<folder>`: a folder on your machine ([below](#files)).
+- `state`: the extension's own folder ([below](#state)).
+- `model` (`zest.model`): one side request to the AI through the session's provider and model, with the extension's own system text and messages and no tools; it isn't added to any conversation, and the extension never sees the API key. At most 20 calls per request. Its cost counts in the session's cost and against the run's spending limit (`agent.max_run_cost_usd`): once the run has reached it, the call answers `limit` and sends nothing. With a [ChatGPT plan](openai.md#your-chatgpt-plan) or [Ollama](ollama.md#what-it-costs) there is no cost to count, so only the 20 calls hold. The time it takes counts against the request's timeout, and Ctrl+C cancels it. Each call is a `usage` record with `purpose` `extension` in the JSONL output and an `extension_io` record with its tokens and cost; the transcript shows `⚑ go-tools asked the model: 812 input and 9 output tokens, $0.00`, here for a cost under half a cent; without the amount when Zest knows no cost.
+- `user` (`zest.user`): `show` puts a line in the session, `⚑ go-tools: …` (the text's first line); `ask` asks you a question, with up to 9 choices or for a free-text answer of at most 4 KiB. The terminal UI draws it as *Question from the extension go-tools*, with the choices numbered: a number answers, or for free text you type the answer and press Enter; it never takes the `y` and `n` of an approval, so an extension can't pass a question off as one. With `--print` and a terminal it is a line prompt, `Question from the extension go-tools: …`, with the choices numbered `1` to `9` and answered by number, or a line of free text. `zest acp` asks through the editor's permission dialog, one option per choice, titled `Question from the extension go-tools: …`; a free-text question there, `--print` without a terminal or in the terminal's background, explore helpers and `/review`'s reviewer and adjudicators answer `no_user` at once. Esc answers `cancelled` and lets the run go on; Ctrl+C stops the run, and the question answers `cancelled`. Waiting for your answer doesn't count against the request's timeout. Each `show` and `ask` is a recorded operation with an `extension_io` record of `op` `show` or `ask`, its `text` and, for an answered question, the `answer`; the session shows `⚑ go-tools asked: Which workspace? → staging`.
+- `exec` (`zest.exec`): a command ([below](#exec)).
 - `http:<host>` (`zest.http`): one HTTP or HTTPS request, with any method, to a granted host, also after each redirect (at most 5). Before it's compared with the grants, a host is lowercased, one trailing dot is dropped and an IPv4-mapped IPv6 address is read as IPv4; a name with a non-ASCII letter (use its `xn--` form) or an IPv6 address with a zone is `bad_request`. Certificates are always verified, and `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY` apply. Bodies are at most 16 MiB each way, headers at most 64 KiB.
-- `net.connect:<host>` and `net.listen:<address>` (`zest.net`): raw TCP and UDP sockets that live in Zest behind numbered handles, never as WASI file descriptors, so a language's own socket library doesn't work on them. `connect`'s host is normalized as for `http` and compared with the `net.connect` grants as written, before any lookup: a name against names, an IP address against IP grants, `*` against all; a granted name reaches whatever address it resolves to. `listen` takes a literal IP address that equals a `net.listen` grant, or any with `*`. Handles count from 1 and aren't reused within a request; at most 64 are open at once. `timeout_ms` (0 to 600,000) defaults to and is capped at what is left of the request's time; `0` answers at once. A `read` or `accept` that times out leaves its handle usable; a `connect`, `write` or `tls_upgrade` that times out closes its handle. Client TLS needs TLS 1.2 or later and always verifies the certificate, against `ca_pem` when given; there is no proxy. A UDP `connect` makes a connected socket; a listening UDP socket answers with `to` only an address that wrote to it in this request or one a `net.connect` grant of its IP or `*` covers. A `read` or `write` moves at most 1 MiB, a datagram at most 65,507 bytes. Ctrl+C ends a waiting call as `cancelled`; Esc doesn't. When the request ends, Zest closes every handle still open, listeners first, each recorded as ended at `request_end`.
+- `net.connect:<host>` and `net.listen:<address>` (`zest.net`): raw sockets ([below](#net)).
 
 In read-only mode, in explore helpers and `/review`, and in the main conversation in builder mode, `files.write` is a read-only file system and `exec` answers `read_only`, and so do `http` and `net` for a tool the model calls in read-only mode; filters and checks keep `http` and `net`.
 
+### `files`
+
+**What it opens.** The folder is mounted through WASI at its own path, so `/home/me/notes` is `/home/me/notes` to the extension too (`{project}` at the session's folder). Zest opens the folder once, when the first session that grants it starts. A later session in the same process, such as another editor session over `zest acp`, reuses it only while the folder's path still leads to that same folder; when a link on the path was re-pointed or the folder replaced since, the extension is unavailable for that session with a warning until Zest restarts.
+
+**What it refuses:**
+
+| The extension tries | It gets |
+|---|---|
+| A path through a link | Every path is walked from the folder one name at a time. A relative link is followed the same way, at most 40 of them; an absolute link, or one that goes above the granted folder, answers "permission denied" |
+| Zest's config, state and key file folders, the `--config` file's folder, `/proc`, `/sys` and `/dev`, and anything on a `proc`, `sysfs` or `devfs` file system | "not found" wherever they sit under the grant, and listing a folder leaves them out |
+| To open a file with more than one hard link, or anything that isn't a file or a folder (a FIFO, a device, a socket) | "permission denied", and it stays untouched, even by an open that would truncate it; listing a folder that holds one works |
+| To create a hard link | Refused |
+| Any change with only `files.read` | Refused as a read-only file system |
+
+A general input/output error (WASI's `io`) can also mean that the disk is full, here and in `state`: the WebAssembly runtime Zest uses has no code of its own for a full disk.
+
+**When it asks.** With `files.write`, a create, write, rename, delete or folder change of a protected path asks first, naming the extension, exactly when the `edit` tool's change of that path would:
+
+- under autopilot, what autopilot still asks for an edit: `.git/hooks` and `.git/config` of any repository, a settings file in your home folder, Zest's own folders, a secret-looking name such as `.env`, also as the old name of a rename;
+- with autopilot off, all of those and every other [protected path](config.md#protected-paths) in the project, so turning autopilot off never lets a change through unasked.
+
+A `n`, or nobody to answer, fails that change with "permission denied", records it refused, and fails it again without asking for the rest of the request.
+
+A read-only file is the exception, since the extension writes files itself. A write to one fails with "permission denied", as a shell's does, instead of asking, also when its path is protected, and so does a change in a folder you can't write; a rename onto one replaces it, as `mv -f` does.
+
+Under `--isolate` only `{project}` folders are mounted, and what isolation keeps read-only in the container (every `.git`, its hooks and the config files its settings name) is read-only through the door too.
+
+### `state`
+
+**What it opens.** `<state folder>/extensions/<name>` (mode 0700, made when a session first starts it), mounted through WASI at `/state`, read and write, kept across calls, sessions and projects, so what it keeps from one project it can show in another. Each entry has its own, also two entries of the same module.
+
+**It never asks** and isn't recorded, and it stays writable in read-only mode, in explore helpers, `/review` and builder mode.
+
+**It is never emptied by itself,** at any age or size; only `zest extension clear` and `remove` delete anything in it. After a re-pin that drops `state`, the folder stays until then. While it runs, the extension holds a shared lock on `<name>.lock`, which `clear` and `remove` take exclusively.
+
+**The cap.** The folder holds at most 256 MiB, counted as every regular file's size, holes included, plus 4 KiB for every file, folder and link, so many empty files fill it too.
+
+- A write, a create or a growing write that would pass the cap fails and changes nothing; reads, deletes and shrinking still work, so the extension can make room. The extension sees WASI's `io` error, not `nospc`, which the WebAssembly runtime Zest uses can't send, and the request fails only if the extension then fails.
+- The first time it happens in a request the transcript shows `⚑ go-tools: storage full (256 MiB); run zest extension clear go-tools to empty it`, and the journal and JSONL get an `extension_io` record with `door` `state` and `error` `nospc`.
+- The count is kept in `<name>.usage` beside the folder, shared by every Zest process under a lock, and counted again by walking the folder once per process at the extension's first request, which also takes in files other programs, such as the extension's own `exec` commands, wrote there. That walk doesn't count against the request's timeout.
+
+### `exec`
+
+**What it opens.** It runs a command without a shell, as `bash` runs one, in the same environment. The command counts against the extension's `timeout_seconds`; hooks and waiting for your answer don't.
+
+**When it asks.** The checks come in this order:
+
+1. Your `before_tool` hooks whose `tools` is empty or names `bash` see it as a `bash` call, with an `extension` field naming the entry ([hooks](hooks.md#an-extensions-command)). One that fails makes the door answer `denied` with its reason, and the command doesn't run. No `command_check` runs for it, and no `after_tool` hook.
+2. The deny list refuses what it matches.
+3. An allowlist entry that matches lets it run.
+4. Anything autopilot would ask about if the same line came as `bash`, run in the `cwd` folder as after a `cd` to it, asks: the always-ask list, `permissions.ask`, and autopilot's holds such as a write to a settings file in your home folder. It asks whether autopilot is on or off, with the same reason, which starts with `asks:` while it is off and `autopilot asks:` while it is on.
+5. Everything else runs without asking.
+
+The prompt is a command's prompt with the line `asked by the extension <name> (a filter on bash)` (or `a check on …`), followed by `, to run in <cwd>` when the command runs in a folder other than the session root. Such a prompt stands only for the command: it neither uses nor drops an *allow these* answer you gave for the call a check runs on, so that call still runs without asking again. With nobody to answer, such as `--print` without a terminal, the door answers `denied` with "needs your answer, and nobody can answer".
+
+### `net`
+
+**What it opens.** Raw TCP and UDP sockets that live in Zest behind numbered handles, never as WASI file descriptors, so a language's own socket library doesn't work on them.
+
+- `connect`'s host is normalized as for `http` and compared with the `net.connect` grants as written, before any lookup: a name against names, an IP address against IP grants, `*` against all. A granted name reaches whatever address it resolves to.
+- `listen` takes a literal IP address that equals a `net.listen` grant, or any with `*`.
+- Client TLS needs TLS 1.2 or later and always verifies the certificate, against `ca_pem` when given; there is no proxy.
+
+**What it refuses.** Any other host or address, and on a listening UDP socket a `to` that didn't write to it in this request, unless a `net.connect` grant of its IP or `*` covers it. The socket remembers the first 1,000 addresses that wrote to it; datagrams of later ones still arrive, but only a `net.connect` grant lets the extension answer them. A UDP `connect` makes a connected socket.
+
+**Handles and time:**
+
+- Handles count from 1 and aren't reused within a request; at most 64 are open at once. When the request ends, Zest closes every handle still open, listeners first, each recorded as ended at `request_end`.
+- `timeout_ms` (0 to 600,000) defaults to and is capped at what is left of the request's time; `0` answers at once. A `read` or `accept` that times out leaves its handle usable; a `connect`, `write` or `tls_upgrade` that times out closes its handle.
+- A `read` or `write` moves at most 1 MiB, a datagram at most 65,507 bytes.
+- Ctrl+C ends a waiting call as `cancelled`; Esc doesn't.
+
 ### Host functions
 
-A host function takes one JSON object in the extension's memory and returns the length of its answer, which `zest.result` copies into a buffer the extension allocates; a pointer outside its memory, a short buffer or `zest.result` with nothing pending traps. The request is decoded strictly: an unknown or misspelled field, a duplicate key or a value of the wrong type is `bad_request`. The answer is `{"ok":{…}}` or `{"error":{"code":"…","message":"…"}}`, with noise fields like every Zest object. The codes are `bad_request`, `too_large`, `timed_out`, `cancelled`, `denied`, `read_only`, `limit`, `not_in_describe` and `failed`. A request makes at most 1,000 recorded operations (each command, each HTTP request, each refusal); the next answers `limit` and does nothing.
+A host function takes one JSON object in the extension's memory and returns the length of its answer, which `zest.result` copies into a buffer the extension allocates; a pointer outside its memory, a short buffer or `zest.result` with nothing pending traps. The request is decoded strictly: an unknown or misspelled field, a duplicate key or a value of the wrong type is `bad_request`. The answer is `{"ok":{…}}` or `{"error":{"code":"…","message":"…"}}`, with noise fields like every Zest object. The codes are `bad_request`, `too_large`, `timed_out`, `cancelled`, `denied`, `read_only`, `limit`, `not_in_describe` and `failed`. A request makes at most 1,000 recorded operations; the next answers `limit` and does nothing. Each command, HTTP request, `connect`, `listen`, `accept`, model call, `show`, `ask` and refusal counts as one. A `read` or `write` on an open handle doesn't, nor does `tls_upgrade`, `close_write` or `close`: the handle's one record holds its totals. File operations don't count either.
 
 ```json
 {"argv":["go","test","./..."],"cwd":".","stdin":"","timeout_seconds":300,"max_output_bytes":1048576}
@@ -139,7 +233,7 @@ A host function takes one JSON object in the extension's memory and returns the 
 | `zest.http` | `method` (required, an HTTP token of at most 32 characters, such as `GET`) and `url` (required), `headers` (a list of `[name, value]`), `body_base64`, `timeout_seconds` (as for `exec`) | `status`, `headers` (sorted by name), `body_base64`, `url` (after redirects); `denied` for a host or redirect not granted, `too_large`, `timed_out`, `failed` (DNS, connection, TLS) |
 | `zest.net` | `op` (required) and its fields: `connect`: `protocol` (`tcp` or `udp`), `host`, `port`, `tls` (`server_name`, `ca_pem`, `alpn`), `timeout_ms`; `listen`: `protocol`, `address`, `port` (0 for any free one), `tls` (`certificate_pem`, `key_pem`, `alpn`); `accept`: `handle`, `timeout_ms`; `read`: `handle`, `max_bytes` (1 to 1 MiB), `timeout_ms`; `write`: `handle`, `data_base64`, `to` (on a listening UDP socket only), `timeout_ms`; `tls_upgrade`: `handle`, `tls`, `timeout_ms`; `close_write` and `close`: `handle` | `connect`, `listen` and `accept`: `handle`, `protocol`, `local`, `remote` (the address reached), `tls` (`version`, `server_name`, `alpn`); `read`: `data_base64`, with `eof` on TCP, `truncated` on UDP and `from` on a listening UDP socket; `write`: `bytes`; `denied` for a host, address or `to` not granted, `limit` for a 65th handle, `too_large`, `timed_out`, `cancelled`, `failed` |
 | `zest.user` | `op` `show` with `text`, or `op` `ask` with `question` and `choices` (1 to 9; left out for free text); the text, the question and each choice at most 2 KiB (`too_large`), with some text on its first line, which is all that is shown | `{}` for `show`; `answer` (the chosen choice, or the text typed) for `ask`, or `no_user` when nobody can answer, `cancelled` on Esc or Ctrl+C |
-| `zest.model` | `messages` (required: 1 or more, each `role` and `text`, alternating `user` and `assistant` and starting with `user`), `system`, `max_tokens` (required, 1 to 16,384); the system and texts at most 1 MiB together (`too_large`) | `text` (with Zest's key hidden), `stop` (`finished`, `output_limit`, `context_limit`, `refused` or `other`, the same for every provider), `input_tokens`, `output_tokens` |
+| `zest.model` | `messages` (required: 1 or more, each `role` and `text`, alternating `user` and `assistant` and starting with `user`), `system`, `max_tokens` (required, 1 to 16,384; a ChatGPT plan takes no such limit, so Zest leaves it out there); the system and texts at most 1 MiB together (`too_large`) | `text` (with Zest's keys hidden), `stop` (`finished`, `output_limit`, `context_limit`, `refused` or `other`, the same for every provider), `input_tokens`, `output_tokens` |
 
 ## When a session starts
 
@@ -147,9 +241,9 @@ Zest loads every extension that is on, in this order, each step only after the o
 
 1. The entry's keys; the module file, opened without following a final link and without blocking, so a FIFO path can't hang the start; its SHA-256 against the pin.
 2. Zest's own reading of the module's bytes against the shape rules and limits below.
-3. Compiling, at most 10 seconds, one module at a time.
+3. Compiling, at most 10 seconds, one module at a time. Zest gives up on a module that takes longer and goes on with the next one; that compile goes on in the background until it ends, since it can't be stopped.
 4. `describe`, in the closed environment, with 512 MiB of memory, 10 seconds and an answer of at most 4 MiB.
-5. The answer's checks: revisions, resources, kinds, tools and doors; every `zest` import belongs to a declared door; every declared door is granted; the module's starting memory fits its `memory_mib`; the grants' folders and variables.
+5. The answer's checks: revisions, resources, kinds, tools and doors; every `zest` import belongs to a declared door; every declared door is granted; the module's starting memory fits its `memory_mib`; the folders and variables of the declared doors.
 
 A wrong entry or module refuses the start with exit code 2, naming the extension and the problem, before anything is sent. The message ends with how to go on without it: `zest extension off <name>`, or `--clean` for one start (`zest acp` has no `--clean`, so there it names only the first). When the entry is in the file `--config` names, it also says to add that `--config` to the `zest extension` command. A module whose bytes changed says so with both hashes and its modification time:
 
@@ -167,7 +261,7 @@ Zest compiles each module once per process and starts a fresh instance for every
 
 ### `output_filter`
 
-A filter runs right after the call of a tool its entry names, before anything else reads the result: before the `after_tool` hooks, the journal and the model. It covers the main conversation, the builder and the explore helpers, never a `/review` reviewer, which gets raw output. It runs only for a call that ran and produced a result; a `read` of an image passes unchanged. It never covers `edit`, `web_search`, `web_fetch`, `notes`, `shell_watch`, the toolbox's `list`, `search` and `open`, or extension tools; an entry that names one is refused at load.
+A filter runs right after the call of a tool its entry names, before anything else reads the result: before the `after_tool` hooks, the journal and the model. It covers the main conversation, the builder and the explore helpers, never `/review`'s reviewer and adjudicators, which get raw output. It runs only for a call that ran and produced a result; a `read` of an image passes unchanged. It never covers `edit`, `web_search`, `web_fetch`, `notes`, `shell_watch`, the toolbox's `list`, `search` and `open`, or extension tools; an entry that names one is refused at load.
 
 It reads the tool's own text before Zest's sanitizer, with every configured API key replaced and invalid UTF-8 replaced as Go's `strings.ToValidUTF8` does, and nothing else changed: for `bash` and command tools every byte the command printed, as `stdout` and `stderr` streams; for `read` the lines it selected, without line numbers or footer, or a folder's entries; for `shell_output` and `shell_stop` the shell's new output; for `search` each match's path, line and text, or the files a name search found; for `skill` the file's text; for an MCP tool its text, and each content block apart; for `explore` the helper's answer. A stream longer than the filter's share of its `max_input_bytes` (shared evenly between the request's streams, 4 MiB at most) comes as its head and tail with the number of bytes left out; for it, Zest captures up to that much of each command stream, more than the tool's own cap.
 
@@ -189,7 +283,7 @@ You see `⚑ filtered by go-test-failures: 1,310,720 → 24 bytes · original: <
 
 ### `command_check` and `edit_check`
 
-A check sees a call after `Prepare` and the `before_tool` hooks, before the approval decision: `command_check` the `bash` and command tool calls its entry names, with the command `line`, the `args` of a command tool, `background`, `root` and `autopilot`; `edit_check` every edit, with its `path`, `location` (`inside`, `outside`, `protected`), `create`, `old_text` and `new_text`, and for an edit inside the project its `diff` and the whole file `after` it, as streams. Checks apply in every conversation, `/review` reviewers and the builder included; checks of one kind run in config order.
+A check sees a call after `Prepare` and the `before_tool` hooks, before the approval decision: `command_check` the `bash` and command tool calls its entry names, with the command `line`, the `args` of a command tool, `background`, `root` and `autopilot`; `edit_check` every edit, with its `path`, `location` (`inside`, `outside`, `protected`), `create`, `old_text` and `new_text`, and for an edit inside the project its `diff` and the whole file `after` it, as streams. Checks apply in every conversation, `/review`'s reviewer and adjudicators and the builder included; checks of one kind run in config order.
 
 It answers `pass`; `warn` with a one-line `message`, shown as `⚑ go-guard warns: <message>`, never as Zest's own line: as a line inside the call's approval prompt when the call asks, or on the call's line when it doesn't, and the call goes on to its usual approval; or `block` with a one-line `reason`: the call doesn't run, the decision's source is `extension`, and the model gets `Not run (denied): the extension go-guard blocked this call, so it never ran. Its reason: <reason>`. The first block stops the checks after it. A check can never approve a call, skip a prompt or change what runs.
 
@@ -197,9 +291,23 @@ A check that fails in any way blocks the call: `Not run (denied): the check go-g
 
 ### `tool`
 
-Each tool the module declares is offered to the model as `x_<entry>__<tool>`, with the declared description and input schema, in the main conversation and the builder, and in read-only mode; never to explore helpers or `/review` reviewers. In builder mode, a tool whose extension holds `exec`, `files.write`, `http` or a `net` door goes to the builder only. A command tool may not take a name starting with `x_`. The model's input must be one JSON object of at most 1 MiB, with no repeated member and valid UTF-8; it reaches the extension as sent, with every configured API key replaced. The answer's `text`, at most 64 KiB, reaches the model sanitized and with every key replaced, as an error result when `is_error` is true. A tool that fails after it started, for whatever reason, may already have acted through a door. So when its extension holds `exec`, `files.write`, `http` or a `net` door that is open in the conversation, the call is recorded with an unknown outcome, and the same call asks again even under autopilot, also after the session is resumed.
+Each tool the module declares is offered to the model as `x_<entry>__<tool>`, with the declared description and input schema, in the main conversation and the builder, and in read-only mode; never to explore helpers or `/review`'s reviewer and adjudicators. In builder mode, a tool whose extension holds `exec`, `files.write`, `http` or a `net` door goes to the builder only. A command tool may not take a name starting with `x_`. The model's input must be one JSON object of at most 1 MiB, with no repeated member and valid UTF-8; it reaches the extension as sent, with every configured API key replaced. The answer's `text`, at most 64 KiB, reaches the model sanitized and with every key replaced, as an error result when `is_error` is true. A tool that fails after it started, for whatever reason, may already have acted through a door. So when its extension holds `exec`, `files.write`, `http` or a `net` door that is open in the conversation, the call is recorded with an unknown outcome, and the same call asks again even under autopilot, also after the session is resumed.
 
-A tool of an extension that holds none of the asking doors (`exec`, `files.write`, `http`, `net.connect`, `net.listen`, `env`) open in the conversation, and no `files` grant reaching outside the project, runs without asking, also without a terminal, and counts in the `ran without asking` line as `an extension with no asking door`; the decision's source is `extension-tool`. A tool whose extension holds an asking door asks like a command, *Call this extension tool?* showing the tool, its input and the doors, and autopilot runs it; `a` at that prompt always allows the tool: Zest saves `{ tool = "x_<entry>__<tool>", sha256 = "…" }` in `permissions.allow_extension_tools` ([config](config.md)), and the tool then runs without asking, with the decision's source `allowlist`, while the extension's module keeps that SHA-256; after a new build the prompt says the extension changed and `a` saves the new SHA-256; under autopilot the call runs, and a line says once in a session that the extension changed. One whose extension holds a `files` grant reaching outside the project asks before every call, `y` or `n` only, as `read` does outside the project, also when the tool is in `permissions.allow_extension_tools`. Under `--isolate` only `{project}` folders are mounted, so a `files` grant outside the project counts for neither. With nobody to answer, such as `--print` without a terminal and autopilot off, the call isn't run. In read-only mode a tool's `exec`, `files.write`, `http` and `net` doors are closed. Whatever the call's own answer, an open of a secret-looking file (`.env`, `*.pem`, anything under `.ssh` and the rest of [read](read.md)'s list) by a tool asks first, *Read this file?* naming the extension and the path, `y` or `n` only, in every mode; a `n`, or nobody to answer, fails that open with "permission denied" and a refused record, and the same path fails again without asking for the rest of the request. Filters and checks open such files without asking. A tool that fails in any way shows `⚑ the tool jq of the extension json-tools failed: …` and fails its call: `the tool jq of the extension json-tools failed (exit_code: …), so it has no result`.
+**When a tool asks:**
+
+| The tool's extension holds | A call of it |
+|---|---|
+| None of the asking doors (`exec`, `files.write`, `http`, `net.connect`, `net.listen`, `env`) open in the conversation, and no `files` grant reaching outside the project | Runs without asking, also without a terminal, and counts in the `ran without asking` line as `an extension with no asking door`; the decision's source is `extension-tool` |
+| An asking door | Asks like a command, *Call this extension tool?* showing the tool, its input and the doors; autopilot runs it |
+| A `files` grant reaching outside the project | Asks before every call, `y` or `n` only, as `read` does outside the project, also when the tool is in `permissions.allow_extension_tools` |
+
+Under `--isolate` only `{project}` folders are mounted, so a `files` grant outside the project counts for neither. In read-only mode a tool's `exec`, `files.write`, `http` and `net` doors are closed. With nobody to answer, such as `--print` without a terminal and autopilot off, the call isn't run.
+
+**Always allow.** `a` at the prompt saves `{ tool = "x_<entry>__<tool>", sha256 = "…" }` in `permissions.allow_extension_tools` ([config](config.md)). The tool then runs without asking, with the decision's source `allowlist`, while the extension's module keeps that SHA-256. After a new build the prompt says the extension changed and `a` saves the new SHA-256; under autopilot the call runs, and a line says once in a session that the extension changed.
+
+**A secret-looking file.** Whatever the call's own answer, an open of one (`.env`, `*.pem`, anything under `.ssh` and the rest of [read](read.md#names-that-look-secret)'s list) by a tool asks first, *Read this file?* naming the extension and the path, `y` or `n` only, in every mode. A `n`, or nobody to answer, fails that open with "permission denied" and a refused record, and the same path fails again without asking for the rest of the request. Filters and checks open such files without asking.
+
+A tool that fails in any way shows `⚑ the tool jq of the extension json-tools failed: …` and fails its call: `the tool jq of the extension json-tools failed (exit_code: …), so it has no result`.
 
 A resumed session sends the tools its journal holds; a call to the tool of an entry that is off, removed or unavailable since, or that the current build no longer declares, is refused as an unknown tool and the extension doesn't run.
 
@@ -209,7 +317,9 @@ A task in which an extension holding `files.write` or `exec` runs, as a tool, a 
 
 The reasons a run fails are `exit_code`, `trap`, `timed_out`, `out_of_memory`, `output_too_large`, `bad_output`, `too_long`, `error`, `not_started`, `cancelled` and `original_not_saved`. Text an extension chose (a message, a reason, its first line of stderr) is cut to its first line and 200 characters, with API keys replaced, and sanitized on screen and for the model. Every run is recorded as an `extension_run` record in the [journal](journal.md) and in [`--output jsonl`](jsonl.md), before the call's `hook_run` records.
 
-Every door use is an `extension_io` record there too: the entry, the request's kind and call, the door, and for `exec` the argv, `cwd`, exit code, duration and the approval's source (`extension-exec`, `allowlist`, `user`, `hook`, `deny-rule` and so on), for `http` the method, the URL without its query string or user name and password, the status, the bytes sent and received and the address reached, and for the `files` doors one record per run with the files it read, created, changed (setting a file's times counts as a change), renamed and deleted (at most 1,000 paths, then a count); a refused use has its `error` and `message`, and a refused file change its `path`. Records never hold the value of a variable an `env` grant names, when it is 8 bytes or longer: it shows as `[env:GITHUB_TOKEN]`. Every string an extension chose is cut to 1 KiB, marked with `…` and its full length, and a record stays within 8 KiB: an `argv` that would pass it ends with `… (<n> more arguments)`, and file paths that would pass it are counted in `more`. The session shows a line for each use, such as `⚑ go-tools ran: go test ./... (exit 1, 4.1 s)` `⚑ go-tools → POST api.github.com (201)` or `⚑ go-tools changed 3 files`, at most 20 per request, then `⚑ go-tools: 312 more operations in this request (see the journal)`; refusals of the same door and target come at the request's end as one line with a count, such as `⚑ go-tools was refused http GET evil.example (the host evil.example isn't granted) ×57`; a refused file shows its path relative to the project when it is inside it, and a target too long for the line's 200 characters loses its start, not the reason, keeping at least its last 60 characters.
+Every door use is an `extension_io` record there too, with the fields the [journal page](journal.md#door-uses) lists. Records never hold the value of a variable an `env` grant names, when it is 8 bytes or longer: it shows as `[env:GITHUB_TOKEN]`. Setting a file's times counts as a change. A cut string ends in `…` and its full length.
+
+The session shows a line for each use, such as `⚑ go-tools ran: go test ./... (exit 1, 4.1 s)`, `⚑ go-tools → POST api.github.com (201)` or `⚑ go-tools changed 3 files`, at most 20 per request, then `⚑ go-tools: 312 more operations in this request (see the journal)`. Refusals of the same door and target come at the request's end as one line with a count, such as `⚑ go-tools was refused http GET evil.example (the host evil.example isn't granted) ×57`. A refused file shows its path relative to the project when it is inside it, and a target too long for the line's 200 characters loses its start, not the reason, keeping at least its last 60 characters.
 
 ## Writing an extension
 
@@ -290,3 +400,62 @@ The answer is `{"abi":1,"<request>":{…}}` or `{"abi":1,"error":{"message":"…
 - **C**: wasi-sdk with `--target=wasm32-wasip1`, `__attribute__((export_name("zest_abi_1")))` and `__attribute__((import_module("zest")))`.
 
 A guest that does TLS itself needs the `clock` door for certificate times, and should hold `random`.
+
+### An example
+
+A complete extension in Go, a `command_check` that blocks `terraform apply`. In an empty folder, save this as `main.go`:
+
+```go
+package main
+
+import (
+    "bufio"
+    "encoding/json"
+    "fmt"
+    "os"
+    "strings"
+)
+
+const describe = `{"abi":1,"describe":{"built_revision":0,"min_revision":0,` +
+    `"resources":{"memory_mib":64,"timeout_seconds":10,"max_input_bytes":1048576},` +
+    `"kinds":{"command_check":{}},"doors":[]}}`
+
+type request struct {
+    Request      string `json:"request"`
+    CommandCheck struct {
+        Line string `json:"line"`
+    } `json:"command_check"`
+}
+
+//go:wasmexport zest_abi_1
+func marker() {}
+
+func main() {
+    var r request
+    line, err := bufio.NewReader(os.Stdin).ReadBytes('\n')
+    if err == nil {
+        err = json.Unmarshal(line, &r)
+    }
+    switch {
+    case err != nil:
+        fmt.Fprintln(os.Stderr, "reading the request:", err)
+        os.Exit(1)
+    case r.Request == "describe":
+        fmt.Println(describe)
+    case strings.Contains(r.CommandCheck.Line, "terraform apply"):
+        fmt.Println(`{"abi":1,"command_check":{"action":"block","reason":"apply is for a human"}}`)
+    default:
+        fmt.Println(`{"abi":1,"command_check":{"action":"pass"}}`)
+    }
+}
+```
+
+Build it and add it to Zest:
+
+```sh
+go mod init no-apply
+GOOS=wasip1 GOARCH=wasm go build -o no-apply.wasm .
+zest extension add ./no-apply.wasm --command-check bash
+```
+
+It asks for no door, so `add` asks nothing. From the next session on, a `bash` call whose command holds `terraform apply` doesn't run, and the model reads `Not run (denied): the extension no-apply blocked this call, so it never ran. Its reason: apply is for a human`. A command that hides the words, such as a script, gets past it.

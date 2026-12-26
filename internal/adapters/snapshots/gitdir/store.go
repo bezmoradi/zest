@@ -364,21 +364,11 @@ func (r *Repo) stopOnTimeout(ctx, limited context.Context, g *git, err error) er
 }
 
 func (r *Repo) checkSize(ctx context.Context, g *git) error {
-	var total int64
-	return r.eachSize(ctx, g, func(_ string, size int64) error {
-		if total += size; total > sizeLimit {
-			r.off = &domain.TooBigError{Limit: sizeLimit}
-			return r.off
-		}
-		return nil
-	})
-}
-
-func (r *Repo) eachSize(ctx context.Context, g *git, visit func(name string, size int64) error) error {
 	out, err := g.run(ctx, nil, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	if err != nil {
 		return err
 	}
+	var total int64
 	for name := range bytes.SplitSeq(bytes.TrimSuffix(out, []byte{0}), []byte{0}) {
 		if err := context.Cause(ctx); err != nil {
 			return fmt.Errorf("measuring the project's files: %w", err)
@@ -393,8 +383,9 @@ func (r *Repo) eachSize(ctx context.Context, g *git, visit func(name string, siz
 		if err != nil {
 			return fmt.Errorf("measuring the project's files: %w", err)
 		}
-		if err := visit(string(name), info.Size()); err != nil {
-			return err
+		if total += info.Size(); total > sizeLimit {
+			r.off = &domain.TooBigError{Limit: sizeLimit}
+			return r.off
 		}
 	}
 	return nil

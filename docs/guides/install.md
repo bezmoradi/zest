@@ -9,12 +9,12 @@ The script:
 - runs on Linux and macOS, amd64 and arm64, and stops with one line on anything else. On Windows, run it inside WSL 2: there is no native Windows build;
 - needs `curl`, `tar`, and `sha256sum` or `shasum`, and stops with one line when one is missing;
 - downloads the release's archive for your platform (the arm64 one on a Mac with Apple silicon, also from a terminal that runs under Rosetta), checks it against the SHA-256 written into the script and against the archive's own `SHA256SUMS`, and checks that its `zest version` prints the release's version;
-- installs `zest` into `~/.local/bin` without sudo, and prints the `export PATH=...` line to add to your shell's profile if that folder isn't on your `PATH`, as on a new Mac;
+- installs `zest` into `~/.local/bin` without sudo;
 - changes nothing in the install folder when a download or check fails.
 
 Zest runs the model's commands with `bash`. The script prints a note when `bash` isn't on your `PATH`; install it before you use Zest.
 
-If the script printed an `export PATH=...` line, add that line to the end of your shell's profile: `~/.zshrc` for zsh, the default on macOS, or `~/.bashrc` for bash, the default on most Linux systems. Then open a new terminal, or run the line in this one, and check that Zest runs:
+When `~/.local/bin` isn't on your `PATH`, as on a new Mac, the script prints an `export PATH=...` line. Add that line to the end of your shell's profile: `~/.zshrc` for zsh, the default on macOS, or `~/.bashrc` for bash, the default on most Linux systems. Then open a new terminal, or run the line in this one, and check that Zest runs:
 
 ```sh
 zest version
@@ -60,19 +60,19 @@ Use the newest tag that `git tag` lists. `make build` writes `./zest`; copy it t
 
 ## Store the API key
 
-Zest needs an API key for its provider: Anthropic's by default, or OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)). The first time you run `zest` with no key, its welcome screen asks for the provider, Anthropic or OpenAI, then for its key, which it hides behind `********` and a count of its characters, and stores it in the key file, then lets you pick the default model; `/settings` in a session changes the rest. To store only the key, use Zest's key file:
+Zest needs an API key for its provider: Anthropic's by default, OpenAI's with `provider.name = "openai"` ([OpenAI](../reference/openai.md)), Google's with `provider.name = "gemini"` ([Google Gemini](../reference/gemini.md)), or that of [OpenRouter](../reference/openrouter.md), [Vercel AI Gateway](../reference/vercel.md) or [Grok (xAI)](../reference/grok.md). [Ollama](../reference/ollama.md) needs none. The first time you run `zest` with no key, its [welcome screen](../reference/commands.md#the-welcome-screen) asks for the provider, its key and the default model. With OpenAI and OpenRouter you can sign in with your browser instead: to [your ChatGPT plan](../reference/openai.md#your-chatgpt-plan), or for [a key that OpenRouter makes](../reference/openrouter.md#sign-in-with-your-browser). `/settings` in a session changes these later. To store only the key:
 
 ```sh
 zest key set
 ```
 
-`zest key set` reads the key from the terminal without echo, never from an argument or standard input, so it stays out of your shell history. It writes the provider's key file in Zest's config folder with mode 0600: `api-key` for Anthropic, `openai-api-key` for OpenAI. Or set the provider's variable instead:
+`zest key set` reads the key from the terminal without echo, never from an argument or standard input, so it stays out of your shell history. It writes the provider's key file in Zest's config folder with mode 0600: `api-key` for Anthropic, `openai-api-key` for OpenAI, `gemini-api-key` for Google Gemini, `openrouter-api-key` for OpenRouter, `vercel-api-key` for Vercel AI Gateway, `grok-api-key` for Grok. Or set the provider's variable instead:
 
 ```sh
 export ANTHROPIC_API_KEY=<your-key>
 ```
 
-For OpenAI the variable is `OPENAI_API_KEY`.
+For OpenAI the variable is `OPENAI_API_KEY`, for Google Gemini `GEMINI_API_KEY`, for OpenRouter `OPENROUTER_API_KEY`, for Vercel AI Gateway `AI_GATEWAY_API_KEY` and for Grok `XAI_API_KEY`.
 
 When both exist, Zest uses the key file. Check which one it uses; it never prints the key:
 
@@ -91,12 +91,13 @@ cd ~/projects/my-app
 zest
 ```
 
-With no API key yet, Zest first opens the [welcome screen](../reference/commands.md#the-welcome-screen): pick the provider, paste its key, pick the default model, and the session opens. At the top of the session, Zest shows these notices, each only when it applies:
+With no API key yet, Zest first opens the welcome screen, then the session. At the top of the session, Zest shows these notices, each only when it applies:
 
-- once per state folder, a notice on what Zest can do with your permissions (see [The security model](../security.md)); `zest --print` writes it on stderr instead;
-- once per state folder, when the key comes from `ANTHROPIC_API_KEY` rather than the key file, that it uses the variable, and that `zest key set` stores the key in the key file;
-- when `ANTHROPIC_BASE_URL` or `base_url` in the config file sends requests to an endpoint other than the provider's own, that endpoint, on every start;
-- once per state folder, an offer of three commands for the allowlist, `ls`, `pwd` and `git status --porcelain`, which `/allowlist-defaults` shows and asks before adding.
+- once per state folder, a notice that Zest isn't a sandbox (see [The security model](../security.md)); `zest --print` writes it on stderr instead;
+- once per state folder, when the key comes from the provider's variable, such as `ANTHROPIC_API_KEY`, rather than the key file, that it uses the variable, and that `zest key set` stores the key in the key file;
+- once per state folder, with [your ChatGPT plan](../reference/openai.md#your-chatgpt-plan), that Zest uses the plan, and where to see its usage;
+- when `base_url` in the config file or a variable such as `ANTHROPIC_BASE_URL` or `OLLAMA_HOST` sends requests to an endpoint other than the provider's own, that endpoint, on every start;
+- when a spending limit is set with Ollama or your ChatGPT plan, that it can't stop a run, since they report no cost, on every start.
 
 When a newer release exists, the [release check](#update)'s line follows as soon as GitHub answers. [Getting started](getting-started.md) goes on from here.
 
@@ -125,9 +126,11 @@ It is also off whenever `CI` or `GITHUB_ACTIONS` is set to a non-empty value. [T
 
 ## Uninstall
 
-Do two things first, while `zest` is still there:
+Do these first, while `zest` is still there:
 
-- With `key_source = "keychain"`, the key is in the system keychain, not in Zest's folders: `zest key rm` deletes the entry, named `zest`, of the current provider. If you stored a key for both providers, set `provider.name` to the other one and run it again.
+- With `key_source = "keychain"`, the key is in the system keychain, not in Zest's folders: `zest key rm` deletes the entry, named `zest`, of the current provider. If you stored keys for several providers, set `provider.name` to each of them in turn and run it again.
+- With a [ChatGPT sign-in](../reference/openai.md#your-chatgpt-plan), run `zest key logout` with `provider.name = "openai"`: it ends the sign-in at OpenAI too, which deleting Zest's folders doesn't.
+- A key that a [browser sign-in to OpenRouter](../reference/openrouter.md#sign-in-with-your-browser) made stays valid until you delete it on [OpenRouter's keys page](https://openrouter.ai/keys).
 - A [background command](../reference/background-shells.md) of a session that crashed can still run. Start `zest` in the project's folder: it names such commands and asks whether to stop them; press `y`.
 
 Then print Zest's folders and delete the binary from the folder you installed it in, `~/.local/bin` unless you set `ZEST_INSTALL_DIR`:
@@ -148,7 +151,5 @@ On Linux, without `XDG_CONFIG_HOME`, `XDG_STATE_HOME` or `ZEST_HOME` set:
 ```sh
 rm -r ~/.config/zest ~/.local/state/zest
 ```
-
-A Zest that crashed can leave background commands running. Before you uninstall, start `zest` once more in the folder where it crashed: it lists them and offers to stop them.
 
 Remove the `export PATH=...` line from your shell's profile if you added one only for Zest. Skills in `~/.agents/skills/` and your `~/.agents/AGENTS.md` belong to every agent that reads them, so Zest's uninstall leaves them.

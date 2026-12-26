@@ -1,0 +1,3418 @@
+scenarios:
+  - id: gm-01-tools-and-cost
+    name: "with provider.name \"gemini\", Zest streams from Google's Interactions API with gemini-helium, store false, no thinking summaries, the system prompt in system_instruction and the key only in x-goog-api-key, runs the call it gets, sends every step back whole, in order and with fields it doesn't know, answers with a function_result of the same call_id, and prices cached input and thoughts with Google's rates"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm01-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm01-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["search", "gm-${run.id}-01"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "gm-${run.id}-01/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "alpha\nbeta\ngamma\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"thought","future_field":{"b":1,"a":2}},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"signature":"SIG_THOUGHT_gm01","type":"thought_signature"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: step.start
+                data: {"index":1,"step":{"id":"call_gm01","type":"function_call","name":"read","arguments":{},"future_call":"kept","signature":"SIG_CALL_gm01"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":1,"delta":{"arguments":"{\"path\":\"src/main.txt\"}","type":"arguments_delta"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":1,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"requires_action","usage":{"total_tokens":2160,"total_input_tokens":2000,"total_cached_tokens":1200,"total_output_tokens":100,"total_tool_use_tokens":0,"total_thought_tokens":60},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Read it with Gemini for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":2320,"total_input_tokens":2300,"total_cached_tokens":0,"total_output_tokens":20,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm-${run.id}-01/proj", "Read the main file for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm01-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[-1].reason": "finished"
+            "$.stdout_json.records[0].provider": "gemini"
+            "$.stdout_json.records[0].model": "gemini-helium"
+            "$.stdout_json.records[?@.type=='action_requested'].action.kind": "read"
+            "$.stdout_json.records[?@.type=='action_result'].status": "completed"
+            "$.stdout_json.records[-2].text": "Read it with Gemini for ${run.id}."
+          any:
+            "$.stdout_json.records": {"type": "usage", "input_tokens": 800, "cache_read_tokens": 1200, "output_tokens": 160, "cost_usd": 0.00249}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect:
+          equal:
+            "$.count": 2
+            "$.unmatched": 0
+            "$.entries[0].path": "/v1/interactions"
+            "$.entries[0].headers.x-goog-api-key": ["proctor-dummy-key-not-a-secret"]
+            "$.entries[0].headers.api-revision": ["2026-05-20"]
+            "$.entries[0].body.model": "gemini-helium"
+            "$.entries[0].body.stream": true
+            "$.entries[0].body.store": false
+            "$.entries[0].body.generation_config.thinking_summaries": "none"
+            "$.entries[0].body.input[0]": {"type": "user_input", "content": [{"type": "text", "text": "Read the main file for ${run.id}"}]}
+            "$.entries[0].body.tools[0].type": "function"
+            "$.entries[0].body.tools[0].name": "bash"
+            "$.entries[0].body.tools[2].name": "read"
+            "$.entries[0].body.tools[2].parameters.required": ["path"]
+            "$.entries[1].body.input[1]": {"type": "thought", "signature": "SIG_THOUGHT_gm01", "future_field": {"b": 1, "a": 2}}
+            "$.entries[1].body.input[2]": {"type": "function_call", "id": "call_gm01", "name": "read", "arguments": {"path": "src/main.txt"}, "signature": "SIG_CALL_gm01", "future_call": "kept"}
+            "$.entries[1].body.input[3]": {"type": "function_result", "call_id": "call_gm01", "name": "read", "result": [{"type": "text", "text": "     1\talpha\n     2\tbeta\n     3\tgamma\n\n[lines 1-3 of 3: the whole file]"}]}
+          contains:
+            "$.entries[0].body.system_instruction": "You are running inside Zest"
+          length:
+            "$.entries[0].body.input": 1
+            "$.entries[1].body.input": 4
+          absent:
+            - "$.entries[0].headers.authorization"
+            - "$.entries[0].headers.x-api-key"
+            - "$.entries[0].body.previous_interaction_id"
+            - "$.entries[0].body.generation_config.tool_choice"
+          excludes:
+            "$.entries[0].body": "proctor-dummy-key-not-a-secret"
+
+  - id: gm-02-compaction-by-summary
+    name: "with Gemini, a reply whose context passes context.compact_at_tokens makes Zest ask for a summary with the same tools and tool_choice none, and the request after it starts from that summary; a summary of invisible characters is none and stops with an error"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm02-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[context]\ncompact_at_tokens = 50000\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm02-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[context]\ncompact_at_tokens = 50000\n"}}
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["search", "gm-${run.id}-02"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "gm-${run.id}-02/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "alpha\nbeta\ngamma\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"thought"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"signature":"SIG_gm02","type":"thought_signature"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: step.start
+                data: {"index":1,"step":{"id":"call_gm02","type":"function_call","name":"read","arguments":{}},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":1,"delta":{"arguments":"{\"path\":\"src/main.txt\"}","type":"arguments_delta"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":1,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"requires_action","usage":{"total_tokens":60020,"total_input_tokens":60000,"total_cached_tokens":0,"total_output_tokens":20,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Summary gm02 for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":60130,"total_input_tokens":60100,"total_cached_tokens":0,"total_output_tokens":30,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Done after the summary for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm-${run.id}-02/proj", "Fill the context for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm02-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "finished", "$.stdout_json.records[-2].text": "Done after the summary for ${run.id}."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect:
+          equal:
+            "$.count": 3
+            "$.unmatched": 0
+            "$.entries[1].body.generation_config.tool_choice": "none"
+            "$.entries[1].body.tools[0].name": "bash"
+            "$.entries[1].body.input[-1].type": "user_input"
+            "$.entries[2].body.input[0]": {"type": "user_input", "content": [{"type": "text", "text": "Summary of the conversation so far, written when it was compacted:\n\nSummary gm02 for ${run.id}."}]}
+          contains:
+            "$.entries[1].body.input[-1].content[0].text": ["Write a summary of the conversation so far, so the work can continue from the summary alone.", "Answer with the summary only, as text; call no tools."]
+          absent:
+            - "$.entries[0].body.generation_config.tool_choice"
+          excludes:
+            "$.entries[2].body.input": "SIG_gm02"
+
+  - id: gm-03-parallel-calls-and-images
+    name: "with Gemini, several calls of one answer run and go back as steps in the order they came, each result names its own call, an image a tool read sits inside its own function_result, and a failed call says is_error"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm03-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm03-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["files", "gm-${run.id}-03"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "gm-${run.id}-03/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "alpha\nbeta\ngamma\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"thought"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"signature":"SIG_gm03","type":"thought_signature"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: step.start
+                data: {"index":1,"step":{"id":"call_gm03_a","type":"function_call","name":"read","arguments":{},"signature":"SIG_A"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":1,"delta":{"arguments":"{\"path\":\"dot.png\"}","type":"arguments_delta"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":1,"event_type":"step.stop"}
+
+                event: step.start
+                data: {"index":2,"step":{"id":"call_gm03_b","type":"function_call","name":"read","arguments":{}},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":2,"delta":{"arguments":"{\"path\":\"src/main.txt\"}","type":"arguments_delta"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":2,"event_type":"step.stop"}
+
+                event: step.start
+                data: {"index":3,"step":{"id":"call_gm03_c","type":"function_call","name":"read","arguments":{}},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":3,"delta":{"arguments":"{\"path\":\"missing.txt\"}","type":"arguments_delta"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":3,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"requires_action","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Three results for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm-${run.id}-03/proj", "Read three files for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm03-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "finished"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect:
+          equal:
+            "$.count": 2
+            "$.unmatched": 0
+            "$.entries[1].body.input[1].type": "thought"
+            "$.entries[1].body.input[2].id": "call_gm03_a"
+            "$.entries[1].body.input[2].signature": "SIG_A"
+            "$.entries[1].body.input[3].id": "call_gm03_b"
+            "$.entries[1].body.input[4].id": "call_gm03_c"
+            "$.entries[1].body.input[5].call_id": "call_gm03_a"
+            "$.entries[1].body.input[5].result[0].type": "text"
+            "$.entries[1].body.input[5].result[1].type": "image"
+            "$.entries[1].body.input[5].result[1].mime_type": "image/png"
+            "$.entries[1].body.input[6].call_id": "call_gm03_b"
+            "$.entries[1].body.input[6].result[0].text": "     1\talpha\n     2\tbeta\n     3\tgamma\n\n[lines 1-3 of 3: the whole file]"
+            "$.entries[1].body.input[7].call_id": "call_gm03_c"
+            "$.entries[1].body.input[7].is_error": true
+          matches:
+            "$.entries[1].body.input[5].result[1].data": "iVBOR[A-Za-z0-9+/=]+"
+          length:
+            "$.entries[1].body.input": 8
+          absent:
+            - "$.entries[1].body.input[3].signature"
+            - "$.entries[1].body.input[6].is_error"
+
+  - id: gm-04-requests-keep-their-prefix
+    name: "with Gemini, every request of a session, its --continue included, starts with exactly the input of the request before it, step for step, so Google's cache can reuse it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm04-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm04-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["search", "gm-${run.id}-04"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "gm-${run.id}-04/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "alpha\nbeta\ngamma\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"thought","z":1,"a":2},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"signature":"SIG_gm04","type":"thought_signature"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: step.start
+                data: {"index":1,"step":{"id":"call_gm04","type":"function_call","name":"read","arguments":{}},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":1,"delta":{"arguments":"{\"path\":\"src/main.txt\"}","type":"arguments_delta"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":1,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"requires_action","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"thought"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"signature":"SIG_gm04_2","type":"thought_signature"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: step.start
+                data: {"index":1,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":1,"delta":{"text":"First done for ","type":"text"},"event_type":"step.delta"}
+
+                event: step.delta
+                data: {"index":1,"delta":{"text":"${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":1,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Second done for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: first
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm-${run.id}-04/proj", "Read for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "finished"}}
+      - id: second
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm-${run.id}-04/proj", "--continue", "Go on for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm04-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "finished"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect:
+          equal:
+            "$.count": 3
+            "$.unmatched": 0
+            "$.entries[2].body.input[4].type": "thought"
+            "$.entries[2].body.input[5]": {"type": "model_output", "content": [{"type": "text", "text": "First done for ${run.id}."}]}
+          length:
+            "$.entries[0].body.input": 1
+            "$.entries[1].body.input": 4
+            "$.entries[2].body.input": 7
+        save: {"a": "$.entries[1].body_sha256['$.input[*]'][0]", "b": "$.entries[1].body_sha256['$.input[*]'][1]", "c": "$.entries[1].body_sha256['$.input[*]'][2]", "d": "$.entries[1].body_sha256['$.input[*]'][3]", "system": "$.entries[0].body.system_instruction"}
+      - id: same-steps
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect:
+          equal:
+            "$.entries[0].body_sha256['$.input[*]'][0]": "${a}"
+            "$.entries[2].body_sha256['$.input[*]'][0]": "${a}"
+            "$.entries[2].body_sha256['$.input[*]'][1]": "${b}"
+            "$.entries[2].body_sha256['$.input[*]'][2]": "${c}"
+            "$.entries[2].body_sha256['$.input[*]'][3]": "${d}"
+
+  - id: gm-05-explore
+    name: "with Gemini, the explore helper runs on the same provider with only read and search as functions, and the main conversation gets its answer"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm05-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm05-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["search", "gm-${run.id}-05"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "gm-${run.id}-05/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "alpha\nbeta\ngamma\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"id":"call_gm05","type":"function_call","name":"explore","arguments":{}},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"arguments":"{\"question\":\"Where is gamma for ${run.id}?\"}","type":"arguments_delta"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"requires_action","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"gamma is on line 3 for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"The helper found it for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm-${run.id}-05/proj", "Ask a helper for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm05-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "finished", "$.stdout_json.records[-2].text": "The helper found it for ${run.id}."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect:
+          equal:
+            "$.count": 3
+            "$.unmatched": 0
+            "$.entries[1].body.model": "gemini-helium"
+            "$.entries[1].body.tools[0].name": "read"
+            "$.entries[1].body.tools[1].name": "search"
+            "$.entries[2].body.input[2].call_id": "call_gm05"
+          length:
+            "$.entries[1].body.tools": 2
+          contains:
+            "$.entries[2].body.input[2].result[0].text": "gamma is on line 3 for ${run.id}."
+
+  - id: gm-06-own-key-file
+    name: "with Gemini, zest key status, --print and zest key rm use GEMINI_API_KEY and the gemini-api-key file, and never the Anthropic key file beside it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm06-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm06-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: anthropic-key
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm06-${run.id}/api-key", "proctor-anthropic-file-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: anthropic-key-private
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/gm06-${run.id}/api-key", "0600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Answered with the Gemini key for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: status
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "key", "status"], "env": {"ZEST_HOME": "${state}/gm06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "The API key comes from $GEMINI_API_KEY.\n"}}
+      - id: run
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "Use the Gemini key for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Answered with the Gemini key for ${run.id}.\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].headers.x-goog-api-key": ["proctor-dummy-key-not-a-secret"]}}
+      - id: never-the-anthropic-key
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions_other_key"}}
+        expect: {"equal": {"$.count": 0}}
+      - id: remove
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "key", "rm"], "env": {"ZEST_HOME": "${state}/gm06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Nothing to remove", "gm06-${run.id}/gemini-api-key"]}}
+      - id: anthropic-key-kept
+        do: files.read
+        with: {"root": "state", "path": "gm06-${run.id}/api-key"}
+        expect: {"equal": {"$.text": "proctor-anthropic-file-key-not-a-secret"}}
+
+  - id: gm-07-commands-see-no-key
+    name: "with Gemini, an approved command sees neither GEMINI_API_KEY nor another provider's own key variable"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm07-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.anthropic]\napi_key_env = \"OTHER_PROVIDER_KEY\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm07-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.anthropic]\napi_key_env = \"OTHER_PROVIDER_KEY\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"id":"call_gm07","type":"function_call","name":"bash","arguments":{}},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"arguments":"{\"command\":\"env > gm07-${run.id}.out && echo dumped-${run.id}\"}","type":"arguments_delta"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"requires_action","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Dumped for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "--autopilot", "Dump the environment for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm07-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Dumped for ${run.id}.\n"}}
+      - id: child-env
+        do: files.read
+        with: {"root": "project", "path": "gm07-${run.id}.out"}
+        expect:
+          equal:
+            "$.exists": true
+          contains:
+            "$.text": "AGENT=zest"
+          excludes:
+            "$.text": ["OTHER_PROVIDER_KEY", "proctor-other-key-not-a-secret", "GEMINI_API_KEY", "proctor-dummy-key-not-a-secret"]
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[1].body.input[2].result[0].text": "dumped-${run.id}"}}
+
+  - id: gm-09-effort-by-model
+    name: "with Gemini, an effort level the model lacks is refused before any request with a message naming the levels it has, wherever the level or the model is set, and nothing is written"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config-start
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm09-${run.id}-start/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nid = \"gemini-4-carbon\"\n\n[provider.gemini]\neffort = \"xhigh\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-check
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm09-${run.id}-check/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nid = \"gemini-4-carbon\"\n\n[provider.gemini]\neffort = \"xhigh\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-flag
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm09-${run.id}-flag/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nid = \"gemini-4-carbon\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-model-flag
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm09-${run.id}-model-flag/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.gemini]\neffort = \"xhigh\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-set-effort
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm09-${run.id}-set-effort/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nid = \"gemini-4-neon\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-set-model
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm09-${run.id}-set-model/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.gemini]\neffort = \"xhigh\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-unknown-level
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm09-${run.id}-unknown-level/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-switch
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm09-${run.id}-switch/config.toml", "schema_version = 1\n\n[provider]\nname = \"anthropic\"\n\n[model]\nid = \"gemini-4-carbon\"\n\n[provider.gemini]\neffort = \"xhigh\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark
+        do: anthropic.received
+        with: {"text_contains": "${run.id}"}
+        expect: {"present": ["$.last_seq"]}
+        save: {"mark": "$.last_seq"}
+      - id: start
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "Never sent for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm09-${run.id}-start"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": "gemini-4-carbon has no effort level xhigh; it takes low, medium or high"}}
+      - id: start-unchanged
+        do: files.read
+        with: {"root": "state", "path": "gm09-${run.id}-start/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nid = \"gemini-4-carbon\"\n\n[provider.gemini]\neffort = \"xhigh\"\n"}}
+      - id: check
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "config", "check"], "env": {"ZEST_HOME": "${state}/gm09-${run.id}-check"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": "gemini-4-carbon has no effort level xhigh; it takes low, medium or high"}}
+      - id: check-unchanged
+        do: files.read
+        with: {"root": "state", "path": "gm09-${run.id}-check/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nid = \"gemini-4-carbon\"\n\n[provider.gemini]\neffort = \"xhigh\"\n"}}
+      - id: flag
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "--effort", "xhigh", "Never sent for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm09-${run.id}-flag"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": "gemini-4-carbon has no effort level xhigh; it takes low, medium or high"}}
+      - id: flag-unchanged
+        do: files.read
+        with: {"root": "state", "path": "gm09-${run.id}-flag/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nid = \"gemini-4-carbon\"\n"}}
+      - id: model-flag
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "--model", "gemini-4-carbon", "Never sent for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm09-${run.id}-model-flag"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": "gemini-4-carbon has no effort level xhigh; it takes low, medium or high"}}
+      - id: model-flag-unchanged
+        do: files.read
+        with: {"root": "state", "path": "gm09-${run.id}-model-flag/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.gemini]\neffort = \"xhigh\"\n"}}
+      - id: set-effort
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "config", "set", "provider.gemini.effort", "minimal"], "env": {"ZEST_HOME": "${state}/gm09-${run.id}-set-effort"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": "gemini-4-neon has no effort level minimal; it takes low, medium, high or xhigh"}}
+      - id: set-effort-unchanged
+        do: files.read
+        with: {"root": "state", "path": "gm09-${run.id}-set-effort/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nid = \"gemini-4-neon\"\n"}}
+      - id: set-model
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "config", "set", "model.id", "gemini-3.5-flash-lite"], "env": {"ZEST_HOME": "${state}/gm09-${run.id}-set-model"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": "gemini-3.5-flash-lite has no effort level xhigh; it takes minimal, low, medium or high"}}
+      - id: set-model-unchanged
+        do: files.read
+        with: {"root": "state", "path": "gm09-${run.id}-set-model/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.gemini]\neffort = \"xhigh\"\n"}}
+      - id: unknown-level
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "--effort", "max", "Never sent for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm09-${run.id}-unknown-level"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": "--effort must be one of minimal, low, medium, high, xhigh"}}
+      - id: unknown-level-unchanged
+        do: files.read
+        with: {"root": "state", "path": "gm09-${run.id}-unknown-level/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: switch
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "config", "set", "provider.name", "gemini"], "env": {"ZEST_HOME": "${state}/gm09-${run.id}-switch"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": "gemini-4-carbon has no effort level xhigh; it takes low, medium or high, so change provider.gemini.effort first"}}
+      - id: switch-unchanged
+        do: files.read
+        with: {"root": "state", "path": "gm09-${run.id}-switch/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"anthropic\"\n\n[model]\nid = \"gemini-4-carbon\"\n\n[provider.gemini]\neffort = \"xhigh\"\n"}}
+      - id: nothing-sent
+        do: anthropic.received
+        with: {"after": "${mark}"}
+        expect: {"equal": {"$.count": 0, "$.unmatched": 0}}
+
+  - id: gm-10-effort-sent
+    name: "with Gemini, --effort reaches the request as generation_config.thinking_level, and without a level Zest sends none, so the model's own default applies"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm10-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm10-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Thought hard for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Thought as usual for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: with-level
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "--effort", "minimal", "Think for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm10-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: without
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "Think again for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm10-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 2, "$.entries[0].body.generation_config.thinking_level": "minimal"}, "absent": ["$.entries[1].body.generation_config.thinking_level"]}
+
+  - id: gm-11-longest-answer
+    name: "with Gemini, a model.max_output_tokens above 65536 is refused with a message naming the limit: at the start, by config set, and when provider.name changes to gemini"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config-start
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm11-${run.id}-start/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nmax_output_tokens = 65537\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-set
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm11-${run.id}-set/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-switch
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm11-${run.id}-switch/config.toml", "schema_version = 1\n\n[provider]\nname = \"anthropic\"\n\n[model]\nmax_output_tokens = 65537\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mark
+        do: anthropic.received
+        with: {"text_contains": "${run.id}"}
+        expect: {"present": ["$.last_seq"]}
+        save: {"mark": "$.last_seq"}
+      - id: start
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "Never sent for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm11-${run.id}-start"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": "model.max_output_tokens is 65537, but Google Gemini writes at most 65536 tokens in one answer"}}
+      - id: start-unchanged
+        do: files.read
+        with: {"root": "state", "path": "gm11-${run.id}-start/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nmax_output_tokens = 65537\n"}}
+      - id: set
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "config", "set", "model.max_output_tokens", "65537"], "env": {"ZEST_HOME": "${state}/gm11-${run.id}-set"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": "model.max_output_tokens is 65537, but Google Gemini writes at most 65536 tokens in one answer"}}
+      - id: set-unchanged
+        do: files.read
+        with: {"root": "state", "path": "gm11-${run.id}-set/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: switch
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "config", "set", "provider.name", "gemini"], "env": {"ZEST_HOME": "${state}/gm11-${run.id}-switch"}}
+        expect:
+          equal:
+            "$.exit_code": 2
+            "$.stdout_text": ""
+          contains:
+            "$.stderr_text": "model.max_output_tokens is 65537, but Google Gemini writes at most 65536 tokens in one answer, so lower model.max_output_tokens first"
+      - id: switch-unchanged
+        do: files.read
+        with: {"root": "state", "path": "gm11-${run.id}-switch/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"anthropic\"\n\n[model]\nmax_output_tokens = 65537\n"}}
+      - id: nothing-sent
+        do: anthropic.received
+        with: {"after": "${mark}"}
+        expect: {"equal": {"$.count": 0, "$.unmatched": 0}}
+
+  - id: gm-12-waiting-out-a-rate-limit
+    name: "with Gemini, a 429 that names its wait in RetryInfo, as Google's older error format does, is waited out, and --print says why and how long"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm12-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm12-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/gm12-${run.id}/notes.txt", "Notes.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "gm12-${run.id}/notes.txt"}
+        expect: {"equal": {"$.text": "Notes.\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - {"status": 429, "json": {"error": {"code": 429, "message": "Slow down gm12.", "status": "RESOURCE_EXHAUSTED", "details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "2s"}]}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Answered gm12 ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm12-${run.id}", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/gm12-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "finished"}, "contains": {"$.stderr_text": "zest: rate limited, trying again in 2s\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: gm-13-wait-too-long
+    name: "with Gemini, a 429 that asks to wait longer than 60 seconds ends the run at once and says how long it asked for"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm13-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm13-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - {"status": 429, "json": {"error": {"code": 429, "message": "Slow down gm12.", "status": "RESOURCE_EXHAUSTED", "details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "61s"}]}}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/gm13-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "asks to wait 1m1s before trying again"}, "at_most": {"$.duration_ms": 20000}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: gm-14-retry-rules
+    name: "with Gemini, a 503 and a 409 are sent again, and an error answer that isn't JSON is reported by its status with an excerpt of its body"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm14-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm14-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - {"status": 503, "json": {"error": {"code": "service_unavailable", "message": "Busy gm14."}}}
+            - {"status": 409, "json": {"error": {"code": "aborted", "message": "Conflict gm14."}}}
+            - {"status": 400, "headers": {"Content-Type": "text/html"}, "text": "<html><body>proxy page for ${run.id}</body></html>"}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/gm14-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["400", "proxy page for ${run.id}"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 3, "$.entries[0].status": 503, "$.entries[1].status": 409, "$.entries[2].status": 400}}
+
+  - id: gm-15-silence
+    name: "with Gemini, a stream that sends nothing for 90 seconds is dropped as a broken connection, and --print sends the request once more"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm15-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm15-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - {"openai": {"text": "unused", "stream": {"pause": "95s"}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Answered after the silence for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/gm15-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_text": "Answered after the silence for ${run.id}.\n"
+          contains:
+            "$.stderr_text": "no data from the API for 1m30s"
+          at_least:
+            "$.duration_ms": 90000
+          at_most:
+            "$.duration_ms": 150000
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 2}}
+
+  - id: gm-16-broken-stream-cost
+    name: "with Gemini, a stream that breaks after some text is sent again and reports an estimated usage record for what the broken one cost"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm16-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm16-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/gm16-${run.id}/notes.txt", "Notes.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "gm16-${run.id}/notes.txt"}
+        expect: {"equal": {"$.text": "Notes.\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Some words that break off for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Whole answer for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm16-${run.id}", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/gm16-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[-1].reason": "finished"
+            "$.stdout_json.records[-2].text": "Whole answer for ${run.id}."
+          any:
+            "$.stdout_json.records": {"type": "usage", "estimated": true}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: gm-17-dropped-before-text
+    name: "with Gemini, a connection that drops before any text is sent again"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm17-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm17-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - {"openai": {"text": "unused", "stream": {"stop_after": 0, "drop": true}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Answered after the drop for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/gm17-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Answered after the drop for ${run.id}.\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 2}}
+
+  - id: gm-18-done-without-completed
+    name: "with Gemini, a stream that ends with [DONE] but no interaction.completed is reported as malformed, never taken for a finished answer"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm18-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm18-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Half for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Half for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/gm18-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1}, "contains": {"$.stderr_text": "the stream ended with [DONE] before its interaction.completed event"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"at_least": {"$.count": 1}}
+
+  - id: gm-19-empty-answer-sent-again
+    name: "with Gemini, an answer that holds only a thought is sent again with a line that says so, the third one counts, and the usage includes what the empty ones cost"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm19-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm19-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/gm19-${run.id}/notes.txt", "Notes.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "gm19-${run.id}/notes.txt"}
+        expect: {"equal": {"$.text": "Notes.\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"thought"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"signature":"SIG_EMPTY","type":"thought_signature"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":1100,"total_input_tokens":1000,"total_cached_tokens":0,"total_output_tokens":0,"total_tool_use_tokens":0,"total_thought_tokens":100},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"thought"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"signature":"SIG_EMPTY","type":"thought_signature"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":1100,"total_input_tokens":1000,"total_cached_tokens":0,"total_output_tokens":0,"total_tool_use_tokens":0,"total_thought_tokens":100},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Third time for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":1100,"total_input_tokens":1000,"total_cached_tokens":0,"total_output_tokens":100,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm19-${run.id}", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/gm19-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[-1].reason": "finished"
+            "$.stdout_json.records[-2].text": "Third time for ${run.id}."
+          contains:
+            "$.stderr_text": "trying again in 2s"
+          any:
+            "$.stdout_json.records": {"type": "usage", "input_tokens": 1000, "output_tokens": 100, "cost_usd": 0.00675}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+
+  - id: gm-20-empty-answers-end-in-an-error
+    name: "with Gemini, a third empty answer ends the run with an error, never with a finished answer, and no fourth request, also with a higher max_retries"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm20-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.gemini]\nmax_retries = 5\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm20-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.gemini]\nmax_retries = 5\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"thought"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"signature":"SIG_EMPTY","type":"thought_signature"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":1100,"total_input_tokens":1000,"total_cached_tokens":0,"total_output_tokens":0,"total_tool_use_tokens":0,"total_thought_tokens":100},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"​ \n","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"thought"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"signature":"SIG_EMPTY","type":"thought_signature"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":1100,"total_input_tokens":1000,"total_cached_tokens":0,"total_output_tokens":0,"total_tool_use_tokens":0,"total_thought_tokens":100},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/gm20-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "the model answered with no text and no tool call, 3 times in a row"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+
+  - id: gm-21-malformed-call-sent-again
+    name: "with Gemini, a call whose arguments can't be read, or that Google itself calls malformed, isn't run but sent again"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm21-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm21-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"id":"call_gm21","type":"function_call","name":"bash","arguments":{}},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"arguments":"{\"command\":\"touch gm21-${run.id}.txt","type":"arguments_delta"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"requires_action","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: error
+                data: {"error":{"message":"Malformed function call: bash(gm21)","code":"malformed_function_call"},"event_type":"error"}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Read at last for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "--autopilot", "Call for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm21-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Read at last for ${run.id}.\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+
+  - id: gm-22-malformed-calls-end-in-an-error
+    name: "with Gemini, a third malformed call ends the run with an error that gives Google's reason"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm22-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm22-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"id":"call_gm21","type":"function_call","name":"bash","arguments":{}},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"arguments":"{\"command\":\"touch gm21-${run.id}.txt","type":"arguments_delta"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"requires_action","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"id":"call_gm21","type":"function_call","name":"bash","arguments":{}},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"arguments":"{\"command\":\"touch gm21-${run.id}.txt","type":"arguments_delta"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"requires_action","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: error
+                data: {"error":{"message":"Malformed function call gm22","code":"malformed_function_call"},"event_type":"error"}
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "--autopilot", "Call for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm22-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["the model's tool call can't be read", "Malformed function call gm22", "3 times in a row"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 3}}
+
+  - id: gm-23-refused-key
+    name: "with Gemini, a wrong key as Google answers it (a 400 in the older list format), as the documentation says (401) and inside a stream is reported as a refused key, once, without the API's own text"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm23-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm23-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - {"status": 400, "json": [{"error": {"code": 400, "message": "SAID_BY_GOOGLE API key not valid. Please pass a valid API key.", "status": "INVALID_ARGUMENT", "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "API_KEY_INVALID", "domain": "googleapis.com"}]}}]}
+            - {"status": 401, "json": {"error": {"code": "authentication", "message": "SAID_BY_GOOGLE bad key"}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: error
+                data: {"error":{"message":"SAID_BY_GOOGLE bad key","code":"authentication"},"event_type":"error"}
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: list-format
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "Use a refused key (list-format) for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm23-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "the API refused the API key"}, "excludes": {"$.stderr_text": "SAID_BY_GOOGLE"}}
+      - id: documented
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "Use a refused key (documented) for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm23-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "the API refused the API key"}, "excludes": {"$.stderr_text": "SAID_BY_GOOGLE"}}
+      - id: in-a-stream
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "Use a refused key (in-a-stream) for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm23-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "the API refused the API key"}, "excludes": {"$.stderr_text": "SAID_BY_GOOGLE"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 3, "$.unmatched": 0}}
+
+  - id: gm-24-refusals
+    name: "with Gemini, an answer Google blocks for safety says that the model refused and gives the reason, and isn't sent again"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm24-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm24-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/gm24-${run.id}/notes.txt", "Notes.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "gm24-${run.id}/notes.txt"}
+        expect: {"equal": {"$.text": "Notes.\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: error
+                data: {"error":{"message":"Blocked for gm24 ${run.id}.","code":"safety"},"event_type":"error"}
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm24-${run.id}", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/gm24-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 5
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[-1].reason": "refused"
+            "$.stdout_json.records[-1].message": "the model refused to continue; no tool ran: Blocked for gm24 ${run.id}."
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: gm-25-output-limit
+    name: "with Gemini, an answer with the status incomplete was cut at the output limit: it is dropped and the model is asked to go on in smaller pieces, as with the other providers"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm25-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm25-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/gm25-${run.id}/notes.txt", "Notes.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "gm25-${run.id}/notes.txt"}
+        expect: {"equal": {"$.text": "Notes.\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Cut off for ${run.id}","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"incomplete","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Finished for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm25-${run.id}", "Ask ${run.id}"], "env": {"ZEST_HOME": "${state}/gm25-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[-1].reason": "finished"
+            "$.stdout_json.records[-2].text": "Finished for ${run.id}."
+          any:
+            "$.stdout_json.records": {"type": "output_limit_continue", "try": 1}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0, "$.entries[1].body.input[1].type": "user_input"}, "length": {"$.entries[1].body.input": 2}, "excludes": {"$.entries[1].body": "Cut off for"}}
+
+  - id: gm-26-refused-signature
+    name: "with Gemini, when Google refuses the thought signatures of the conversation, Zest sends it again without the thoughts and with Google's documented stand-in on each call"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm26-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm26-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["search", "gm-${run.id}-26"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "gm-${run.id}-26/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "alpha\nbeta\ngamma\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"thought"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"signature":"SIG_gm26","type":"thought_signature"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: step.start
+                data: {"index":1,"step":{"id":"call_gm26","type":"function_call","name":"read","arguments":{},"signature":"SIG_CALL_gm26"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":1,"delta":{"arguments":"{\"path\":\"src/main.txt\"}","type":"arguments_delta"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":1,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"requires_action","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - {"status": 400, "json": {"error": {"code": "invalid_request", "message": "Function call is missing a thought_signature in functionCall parts."}}}
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Went on for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm-${run.id}-26/proj", "Read for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm26-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "finished", "$.stdout_json.records[-2].text": "Went on for ${run.id}."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect:
+          equal:
+            "$.count": 3
+            "$.entries[1].body.input[1].type": "thought"
+            "$.entries[2].body.input[1]": {"type": "function_call", "id": "call_gm26", "name": "read", "arguments": {"path": "src/main.txt"}, "signature": "c2tpcF90aG91Z2h0X3NpZ25hdHVyZV92YWxpZGF0b3I="}
+          excludes:
+            "$.entries[2].body": "SIG_"
+
+  - id: gm-27-too-long
+    name: "with Gemini, a conversation Google calls too long ends the run as context_limit with Google's message and the way out, isn't sent again and counts no estimated usage"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm27-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm27-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: fixture
+        do: zest.run
+        with: {"command": "read-fixture", "args": ["search", "gm-${run.id}-27"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: fixture-there
+        do: files.read
+        with: {"root": "project", "path": "gm-${run.id}-27/proj/src/main.txt"}
+        expect: {"equal": {"$.type": "file", "$.text": "alpha\nbeta\ngamma\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"thought"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"signature":"SIG_gm27","type":"thought_signature"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: step.start
+                data: {"index":1,"step":{"id":"call_gm27","type":"function_call","name":"read","arguments":{}},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":1,"delta":{"arguments":"{\"path\":\"src/main.txt\"}","type":"arguments_delta"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":1,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"requires_action","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+            - {"status": 400, "json": {"error": {"code": "invalid_request", "message": "The input token count (1250000) exceeds the maximum number of tokens allowed (1048576)."}}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm-${run.id}-27/proj", "Read for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm27-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 5
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[-1].reason": "context_limit"
+          contains:
+            "$.stdout_json.records[-1].message": ["The input token count (1250000) exceeds the maximum number of tokens allowed (1048576).", "/compact"]
+          none:
+            "$.stdout_json.records": {"type": "usage", "estimated": true}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: gm-29-images-in-prompts
+    name: "with Gemini, a prompt's images go before its text, and a GIF, which Google doesn't take, is sent as a PNG"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm29-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm29-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: images
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["files", "project/img-gm29-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: images-there
+        do: files.read
+        with: {"root": "project", "path": "img-gm29-${run.id}/dot.gif"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Two images for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "--image", "img-gm29-${run.id}/dot.png", "--image", "img-gm29-${run.id}/dot.gif", "Describe for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm29-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stderr_text": ["attached image dot.png (image/png", "attached image dot.gif (image/gif, 35 B)"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect:
+          equal:
+            "$.count": 1
+            "$.entries[0].body.input[0].content[0].type": "image"
+            "$.entries[0].body.input[0].content[0].mime_type": "image/png"
+            "$.entries[0].body.input[0].content[1].mime_type": "image/png"
+            "$.entries[0].body.input[0].content[2]": {"type": "text", "text": "Describe for ${run.id}"}
+          matches:
+            "$.entries[0].body.input[0].content[1].data": "iVBOR[A-Za-z0-9+/=]+"
+
+  - id: gm-30-editor-options
+    name: "in an editor with Gemini, the model list and the effort list are Gemini's, the effort list follows the model, and a level the model lacks is refused, whether the level or the model is chosen"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm30-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm30-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Answered in the editor for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/gm30-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/gm30-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "effort", "type": "id", "value": "xhigh"}}},
+              {"wait": {"id": 3}, "as": "xhigh"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "model", "type": "id", "value": "gemini-4-carbon"}}},
+              {"wait": {"id": 4}, "as": "refused"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "effort", "type": "id", "value": "high"}}},
+              {"wait": {"id": 5}, "as": "high"},
+              {"send": {"jsonrpc": "2.0", "id": 6, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "model", "type": "id", "value": "gemini-4-carbon"}}},
+              {"wait": {"id": 6}, "as": "carbon"},
+              {"send": {"jsonrpc": "2.0", "id": 7, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "effort", "type": "id", "value": "xhigh"}}},
+              {"wait": {"id": 7}, "as": "refused2"},
+              {"send": {"jsonrpc": "2.0", "id": 8, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Ask ${run.id}"}]}}},
+              {"wait": {"id": 8}, "as": "prompted"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-written
+        do: files.read
+        with: {"root": "state", "path": "gm30-${run.id}/script.json"}
+        expect: {"contains": {"$.text": "proctor-${run.id}"}}
+      - id: talk
+        do: gemini.run
+        with: {"command": "home", "args": ["zest-acp-client", "${state}/gm30-${run.id}/script.json", "acp"], "env": {"ZEST_HOME": "${state}/gm30-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.exit_code": 0
+            "$.stdout_json.got.new.result.configOptions[0].currentValue": "gemini-helium"
+            "$.stdout_json.got.xhigh.result.configOptions[1].currentValue": "xhigh"
+            "$.stdout_json.got.carbon.result.configOptions[0].currentValue": "gemini-4-carbon"
+          contains:
+            "$.stdout_json.got.refused.error.message": "gemini-4-carbon has no effort level xhigh; it takes low, medium or high"
+            "$.stdout_json.got.refused2.error.message": "gemini-4-carbon has no effort level xhigh; it takes low, medium or high"
+          any:
+            "$.stdout_json.got.new.result.configOptions[0].options": [{"value": "gemini-4-carbon", "description": "The most capable"}, {"value": "gemini-4-neon", "description": "Very capable"}, {"value": "gemini-helium", "description": "Capable and fast"}, {"value": "gemini-3.5-flash-lite", "description": "The cheapest, for small tasks"}]
+            "$.stdout_json.got.new.result.configOptions[1].options": [{"value": "minimal"}, {"value": "xhigh"}]
+          none:
+            "$.stdout_json.got.carbon.result.configOptions[1].options": [{"value": "minimal"}, {"value": "xhigh"}, {"value": "max"}]
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].body.model": "gemini-4-carbon", "$.entries[0].body.generation_config.thinking_level": "high"}}
+
+  - id: gm-31-cancel
+    name: "in an editor with Gemini, cancelling a prompt while the answer is on its way ends it as cancelled and sends nothing again"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm31-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm31-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - {"openai": {"text": "unused", "stream": {"pause": "30s"}}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/gm31-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/gm31-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Stop me for ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "prompted"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "running"}},
+              {"send": {"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": "{{sid}}"}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-written
+        do: files.read
+        with: {"root": "state", "path": "gm31-${run.id}/script.json"}
+        expect: {"contains": {"$.text": "proctor-${run.id}"}}
+      - id: talk
+        do: gemini.run
+        with: {"command": "home", "args": ["zest-acp-client", "${state}/gm31-${run.id}/script.json", "acp"], "env": {"ZEST_HOME": "${state}/gm31-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.got.idle.params.update.stopReason": "cancelled"}, "at_most": {"$.duration_ms": 20000}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"at_most": {"$.count": 1}}
+
+  - id: gm-32-config-check
+    name: "with Gemini, zest config check pages through Google's model list with the key until it finds model.id and warns only when it isn't listed"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config-a
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm32a-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nid = \"gemini-gm32-${run.id}\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: private-a
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/gm32a-${run.id}/config.toml", "0600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: written-a
+        do: files.read
+        with: {"root": "state", "path": "gm32a-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nid = \"gemini-gm32-${run.id}\"\n"}}
+      - id: config-b
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm32b-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nid = \"gemini-gone-${run.id}\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: private-b
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/gm32b-${run.id}/config.toml", "0600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: written-b
+        do: files.read
+        with: {"root": "state", "path": "gm32b-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nid = \"gemini-gone-${run.id}\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: gemini_models
+          answers:
+            - {"json": {"models": [{"name": "models/gemini-helium"}], "nextPageToken": "page-two"}}
+            - {"json": {"models": [{"name": "models/gemini-gm32-${run.id}"}]}}
+            - {"json": {"models": [{"name": "models/gemini-helium"}], "nextPageToken": "page-two"}}
+            - {"json": {"models": [{"name": "models/gemini-gm32-${run.id}"}]}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: listed
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "config", "check"], "env": {"ZEST_HOME": "${state}/gm32a-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "config.toml is valid"}, "excludes": {"$.stdout_text": "warning:"}}
+      - id: missing
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "config", "check"], "env": {"ZEST_HOME": "${state}/gm32b-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "warning: model.id \"gemini-gone-${run.id}\" isn't in the provider's model list"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "gemini_models"}}
+        expect:
+          equal:
+            "$.count": 4
+            "$.unmatched": 0
+            "$.entries[0].path": "/v1beta/models"
+            "$.entries[0].headers.x-goog-api-key": ["proctor-dummy-key-not-a-secret"]
+            "$.entries[0].body_bytes": 0
+            "$.entries[1].query.pageToken": ["page-two"]
+
+  - id: gm-33-no-web-search
+    name: "with Gemini, Zest offers no web tool and doesn't tell the model about web access, also with web.enabled = true"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm33-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[web]\nenabled = true\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm33-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[web]\nenabled = true\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"No web for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "Search the web for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm33-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect:
+          equal:
+            "$.count": 1
+          none:
+            "$.entries[0].body.tools": [{"type": "google_search"}, {"type": "url_context"}, {"name": "web_search"}]
+          excludes:
+            "$.entries[0].body.system_instruction": "web_search"
+
+  - id: gm-34-trace-hides-the-key
+    name: "with Gemini, --trace writes the request and its answer, and the key appears nowhere in it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm34-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm34-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Traced for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "jsonl", "args": [".", "--trace", "Trace proctor-dummy-key-not-a-secret for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm34-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.invalid": [], "$.stdout_json.records[-1].reason": "finished"}}
+        save: {"sid": "$.stdout_json.records[0].session_id"}
+      - id: request-traced
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/gm34-${run.id}/logs/trace-${sid}.jsonl", "system_instruction"]}
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "^[1-9][0-9]*\\n$"}}
+      - id: key-kept-out
+        do: zest.run
+        with: {"command": "trace-count", "args": ["${state}/gm34-${run.id}/logs/trace-${sid}.jsonl", "proctor-dummy-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "0\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 1}}
+
+  - id: gm-35-telemetry
+    name: "with Gemini, each span names the provider gcp.gemini, as OpenTelemetry's conventions do, with the tokens Google reported and its thoughts as reasoning tokens"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm35-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm35-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: key-file
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm35-${run.id}/gemini-api-key", "proctor-gemini-file-key-not-a-secret"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-private
+        do: zest.run
+        with: {"command": "fixture", "args": ["mode", "zest-home/gm35-${run.id}/gemini-api-key", "0600"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-kept
+        do: files.read
+        with: {"root": "state", "path": "gm35-${run.id}/gemini-api-key"}
+        expect: {"equal": {"$.text": "proctor-gemini-file-key-not-a-secret"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Gemini spans for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":365,"total_input_tokens":300,"total_cached_tokens":100,"total_output_tokens":40,"total_tool_use_tokens":0,"total_thought_tokens":25},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: telemetry.run
+        with: {"command": "otel-openai", "args": ["Check gm35-${run.id}"], "env": {"ZEST_HOME": "${state}/gm35-${run.id}", "OTEL_SERVICE_NAME": "zest-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": "Gemini spans for ${run.id}."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 1}}
+      - id: agent-span
+        do: otel.spans
+        with: {"service": "zest-${run.id}", "name": "invoke_agent zest"}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.count": 1, "$.spans[0].attributes['gen_ai.provider.name']": "gcp.gemini"}}
+        save: {"trace": "$.spans[0].trace_id"}
+      - id: chat-span
+        do: otel.spans
+        with: {"trace_id": "${trace}", "name": "chat gemini-helium"}
+        expect:
+          equal:
+            "$.count": 1
+            "$.spans[0].attributes['gen_ai.provider.name']": "gcp.gemini"
+            "$.spans[0].attributes['gen_ai.usage.output_tokens']": 65
+            "$.spans[0].attributes['gen_ai.usage.reasoning.output_tokens']": 25
+            "$.spans[0].attributes['gen_ai.usage.cache_read.input_tokens']": 100
+          absent:
+            - "$.spans[0].attributes['openai.api.type']"
+
+  - id: gm-36-welcome
+    name: "the welcome screen offers Google Gemini, takes its key, checks it with one model-list request, lists its models with Helium chosen, saves key and provider, and opens a session"
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: {"text_contains": "${run.id}"}
+        expect: {"present": ["$.last_seq"]}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-nokey", "g36-${run.id}", "100", "30", "gm36-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: providers
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g36-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["? Provider", "  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    Ollama\n    OpenAI\n"]}}
+      - id: down
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "g36-${run.id}", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: pick
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "g36-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-step
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g36-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  Paste your Google Gemini API key and press Enter; Ctrl+C quits without storing it.\n"]}}
+      - id: type-key
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "g36-${run.id}", "proctor-gemini-key-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: key-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "g36-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: models
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g36-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Gemini 3.5 Flash-Lite", "Gemini 4 Carbon", "Gemini 4 Neon", "Gemini Helium", "Capable and fast"]}}
+      - id: choose
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "g36-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: session
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g36-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Welcome from Gemini for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+      - id: prompt
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "g36-${run.id}", "Hello ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "g36-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g36-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["◆ Welcome from Gemini for ${run.id}."]}}
+      - id: key-file
+        do: files.read
+        with: {"root": "state", "path": "keys/gm36-${run.id}/gemini-api-key"}
+        expect: {"equal": {"$.type": "file"}, "contains": {"$.text": "proctor-gemini-key-${run.id}"}}
+      - id: config-saved
+        do: files.read
+        with: {"root": "state", "path": "keys/gm36-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": "name = \"gemini\""}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 1, "$.entries[0].body.model": "gemini-helium", "$.entries[0].headers.x-goog-api-key": ["proctor-gemini-key-${run.id}"]}}
+
+  - id: gm-37-effort-and-web-in-a-session
+    name: "in a session with Gemini, /effort offers only the model's levels, /model refuses a model that lacks the level in use, and /settings says that Zest has no web search with Gemini"
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: {"text_contains": "${run.id}"}
+        expect: {"present": ["$.last_seq"]}
+        save: {"mark": "$.last_seq"}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/gm37-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.gemini]\napi_key_env = \"ANTHROPIC_API_KEY\"\neffort = \"xhigh\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/gm37-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.gemini]\napi_key_env = \"ANTHROPIC_API_KEY\"\neffort = \"xhigh\"\n"}}
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/gm37-${run.id}/notes.txt", "Notes.\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-there
+        do: files.read
+        with: {"root": "project", "path": "gm37-${run.id}/notes.txt"}
+        expect: {"equal": {"$.text": "Notes.\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "g37-${run.id}", "180", "50", "gm37-${run.id}", "gm37-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g37-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: model
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "g37-${run.id}", "/model gemini-4-carbon"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: model-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "g37-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: model-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g37-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Model Gemini 4 Carbon", "  this session only"]}}
+      - id: model-choose
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "g37-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: model-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g37-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ couldn't switch the model: gemini-4-carbon has no effort level xhigh; it takes low, medium or high; change it with /effort first"]}}
+      - id: model-left
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "g37-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: effort
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "g37-${run.id}", "/effort max"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: effort-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "g37-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: effort-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g37-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✗ effort max isn't on the list; choose minimal, low, medium, high or xhigh\n"]}}
+      - id: lower
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "g37-${run.id}", "/effort high"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: lower-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "g37-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: lower-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g37-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Effort high", "  this session only"]}}
+      - id: lower-choose
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "g37-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: lowered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g37-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Gemini Helium (high)"]}}
+      - id: again
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "g37-${run.id}", "/model gemini-4-carbon"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: again-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "g37-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: again-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g37-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Model Gemini 4 Carbon", "  this session only"]}}
+      - id: again-choose
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "g37-${run.id}", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: model-changed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g37-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Gemini 4 Carbon (high)"]}}
+      - id: settings
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "g37-${run.id}", "/settings"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: settings-enter
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "g37-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: settings-open
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g37-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Settings · type to filter"]}}
+      - id: web
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["type", "g37-${run.id}", "web search"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: web-row
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g37-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Web search                not with Google Gemini"]}}
+      - id: nothing-sent
+        do: anthropic.received
+        with: {"after": "${mark}"}
+        expect: {"equal": {"$.count": 0, "$.unmatched": 0}}
+
+  - id: gm-38-reviewer-keeps-its-prefix
+    name: "with Gemini, /review runs, and the second request of its reviewer starts with exactly the first request's input and the same system instruction"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/gm38-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.gemini]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/gm38-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[provider.gemini]\napi_key_env = \"ANTHROPIC_API_KEY\"\n"}}
+      - id: remote
+        do: zest.run
+        with: {"command": "git-repo", "args": ["bare", "gm38r-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: init
+        do: zest.run
+        with: {"command": "git-repo", "args": ["init", "gm38-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: commit
+        do: zest.run
+        with: {"command": "git-repo", "args": ["commit", "gm38-${run.id}", "base"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: origin
+        do: zest.run
+        with: {"command": "git-repo", "args": ["origin", "gm38-${run.id}", "gm38r-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: edit
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/gm38-${run.id}/base.txt", "edited base gm38 ${run.id}\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: repo-there
+        do: files.read
+        with: {"root": "project", "path": "gm38-${run.id}/base.txt"}
+        expect: {"contains": {"$.text": "edited base gm38"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions_reviewer_adversarial
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"thought"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"signature":"SIG_gm38","type":"thought_signature"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: step.start
+                data: {"index":1,"step":{"id":"call_gm38","type":"function_call","name":"read","arguments":{}},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":1,"delta":{"arguments":"{\"path\":\"base.txt\"}","type":"arguments_delta"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":1,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"requires_action","usage":{"total_tokens":110,"total_input_tokens":100,"total_cached_tokens":0,"total_output_tokens":10,"total_tool_use_tokens":0,"total_thought_tokens":0},"object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "g38-${run.id}", "120", "50", "gm38-${run.id}", "gm38-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g38-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Describe a task"]}}
+      - id: type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "g38-${run.id}", "/review"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "g38-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: finished
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["g38-${run.id}"]}
+        eventually: { within: 60s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ review finished"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions_reviewer_adversarial"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "length": {"$.entries[0].body.input": 1, "$.entries[1].body.input": 4}}
+        save: {"system": "$.entries[0].body.system_instruction", "brief": "$.entries[0].body_sha256['$.input[*]'][0]"}
+      - id: same-start
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions_reviewer_adversarial"}}
+        expect: {"equal": {"$.entries[1].body.system_instruction": "${system}", "$.entries[1].body_sha256['$.input[*]'][0]": "${brief}"}}
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/gm38r-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-removed-2
+        do: zest.run
+        with: {"command": "fixture", "args": ["remove", "project/gm38-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+
+  - id: gm-40-new-effort-costs-the-cache
+    name: "with Gemini, a new effort level goes with every later request, and the person is told once that the prompt cache started over, since Google empties it when the level changes"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/gm40-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "gm40-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider]\nname = \"gemini\"\n" } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/gm40-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"First gm40.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_input_tokens":100,"total_output_tokens":10},"model":"gemini-helium"},"event_type":"interaction.completed"}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Second gm40.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_input_tokens":100,"total_output_tokens":10},"model":"gemini-helium"},"event_type":"interaction.completed"}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Third gm40.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_input_tokens":100,"total_output_tokens":10},"model":"gemini-helium"},"event_type":"interaction.completed"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/gm40-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "effort", "type": "id", "value": "high"}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 5}, "as": "r5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle5", "after": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 6, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Third question ${run.id}"}]}}},
+              {"wait": {"id": 6}, "as": "r6"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle6", "after": "idle5"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "gm40-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: gemini.run
+        with: { command: home, args: [zest-acp-client, "${state}/gm40-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/gm40-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          absent: [$.stdout_json.error]
+          count:
+            $.stdout_json.messages:
+              where:
+                params.update.sessionUpdate: notice
+                params.update.title: "this model or endpoint takes a new effort level only for the whole conversation, so the prompt cache started over and this request cost more"
+              is: 1
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: interactions } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.generation_config.thinking_level": high
+            "$.entries[2].body.generation_config.thinking_level": high
+          length: { "$.entries[1].body.input": 3, "$.entries[2].body.input": 5 }
+          absent: ["$.entries[0].body.generation_config.thinking_level"]
+
+  - id: gm-39-resume-other-provider
+    name: "--continue with Gemini refuses a session Anthropic wrote, with exit 2 naming its provider, and sends nothing"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Anthropic session for ${run.id}."}}
+        expect: {"equal": {"$.active": true}}
+        save: {"before": "$.last_seq"}
+      - id: anthropic-session
+        do: zest.run
+        with: {"command": "print-home", "args": ["Start with Anthropic for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm39-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm39-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm39-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: mark
+        do: anthropic.received
+        with: {"text_contains": "${run.id}"}
+        expect: {"present": ["$.last_seq"]}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "--continue", "Carry on for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm39-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": "uses the provider anthropic"}}
+      - id: nothing-sent
+        do: anthropic.received
+        with: {"after": "${mark}"}
+        expect: {"equal": {"$.count": 0, "$.unmatched": 0}}
+
+  - id: gm-40-image-in-an-estimate
+    name: "with Gemini, the estimated prompt of an answer without token counts has the tokens Google counts for an image, not one for every four bytes of its data"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm40-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "gm40-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n"}}
+      - id: images
+        do: zest.run
+        with: {"command": "img-fixture", "args": ["padded", "project/gm40-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: images-there
+        do: files.read
+        with: {"root": "project", "path": "gm40-${run.id}/padded.png"}
+        expect: {"equal": {"$.type": "file"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Seen for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","object":"interaction","model":"gemini-helium"},"event_type":"interaction.completed"}
+
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm40-${run.id}", "--image", "padded.png", "Describe for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm40-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[?@.type=='usage'].estimated": true
+          at_least:
+            "$.stdout_json.records[?@.type=='usage'].input_tokens": 1120
+          at_most:
+            "$.stdout_json.records[?@.type=='usage'].input_tokens": 30000
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 1}}
+
+tables:
+  - id: gm-08-base-url-refused
+    name: "a Gemini base URL over plain http to another machine, or with a user name and password, stops zest with exit 2 naming the setting before any request, and the password never appears"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm08-${run.id}-${row.key}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n${row.table}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm08-${run.id}-${row.key}/config.toml"}
+        expect: {"contains": {"$.text": "gemini"}}
+      - id: mark
+        do: anthropic.received
+        with: {"text_contains": "${run.id}"}
+        expect: {"present": ["$.last_seq"]}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "home", "args": ["zest", "--print", "Never sent with ${row.key} for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm08-${run.id}-${row.key}", "TESTED_BASE_URL": "${row.env}"}}
+        expect: {"equal": {"$.exit_code": 2, "$.stdout_text": ""}, "contains": {"$.stderr_text": ["${row.names}", "${row.problem}"]}, "excludes": {"$.stderr_text": "proctor-url-secret"}}
+      - id: nothing-sent
+        do: anthropic.received
+        with: {"after": "${mark}"}
+        expect: {"equal": {"$.count": 0, "$.unmatched": 0}}
+    columns: [case, key, env, names, problem, table]
+    rows:
+      - ["gm-08-file-http", "file-http", "", "config.toml: provider.gemini.base_url", "http is allowed only for", "\n[provider.gemini]\nbase_url = \"http://example.invalid\"\n"]
+      - ["gm-08-env-http", "env-http", "http://example.invalid", "zest: GOOGLE_GEMINI_BASE_URL", "http is allowed only for", ""]
+      - ["gm-08-file-password", "file-password", "", "config.toml: provider.gemini.base_url", "user name or password", "\n[provider.gemini]\nbase_url = \"https://user:proctor-url-secret@example.invalid\"\n"]
+      - ["gm-08-env-password", "env-password", "https://user:proctor-url-secret@example.invalid", "zest: GOOGLE_GEMINI_BASE_URL", "user name or password", ""]
+
+  - id: gm-28-prices
+    name: "with Gemini, each model's usage costs what Google lists for it, thoughts as output and cached input at its own price, and a model Zest doesn't know at the highest price, with a warning"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/gm28-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nid = \"${row.model}\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "gm28-${row.key}-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"gemini\"\n\n[model]\nid = \"${row.model}\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: interactions
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: interaction.created
+                data: {"interaction":{"object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+                event: step.start
+                data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+                event: step.delta
+                data: {"index":0,"delta":{"text":"Priced for ${run.id}.","type":"text"},"event_type":"step.delta"}
+
+                event: step.stop
+                data: {"index":0,"event_type":"step.stop"}
+
+                event: interaction.completed
+                data: {"interaction":{"status":"completed","usage":{"total_tokens":3200,"total_input_tokens":3000,"total_cached_tokens":1000,"total_output_tokens":100,"total_tool_use_tokens":0,"total_thought_tokens":100},"object":"interaction","model":"${row.model}"},"event_type":"interaction.completed"}
+
+                event: done
+                data: [DONE]
+
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: gemini.run
+        with: {"command": "jsonl", "args": ["gm28-${run.id}-${row.key}", "Price it for ${run.id}"], "env": {"ZEST_HOME": "${state}/gm28-${row.key}-${run.id}"}}
+        expect:
+          equal:
+            "$.exit_code": 0
+            "$.stdout_json.invalid": []
+            "$.stdout_json.records[-1].reason": "finished"
+          any:
+            "$.stdout_json.records": {"type": "usage", "input_tokens": 2000, "cache_read_tokens": 1000, "output_tokens": 200, "cost_usd": "${row.cost}"}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "interactions"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.model": "${row.model}"}}
+    columns: [case, key, model, cost]
+    rows:
+      - ["gm-28-carbon", "carbon", "gemini-4-carbon", 0.0122]
+      - ["gm-28-neon", "neon", "gemini-4-neon", 0.00915]
+      - ["gm-28-helium", "helium", "gemini-helium", 0.004575]
+      - ["gm-28-flash-lite", "flash-lite", "gemini-3.5-flash-lite", 0.00113]
+      - ["gm-28-unknown", "unknown", "gemini-9-unknown", 0.0122]

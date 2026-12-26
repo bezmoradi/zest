@@ -17,13 +17,13 @@ theme = "default"
 | `calm` | Softer, less saturated colors, each text color at least 4.5:1 against a black, white or near-black or near-white background (WCAG AA for text), and the rules at least 3:1. |
 | `high-contrast` | Brighter colors on a dark background and darker ones on a light background, each text color at least 7:1 (WCAG AAA) and the rules at least 3:1 against the same backgrounds. |
 
-Any other name is a file in Zest's config folder:
+Any other name is a file in Zest's [config folder](files.md):
 
 ```text
 <config folder>/themes/<name>.json
 ```
 
-The config folder is `$ZEST_HOME` when it is set, otherwise `$XDG_CONFIG_HOME/zest` when that is set, on Linux and macOS, else `~/.config/zest` on Linux and `~/.zest` on macOS. The `/theme` picker names the exact folder. A theme file named like a built-in theme, such as `calm.json`, is never read.
+The `/theme` picker names the exact folder.
 
 Zest never reads a theme from the project: a `themes/` or `.zest/themes/` folder in the project is ignored.
 
@@ -45,7 +45,7 @@ It doesn't fall back to the default, so a mistake in a theme is seen at once rat
 
 The picker selects the current theme and names the folder theme files go in; Up and Down move, Enter chooses and Esc closes it. A choice, or `/theme <name>`, saves the theme as `ui.theme` in `config.toml` for new sessions, as `/settings` does, or keeps it for this session only when you pick `this session only` in the question a changed theme asks ([Session-only or saved](commands.md#session-only-or-saved)). `/theme <name>` takes only a name the picker lists and refuses any other at once, naming the themes that can be used. A theme that can't be used leaves the current one in place and says why. A new theme colors everything Zest draws from then on; lines already on screen and in the terminal's scrollback keep the colors they were drawn with until the window's width changes, when Zest prints the conversation again in the current theme.
 
-When the themes folder can't be read, such as when `themes` is a file, the `/theme` picker, `/help` and `/theme` with more than one name say why each time, and the `/` list says it once while you type.
+When the themes folder can't be read, such as when `themes` is a file, the `/theme` picker and `/theme` with more than one name say why each time, and the `/` list says it once when it suggests Theme.
 
 ## The format
 
@@ -83,7 +83,7 @@ A theme is one JSON object with exactly these keys:
 | `user` | The `›` before your prompts, function, class and other names in code in the model's answers |
 | `assistant` | The `◆` before the model's replies |
 | `command` | Commands and edits waiting for approval or shown as they run (`▶`), allowlist entries, inline code and code blocks in the model's answers |
-| `muted` | Labels, hints, command output, the input's placeholder, `/ for commands` and `autopilot off`; in the model's answers, list markers, the `│` of block quotes, link addresses and comments in code |
+| `muted` | Labels, hints, command output, the input's placeholder and `autopilot off`; in the model's answers, list markers, the `│` of block quotes, link addresses and comments in code |
 | `success` | A command that exited 0, lines an edit adds, strings and added lines in code in the model's answers |
 | `warning` | Notices (`!`), stops, `autopilot on` and a context window 80% full or more in the status line, numbers in code in the model's answers |
 | `error` | Denials, errors and failed results (`✗`), removed lines in code in the model's answers |
@@ -97,7 +97,7 @@ Zest refuses a theme, naming the problem, when:
 - the file isn't valid JSON, a cut-off file such as `{"name":` included, is larger than 64 KiB, is a symbolic link, or isn't a regular file (a folder or a FIFO, for example);
 - the file's name isn't a theme name followed by `.json`, such as `Ocean.json` or `my theme.json`: the picker lists it with that problem, so it never just goes missing.
 
-A theme name is 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit. `default` always means the built-in theme; a `themes/default.json` file is ignored.
+A theme name is 1 to 64 lowercase letters, digits and hyphens, starting with a letter or digit. A built-in theme's name always means that theme: a file named like one, such as `default.json` or `calm.json`, is never read.
 
 ## The built-in default
 
@@ -123,9 +123,9 @@ Zest converts colors to what the terminal supports, such as its 256-color palett
 
 | When | Settings |
 |---|---|
-| applied now | the theme (`ui.theme`, or a changed theme file), `ui.notify` ([Desktop notifications](config.md#desktop-notifications)), `ui.settings_scope` ([Session-only or saved](commands.md#session-only-or-saved)), `ui.verbosity`, `ui.context_usage`, `ui.suggestions`, `ui.highlight_code`, `ui.paste_chip_lines`, `ui.paste_chip_chars` and `ui.resumed_messages` (which then shapes the next session you resume) |
-| from the next request | `permissions.allow`, `permissions.deny`, `permissions.allow_mcp_tools`, `permissions.allow_extension_tools`, `agent.max_turns`, `agent.max_tool_calls`, `agent.max_run_cost_usd`, `model.max_output_tokens` |
-| with `/new` | `model.id`, `provider.name` (with the new provider's own settings), `shell.executable`, `shell.timeout_seconds`, `shell.max_output_bytes`, `shell.watch_notice_seconds`, `shell.watch_repeat_seconds`, `read.max_lines`, `read.max_line_chars`, the [hooks](hooks.md) (`[[hooks]]`, listed as `hooks`) and the [command tools](command-tools.md) (`[[tools]]`, listed as `tools`) |
+| applied now | the theme (`ui.theme`, or a changed theme file), `ui.notify` ([Desktop notifications](config.md#desktop-notifications)), `ui.settings_scope` ([Session-only or saved](commands.md#session-only-or-saved)), `ui.verbosity`, `ui.context_usage`, `ui.suggestions`, `ui.highlight_code`, `ui.paste_chip_lines`, `ui.paste_chip_chars`, `ui.commands_key` and `ui.resumed_messages` (which then shapes the next session you resume) |
+| from the next request | `permissions.allow`, `permissions.deny`, `permissions.ask`, `permissions.allow_mcp_tools`, `permissions.allow_extension_tools`, `agent.max_turns`, `agent.max_tool_calls`, `agent.max_run_cost_usd`, `model.max_output_tokens` |
+| with `/new` | `model.id`, `provider.name` (with the new provider's own settings), a change between the ChatGPT plan and an API key (`provider.openai.key_source`, with the provider's other settings and `explore.model`), `shell.executable`, `shell.timeout_seconds`, `shell.max_output_bytes`, `shell.watch_notice_seconds`, `shell.watch_repeat_seconds`, `read.max_lines`, `read.max_line_chars`, the [hooks](hooks.md) (`[[hooks]]`, listed as `hooks`), the [command tools](command-tools.md) (`[[tools]]`, listed as `tools`) and the [extensions](extensions.md) (`[[extensions]]`, listed as `extensions`) |
 | when you switch to that provider | the settings under `[provider.<name>]` of a provider the session doesn't use |
 | when Zest starts again | every other setting, such as `context.compact_at_tokens`, `sessions.retention_days`, `mcp.servers`, `ui.prompt_history` and the running provider's settings, `max_retries` included |
 

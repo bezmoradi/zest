@@ -70,6 +70,7 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordExtensionIO:     true,
 	domain.RecordBuilderStarted:  true,
 	domain.RecordThinkingDropped: true,
+	domain.RecordEffort:          true,
 }
 
 var reviewOutcomes = map[string]bool{"finished": true, "stopped": true, "failed": true, "limit": true}
@@ -423,6 +424,8 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 			return nil, err
 		}
 		w.System, w.Tools = e.System, tools
+	case domain.RecordEffort:
+		w.Effort = e.Effort
 	case domain.RecordThinkingDropped:
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		result, err := encodeResult(e.Result)
@@ -645,7 +648,7 @@ func encodeUsage(u conversation.Usage) *wireUsage {
 	return &wireUsage{
 		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
 		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
-		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
+		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, CostUnknown: u.CostUnknown, Estimated: u.Estimated, Compactions: u.Compactions,
 		ContextTokens: u.ContextTokens,
 
 		CompactionInputTokens: u.CompactionInputTokens, CompactionOutputTokens: u.CompactionOutputTokens,
@@ -657,7 +660,7 @@ func decodeUsage(u wireUsage) conversation.Usage {
 	return conversation.Usage{
 		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens,
 		CacheWrite5mTokens: u.CacheWrite5mTokens, CacheWrite1hTokens: u.CacheWrite1hTokens,
-		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, Estimated: u.Estimated, Compactions: u.Compactions,
+		CostMicroUSD: u.CostMicroUSD, PriceAssumed: u.PriceAssumed, CostUnknown: u.CostUnknown, Estimated: u.Estimated, Compactions: u.Compactions,
 		ContextTokens: u.ContextTokens,
 
 		CompactionInputTokens: u.CompactionInputTokens, CompactionOutputTokens: u.CompactionOutputTokens,
@@ -672,7 +675,7 @@ func encodeAssistant(w *wireEntry, a domain.Assistant) error {
 		if !ok {
 			return fmt.Errorf("unknown block kind %d", b.Kind)
 		}
-		wb := wireBlock{Kind: kind, Text: b.Text, Provider: b.Provider.Provider}
+		wb := wireBlock{Kind: kind, Text: b.Text, Provider: b.Provider.Provider, Model: b.Provider.Model}
 		switch b.Kind {
 		case conversation.BlockToolCall:
 			wb.CallID, wb.Name = b.ToolCall.ID, b.ToolCall.Name
@@ -734,7 +737,7 @@ func encodeResult(r domain.Result) (*wireResult, error) {
 		w.ExitCode = &code
 	}
 	if rep := r.Report; rep != nil {
-		w.Report = &wireReport{Outcome: rep.Outcome, Received: rep.Received, SentBack: rep.SentBack, Tasks: []wireReportedTask{},
+		w.Report = &wireReport{Outcome: rep.Outcome, Received: rep.Received, SentBack: rep.SentBack, Unchanged: rep.Unchanged, EditedOutside: rep.EditedOutside, Tasks: []wireReportedTask{},
 			Missing: nonNil(rep.Missing), Unknown: nonNil(rep.Unknown), Repeated: nonNil(rep.Repeated), NoEvidence: nonNil(rep.NoEvidence),
 			Decisions: nonNil(rep.Decisions), Found: nonNil(rep.Found), OutsideChanges: nonNil(rep.OutsideChanges)}
 		for _, t := range rep.Tasks {
@@ -758,7 +761,7 @@ func decodeReport(w *wireReport) (*domain.BuildReport, error) {
 	if w.Outcome != "complete" && w.Outcome != "incomplete" {
 		return nil, fmt.Errorf("a build report with the unknown outcome %q", w.Outcome)
 	}
-	r := &domain.BuildReport{Outcome: w.Outcome, Received: w.Received, SentBack: w.SentBack, Missing: w.Missing, Unknown: w.Unknown, Repeated: w.Repeated,
+	r := &domain.BuildReport{Outcome: w.Outcome, Received: w.Received, SentBack: w.SentBack, Unchanged: w.Unchanged, EditedOutside: w.EditedOutside, Missing: w.Missing, Unknown: w.Unknown, Repeated: w.Repeated,
 		NoEvidence: w.NoEvidence, Decisions: w.Decisions, Found: w.Found, OutsideChanges: w.OutsideChanges}
 	for _, t := range w.Tasks {
 		if t.ID == "" || (t.Status != "done" && t.Status != "not_done" && t.Status != "blocked") {
@@ -982,6 +985,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, err
 		}
 		e.System, e.Tools = w.System, tools
+	case domain.RecordEffort:
+		if w.Effort == "" {
+			return domain.Entry{}, errors.New("an effort record without its effort")
+		}
+		e.Effort = w.Effort
 	case domain.RecordThinkingDropped:
 	case domain.RecordToolRejected, domain.RecordNotRun, domain.RecordToolCompleted:
 		r, err := decodeResult(w.Result)
@@ -1137,7 +1145,7 @@ func decodeAssistant(w wireEntry) (domain.Assistant, error) {
 		if !ok {
 			return domain.Assistant{}, fmt.Errorf("unknown block kind %q", wb.Kind)
 		}
-		b := conversation.Block{Kind: kind, Text: wb.Text, Provider: conversation.ProviderData{Provider: wb.Provider}}
+		b := conversation.Block{Kind: kind, Text: wb.Text, Provider: conversation.ProviderData{Provider: wb.Provider, Model: wb.Model}}
 		switch {
 		case wb.Raw != "":
 			b.Provider.Raw = []byte(wb.Raw)

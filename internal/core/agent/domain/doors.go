@@ -46,6 +46,7 @@ const (
 	MaxDoorRequestBytes    = 22 << 20
 	MaxDoorFilePaths       = 1000
 	MaxDoorNetHandles      = 64
+	MaxDoorNetPeers        = 1000
 	MaxDoorNetData         = 1 << 20
 	MaxDoorNetDatagram     = 65507
 	MaxDoorNetPEM          = 1 << 20
@@ -147,6 +148,7 @@ type DoorModelResult struct {
 	InputTokens  int64
 	OutputTokens int64
 	CostMicroUSD int64
+	CostUnknown  bool
 	Refused      *DoorError
 }
 
@@ -299,6 +301,7 @@ type DoorModelUse struct {
 	InputTokens  int64
 	OutputTokens int64
 	CostMicroUSD int64
+	CostUnknown  bool
 }
 
 type DoorNet struct {
@@ -418,7 +421,7 @@ func (u DoorUse) Line(root string) string {
 	case u.Door == permission.DoorModel && u.Error != "":
 		return fmt.Sprintf("%s asked the model (%s: %s)", u.Entry, u.Error, u.Message)
 	case u.Door == permission.DoorModel:
-		return fmt.Sprintf("%s asked the model: %s input and %s output tokens, %s", u.Entry, conversation.GroupDigits(u.Model.InputTokens), conversation.GroupDigits(u.Model.OutputTokens), FormatRoundedDollars(u.Model.CostMicroUSD))
+		return fmt.Sprintf("%s asked the model: %s input and %s output tokens%s", u.Entry, conversation.GroupDigits(u.Model.InputTokens), conversation.GroupDigits(u.Model.OutputTokens), CostAfter(", ", u.Model.CostMicroUSD))
 	case u.Door == permission.DoorUser && u.User.Op == DoorUserShow:
 		return u.Entry + ": " + u.User.Text
 	case u.Door == permission.DoorUser:

@@ -80,13 +80,38 @@ func repositoryName(address string, bare bool) string {
 }
 
 func (s Spot) gitHubCloneHold(call Call) string {
+	given, clones := gitHubClone(call)
+	if !clones {
+		return ""
+	}
+	return s.checkedOutHold(cloneCommand, nil, given, call)
+}
+
+func gitHubClone(call Call) (given gitWords, clones bool) {
 	args := call.Words[1:]
 	if len(args) < 2 || !slices.Contains(ghCloneGroups, args[0]) || args[1] != cloneCommand {
-		return ""
+		return gitWords{}, false
 	}
 	args = slices.DeleteFunc(slices.Clone(args[2:]), func(arg string) bool { return arg == "--" })
 	if call.Args.Kind != InputNone && len(call.Replaced) == 0 {
 		args = append(args, AddedWord(foundPath), AddedWord(foundPath))
 	}
-	return s.checkedOutHold(cloneCommand, nil, readGit(cloneCommand, args), call)
+	return readGit(cloneCommand, args), true
+}
+
+func checkedOutBy(call Call) []Write {
+	switch ProgramKey(call.Words[0]) {
+	case "git":
+		options, at := gitOwnOptions(call.Words[1:])
+		rest := call.from(at + 1).Words
+		if len(rest) == 0 {
+			return nil
+		}
+		return checkedOut(rest[0], options, readGit(rest[0], rest[1:]), call.Values.WorkTrees())
+	case "gh":
+		if given, clones := gitHubClone(call); clones {
+			return checkedOut(cloneCommand, nil, given, call.Values.WorkTrees())
+		}
+	}
+	return nil
 }

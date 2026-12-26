@@ -16,13 +16,13 @@ const (
 	glyphRunning  = "•"
 	reviewLabel   = "reviewing"
 	noReviewHere  = "/review isn't available here"
-	reviewStopAll = "Ctrl+C to stop all"
+	reviewStop    = "Ctrl+C to stop"
+	reviewStopAll = reviewStop + " all"
 	reviewKeys    = "Tab to stop one" + separator + reviewStopAll
 	reviewTitle   = "/review of "
 	reviewDoneFmt = "✓ %d done"
-	hintMergeStop = "the merge can't be stopped by itself: Ctrl+C stops the whole review"
 	reviewGap     = "  "
-	reviewNameMin = 14
+	reviewNameMin = 20
 )
 
 var reviewPickKeys = []string{
@@ -31,7 +31,10 @@ var reviewPickKeys = []string{
 	"Esc to go back",
 }
 
-type reviewDoneMsg struct{ end agentdomain.ReviewEnd }
+type reviewDoneMsg struct {
+	end agentdomain.ReviewEnd
+	use string
+}
 
 func (m *model) reviewCommand(text string) tea.Cmd {
 	focus, err := agentdomain.ReviewFocus(text)
@@ -46,8 +49,9 @@ func (m *model) reviewCommand(text string) tea.Cmd {
 	}
 	req := agentdomain.ReviewRequest{Focus: focus}
 	m.review = nil
+	use := m.takeUse()
 	return m.startWork(reviewLabel, func(ctx context.Context) tea.Msg {
-		return reviewDoneMsg{end: reviewer.Review(ctx, req)}
+		return reviewDoneMsg{end: reviewer.Review(ctx, req), use: use}
 	})
 }
 
@@ -55,7 +59,11 @@ func (m *model) onReviewProgress(p agentdomain.ReviewProgress) {
 	m.review = &p
 }
 
-func (m *model) onReviewDone(end agentdomain.ReviewEnd) tea.Cmd {
+func (m *model) onReviewDone(msg reviewDoneMsg) tea.Cmd {
+	end := msg.end
+	if end.Refused == "" {
+		m.countUse(msg.use)
+	}
 	cmd := m.onRunDone()
 	p := m.review
 	m.review, m.picking, m.picked = nil, false, 0
@@ -130,10 +138,11 @@ func (m *model) reviewRowSpans(r agentdomain.ReviewRow, now time.Time, cols revi
 		mark,
 		{name, th.strong},
 		{strings.Repeat(" ", cols.name-cellWidth(name)) + reviewGap, th.plain},
-		{padLeft(agentdomain.FormatRoundedDollars(r.CostMicroUSD), cols.cost), th.muted},
-		{reviewGap, th.plain},
-		{padLeft(rowElapsed(r, now), cols.elapsed), th.muted},
 	}
+	if !m.cfg.CostUnseen {
+		parts = append(parts, span{padLeft(agentdomain.FormatRoundedDollars(r.CostMicroUSD), cols.cost), th.muted}, span{reviewGap, th.plain})
+	}
+	parts = append(parts, span{padLeft(rowElapsed(r, now), cols.elapsed), th.muted})
 	if result := r.Shown(now); result != "" {
 		parts = append(parts, span{reviewGap, th.plain}, span{m.sanitize(result), style})
 	}
@@ -163,13 +172,16 @@ func (m *model) reviewLines(frame string) []string {
 	shortWhat := fit(what, m.width-lead-cellWidth(reviewTitle+" "+elapsed))
 	short := []span{{reviewTitle + shortWhat + " ", th.plain}, {elapsed, th.muted}}
 	parts := []span{{reviewTitle + what + " ", th.plain}, {base, th.muted}, {elapsed, th.muted}}
-	keys := reviewKeys
+	keys, fewer := reviewStop, reviewStop
+	if m.canPick() {
+		keys, fewer = reviewKeys, reviewStopAll
+	}
 	switch {
-	case cellWidth(named+separator+reviewKeys) <= m.width-lead:
-	case cellWidth(named+separator+reviewStopAll) <= m.width-lead:
-		keys = reviewStopAll
+	case cellWidth(named+separator+keys) <= m.width-lead:
+	case cellWidth(named+separator+fewer) <= m.width-lead:
+		keys = fewer
 	default:
-		parts, keys = short, reviewStopAll
+		parts, keys = short, fewer
 	}
 	rows := keyRows(append(parts, span{separator, th.rule}, span{keys, th.muted}), th.rule, m.width-lead)
 	indent := strings.Repeat(" ", lead)
@@ -239,7 +251,7 @@ func (m *model) reviewRowLine(r agentdomain.ReviewRow, now time.Time, cols revie
 }
 
 func (m *model) canPick() bool {
-	return m.run != nil && m.run.label == reviewLabel && !m.run.stopping && m.review != nil && len(m.review.Rows) > 0
+	return m.run != nil && m.run.label == reviewLabel && !m.run.stopping && m.review != nil && slices.ContainsFunc(m.review.Rows, func(r agentdomain.ReviewRow) bool { return r.Kind == agentdomain.AdjudicatorRow })
 }
 
 func (m *model) startPicking() {
@@ -278,14 +290,7 @@ func (m *model) pickKey(stroke string) tea.Cmd {
 		if at < 0 {
 			return nil
 		}
-		r := rows[at]
-		switch {
-		case r.Finished():
-		case r.Kind == agentdomain.MergeRow:
-			return m.setHint(hintMergeStop, false)
-		default:
-			m.session.Reviewer.StopReviewRow(r.ID)
-		}
+		m.session.Reviewer.StopReviewRow(rows[at].ID)
 	}
 	return nil
 }

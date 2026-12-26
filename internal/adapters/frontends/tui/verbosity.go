@@ -13,7 +13,7 @@ const (
 
 func verbosityChoices() []settingChoice {
 	return []settingChoice{
-		{value: VerbosityMinimal, cols: []string{VerbosityMinimal, "each call on one line; a result only when something went wrong"}},
+		{value: VerbosityMinimal, cols: []string{VerbosityMinimal, "each call on one line; more only when something went wrong"}},
 		{value: VerbosityNormal, cols: []string{VerbosityNormal, "each call and its result line, the output of a failed command"}},
 		{value: VerbosityVerbose, cols: []string{VerbosityVerbose, "also the last lines of every command's output"}},
 	}
@@ -21,8 +21,6 @@ func verbosityChoices() []settingChoice {
 
 func (m *model) verbosityCommand(args []string) {
 	switch len(args) {
-	case 0:
-		m.openPicker(settingVerbosity)
 	case 1:
 		if !m.listed(verbosityChoices(), args[0], "verbosity") {
 			return

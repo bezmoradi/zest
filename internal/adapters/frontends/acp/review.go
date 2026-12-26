@@ -96,10 +96,6 @@ func (s *sess) reviewProgress(p agentdomain.ReviewProgress) {
 }
 
 func (s *sess) reviewRow(n int, r agentdomain.ReviewRow) toolCallUpdate {
-	title := r.Name
-	if r.Kind == agentdomain.ReviewerRow {
-		title += " reviewer"
-	}
 	status := statusInProgress
 	switch r.State {
 	case agentdomain.RowDone:
@@ -113,7 +109,7 @@ func (s *sess) reviewRow(n int, r agentdomain.ReviewRow) toolCallUpdate {
 		SessionUpdate: "tool_call_update",
 		ToolCallID:    "review-" + strconv.Itoa(n) + "-" + strconv.Itoa(r.ID),
 		Name:          "review",
-		Title:         s.a.cfg.Sanitizer.Sanitize(title),
+		Title:         s.a.cfg.Sanitizer.Sanitize(r.Name),
 		Kind:          "other",
 		Status:        status,
 	}

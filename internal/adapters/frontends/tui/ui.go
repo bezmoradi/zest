@@ -49,6 +49,7 @@ type Session struct {
 	CopiedSeqs    map[int64]int64
 	FromZest      map[int]session.ZestMessage
 	WebCalls      map[int][]conversation.WebCall
+	Builds        map[int][]session.BuildReport
 	Usage         conversation.Usage
 	Notices       []string
 	Close         func() error
@@ -66,10 +67,13 @@ type Session struct {
 type ProviderSwitch struct {
 	Name         string
 	Models       []ModelChoice
+	FindModel    FindModel
 	Settings     Settings
-	EffortLevels []string
+	EffortLevels func(model string) []string
 	Effort       agentports.EffortSwitch
 	Attach       Attacher
+	CostUnseen   bool
+	Plan         Plan
 }
 
 type Sessions interface {
@@ -93,6 +97,7 @@ type Config struct {
 	Clean         bool
 	ConfigFile    string
 	ExportFolder  string
+	PromptFolder  string
 	Welcomed      *Welcomed
 	Notices       []string
 	Prompt        string
@@ -102,14 +107,17 @@ type Config struct {
 	OpeningGrace  time.Duration
 	JobControl    func() error
 	Allowlist     permissionports.AllowlistStore
+	OfferDefaults func() (string, error)
 	Theme         Theme
 	Themes        Themes
 	Reload        func() (Reloaded, error)
+	Uses          agentports.CommandUses
 	SaveModel     func(ctx context.Context, id string) error
 	Models        []ModelChoice
+	FindModel     FindModel
 	ModelName     func(id string) string
 	Settings      Settings
-	EffortLevels  []string
+	EffortLevels  func(model string) []string
 	Effort        agentports.EffortSwitch
 	Update        Updater
 	Attach        Attacher
@@ -134,6 +142,8 @@ type Config struct {
 	PromptHistory int
 
 	MaxRunCostMicroUSD int64
+	CostUnseen         bool
+	Plan               Plan
 }
 
 type UI struct {
@@ -239,7 +249,9 @@ func (u *UI) Run(ctx context.Context, sessions Sessions) (int, error) {
 	}
 	close(watchDone)
 	close(u.done)
-	m.late = append(m.late, left...)
+	if !m.keyFieldOpen() {
+		m.late = append(m.late, left...)
+	}
 	if m.run != nil {
 		m.run.cancel()
 		code = agentdomain.ExitInterrupted

@@ -2,7 +2,6 @@ package configs
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
@@ -14,15 +13,13 @@ const (
 	maxExtensionToolNameLength = 64
 )
 
-var extensionToolPart = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-
 func ValidExtensionToolName(name string) bool {
 	rest, ok := strings.CutPrefix(name, permission.ExtensionToolPrefix)
 	if !ok || len(name) > maxExtensionToolNameLength {
 		return false
 	}
 	extension, tool, ok := strings.Cut(rest, extensionToolSeparator)
-	return ok && ValidExtensionName(extension) && extensionToolPart.MatchString(tool)
+	return ok && ValidExtensionName(extension) && permission.ValidToolName(tool)
 }
 
 func (d *userDecoder) extensionTools(t map[string]any) ([]permission.ExtensionAllowEntry, error) {
@@ -32,7 +29,7 @@ func (d *userDecoder) extensionTools(t map[string]any) ([]permission.ExtensionAl
 	}
 	list, ok := raw.([]any)
 	if !ok {
-		return nil, d.err("permissions.allow_extension_tools must be an array of tables %s; zest extension show prints each extension's sha256", extensionAllowShape)
+		return nil, d.err("permissions.allow_extension_tools must be an array of tables %s; an extension's sha256 is in its [[extensions]] entry", extensionAllowShape)
 	}
 	entries := make([]permission.ExtensionAllowEntry, 0, len(list))
 	for i, item := range list {
@@ -55,7 +52,7 @@ func (d *userDecoder) extensionTools(t map[string]any) ([]permission.ExtensionAl
 		if err != nil {
 			return nil, err
 		}
-		if !lowerHex(sum, sha256HexDigits) {
+		if !sha256Hex(sum) {
 			return nil, d.err("%s: sha256 must be the 64 lowercase hex digits of the extension's module, got %s", where, Quote(sum))
 		}
 		if _, twice := permission.FindExtensionAllow(entries, tool); twice {

@@ -40,7 +40,7 @@ func newRunID() string {
 func (r *Runner) unsaved(err error) error {
 	if errors.Is(err, session.ErrJournalStopped) {
 		r.journalStopped.Store(true)
-		err = fmt.Errorf("%w; quit and run zest --resume %s to go on", err, r.cfg.SessionID)
+		err = fmt.Errorf("%w; quit and run %s to go on", err, r.cfg.ResumeCommand)
 	}
 	return &unsavedError{err: err}
 }
@@ -178,7 +178,7 @@ func recordedReport(h *domain.HandoffReport) *session.BuildReport {
 	if h == nil {
 		return nil
 	}
-	r := &session.BuildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack}
+	r := &session.BuildReport{Outcome: h.Outcome(), Received: h.Report != nil, SentBack: h.SentBack, Unchanged: h.Unchanged, EditedOutside: h.EditedOutside}
 	if h.Report == nil {
 		for _, t := range h.Tasks {
 			r.Missing = append(r.Missing, t.ID)
@@ -261,7 +261,7 @@ var helperOps = map[permission.HelperOp]string{
 }
 
 func (r *Runner) discardedRecord(resp conversation.Response, reason session.DiscardReason) session.Entry {
-	e := keptRecord(domain.HideKeysInReply(resp, r.cfg.HiddenKeys))
+	e := keptRecord(domain.HideKeysInReply(resp, r.cfg.HiddenKeys()))
 	e.Assistant.Kept, e.Assistant.Discard = false, reason
 	return e
 }

@@ -13,12 +13,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
 const (
-	hintRunActive        = "a run is in progress: wait for it, or press Ctrl+C to stop it"
+	hintRunActive        = "a run is in progress: wait for it, or press Ctrl+C to stop it; your text stays in the input"
 	hintQuit             = "press Ctrl+C again to quit"
 	hintSameConversation = "the conversation goes on; /new starts a new one"
 	hintStarting         = "a session is opening: wait for it, or press Ctrl+C to stop it"
@@ -113,7 +114,7 @@ func (m *model) editInput(msg tea.Msg) tea.Cmd {
 			cmd = m.breakLine()
 			break
 		}
-		m.input, cmd = m.input.Update(msg)
+		cmd = m.updateInput(msg)
 	}
 	if m.input.Value() != m.menuClosed {
 		m.menuClosed = ""
@@ -147,6 +148,9 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 	if stroke != "ctrl+c" {
 		m.quitArm = time.Time{}
 	}
+	if m.isShortcut(k) {
+		return m.openCommands()
+	}
 	if items := m.menuItems(); len(items) > 0 {
 		if cmd, done := m.menuKey(stroke, items); done {
 			return cmd
@@ -162,7 +166,7 @@ func (m *model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+c":
 		return m.interrupt()
 	case "esc":
-		return nil
+		return m.escape()
 	case "ctrl+d":
 		if m.run == nil && m.input.Value() == "" {
 			if m.undoing != "" {
@@ -254,7 +258,7 @@ func (m *model) enterBreaksLine() (tea.Cmd, bool) {
 			return m.setHint(hintInputFull, true), true
 		}
 		m.input.ClearSelection()
-		m.input, _ = m.input.Update(tea.KeyPressMsg{Code: tea.KeyBackspace})
+		m.updateInput(tea.KeyPressMsg{Code: tea.KeyBackspace})
 		return m.breakLine(), true
 	}
 	if m.arrived.Sub(m.pasted) >= keyGuard {
@@ -272,7 +276,7 @@ func (m *model) breakLine() tea.Cmd {
 	if m.inputFull() {
 		return m.setHint(hintInputFull, true)
 	}
-	m.input, _ = m.input.Update(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
+	m.updateInput(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl})
 	return nil
 }
 
@@ -330,6 +334,14 @@ func (m *model) interrupt() tea.Cmd {
 	return tea.Tick(quitWindow, func(time.Time) tea.Msg { return hintMsg{gen: gen} })
 }
 
+var commandsDuringRun = []string{permissionsCommandName, promptsCommandName}
+
+var duringRunLines = func() []string {
+	atOnce := append(slices.Clone(commandsDuringRun), queueCommandName)
+	except := ", except " + conversation.JoinAnd(atOnce)
+	return []string{"available when the model finishes" + except, "after this run" + except, "now: " + strings.Join(atOnce, ", "), "after this run"}
+}()
+
 func commandLine(line string) bool {
 	if line == exitWord || line == quitWord {
 		return true
@@ -375,12 +387,12 @@ func (m *model) send(queue bool, named pictures) tea.Cmd {
 	if trimmed == "" {
 		return nil
 	}
-	slash := !message && commandLine(trimmed) && !m.skillCommand(trimmed)
+	slash, loaded := !message && commandLine(trimmed) && !m.skillCommand(trimmed), m.loaded
 	if m.run != nil {
-		if slash && strings.Fields(trimmed)[0] == permissionsCommandName {
+		if slash && slices.Contains(commandsDuringRun, strings.Fields(trimmed)[0]) {
 			m.emptyInput()
-			m.remember(trimmed)
-			return m.slash(trimmed, trimmed)
+			m.noteHiddenKey(typed, full)
+			return m.sendCommand(trimmed, full, loaded)
 		}
 		if slash {
 			return m.setHint(hintRunActive, true)
@@ -427,10 +439,15 @@ func (m *model) send(queue bool, named pictures) tea.Cmd {
 	m.clearHint()
 	m.noteHiddenKey(typed, full)
 	if slash {
-		m.remember(trimmed)
-		return m.slash(trimmed, full)
+		return m.sendCommand(trimmed, full, loaded)
 	}
 	return m.startRun(text, full, att)
+}
+
+func (m *model) sendCommand(line, expanded string, loaded *loadedPrompt) tea.Cmd {
+	m.remember(strings.TrimSpace(expanded))
+	m.loaded = loaded
+	return m.slash(line, expanded)
 }
 
 func (m *model) onApproval(msg approvalMsg) tea.Cmd {
@@ -731,7 +748,9 @@ func (m *model) reply(answer permission.Answer) {
 	case m.approval.reply <- answer:
 	default:
 	}
+	asked := m.approval.req
 	m.closeApproval()
+	m.noteAnswered(asked, answer.Choice)
 }
 
 func (m *model) closeApproval() {

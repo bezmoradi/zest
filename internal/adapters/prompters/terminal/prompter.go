@@ -18,7 +18,6 @@ import (
 )
 
 const (
-	ttyPath        = "/dev/tty"
 	waitStep       = 100 * time.Millisecond
 	maxAnswerBytes = 64
 	invalidAnswer  = "\x00"
@@ -29,28 +28,37 @@ var errAnswerTooLong = errors.New("answer too long")
 
 type Config struct {
 	Sanitizer contracts.Sanitizer
+	Waiting   func() error
 }
 
 type Prompter struct {
 	sanitizer contracts.Sanitizer
+	waiting   func() error
 }
 
 var _ ports.Prompter = (*Prompter)(nil)
 
 func New(cfg Config) *Prompter {
-	return &Prompter{sanitizer: cfg.Sanitizer}
+	return &Prompter{sanitizer: cfg.Sanitizer, waiting: cfg.Waiting}
+}
+
+func (p *Prompter) open() (*os.File, error) {
+	tty, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	if err := p.waiting(); err != nil {
+		return nil, errors.Join(err, closeTTY(tty))
+	}
+	return tty, nil
 }
 
 func (p *Prompter) Ask(ctx context.Context, req domain.ApprovalRequest) (_ domain.Answer, err error) {
-	tty, err := os.OpenFile(ttyPath, os.O_RDWR, 0)
+	tty, err := p.open()
 	if err != nil {
-		return domain.Answer{}, fmt.Errorf("%w: %w", domain.ErrNoChannel, err)
+		return domain.Answer{}, err
 	}
-	defer func() {
-		if cerr := tty.Close(); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("closing the terminal: %w", cerr))
-		}
-	}()
+	defer func() { err = errors.Join(err, closeTTY(tty)) }()
 	l := newTTYLine(ctx, tty, p.sanitizer.Width)
 
 	intro := p.describe(req) + l.wrap(p.warnings(req)+p.asker(req)+p.reason(req)+p.others(req))
@@ -127,7 +135,7 @@ func (p *Prompter) chooseEntry(l ttyLine, req domain.ApprovalRequest) (domain.En
 	index, shown := 0, -1
 	for {
 		if index != shown {
-			text := fmt.Sprintf("  adds:    %s\n", p.exact(choices[index].String()))
+			text := fmt.Sprintf("  adds:    %s\n", p.exact(choices[index].Typed()))
 			if means := choices[index].PrefixMeans(); means != "" {
 				text += fmt.Sprintf("  allows:  %s\n", p.exact(means))
 			}
@@ -168,6 +176,9 @@ func (p *Prompter) Report(_ context.Context, effect domain.Effect) error {
 	if back := effect.TakenBackWith(); back != "" {
 		text += "\n" + back
 	}
+	if effect.Warning != "" {
+		text += "\nwarning: " + p.sanitizer.Sanitize(effect.Warning)
+	}
 	tty, err := os.OpenFile(ttyPath, os.O_WRONLY, 0)
 	if err != nil {
 		return fmt.Errorf("opening the terminal to show %q: %w", text, err)
@@ -176,10 +187,7 @@ func (p *Prompter) Report(_ context.Context, effect domain.Effect) error {
 	if err != nil {
 		err = fmt.Errorf("showing %q on the terminal: %w", text, err)
 	}
-	if cerr := tty.Close(); cerr != nil {
-		err = errors.Join(err, fmt.Errorf("closing the terminal: %w", cerr))
-	}
-	return err
+	return errors.Join(err, closeTTY(tty))
 }
 
 type ttyLine struct {
@@ -235,22 +243,8 @@ func (l ttyLine) write(text string) error {
 }
 
 func (l ttyLine) ask(question string) (string, error) {
-	if err := discardInput(l.fd); err != nil {
-		return "", fmt.Errorf("discard input typed before the prompt: %w", err)
-	}
-	if err := l.write(l.wrap(question)); err != nil {
-		return "", err
-	}
-	text, err := readLine(l.ctx, l.fd, maxAnswerBytes)
-	switch {
-	case l.ctx.Err() != nil:
-		return "", errors.Join(fmt.Errorf("%w: %w", domain.ErrPromptCancelled, l.ctx.Err()), l.write("\n"))
-	case errors.Is(err, errAnswerTooLong):
-		return invalidAnswer, nil
-	case err != nil:
-		return "", fmt.Errorf("%w: read answer: %w", domain.ErrPromptCancelled, err)
-	}
-	return strings.ToLower(strings.TrimSpace(text)), nil
+	text, err := l.line(question, maxAnswerBytes)
+	return strings.ToLower(strings.TrimSpace(text)), err
 }
 
 func readLine(ctx context.Context, fd, most int) (string, error) {

@@ -14,7 +14,23 @@ The model can also open an image file itself with the [`read` tool](read.md): th
 | Session and `--print` | **A path written in the prompt**, such as `./shot.png` or `/tmp/before.jpg`: a word holding a `/`, or starting with `~/` or `file://`, attaches the file it names. A bare name such as `logo.png` is plain text; write `./logo.png` or `@logo.png` to attach it. |
 | `--print` | **`--image <file>`**, repeatable. It works only with `--print`. A prompt may name the first one by its label, such as `[image 1: shot.png, 84.2 KiB]`, the second as `image 2`, and so on; Up then ties each to its label when you open the session. |
 
-An attached image shows in the input as a chip with its name and size, such as `[image 1: shot.png, 84.2 KiB]`, which Backspace or Delete removes whole wherever in it the cursor stands, and which Alt+U, Alt+L, Alt+C and Ctrl+T leave alone; when you type inside it, the image isn't sent, and Zest says so; an image from the clipboard is named `clipboard`. The chip's text is part of the prompt the model reads, so you can refer to `image 1`. Numbers go on through the session: the next prompt's first image after `image 1` is `image 2`, so a number names one image for you and the model, also when queued prompts come back to the input together. A chip you remove before sending gives its number back only when no chip or label in your input, your queued prompts or what you were typing has a higher one: with `image 1` and `image 2` attached, removing `image 1` leaves `image 2` as it is, and the next image is `image 3`. A label Up brings back without its image keeps its number too, so a new image never takes it. An image found through `@path` or a written path is listed under your prompt in the transcript, numbered after the chips. When Up or `/fork` brings a prompt back and you send it unchanged, it sends the images the first send sent and no other, also when it was queued in between and Up or a stopped run gave it back: a path inside a text you had pasted, or one that named no image then, attaches nothing now either. Once you edit the prompt, every path in it counts as one you wrote. An image whose file is gone or has moved is still sent, as a chip at the prompt's end or from the path in the prompt that now holds the same file; a file that changed in its place is sent as it is now. With `--print`, stderr says `zest: attached image <name> (<media type>, <size>)` for each image.
+### The chip
+
+An attached image shows in the input as a chip with its name and size, such as `[image 1: shot.png, 84.2 KiB]`; an image from the clipboard is named `clipboard`. The chip's text is part of the prompt the model reads, so you can refer to `image 1`.
+
+- **Editing:** Backspace or Delete removes a chip whole wherever in it the cursor stands, and Alt+U, Alt+L, Alt+C and Ctrl+T leave it alone. When you type inside it, the image isn't sent, and Zest says so.
+- **Numbers** go on through the session: the next prompt's first image after `image 1` is `image 2`, so a number names one image for you and the model, also when queued prompts come back to the input together.
+- **A chip you remove before sending** gives its number back only when no chip or label in your input, your queued prompts or what you were typing has a higher one. With `image 1` and `image 2` attached, removing `image 1` leaves `image 2` as it is, and the next image is `image 3`. A label Up brings back without its image keeps its number too, so a new image never takes it.
+- **An image found through `@path` or a written path** is listed under your prompt in the transcript, numbered after the chips.
+- **With `--print`,** stderr says `zest: attached image <name> (<media type>, <size>)` for each image.
+
+### A prompt you send again
+
+When Up or `/fork` brings a prompt back and you send it unchanged, it sends the images the first send sent and no other, also when it was queued in between and Up or a stopped run gave it back. A path inside a text you had pasted, or one that named no image then, attaches nothing now either. Once you edit the prompt, every path in it counts as one you wrote.
+
+An image whose file is gone or has moved is still sent, as a chip at the prompt's end or from the path in the prompt that now holds the same file; a file that changed in its place is sent as it is now.
+
+### The order
 
 Images go to the model in this order: the chips in the order they appear, then `--image` files in the order given, then the `@path` and written paths in the order written. The same path written twice attaches once.
 
@@ -44,7 +60,7 @@ Reading and scaling a large image can take a second or more. The session goes on
 
 The API also refuses a request that holds more than 100 images or more than 32 MB in all, counting every earlier message still in the conversation. A long session with many images can reach that; its requests then fail with the API's error. Start a new session with `/new`. An image the API refuses stays in the conversation too, and goes out with every later prompt: the error names `/fork`, which goes back to before it, and `/new`; under `--print` and in an editor, which have neither, it says to open the session in a terminal or to start over. The same holds for an image the model opened with `read`.
 
-Under OpenAI (`provider.name = "openai"`) the limits are OpenAI's instead: 2048 pixels on the longest side, 10 MiB per image, 20 images and 40 MiB per prompt; the file size Zest reads stays 64 MiB.
+Under OpenAI (`provider.name = "openai"`) the limits are OpenAI's instead: 2048 pixels on the longest side, 10 MiB per image, 20 images and 40 MiB per prompt; the file size Zest reads stays 64 MiB. Google Gemini (`"gemini"`) has the same limits as OpenAI, and takes no GIF, so a GIF always goes as a PNG of its first frame. Grok has OpenAI's limits too, and takes no GIF either. [OpenRouter](openrouter.md), [Vercel AI Gateway](vercel.md) and [Ollama](ollama.md) have Anthropic's limits, and some of their models take no images: a prompt with one is refused before it is sent, and an earlier prompt's image, or one a tool returned, is left out with a note.
 
 Image tokens are billed as input tokens, so they count toward the run's cost and `agent.max_run_cost_usd` like any other input.
 

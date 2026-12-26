@@ -26,7 +26,7 @@ const (
 	largePasteBytes = 1 << 20
 	minWidth        = 20
 	cantSuspend     = "Ctrl+Z can't suspend Zest here: "
-	tooNarrow       = "too narrow: widen the window"
+	tooNarrow       = sideMargin + "too narrow: widen the window"
 	quitWindow      = 2 * time.Second
 	hintDuration    = 4 * time.Second
 	frameInterval   = 150 * time.Millisecond
@@ -34,7 +34,8 @@ const (
 	backgroundWait  = 250 * time.Millisecond
 	inputMaxHeight  = 8
 	inputMaxLines   = 10_000
-	placeholder     = "Ask Zest to do something"
+	placeholder     = "Describe a task"
+	commandsHint    = " or hit / for commands"
 )
 
 type (
@@ -108,6 +109,7 @@ type pendingApproval struct {
 	leftovers []session.Leftover
 	leave     func() tea.Cmd
 	defaults  []permission.Entry
+	use       string
 	question  agentdomain.DoorQuestion
 	answerTo  chan<- questionReply
 	typed     string
@@ -157,6 +159,7 @@ type model struct {
 	next         string
 	sessionOnly  map[settingKind]string
 	providerNext string
+	wayNext      bool
 	home         string
 
 	width, height   int
@@ -202,6 +205,8 @@ type model struct {
 	liveSplit bool
 	approval  *pendingApproval
 	setAside  []*pendingApproval
+	offerDue  bool
+	moreAsk   bool
 	panel     *settingsPanel
 	opening   *openingSession
 
@@ -250,6 +255,10 @@ type model struct {
 	menuSel      int
 	menuTop      int
 	menuClosed   string
+	menuUsed     []slashCommand
+	uses         agentdomain.CommandUses
+	usesWarned   bool
+	using        string
 	at           fileCompletion
 	haveSymbols  bool
 	resume       string
@@ -276,6 +285,7 @@ type model struct {
 	arrived       time.Time
 	lastImage     int
 	histPos       int
+	loaded        *loadedPrompt
 	drafts        []draft
 	draftsSaved   bool
 	leftBehind    *leftDrafts
@@ -284,6 +294,7 @@ type model struct {
 	cleared       []draft
 	runs          int
 	recalled      string
+	aside         *inputState
 
 	queued      []queuedPrompt
 	pastes      []pastedText
@@ -413,6 +424,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	before := m.input.Value()
 	cmd := tea.Batch(m.update(msg), m.releaseBehind(), m.releaseHeld(), m.goOnIfLifted(), m.wakeAfterTheList(), m.startSave())
+	m.bringBackAside()
+	if m.input.Value() == "" {
+		m.loaded = nil
+	}
 	m.noteEdit(before)
 	m.refreshPlaceholder()
 	m.syncMenu()
@@ -428,7 +443,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.stopSaves()
 	}
 	if m.quitting && typedByUser(msg) {
-		m.late = append(m.late, heldMsg{msg: msg, at: m.arrived})
+		if !m.keyFieldOpen() {
+			m.late = append(m.late, heldMsg{msg: msg, at: m.arrived})
+		}
 		return nil
 	}
 	if cmd, held := m.hold(msg); held {
@@ -511,7 +528,23 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			return m.pasteAtPrompt(msg)
 		}
 		if m.panel != nil {
-			if m.panel.editing && m.panel.text {
+			if m.panel.entry != nil {
+				m.panel.entry.paste(msg.Content)
+				return nil
+			}
+			if m.panel.connect != nil {
+				if m.panel.connect.run != nil {
+					m.panel.connect.run.paste(msg.Content)
+				}
+				return nil
+			}
+			switch {
+			case m.panel.saved != nil:
+				m.promptsPasted(msg.Content)
+			case !m.panel.editing:
+				m.panel.filter.insert(msg.Content)
+				m.filterEdited()
+			case m.panel.text:
 				m.panel.field.insert(msg.Content)
 				m.limitEdited()
 			}
@@ -595,9 +628,12 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case compactDoneMsg:
 		return tea.Batch(m.onCompactDone(msg.end), m.goOn(msg.end.Reason == agentdomain.EndFinished, msg.end.Reason != agentdomain.EndCancelled))
 	case reviewDoneMsg:
-		return m.onReviewDone(msg.end)
+		return m.onReviewDone(msg)
 	case updateProgressMsg:
 		return m.onUpdateProgress(msg)
+	case modelFoundMsg:
+		m.onModelFound(msg)
+		return nil
 	case updateDoneMsg:
 		m.onUpdateDone(msg)
 		return nil
@@ -609,13 +645,13 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case sessionMsg:
 		return m.onSession(msg)
-	case openedMsg:
-		if msg.notice != "" && msg.undoer == m.session.Undoer {
-			m.commitWarning(m.sanitize(msg.notice))
-		}
-		return nil
 	case undoPlannedMsg:
 		return m.onUndoPlanned(msg)
+	case signInEventMsg:
+		return m.onSignInEvent(msg)
+	case keyCheckedMsg:
+		m.onKeyChecked(msg)
+		return nil
 	case savedMsg:
 		m.onSaved(msg)
 	case slowSaveMsg:
@@ -670,9 +706,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	if m.approval == nil && m.panel == nil && !m.quitting {
-		var cmd tea.Cmd
-		m.input, cmd = m.input.Update(msg)
-		return cmd
+		return m.updateInput(msg)
 	}
 	return nil
 }
@@ -708,6 +742,7 @@ func (m *model) checkReady() tea.Cmd {
 		m.printed = append(m.printed, func() string { return welcomed.render(m.width, m.th) })
 	}
 	m.commitHeader()
+	m.loadUses()
 	return tea.Batch(m.openSession(openFirst, "", m.sessions.Open), m.loadHistory())
 }
 
@@ -819,6 +854,8 @@ func (m *model) onRunDone() tea.Cmd {
 	if m.approval != nil && !m.approval.isLocal() {
 		m.closeApproval()
 	}
+	m.moreAsk = false
+	m.offerDefaults()
 	m.leftTyping = false
 	m.lastStarted = time.Time{}
 	if m.run != nil {

@@ -64,6 +64,7 @@ type User struct {
 	PasteChipChars      int
 	PromptHistory       *int
 	ResumedMessages     *int
+	CommandsKey         string
 	ReadMaxLines        int
 	ReadMaxLineChars    int
 	WatchNotice         time.Duration
@@ -518,11 +519,11 @@ func dollarAmount(v any) float64 {
 
 func runCostMicroUSD(usd float64, shown string) (int64, string) {
 	if math.IsNaN(usd) || usd < 0 || usd > MaxRunCostUSD {
-		return 0, fmt.Sprintf("%s must be a number of dollars from 0 (no limit) to %d, got %s", runCostKey, MaxRunCostUSD, shown)
+		return 0, fmt.Sprintf("%s must be a number of dollars from 0 (no limit) to %d, got %s", RunCostKey, MaxRunCostUSD, shown)
 	}
 	micro := int64(math.Round(usd * microUSDPerUSD))
 	if usd > 0 && micro == 0 {
-		return 0, fmt.Sprintf("%s must be 0 (no limit) or at least 0.000001, got %s", runCostKey, shown)
+		return 0, fmt.Sprintf("%s must be 0 (no limit) or at least 0.000001, got %s", RunCostKey, shown)
 	}
 	return micro, ""
 }
@@ -706,7 +707,7 @@ func (d *userDecoder) web(doc map[string]any) error {
 }
 
 func (d *userDecoder) ui(doc map[string]any) error {
-	t, err := d.table(doc, "ui", "theme", "notify", "settings_scope", "verbosity", "context_usage", "suggestions", "highlight_code", "paste_chip_lines", "paste_chip_chars", "prompt_history", "resumed_messages")
+	t, err := d.table(doc, "ui", "theme", "notify", "settings_scope", "verbosity", "context_usage", "suggestions", "highlight_code", "paste_chip_lines", "paste_chip_chars", "prompt_history", "resumed_messages", "commands_key")
 	if err != nil || t == nil {
 		return err
 	}
@@ -754,7 +755,10 @@ func (d *userDecoder) uiDisplay(t map[string]any) error {
 	if d.user.PromptHistory, err = d.count(t, "prompt_history", MaxPromptHistory, "prompts", "no prompt history"); err != nil {
 		return err
 	}
-	d.user.ResumedMessages, err = d.count(t, "resumed_messages", MaxResumedMessages, "messages", "none shown")
+	if d.user.ResumedMessages, err = d.count(t, "resumed_messages", MaxResumedMessages, "messages", "none shown"); err != nil {
+		return err
+	}
+	d.user.CommandsKey, _, err = d.text(t, "commands_key")
 	return err
 }
 

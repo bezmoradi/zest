@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -38,6 +39,30 @@ func (m *model) answerAlways() {
 	m.reply(permission.Answer{Choice: permission.ChoiceAlwaysAllow, Entry: a.always.choices[a.always.index]})
 }
 
+func (m *model) noteAnswered(asked permission.ApprovalRequest, choice permission.Choice) {
+	answered, later := []permission.ApprovalRequest{asked}, asked.Batch
+	if choice == permission.ChoiceAllowBatch || choice == permission.ChoiceDenyBatch {
+		answered, later = append(answered, later...), nil
+	}
+	allow := m.cfg.Allowlist.Current()
+	m.offerDue = m.offerDue || slices.ContainsFunc(answered, func(r permission.ApprovalRequest) bool { return allow.MissingDefaultCovers(r.Shell) })
+	m.moreAsk = len(later) > 0 || asked.Waiting() > 0
+}
+
+func (m *model) offerDefaults() {
+	if !m.offerDue || m.moreAsk || m.approval != nil || m.quitting {
+		return
+	}
+	m.offerDue = false
+	offer, err := m.cfg.OfferDefaults()
+	switch {
+	case err != nil:
+		m.commitWarning("couldn't offer the allowlist's default entries: " + m.sanitize(err.Error()))
+	case offer != "":
+		m.commitNotice(offer)
+	}
+}
+
 func (m *model) onEffect(effect permission.Effect) tea.Cmd {
 	reason := ""
 	if effect.Err != nil {
@@ -55,6 +80,9 @@ func (m *model) onEffect(effect permission.Effect) tea.Cmd {
 	case permission.EffectAllowlistAdded, permission.EffectAllowlistUpdated, permission.EffectSessionGranted:
 		m.commitDone([]span{{text, m.th.plain}})
 	}
+	if effect.Warning != "" {
+		m.commitWarning(m.sanitize(effect.Warning))
+	}
 	return nil
 }
 
@@ -68,10 +96,6 @@ func (m *model) toggleAutopilot() {
 
 func (m *model) autopilotCommand(args []string) {
 	switcher := m.session.Autopilot
-	if len(args) == 0 {
-		m.openPicker(settingAutopilot)
-		return
-	}
 	if len(args) != 1 || (args[0] != "on" && args[0] != "off") {
 		m.commitUsage("usage: /autopilot [on|off]")
 		return
@@ -85,13 +109,14 @@ func (m *model) autopilotCommand(args []string) {
 	m.autopilotOn = switcher.Autopilot()
 	switch {
 	case errors.Is(err, permission.ErrAutopilotAtHome):
+		m.using = ""
 		m.commitWarning(m.sanitize(err.Error()))
 	case err != nil:
 		m.commitError("couldn't switch autopilot: " + m.sanitize(err.Error()))
 	case on:
-		m.commitWarning(permission.AutopilotOnNotice)
+		m.commitNotice(permission.AutopilotOnNotice)
 	default:
-		m.commitDone([]span{{"autopilot: off", m.th.plain}})
+		m.commitDone([]span{{"autopilot is off", m.th.plain}})
 	}
 }
 
@@ -111,27 +136,19 @@ func (m *model) allowlistDefaultsCommand(args []string) tea.Cmd {
 	}
 	m.localPrompt++
 	id := localPromptBase + m.localPrompt
-	return m.openPrompt(&pendingApproval{kind: promptDefaults, id: id, defaults: missing})
-}
-
-func plainEntry(e permission.Entry) string {
-	text := strings.Join(e.Words, " ")
-	if e.Prefix {
-		return text + " (any arguments)"
-	}
-	return text
+	return m.openPrompt(&pendingApproval{kind: promptDefaults, id: id, defaults: missing, use: m.takeUse()})
 }
 
 func plainEntries(entries []permission.Entry) string {
 	texts := make([]string, 0, len(entries))
 	for _, e := range entries {
-		texts = append(texts, plainEntry(e))
+		texts = append(texts, e.Typed())
 	}
 	return conversation.JoinAnd(texts)
 }
 
 func (m *model) answerDefaults(add bool) {
-	entries := m.approval.defaults
+	entries, use := m.approval.defaults, m.approval.use
 	m.closeApproval()
 	if !add {
 		m.commitInfo([]span{{"nothing added", m.th.muted}})
@@ -143,14 +160,17 @@ func (m *model) answerDefaults(add bool) {
 		added, err = allowlist.Add(entries)
 		return err
 	}, func(err error) {
-		switch {
-		case err != nil:
+		if err != nil {
 			m.commitWarning("couldn't add to the allowlist: " + m.sanitize(err.Error()))
-		case added == 0:
-			m.commitInfo([]span{{"nothing added: the allowlist in " + path + " already has them", m.th.muted}})
-		default:
-			m.commitDone([]span{{fmt.Sprintf("added %s to the allowlist in %s", agentdomain.CountOf(added, "entry", "entries"), path), m.th.plain}})
+			return
 		}
+		m.countUse(use)
+		if added == 0 {
+			m.commitInfo([]span{{"nothing added: the allowlist in " + path + " already has them", m.th.muted}})
+			return
+		}
+		m.commitDone([]span{{fmt.Sprintf("added %s to the allowlist in %s", agentdomain.CountOf(added, "entry", "entries"), path), m.th.plain}})
+		m.noteSaved("")
 	})
 }
 

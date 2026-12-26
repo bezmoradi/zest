@@ -22,7 +22,12 @@ const (
 
 func (m *model) slash(line, expanded string) tea.Cmd {
 	fields := strings.Fields(line)
-	name, args := fields[0], fields[1:]
+	var cmd tea.Cmd
+	m.counted("/"+strings.TrimPrefix(fields[0], "/"), func() { cmd = m.runCommand(line, expanded, fields[0], fields[1:]) })
+	return cmd
+}
+
+func (m *model) runCommand(line, expanded, name string, args []string) tea.Cmd {
 	if name == "/clear" && len(args) == 0 {
 		m.printed = nil
 		m.blankAbove = true
@@ -60,8 +65,6 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		m.permissionsCommand(args)
 	case extensionsCommandName:
 		return m.extensionsCommand(args)
-	case "/model":
-		m.modelCommand(args)
 	case "/compact":
 		return m.compactCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/retry":
@@ -72,24 +75,15 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 		return m.forkCommand(args)
 	case "/review":
 		return m.reviewCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
-	case "/autopilot":
-		m.autopilotCommand(args)
-	case "/read-only":
-		return m.readOnlyCommand(args)
+	case promptsCommandName:
+		m.promptsCommand(expanded)
 	case "/allowlist-defaults":
 		return m.allowlistDefaultsCommand(args)
-	case "/theme":
-		m.themeCommand(args)
-		return m.askColors()
 	case "/reload":
 		m.reloadCommand(args)
 		return m.askColors()
-	case "/effort":
-		m.effortCommand(args)
-	case "/verbosity":
-		m.verbosityCommand(args)
 	case "/settings":
-		m.settingsCommand(args)
+		m.settingsCommand(args, strings.TrimSpace(strings.TrimPrefix(line, name)))
 	case "/export":
 		m.exportCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/update":
@@ -97,10 +91,23 @@ func (m *model) slash(line, expanded string) tea.Cmd {
 	case queueCommandName:
 		m.commitUsage(queueUsage)
 	default:
-		word := m.sanitize(name)
-		m.commitRefused(span{"unknown command ", m.th.danger}, span{word, m.th.strong}, span{"; /help lists commands", m.th.muted})
+		if s, ok := settingTyped(name); ok {
+			return m.settingCommand(s, args, strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(expanded), name)))
+		}
+		m.commitRefused(span{"unknown command ", m.th.danger}, span{m.sanitize(name), m.th.strong}, span{"; " + m.wayOnFrom(name), m.th.muted})
 	}
 	return nil
+}
+
+func (m *model) wayOnFrom(unknown string) string {
+	var names []string
+	for _, c := range m.slashItems() {
+		names = append(names, strings.TrimPrefix(c.name(), "/"))
+	}
+	if near, ok := conversation.Closest(strings.TrimPrefix(unknown, "/"), names); ok {
+		return "did you mean /" + near + "?"
+	}
+	return "/help lists commands"
 }
 
 func clearScreen() tea.Cmd {
@@ -108,9 +115,29 @@ func clearScreen() tea.Cmd {
 }
 
 type slashCommand struct {
-	key   string
-	about string
-	fill  string
+	key     string
+	about   string
+	fill    string
+	setting *setting
+	skill   bool
+	used    bool
+}
+
+func (c slashCommand) shown() string {
+	if c.setting != nil {
+		return "/settings " + settingPathMark + " " + c.setting.name
+	}
+	return c.name()
+}
+
+func (c slashCommand) group() string {
+	switch {
+	case c.used:
+		return "Most used"
+	case c.skill:
+		return "Skills"
+	}
+	return "Commands"
 }
 
 func (c slashCommand) tabFill() string {
@@ -129,38 +156,33 @@ func (c slashCommand) matches(typed string) bool {
 }
 
 var slashCommands = []slashCommand{
-	{"/help", "Show this list", "/help"},
-	{"/new", "Start a new session", "/new"},
-	{"/clear", "Clear the screen; the session goes on, and /new starts a new one", "/clear"},
-	{"/sessions", "List this folder's saved sessions", "/sessions"},
-	{"/resume [<id>]", "Switch to a saved session, or pick one from a list", "/resume"},
-	{"/model [<id>]", "Switch the model for this session or as the default", "/model"},
-	{"/effort [<level>]", "Change the effort level for this session or as the default", "/effort"},
-	{"/status", "Session, model, tokens and cost", "/status"},
-	{"/context", "How full the context window is, and an estimate of what fills it", "/context"},
-	{"/skills", "The skills this session found, and any problem with them", "/skills"},
-	{"/hooks", "The hooks your config file sets", "/hooks"},
-	{"/extensions", "Add, turn on or off, re-pin, clear or remove Wasm extensions", "/extensions"},
-	{"/permissions", "Why Zest asks: autopilot, the allow, deny and ask lists, MCP tools", "/permissions"},
-	{"/shells [stop <id>]", "The background shells the model started, and stop one", "/shells"},
-	{"/notes", "The notes the model keeps for this session, resent after each compaction", "/notes"},
-	{"/queue <message>", "During a run, hold a message until the run ends, as Alt+Enter does", "/queue"},
-	{"/compact [<focus>]", "Summarize the conversation so far to free context", "/compact"},
-	{"/retry", "Send the request whose answer was discarded again", "/retry"},
-	{"/review [<focus>]", "Review uncommitted work, or else this branch, with several reviewers", "/review"},
-	{"/undo [yes|overwrite]", "Show what undoing the last task does; /undo yes undoes it", "/undo"},
-	{"/fork [<n> [undo|keep]]", "Start a new session from an earlier prompt of this one", "/fork"},
-	{"/export [<file>]", "Save the conversation as Markdown, by default in Zest's exports/ folder", "/export"},
-	{"/autopilot [on|off]", "Run most commands and edits without asking, or ask again", "/autopilot"},
-	{"/read-only [on|off]", "Offer only the tools that can't change anything, or all again", "/read-only"},
-	{"/allowlist-defaults", "Offer ls, pwd and git status --porcelain for the allowlist", "/allowlist-defaults"},
-	{"/theme [<name>]", "Switch the theme for this session or as the default", "/theme"},
-	{"/verbosity [minimal|normal|verbose]", "How much of each tool call the conversation shows", "/verbosity"},
-	{"/settings", "Change the model, effort, spending limit, theme and more", "/settings"},
-	{"/update", "Install the newest Zest release, if there is a newer one", "/update"},
-	{"/reload", "Read config.toml and the theme again", "/reload"},
-	{"/exit", "Quit, as exit and quit alone do", "/exit"},
-	{"/quit", "Quit, as /exit does", "/quit"},
+	{key: "/help", about: "Show this list", fill: "/help"},
+	{key: "/new", about: "Start a new session", fill: "/new"},
+	{key: "/clear", about: "Clear the screen; the session goes on, and /new starts a new one", fill: "/clear"},
+	{key: "/sessions", about: "List this folder's saved sessions", fill: "/sessions"},
+	{key: "/resume [<id>]", about: "Switch to a saved session, or pick one from a list", fill: "/resume"},
+	{key: "/status", about: "Session, model, tokens and cost", fill: "/status"},
+	{key: "/context", about: "How full the context window is, and an estimate of what fills it", fill: "/context"},
+	{key: "/skills", about: "The skills this session found, and any problem with them", fill: "/skills"},
+	{key: "/hooks", about: "The hooks your config file sets", fill: "/hooks"},
+	{key: "/extensions", about: "Add, turn on or off, re-pin, clear or remove Wasm extensions", fill: "/extensions"},
+	{key: "/permissions", about: "Why Zest asks: autopilot, the allow, deny and ask lists, MCP tools", fill: "/permissions"},
+	{key: "/shells [stop <id>]", about: "The background shells the model started, and stop one", fill: "/shells"},
+	{key: "/notes", about: "The notes the model keeps for this session, resent after each compaction", fill: "/notes"},
+	{key: "/prompts [add <text>|edit <name>]", about: "Put a prompt you saved into the input; save, change or remove one", fill: promptsCommandName},
+	{key: "/queue <message>", about: "During a run, hold a message until the run ends, as Alt+Enter does", fill: "/queue"},
+	{key: "/compact [<focus>]", about: "Summarize the conversation so far to free context", fill: "/compact"},
+	{key: "/retry", about: "Send the request whose answer was discarded again", fill: "/retry"},
+	{key: "/review [<focus>]", about: "One adversarial reviewer tries to break your uncommitted work or branch", fill: "/review"},
+	{key: "/undo [yes|overwrite]", about: "Show what undoing the last task does; /undo yes undoes it", fill: "/undo"},
+	{key: "/fork [<n> [undo|keep]]", about: "Start a new session from an earlier prompt of this one", fill: "/fork"},
+	{key: "/export [<file>]", about: "Save the conversation as Markdown, by default in Zest's exports/ folder", fill: "/export"},
+	{key: "/allowlist-defaults", about: "Offer ls, pwd and git status --porcelain for the allowlist", fill: "/allowlist-defaults"},
+	{key: "/settings", about: "Change any setting, or type its name, as in /model", fill: "/settings"},
+	{key: "/update", about: "Install the newest Zest release, if there is a newer one", fill: "/update"},
+	{key: "/reload", about: "Read config.toml and the theme again", fill: "/reload"},
+	{key: "/exit", about: "Quit, as exit and quit alone do", fill: "/exit"},
+	{key: "/quit", about: "Quit, as /exit does", fill: "/quit"},
 }
 
 var listedCommands = func() []slashCommand {
@@ -172,10 +194,15 @@ var listedCommands = func() []slashCommand {
 const newLineAbout = "New line; Enter after a \\ at the end of a line also adds one"
 
 func (m *model) keyRows() [][2]string {
+	rows := keyHelp("Ctrl+J")
 	if m.shiftEnter {
-		return keyHelp("Shift+Enter or Ctrl+J")
+		rows = keyHelp("Shift+Enter or Ctrl+J")
 	}
-	return keyHelp("Ctrl+J")
+	if shortcut := m.cfg.Display.CommandsKey; shortcut != "" {
+		slash := slices.IndexFunc(rows, func(row [2]string) bool { return row[0] == "/" })
+		rows = slices.Insert(rows, slash+1, [2]string{shortcutShown(shortcut), "List the commands at any time; what you were typing comes back after it"})
+	}
+	return rows
 }
 
 func CommandHelp() [][2]string {
@@ -193,10 +220,10 @@ func KeyHelp() [][2]string {
 func keyHelp(newLine string) [][2]string {
 	return [][2]string{
 		{"Enter", "Send; during a run, steer it: the model reads it at its next step"},
-		{"Alt+Enter", "During a run, queue the prompt until the run ends, as /queue does"},
+		{"Alt+Enter", "During a run, queue the prompt, as /queue does; Option+Return on a Mac"},
 		{newLine, newLineAbout},
 		{"Up, Down", "Earlier prompts; Up also takes back a queued prompt"},
-		{"/", "List the commands: Up and Down select, Tab completes, Esc closes"},
+		{"/", "List the commands: Up and Down select, Tab completes, Esc closes; a space after one shows what it takes"},
 		{"@", "List the project's files: Tab fills in the path, Esc closes"},
 		{"Esc", "Close a list or panel; never stops a run"},
 		{"Ctrl+C", "Stop the run, clear the input, or quit"},
@@ -210,27 +237,30 @@ func keyHelp(newLine string) [][2]string {
 }
 
 func (m *model) commandKey(c slashCommand) string {
-	choices := m.commandChoices(c.name())
-	if len(choices) == 0 {
+	if c.setting == nil {
 		return c.key
 	}
-	return c.name() + " [" + strings.Join(choices, "|") + "]"
+	if c.setting.key == telemetryHeadersKey {
+		return c.name()
+	}
+	hint := "<" + unitWords[c.setting.unit] + ">"
+	if choices := m.typedChoices(*c.setting); len(choices) > 0 {
+		hint = strings.Join(choices, "|")
+	}
+	return c.name() + " [" + hint + "]"
 }
 
-func (m *model) commandChoices(name string) []string {
-	switch name {
-	case "/model":
+func (m *model) typedChoices(s setting) []string {
+	switch {
+	case s.kind == settingModel:
 		choices, _ := m.modelChoices()
 		return m.choiceValues(choices)
-	case "/effort":
-		if m.cfg.Effort == nil {
-			return nil
-		}
-		return m.cfg.EffortLevels
-	case "/theme":
+	case s.kind == settingEffort:
+		return m.cfg.EffortLevels(m.session.Info.Model)
+	case s.kind == settingTheme && m.cfg.Themes != nil:
 		return m.themeNames
 	}
-	return nil
+	return m.choiceValues(m.settingWords(s))
 }
 
 func (m *model) choiceValues(choices []settingChoice) []string {
@@ -261,51 +291,22 @@ func (m *model) refreshThemeNames() error {
 	return nil
 }
 
-func (m *model) commandUsage(name, rest string) string {
-	for _, c := range slashCommands {
-		if c.name() == name {
-			return "usage: " + m.commandKey(c) + rest
-		}
-	}
-	return "usage: " + name + rest
-}
-
-func wrapChoices(key string, width int) []string {
-	width = max(width, 1)
-	if cellWidth(key) <= width {
-		return []string{key}
-	}
-	var lines []string
-	line := ""
-	for piece := range strings.SplitAfterSeq(key, "|") {
-		if line != "" && cellWidth(line+piece) > width {
-			lines = append(lines, line)
-			line = ""
-		}
-		line += piece
-	}
-	lines = append(lines, line)
-	for i, l := range lines {
-		lines[i] = fit(l, width)
-	}
-	return lines
+func (m *model) settingUsage(kind settingKind, rest string) string {
+	return "usage: " + m.commandKey(m.settingItem(settingOfKind(kind))) + rest
 }
 
 func (m *model) commitHelp() {
-	if err := m.refreshThemeNames(); err != nil {
-		m.commitFailure(err, "")
-	}
 	commands := make([]reportRow, 0, len(slashCommands))
 	for _, c := range slashCommands {
-		commands = append(commands, m.helpRow(m.commandKey(c), c.about))
+		commands = append(commands, m.helpRow(c.name(), c.about))
 	}
 	keys := make([]reportRow, 0, len(m.keyRows()))
 	for _, k := range m.keyRows() {
 		keys = append(keys, m.helpRow(k[0], k[1]))
 	}
 	m.commitReport(
-		report{heading: "Commands", groups: [][]reportRow{commands}, keyCap: commandColumnCap},
-		report{heading: "Keys", groups: [][]reportRow{keys}, keyCap: commandColumnCap},
+		report{heading: "Commands", groups: [][]reportRow{commands}, alignTo: keys},
+		report{heading: "Keys", groups: [][]reportRow{keys}, alignTo: commands},
 	)
 }
 
@@ -338,7 +339,7 @@ func (m *model) commitStatus() {
 		session = append(session, row("Instructions", plain(instructionCount(n))))
 	}
 	tokens := strings.Join([]string{
-		conversation.GroupDigits(u.InputTokens) + " in",
+		conversation.GroupDigits(u.InputTokens) + " uncached in",
 		conversation.GroupDigits(u.OutputTokens) + " out",
 		conversation.GroupDigits(u.CacheReadTokens) + " cache read",
 		conversation.GroupDigits(u.CacheWrite5mTokens+u.CacheWrite1hTokens) + " cache written",
@@ -375,16 +376,13 @@ func cacheHits(u conversation.Usage) (string, bool) {
 
 func (m *model) exploreModel() string {
 	if m.session.ExploreModel == "" {
-		return "the session's model"
+		return "same as the session's model"
 	}
 	return m.friendlyModel(m.session.ExploreModel)
 }
 
 func (m *model) modelAndEffort(id string) string {
 	name := m.friendlyModel(id)
-	if m.cfg.Effort == nil {
-		return name
-	}
 	level := m.cfg.Effort.Effort()
 	if level == "" {
 		return name + separator + "default effort"
@@ -408,37 +406,36 @@ func (m *model) contextFill() (string, bool) {
 
 func (m *model) costAndLimit() string {
 	cost := agentdomain.FormatRoundedDollars(m.usage.CostMicroUSD) + " this session"
+	if m.cfg.Plan.Name != "" {
+		return m.cfg.Plan.Name + separator + "usage: " + m.cfg.Plan.Usage
+	}
+	if m.cfg.CostUnseen {
+		cost = m.providerLabel(m.cfg.Provider) + " reports no cost"
+	}
 	if m.cfg.Settings == nil {
 		return cost
 	}
 	return cost + separator + m.limitAndFile()
 }
 
-func (m *model) modelCommand(args []string) {
-	switch len(args) {
-	case 0:
-		m.openPicker(settingModel)
-	case 1:
-		choices, _ := m.modelChoices()
-		if !m.listed(choices, args[0], "model") {
-			return
-		}
-		if err := m.chooseSetting(settingModel, args[0]); err != nil {
-			m.commitFailure(err, "the model stays "+m.reveal(m.session.Info.Model))
-		}
-	default:
-		m.commitUsage(m.commandUsage("/model", ", with at most one model ID"))
+func (m *model) modelCommand(args []string) tea.Cmd {
+	if len(args) != 1 {
+		m.commitUsage(m.settingUsage(settingModel, ", with at most one model ID"))
+		return nil
 	}
+	id := args[0]
+	choices, _ := m.modelChoices()
+	if m.cfg.FindModel != nil && pickOf(choices, id) < 0 {
+		return m.findModel(id)
+	}
+	if m.listed(choices, id, "model") {
+		m.chooseModel(id)
+	}
+	return nil
 }
 
 func (m *model) effortCommand(args []string) {
-	if m.cfg.Effort == nil {
-		m.commitUsage("/effort isn't available with this provider")
-		return
-	}
 	switch len(args) {
-	case 0:
-		m.openPicker(settingEffort)
 	case 1:
 		if !m.listed(m.effortChoices(), args[0], "effort") {
 			return
@@ -447,7 +444,7 @@ func (m *model) effortCommand(args []string) {
 			m.commitFailure(err, "the effort stays "+effortLabel(m.cfg.Effort.Effort()))
 		}
 	default:
-		m.commitUsage(m.commandUsage("/effort", ", with at most one effort level"))
+		m.commitUsage(m.settingUsage(settingEffort, ", with at most one effort level"))
 	}
 }
 

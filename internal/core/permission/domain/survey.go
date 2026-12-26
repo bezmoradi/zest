@@ -13,6 +13,10 @@ type Survey struct {
 	OtherConfig string
 }
 
+func (s Survey) Listable() bool {
+	return s.Simple && s.PathTrap == ""
+}
+
 type Step struct {
 	Reached
 

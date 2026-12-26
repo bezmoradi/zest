@@ -1,0 +1,1814 @@
+tables:
+  - id: ck-refused-in-the-file
+    name: a shortcut that can't be one is refused in the config file and by zest config set, with the reason, and set writes nothing
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/${row.key}-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ncommands_key = \"${row.value}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file } }
+      - id: check
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "ui.commands_key can't be \"${row.value}\": ${row.why}\n" }
+      - id: other
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/${row.key}-set-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: set
+        do: zest.run
+        with: { command: config-set, args: [ui.commands_key, "${row.value}"], env: { ZEST_HOME: "${state}/cfg/${row.key}-set-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "ui.commands_key can't be \"${row.value}\": ${row.why}; nothing was written\n" }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "cfg/${row.key}-set-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n" } }
+    columns: [case, key, value, why]
+    rows:
+      - [ck-05-used, used, "ctrl+c", "Ctrl+C is already used by Zest"]
+      - [ck-05-editing, editing, "ctrl+k", "Ctrl+K is already used by Zest"]
+      - [ck-05-same, same, "ctrl+i", "many terminals send Ctrl+I as Tab, which is already used by Zest"]
+      - [ck-05-letter, letter, "a", "\"a\" types text: hold Ctrl or Alt with a key, or press a function key"]
+      - [ck-05-option, option, "π", "\"π\" types text: hold Ctrl or Alt with a key, or press a function key; on a Mac, Option types such letters until the terminal sends it as Alt"]
+      - [ck-05-spelled, spelled, "Ctrl+P", "write it as \"ctrl+p\""]
+      - [ck-05-unknown, unknown, "foo", "it isn't a shortcut, such as \"ctrl+p\", \"alt+p\" or \"f6\""]
+
+scenarios:
+  - id: ck-01-unset
+    name: "without a shortcut of your own, Ctrl+P opens no list and leaves your text alone, and /settings shows the setting as not set"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ck01-${run.id}/config.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/ck01-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "100", "40", "ck01-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: draft
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "some words"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drafted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› some words\n"]}}
+      - id: press
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: nothing
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› some words\n"]}, "excludes": {"$.stdout_text": ["/clear", "draft kept"]}}
+      - id: clear
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task", "busy=no"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/settings"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: settings
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Settings · type to filter"]}}
+      - id: filter
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "command list"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: row
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Command list key          not set\n"]}}
+
+  - id: ck-02-set-by-pressing
+    name: "the shortcut is set by pressing it, stands in the config file, opens the list at once and after a restart, and Esc closes the list again"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ck02-${run.id}/config.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/ck02-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "100", "40", "ck02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/command-list-key"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  Command list key · Press the shortcut you want · Esc to close\n", "  If nothing happens, the system or your terminal keeps those keys: press others\n"]}}
+      - id: press
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "M-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: saved
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["✓ ui.commands_key = \"alt+p\", saved in the config file\n", "applied now: command list key Alt+P\n", "cursor-row=› Describe a task"]}}
+      - id: file
+        do: files.read
+        with: {"root": "state", "path": "keys/ck02-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ncommands_key = \"alt+p\"\n"}}
+      - id: use
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "M-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n", "  Commands\n  ▸ /allowlist-defaults ", "\n    /clear "]}, "excludes": {"$.stdout_text": ["draft kept"]}}
+      - id: escape
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}, "excludes": {"$.stdout_text": ["/clear "]}}
+      - id: kill
+        do: zest.run
+        with: {"command": "tmux", "args": ["kill", "s-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: killed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1\n"]}}
+      - id: again
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "100", "40", "ck02-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: again-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: use-again
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "M-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n", "  Commands\n  ▸ /allowlist-defaults ", "\n    /clear "]}}
+
+  - id: ck-03-refused-when-pressed
+    name: "a key that Zest uses, a letter and a key that arrives as another one are refused with the reason, nothing is written, and Esc goes back to the settings"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ck03-${run.id}/config.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/ck03-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "100", "40", "ck03-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/settings"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: settings
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Settings · type to filter"]}}
+      - id: filter
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "command list"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: row
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Command list key          not set\n"]}}
+      - id: row-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  Command list key · Press the shortcut you want · Esc to go back\n"]}}
+      - id: used
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-k"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: used-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Press the shortcut you want", "✗ Ctrl+K is already used by Zest\n"]}}
+      - id: letter
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "a"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: letter-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Press the shortcut you want", "✗ \"a\" types text: hold Ctrl or Alt with a key, or press a function key\n"]}}
+      - id: option
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "π"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: option-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Press the shortcut you want", "✗ \"π\" types text: hold Ctrl or Alt with a key, or press a function key; on a Mac, Option types"]}}
+      - id: tab
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-i"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: tab-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Press the shortcut you want", "✗ Tab is already used by Zest\n"]}}
+      - id: enter
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-m"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: enter-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Press the shortcut you want", "✗ Enter is already used by Zest\n"]}}
+      - id: erase
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "BSpace"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: erase-refused
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Press the shortcut you want", "✗ Backspace is already used by Zest\n"]}}
+      - id: unchanged
+        do: files.read
+        with: {"root": "state", "path": "keys/ck03-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n"}}
+      - id: back
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: settings-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Command list key          not set\n"]}}
+
+  - id: ck-04-change-and-remove
+    name: "a set shortcut can be changed by pressing another or removed with Backspace, and a removed one opens nothing"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ck04-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/ck04-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "100", "40", "ck04-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/command-list-key"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  Command list key · now Ctrl+P · press another to change it · Backspace to remove it · Esc to close\n"]}}
+      - id: change
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "F6"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: changed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["applied now: command list key F6\n"]}}
+      - id: changed-file
+        do: files.read
+        with: {"root": "state", "path": "keys/ck04-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ncommands_key = \"f6\"\n"}}
+      - id: old
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: old-nothing
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}, "excludes": {"$.stdout_text": ["/clear "]}}
+      - id: new
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "F6"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-list
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n", "  Commands\n  ▸ /allowlist-defaults ", "\n    /clear "]}}
+      - id: new-close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new-closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: open-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/command-list-key"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-2-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["now F6 · press another"]}}
+      - id: remove
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "BSpace"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: removed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["applied now: command list key not set\n"]}}
+      - id: removed-file
+        do: files.read
+        with: {"root": "state", "path": "keys/ck04-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\n"}}
+      - id: gone
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "F6"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: gone-nothing
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}, "excludes": {"$.stdout_text": ["/clear "]}}
+
+  - id: ck-06-config-and-reload
+    name: "zest config set and unset change the shortcut, zest config show prints it, and /reload applies it"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ck06-${run.id}/config.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/ck06-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "100", "40", "ck06-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: show-unset
+        do: zest.run
+        with: {"command": "config-home", "args": ["show"], "env": {"ZEST_HOME": "${state}/keys/ck06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["ui.commands_key = (unset: no shortcut opens the list of commands)\n"]}}
+      - id: set
+        do: zest.run
+        with: {"command": "config-set", "args": ["ui.commands_key", "ctrl+n"], "env": {"ZEST_HOME": "${state}/keys/ck06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Set ui.commands_key = \"ctrl+n\" in "]}}
+      - id: show
+        do: zest.run
+        with: {"command": "config-home", "args": ["show"], "env": {"ZEST_HOME": "${state}/keys/ck06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["ui.commands_key = \"ctrl+n\"\n"]}}
+      - id: reload
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reloaded
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["applied now: command list key Ctrl+N\n"]}}
+      - id: use
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n", "  Commands\n  ▸ /allowlist-defaults ", "\n    /clear "]}}
+      - id: close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: help
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/help"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: help-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: helped
+        do: zest.run
+        with: {"command": "tmux-history", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "matches": {"$.stdout_text": "(?s).*\\n    Ctrl\\+N +List the commands at any time.*"}}
+      - id: unset
+        do: zest.run
+        with: {"command": "config-unset", "args": ["ui.commands_key"], "env": {"ZEST_HOME": "${state}/keys/ck06-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: unset-file
+        do: files.read
+        with: {"root": "state", "path": "keys/ck06-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\n"}}
+
+  - id: ck-07-draft-comes-back
+    name: "a draft of several lines with a pasted chip stays aside while the list is open, comes back with its cursor after Esc and after a command, and is sent whole"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ck07-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/ck07-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Answered ck07."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "100", "40", "ck07-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: first
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "first line"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: break
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-j"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: broken
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› first line\n"]}}
+      - id: paste
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste", "s-${run.id}", "row 1\nrow 2\nrow 3\nrow 4\nrow 5\nrow 6\nrow 7\nrow 8\nrow 9\nrow 10\nrow 11\nrow 12\nrow 13\nrow 14\nrow 15\nrow 16\nrow 17\nrow 18\nrow 19\nrow 20\nrow 21\nrow 22\nrow 23\nrow 24\nrow 25\nrow 26\nrow 27\nrow 28\nrow 29\nrow 30"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: chip
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  [pasted text, 30 lines]\n"]}}
+      - id: tail
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", " tail end"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: tailed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  [pasted text, 30 lines] tail end\n"]}}
+      - id: left
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Left", "Left", "Left", "Left"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: moved
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor=30,"]}}
+      - id: press
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n", "  Commands\n  ▸ /allowlist-defaults ", "\n    /clear ", "\n  draft kept · autopilot off"]}, "excludes": {"$.stdout_text": ["first line"]}}
+      - id: escape
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: back
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› first line\n  [pasted text, 30 lines] tail end\n", "cursor=30,"]}, "excludes": {"$.stdout_text": ["draft kept"]}}
+      - id: press-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed-2
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n", "  Commands\n  ▸ /allowlist-defaults ", "\n    /clear "]}}
+      - id: name
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "context"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: named
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /context\n"]}}
+      - id: run
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ran
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n› /context\n", "Tool definitions", "› first line\n  [pasted text, 30 lines] tail end\n", "cursor=30,"]}, "excludes": {"$.stdout_text": ["draft kept"]}}
+      - id: more
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "X"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: mored
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["  [pasted text, 30 lines] tailX end\n"]}}
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answered ck07.", "cursor-row=› Describe a task", "busy=no"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}, "contains": {"$.entries[0].body.messages[-1].content[-1].text": ["first line\n", "row 1\nrow 2\n", "row 30", " tailX end"]}}
+
+  - id: ck-08-command-with-an-argument
+    name: "during a run the shortcut opens the list over a draft, /queue goes into the input to be finished, and the draft comes back once the command is sent"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ck08-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/ck08-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "A slow answer that goes on for ${run.id} with many more words still to come so that there is time enough to do everything this check needs", "stream": {"pause": "700ms"}}}, {"anthropic": {"text": "Second answer ck08."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "100", "40", "ck08-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: prompt
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "Answer slowly"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: running
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Ctrl+C to stop", "A slow answer"]}}
+      - id: draft
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "my draft"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drafted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› my draft\n"]}}
+      - id: press
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n", "available when the model finishes", "▸ /allowlist-defaults", "draft kept", "Ctrl+C to stop"]}}
+      - id: name
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "que"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: named
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /que\n", "▸ /queue "]}}
+      - id: take
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: taken
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /queue <message>\n", "draft kept"]}}
+      - id: message
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "held ck08"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: messaged
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /queue held ck08\n"]}}
+      - id: press-2
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: hinted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n! send or clear this command first, or press Esc to go back to what you were typing\n", "cursor-row=› /queue held ck08\n"]}}
+      - id: queue
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: queued
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["queued: held ck08\n", "cursor-row=› my draft\n"]}, "excludes": {"$.stdout_text": ["draft kept"]}}
+      - id: finished
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Second answer ck08.", "busy=no", "cursor-row=› my draft\n"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}, "contains": {"$.entries[1].body.messages[-1].content[-1].text": "held ck08"}, "excludes": {"$.entries[1].body.messages[-1].content[-1].text": "my draft"}}
+
+  - id: ck-09-not-at-an-approval
+    name: "at an approval, in a panel and over output opened with Ctrl+O the shortcut does nothing, and it works again after them"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ck09-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/ck09-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"tool_use": {"name": "bash", "input": {"command": "touch ck09-${run.id}"}}}}, {"anthropic": {"text": "Done ck09."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "100", "40", "ck09-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: works
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n", "  Commands\n  ▸ /allowlist-defaults ", "\n    /clear "]}}
+      - id: works-close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: prompt
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "touch it"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?"]}}
+      - id: press
+        do: zest.run
+        wait: 900ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: still-asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Run this command?"]}, "excludes": {"$.stdout_text": ["/clear ", "draft kept"]}}
+      - id: no
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: done
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Done ck09.", "busy=no", "cursor-row=› Describe a task"]}, "excludes": {"$.stdout_text": ["/clear "]}}
+      - id: detail
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-o"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: detailed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Esc"]}, "excludes": {"$.stdout_text": ["cursor-row=› Describe"]}}
+      - id: detail-press
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: detail-still
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Esc"]}, "excludes": {"$.stdout_text": ["/clear ", "cursor-row=› /"]}}
+      - id: detail-close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: detail-closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: panel
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/settings"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: panel-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: paneled
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Settings · type to filter"]}}
+      - id: panel-press
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: panel-still
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Settings · type to filter"]}, "excludes": {"$.stdout_text": ["/clear "]}}
+      - id: panel-close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: panel-closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: again
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n", "  Commands\n  ▸ /allowlist-defaults ", "\n    /clear "]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: ck-10-not-from-a-paste
+    name: "the byte of the shortcut inside pasted text opens nothing, with and without paste marks, and the key itself still works afterwards"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ck10-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/ck10-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "100", "40", "ck10-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: works
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n", "  Commands\n  ▸ /allowlist-defaults ", "\n    /clear "]}}
+      - id: works-close
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: text
+        do: zest.run
+        with: {"command": "fixture", "args": ["format", "project/ck10-${run.id}.txt", "before\\020/clear after"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: text-there
+        do: files.read
+        with: {"root": "project", "path": "ck10-${run.id}.txt"}
+        expect: {"equal": {"$.exists": true}}
+      - id: plain
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file-plain", "s-${run.id}", "ck10-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: plain-text
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› before", "/clear after\n"]}, "excludes": {"$.stdout_text": ["draft kept", "▸"]}}
+      - id: plain-still
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› before"]}, "excludes": {"$.stdout_text": ["draft kept", "▸"]}}
+      - id: plain-clear
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: plain-cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: marked
+        do: zest.run
+        with: {"command": "tmux", "args": ["paste-file", "s-${run.id}", "ck10-${run.id}.txt"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: marked-text
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› before", "/clear after\n"]}, "excludes": {"$.stdout_text": ["draft kept", "▸"]}}
+      - id: marked-still
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        consistently: { for: 1s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› before"]}, "excludes": {"$.stdout_text": ["draft kept", "▸"]}}
+      - id: press
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed-again
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n", "  Commands\n  ▸ /allowlist-defaults ", "\n    /clear ", "draft kept"]}}
+
+  - id: ck-11-small-window
+    name: "on 40 columns and 12 rows the list opens over a draft, says the draft is kept, and gives it back"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ck11-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/ck11-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "40", "12", "ck11-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: draft
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "narrow draft"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drafted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› narrow draft\n"]}}
+      - id: press
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n", "▸ /allowlist-defaults", "draft kept"]}, "excludes": {"$.stdout_text": ["narrow draft"]}}
+      - id: stop
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: back
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› narrow draft\n"]}, "excludes": {"$.stdout_text": ["draft kept"]}}
+      - id: capture
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "X"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: typed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› narrow draftX\n"]}}
+      - id: clear
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task", "busy=no"]}}
+      - id: open
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/command-list-key"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: open-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: asked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  Command list key · now Ctrl+P · press\n  another to change it · Backspace to\n  remove it · Esc to close\n"]}}
+
+  - id: ck-12-kept-when-zest-stops
+    name: "a draft set aside, and the command being typed over it, are both back when Zest is stopped and the session opens again"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ck12-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/ck12-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "Answered ck12."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "100", "40", "ck12-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: prompt
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "A question"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: send
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Answered ck12.", "busy=no"]}}
+      - id: draft
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "my draft"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drafted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› my draft\n"]}}
+      - id: press
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n", "  Commands\n  ▸ /allowlist-defaults ", "\n    /clear "]}}
+      - id: name
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "que"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: named
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ /queue "]}}
+      - id: take
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: taken
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /queue <message>\n"]}}
+      - id: message
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "unsent ck12"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: messaged
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /queue unsent ck12\n"]}}
+      - id: stop
+        do: zest.run
+        with: {"command": "tmux", "args": ["terminate", "s-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: stopped
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["exited=1\n"]}}
+      - id: again
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "100", "40", "ck12-${run.id}", "--continue"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: resumed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› my draft\n", "what you hadn't sent is back in the input; 1 more waits: Down on the empty input\n"]}}
+      - id: clear
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: down
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: command
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /queue unsent ck12\n"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0}}
+
+  - id: ck-13-half-typed-command
+    name: "Esc over a half-typed command goes back to the draft, and Down on the empty input brings the command back"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ck13-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/ck13-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "100", "40", "ck13-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task"]}}
+      - id: draft
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "my draft"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drafted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› my draft\n"]}}
+      - id: press
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n", "  Commands\n  ▸ /allowlist-defaults ", "\n    /clear "]}}
+      - id: name
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "que"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: named
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["▸ /queue "]}}
+      - id: take
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: taken
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /queue <message>\n"]}}
+      - id: message
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "half ck13"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: messaged
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /queue half ck13\n"]}}
+      - id: escape
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: back
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› my draft\n", "what you hadn't sent waits: Down on the empty input brings it back\n"]}, "excludes": {"$.stdout_text": ["draft kept"]}}
+      - id: clear
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-c"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: cleared
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task", "busy=no"]}}
+      - id: down
+        do: zest.run
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Down"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: command
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /queue half ck13\n"]}}
+
+  - id: ck-14-saved-prompt-over-a-draft
+    name: "over a draft the shortcut opens the list with the most used command first, Enter on it opens the saved prompts, and the picked prompt goes behind the draft; nothing is sent"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ck14-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: used
+        do: zest.run
+        with: {"command": "fixture", "args": ["uses", "zest-home/keys/ck14-${run.id}/command-uses.json", "/prompts:3:1"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/ck14-${run.id}/prompts/tests.md", "Run the tests\nand fix them\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-written
+        do: files.read
+        with: {"root": "state", "path": "keys/ck14-${run.id}/prompts/tests.md"}
+        expect: {"equal": {"$.text": "Run the tests\nand fix them\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-home", "s-${run.id}", "90", "30", "ck14-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: start-ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"]}}
+      - id: draft
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "my draft"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: drafted
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› my draft\n"]}}
+      - id: press
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "C-p"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: listed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› /\n", "\n  Most used\n  ▸ /prompts ", "\n  Commands\n", "\n  draft kept · autopilot off"]}}
+      - id: choose
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompts
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n  Prompts · type to filter", "\n› tests             Run the tests and fix them\n"]}}
+      - id: pick
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: picked
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["\n› my draft\n\n  Run the tests\n  and fix them\n", "cursor-row=  and fix them\n"]}, "excludes": {"$.stdout_text": ["draft kept", "  Prompts · "]}}
+
+  - id: ck-15-edit-over-a-draft
+    name: "over a draft the shortcut opens the list, and Edit a prompt puts the prompt into the input while the draft is kept, also when the file changed and the way back is taken; once the prompt is saved the draft is back"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/ck15-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/ck15-${run.id}/prompts/one.md", "First text\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-written
+        do: files.read
+        with: { root: state, path: "keys/ck15-${run.id}/prompts/one.md" }
+        expect: { equal: { $.text: "First text\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "90", "30", "ck15-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"] } }
+      - id: draft
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "my long draft"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: drafted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› my long draft\n"] } }
+      - id: press
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "C-p"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /\n", "\n  draft kept · "] } }
+      - id: prompts
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "prompts"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompts-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Prompts · type to filter", "\n› one "] } }
+      - id: to-edit
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "s-${run.id}", "2", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: edit-row
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› Edit a prompt\n"] } }
+      - id: edit
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: which
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Edit a prompt · type to filter", "\n› one "] } }
+      - id: choose
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: editing
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› /prompts edit one\n  First text\n", "cursor-row=  First text\n", "\n  draft kept · "] } }
+      - id: meanwhile
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/ck15-${run.id}/prompts/one.md", "Changed elsewhere\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: meanwhile-written
+        do: files.read
+        with: { root: state, path: "keys/ck15-${run.id}/prompts/one.md" }
+        expect: { equal: { $.text: "Changed elsewhere\n" } }
+      - id: more
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", " and more"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: save
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Replace one?"] } }
+      - id: no
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=  First text and more\n", "\n  draft kept · "] } }
+      - id: save-2
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Replace one?"] } }
+      - id: yes-row
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: yes-picked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› replace it\n"] } }
+      - id: yes
+        do: zest.run
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: draft-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ replaced prompt one", "cursor-row=› my long draft\n"] }, excludes: { $.stdout_text: ["draft kept"] } }
+      - id: file
+        do: files.read
+        with: { root: state, path: "keys/ck15-${run.id}/prompts/one.md" }
+        expect: { equal: { $.text: "First text and more\n" } }
+
+  - id: ck-16-add-over-a-draft
+    name: "over a draft, Add a prompt and Esc at a new prompt's name leave /prompts add in the input with the draft kept, and the draft is back once the command is cleared or the prompt is saved"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/ck16-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ncommands_key = \"ctrl+p\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/ck16-${run.id}/config.toml" }
+        expect: { contains: { $.text: commands_key } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "s-${run.id}", "90", "30", "ck16-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "busy=no\n"] } }
+      - id: draft
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "my long draft"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: drafted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› my long draft\n"] } }
+      - id: press
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "C-p"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /\n", "\n  draft kept · "] } }
+      - id: prompts
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "prompts"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompts-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: panel
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› Add a prompt\n"] } }
+      - id: add-row
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: adding
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /prompts add\n", "\n  draft kept · "] } }
+      - id: clear
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "C-c"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: draft-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› my long draft\n"] }, excludes: { $.stdout_text: ["draft kept"] } }
+      - id: press-2
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "C-p"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /\n", "\n  draft kept · "] } }
+      - id: add
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "prompts add some text"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: add-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: name
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Name the prompt"] } }
+      - id: esc
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: command-back
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /prompts add some text\n", "\n  draft kept · "] } }
+      - id: again
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: name-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Name the prompt", "\n› some text\n"] } }
+      - id: save
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: draft-back-2
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✓ saved prompt some text", "cursor-row=› my long draft\n"] }, excludes: { $.stdout_text: ["draft kept"] } }
+      - id: file
+        do: files.read
+        with: { root: state, path: "keys/ck16-${run.id}/prompts/some text.md" }
+        expect: { equal: { $.text: "some text\n" } }

@@ -6,8 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/sys/unix"
@@ -15,7 +18,6 @@ import (
 	"github.com/bezmoradi/zest/configs"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
-	keyservices "github.com/bezmoradi/zest/internal/core/keys/services"
 )
 
 const (
@@ -25,12 +27,12 @@ const (
 
 var errKeyInterrupted = errors.New("interrupted; nothing was stored")
 
-func newKeyCommand(stdout io.Writer, exitCode *int, load configLoader) *cobra.Command {
+func newKeyCommand(stdout, stderr io.Writer, exitCode *int, load configLoader, sources func() configs.Sources) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "key",
 		Short: "Store, check or remove the API key",
-		Long:  "Zest reads the API key from the provider's own key file, a private plain-text\nfile in Zest's config folder (api-key, or openai-api-key when provider.name is\n\"openai\"), if that file exists, else from the provider's variable:\n$ANTHROPIC_API_KEY, or $OPENAI_API_KEY when provider.name is \"openai\".\nkey_source in the config file makes it use only the source it names: \"file\",\n\"env\", or \"keychain\", the system keychain (the macOS Keychain, or a Secret\nService such as GNOME Keyring on Linux), which Zest uses only when named.\nzest key set and zest key rm work on the current provider's key file, or on its\nkeychain entry with key_source = \"keychain\".\nAny program running as you can read the key file, the keychain entry, and Zest's\nown environment, including a command you approve or one that autopilot runs.",
-		Args:  exactArgs(0, "zest key takes set, status or rm"),
+		Long:  "Zest reads the API key from the provider's own key file, a private plain-text\nfile in Zest's config folder, if that file exists, else from the provider's\nvariable:\n\n" + keyTable() + "\n\nkey_source in the config file makes it use only the source it names: \"file\",\n\"env\", or \"keychain\", the system keychain (the macOS Keychain, or a Secret\nService such as GNOME Keyring on Linux), which Zest uses only when named.\nzest key set and zest key rm work on the current provider's key file, or on its\nkeychain entry with key_source = \"keychain\".\nAny program running as you can read the key file, the keychain entry, and Zest's\nown environment, including a command you approve or one that autopilot runs.",
+		Args:  subcommandArgs("zest key takes set, login, logout, status or rm"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -40,7 +42,27 @@ func newKeyCommand(stdout io.Writer, exitCode *int, load configLoader) *cobra.Co
 		Short: "Store the API key, read without echo",
 		Args:  exactArgs(0, "zest key set takes no arguments: it reads the key from the terminal, so the key stays out of your shell history and the process list"),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return setKey(cmd.Context(), stdout, exitCode, load)
+			return setKey(cmd.Context(), stdout, stderr, exitCode, load)
+		},
+	})
+	var another bool
+	login := &cobra.Command{
+		Use:   "login",
+		Short: "Sign in with your browser instead of typing an API key",
+		Long:  "zest key login signs in to the current provider with your browser and stores\nwhat Zest gets there.\n\nWith OpenAI, you sign in to ChatGPT, and Zest uses your ChatGPT plan instead of\nan API key until you change provider.openai.key_source. That needs a browser on\nthis computer.\n\nWith OpenRouter, Zest gets an API key of its own, stored like one that\nzest key set stores. Over SSH, OpenRouter shows a code to paste here.",
+		Args:  exactArgs(0, "zest key login takes no arguments: it signs in to the provider that provider.name names"),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return loginKey(cmd.Context(), stdout, stderr, exitCode, load, sources(), another)
+		},
+	}
+	login.Flags().BoolVar(&another, "another-account", false, "sign in with another ChatGPT account and replace the saved one")
+	cmd.AddCommand(login)
+	cmd.AddCommand(&cobra.Command{
+		Use:   "logout",
+		Short: "Sign out of the account zest key login signed in to",
+		Args:  exactArgs(0, "zest key logout takes no arguments"),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return logoutKey(cmd.Context(), stdout, exitCode, load)
 		},
 	})
 	cmd.AddCommand(&cobra.Command{
@@ -62,13 +84,13 @@ func newKeyCommand(stdout io.Writer, exitCode *int, load configLoader) *cobra.Co
 	return cmd
 }
 
-func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) (err error) {
+func setKey(ctx context.Context, stdout, stderr io.Writer, exitCode *int, load configLoader) (err error) {
 	cfg, err := load()
 	if err != nil {
 		return err
 	}
 	sources := newKeySources(cfg)
-	writer, err := keyservices.Writer(sources.configured, sources.writers())
+	writer, err := sources.writer()
 	if err != nil {
 		return usageError{err.Error()}
 	}
@@ -76,9 +98,9 @@ func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoa
 		*exitCode = agentdomain.ExitError
 		return err
 	}
-	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+	tty, err := openTerminal("zest key set reads the key from a terminal", "")
 	if err != nil {
-		return usageError{"zest key set reads the key from a terminal, and there is none here; run it in a terminal"}
+		return err
 	}
 	defer func() {
 		if cerr := tty.Close(); cerr != nil {
@@ -106,8 +128,13 @@ func setKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoa
 		*exitCode = agentdomain.ExitError
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "Stored the API key in %s.\n", writer.Describe())
-	return err
+	if _, err := fmt.Fprintf(stdout, "Stored the API key in %s.\n%s", writer.Describe(), planReminder(cfg)); err != nil {
+		return err
+	}
+	if !agentdomain.ShortKey(value) {
+		return nil
+	}
+	return printNotice(stderr, fmt.Sprintf("the key is only %s long; check that you pasted all of it", agentdomain.CountOf(utf8.RuneCountInString(value), "character", "characters")))
 }
 
 type keyLine struct {
@@ -124,6 +151,9 @@ func readHidden(ctx context.Context, tty *os.File, prompt string) (value string,
 	hidden := *saved
 	hidden.Lflag &^= unix.ECHO
 	hidden.Lflag |= unix.ICANON | unix.ISIG
+	for _, key := range suspendKeys {
+		hidden.Cc[key] = noControlKey
+	}
 	if err := unix.IoctlSetTermios(fd, setTermiosFlush, &hidden); err != nil {
 		return "", fmt.Errorf("turning off the terminal's echo: %w", err)
 	}
@@ -160,8 +190,17 @@ func readHidden(ctx context.Context, tty *os.File, prompt string) (value string,
 		if len(line.text) > maxKeyLength {
 			return "", fmt.Errorf("the answer is longer than %d bytes", maxKeyLength)
 		}
-		return strings.TrimSpace(line.text), nil
+		return strings.TrimSpace(withoutSuspendKeys(line.text, saved)), nil
 	}
+}
+
+func withoutSuspendKeys(text string, settings *unix.Termios) string {
+	for _, key := range suspendKeys {
+		if typed := settings.Cc[key]; typed != noControlKey {
+			text = strings.ReplaceAll(text, string([]byte{typed}), "")
+		}
+	}
+	return text
 }
 
 func keyStatus(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
@@ -174,8 +213,22 @@ func keyStatus(ctx context.Context, stdout io.Writer, exitCode *int, load config
 		*exitCode = agentdomain.ExitUsage
 		return err
 	}
+	if !providerWirings[cfg.Provider].needsKey() {
+		_, err = fmt.Fprintf(stdout, "%s needs no API key.\n", providerLabel(cfg.Provider))
+		return err
+	}
+	if onPlan(cfg) {
+		return planStatus(stdout, cfg)
+	}
 	_, err = fmt.Fprintf(stdout, "The API key comes from %s.\n", store.Describe())
 	return err
+}
+
+func planReminder(cfg configs.Config) string {
+	if !onPlan(cfg) {
+		return ""
+	}
+	return stillOnPlan + ".\n"
 }
 
 func removeKey(ctx context.Context, stdout io.Writer, exitCode *int, load configLoader) error {
@@ -184,7 +237,7 @@ func removeKey(ctx context.Context, stdout io.Writer, exitCode *int, load config
 		return err
 	}
 	sources := newKeySources(cfg)
-	writer, err := keyservices.Writer(sources.configured, sources.writers())
+	writer, err := sources.writer()
 	if err != nil {
 		return usageError{err.Error()}
 	}
@@ -197,7 +250,7 @@ func removeKey(ctx context.Context, stdout io.Writer, exitCode *int, load config
 		*exitCode = agentdomain.ExitError
 		return err
 	}
-	if _, err := io.WriteString(stdout, msg); err != nil {
+	if _, err := io.WriteString(stdout, msg+planReminder(cfg)); err != nil {
 		return err
 	}
 	return removeKeyLeftovers(stdout, exitCode, sources)
@@ -219,4 +272,25 @@ func removeKeyLeftovers(stdout io.Writer, exitCode *int, sources keySources) err
 		return err
 	}
 	return nil
+}
+
+func keyTable() string {
+	rows := [][3]string{{"provider", "key file", "variable"}}
+	for _, name := range slices.Sorted(maps.Keys(providerWirings)) {
+		wiring := providerWirings[name]
+		if !wiring.needsKey() {
+			rows = append(rows, [3]string{name, "none", "none"})
+			continue
+		}
+		rows = append(rows, [3]string{name, wiring.keyFile, wiring.keyEnv})
+	}
+	var names, files int
+	for _, row := range rows {
+		names, files = max(names, len(row[0])), max(files, len(row[1]))
+	}
+	lines := make([]string, 0, len(rows))
+	for _, row := range rows {
+		lines = append(lines, fmt.Sprintf("  %-*s  %-*s  %s", names, row[0], files, row[1], row[2]))
+	}
+	return strings.Join(lines, "\n")
 }

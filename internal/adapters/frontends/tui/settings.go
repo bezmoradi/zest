@@ -48,8 +48,6 @@ func (m *model) themeCommand(args []string) {
 		return
 	}
 	switch len(args) {
-	case 0:
-		m.openPicker(settingTheme)
 	case 1:
 		choices, err := m.themeChoices()
 		if err != nil {
@@ -66,7 +64,7 @@ func (m *model) themeCommand(args []string) {
 		if err := m.refreshThemeNames(); err != nil {
 			m.commitFailure(err, "")
 		}
-		m.commitUsage(m.commandUsage("/theme", ", with at most one theme name"))
+		m.commitUsage(m.settingUsage(settingTheme, ", with at most one theme name"))
 	}
 }
 
@@ -166,6 +164,8 @@ func (m *model) reload(used keyUse) {
 		if r.Limits.MaxRunCostMicroUSD != m.cfg.MaxRunCostMicroUSD {
 			kept = append(kept, limitChosen(m.cfg.MaxRunCostMicroUSD)+" (the file says "+dollarsPerRun(r.Limits.MaxRunCostMicroUSD)+")")
 		}
+	} else if r.Limits.MaxRunCostMicroUSD != m.cfg.MaxRunCostMicroUSD && !slices.Contains(r.NextRequest, runCostKey) {
+		r.NextRequest = append(r.NextRequest, runCostKey)
 	}
 	if len(kept) > 0 {
 		rows = append(rows, m.reloadRow("kept for this session only: ", kept))
@@ -211,6 +211,7 @@ func (m *model) reloadRow(label string, keys []string) []span {
 }
 
 func (m *model) commitFailure(err error, outcome string) {
+	m.using = ""
 	text := m.sanitize(err.Error())
 	var where string
 	if fe, ok := errors.AsType[*FileError](err); ok {
@@ -235,7 +236,7 @@ func (m *model) keepSessionOnly() {
 			m.session.Info.Model = id
 		}
 	}
-	if id, ok := m.sessionOnly[settingEffort]; ok && m.cfg.Effort != nil && id != m.cfg.Effort.Effort() {
+	if id, ok := m.sessionOnly[settingEffort]; ok && id != m.cfg.Effort.Effort() {
 		if err := m.cfg.Effort.SetEffort(id); err != nil {
 			m.commitWarning("couldn't keep effort " + m.reveal(effortLabel(id)) + " for this session: " + m.sanitize(err.Error()))
 		}

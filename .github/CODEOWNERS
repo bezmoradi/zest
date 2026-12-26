@@ -1,6 +1,4 @@
 /proctor/ @bezmoradi
-/proctor-docker/ @bezmoradi
-/proctor-macos/ @bezmoradi
 /.github/ @bezmoradi
 /Makefile @bezmoradi
 /.golangci.yml @bezmoradi

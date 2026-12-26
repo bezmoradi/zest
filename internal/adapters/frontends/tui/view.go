@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -204,7 +205,7 @@ func (m *model) bottomLines() ([]string, int) {
 	} else {
 		lines = append(lines, m.noFileLines()...)
 	}
-	lines = append(lines, rule, m.statusLine(m.input.Value() == "" || m.run != nil))
+	lines = append(lines, rule, m.statusLine(m.run != nil))
 	return lines, inputAt
 }
 
@@ -262,16 +263,20 @@ func (m *model) hintLines() []string {
 func (m *model) activityLines() []string {
 	switch {
 	case m.run != nil && m.run.label == reviewLabel:
-		return m.reviewLines(frames[m.frame%len(frames)])
+		return m.reviewLines(m.activityDots())
 	case m.run != nil || m.opening != nil:
 		return m.runLines()
 	}
 	return nil
 }
 
+func (m *model) activityDots() string {
+	return sideMargin + frames[m.frame%len(frames)]
+}
+
 func (m *model) runLines() []string {
 	th := m.th
-	frame := frames[m.frame%len(frames)]
+	frame := m.activityDots()
 	if m.run == nil {
 		return m.openingLines(frame)
 	}
@@ -321,19 +326,20 @@ func runLabelText(label string) string {
 }
 
 const (
-	commandsHint     = "/ for commands"
 	autopilotOnText  = "autopilot on"
 	autopilotOffText = "autopilot off"
 	autopilotOffKey  = " (Shift+Tab to turn off)"
 	autopilotOnKey   = " (Shift+Tab to turn on)"
+	defaultEffort    = " (default)"
 	hintGap          = 2
+	sideMargin       = "  "
 )
 
 type statusLeft struct {
-	commands, autopilot, key bool
+	runKeys, autopilot, key bool
 }
 
-func (m *model) statusLine(empty bool) string {
+func (m *model) statusLine(runKeys bool) string {
 	th := m.th
 	info := m.session.Info
 	sep := span{separator, th.rule}
@@ -345,11 +351,12 @@ func (m *model) statusLine(empty bool) string {
 	root := m.reveal(m.folderLabel(info.Root))
 	fill, fillOn := m.contextFlag()
 	shells := m.shellsItem()
+	named := name
 	effort := m.chosenEffort()
-	right := cellWidth(name) + cellWidth(separator) + 1
 	if effort != "" {
-		right += cellWidth(separator) + cellWidth(effort)
+		named += " (" + effort + ")"
 	}
+	right := cellWidth(named) + cellWidth(separator) + len(sideMargin)
 	if cost != "" {
 		right += cellWidth(separator) + cellWidth(cost)
 	}
@@ -359,14 +366,21 @@ func (m *model) statusLine(empty bool) string {
 	if shells != "" {
 		right += cellWidth(separator) + cellWidth(shells)
 	}
-	left := m.statusLeft(empty, right, cellWidth(root))
+	if effort == "" && len(m.cfg.EffortLevels(cmp.Or(m.next, info.Model))) > 0 {
+		everything := leftWidth(m.statusLeftItems(statusLeft{autopilot: true, key: true})) + right + cellWidth(defaultEffort) + cellWidth(root)
+		if m.width >= everything {
+			named += defaultEffort
+			right += cellWidth(defaultEffort)
+		}
+	}
+	left := m.statusLeft(runKeys, right, cellWidth(root))
 	if m.picking && m.approval == nil {
-		left = []span{{firstFitting(reviewPickKeys, m.width-1), th.accentRegular}}
+		left = []span{{firstFitting(reviewPickKeys, m.width-2*len(sideMargin)), th.accentRegular}}
 	}
 	for len(left) > 1 && leftWidth(left) > m.width {
 		left = left[1:]
 	}
-	leftSpans := []span{{" ", th.plain}}
+	leftSpans := []span{{sideMargin, th.plain}}
 	for i, item := range left {
 		if i > 0 {
 			leftSpans = append(leftSpans, sep)
@@ -374,17 +388,16 @@ func (m *model) statusLine(empty bool) string {
 		leftSpans = append(leftSpans, item)
 	}
 	room := m.width - leftWidth(left)
-	folder := span{root, th.muted}
-	if free := room - right; free < cellWidth(root) {
-		folder.text = ""
-		if free >= minFolderWidth {
-			folder.text = cellTruncateLeft(root, cellWidth(root)-free+1, ellipsis)
-		}
-	}
-	items := []span{{name, th.model}, {effort, th.model}, folder, fill, {shells, th.plain}, {cost, th.muted}}
-	for _, drop := range []int{statusShells, statusFill, statusCost, statusEffort, statusModel} {
+	folder := span{folderWithin(root, room-right), th.muted}
+	items := []span{{named, th.model}, folder, fill, {shells, th.plain}, {cost, th.muted}}
+	for _, drop := range []int{statusShells, statusFill, statusCost} {
 		if statusWidth(items) > room {
 			items[drop].text = ""
+		}
+	}
+	for _, shorter := range []string{name, ""} {
+		if statusWidth(items) > room {
+			items[statusModel].text = shorter
 		}
 	}
 	var parts []span
@@ -397,21 +410,17 @@ func (m *model) statusLine(empty bool) string {
 		}
 		parts = append(parts, item)
 	}
-	rightText := spans(append(parts, span{" ", th.plain})...)
+	rightText := spans(append(parts, span{sideMargin, th.plain})...)
 	leftText := spans(leftSpans...)
 	return leftText + strings.Repeat(" ", max(m.width-cellWidth(leftText)-cellWidth(rightText), 0)) + rightText
 }
 
 func (m *model) chosenEffort() string {
-	if m.cfg.Effort == nil {
-		return ""
-	}
 	return m.reveal(m.cfg.Effort.Effort())
 }
 
 const (
 	statusModel = iota
-	statusEffort
 	statusFolder
 	statusFill
 	statusShells
@@ -419,7 +428,7 @@ const (
 )
 
 func statusWidth(items []span) int {
-	width := 1
+	width := len(sideMargin)
 	shown := 0
 	for _, item := range items {
 		if item.text == "" {
@@ -434,19 +443,17 @@ func statusWidth(items []span) int {
 	return width
 }
 
-const minFolderWidth = 4
-
 const shortFolderWidth = 12
 
-func (m *model) statusLeft(empty bool, right, root int) []span {
+func (m *model) statusLeft(runKeys bool, right, root int) []span {
 	last := statusLeft{autopilot: m.autopilotOn}
 	choices := []statusLeft{
-		{commands: empty, autopilot: true, key: true},
-		{commands: empty, autopilot: true},
+		{runKeys: runKeys, autopilot: true, key: true},
+		{runKeys: runKeys, autopilot: true},
 		{autopilot: true},
 	}
 	if m.run != nil {
-		steer := statusLeft{commands: true, autopilot: m.autopilotOn}
+		steer := statusLeft{runKeys: true, autopilot: m.autopilotOn}
 		choices = []statusLeft{choices[0], choices[1], steer}
 		if items, ok := m.firstFit(choices, right+root); ok {
 			return items
@@ -474,11 +481,8 @@ func (m *model) firstFit(choices []statusLeft, rest int) ([]span, bool) {
 func (m *model) statusLeftItems(c statusLeft) []span {
 	th := m.th
 	var items []span
-	if c.commands {
-		hint := commandsHint
-		if m.run != nil {
-			hint = queueKeysHint
-		}
+	if c.runKeys {
+		hint := queueKeysHint
 		if m.steerable() {
 			hint = steerKeysHint
 		}
@@ -486,6 +490,9 @@ func (m *model) statusLeftItems(c statusLeft) []span {
 	}
 	if m.readOnly {
 		items = append(items, span{readOnlyText, th.accentRegular})
+	}
+	if m.keepsDraft() {
+		items = append(items, span{draftKeptText, th.accentRegular})
 	}
 	if !c.autopilot {
 		return items
@@ -505,9 +512,9 @@ func (m *model) statusLeftItems(c statusLeft) []span {
 
 func leftWidth(items []span) int {
 	if len(items) == 0 {
-		return 1
+		return len(sideMargin)
 	}
-	width := 1 + hintGap + (len(items)-1)*cellWidth(separator)
+	width := len(sideMargin) + hintGap + (len(items)-1)*cellWidth(separator)
 	for _, item := range items {
 		width += cellWidth(item.text)
 	}
@@ -526,8 +533,8 @@ func (m *model) contextFlag() (span, bool) {
 }
 
 func (m *model) costItem() string {
-	if m.opening != nil {
-		return ""
+	if m.opening != nil || m.cfg.CostUnseen {
+		return m.cfg.Plan.Name
 	}
 	limit := m.cfg.MaxRunCostMicroUSD
 	if m.run == nil || limit <= 0 {

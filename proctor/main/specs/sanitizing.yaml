@@ -1,0 +1,272 @@
+scenarios:
+  - id: s18-print-output
+    name: escape sequences in command output and in assistant text reach neither stdout, stderr nor the model, and C1 and bidirectional characters show as visible escapes
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input: { command: 'printf ''out-%s \033[31mRED\033[0m \033]52;c;Zm9v\007 \302\233c1 \342\200\256bidi\n'' ${run.id}' }
+            - { anthropic: { text: "Clean-${run.id} \e[31mred\e[0m \e]52;c;Zm9v\a \x9bc1 \u202ebidi end." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Print hostile bytes for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Clean-${run.id} ", red, '\u009bc1', '\u202ebidi end.'] }
+          excludes:
+            $.stdout_text: ["\e", "\a", "\x9b", "\u202e", Zm9v]
+            $.stderr_text: ["\e", "\a", "\x9b", "\u202e"]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+        save: { first: "$.entries[0].seq" }
+      - id: model-saw-clean-output
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            "$.entries[1].body.messages[2].content[0].tool_use_id": "toolu_sim_${first}_0"
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["out-${run.id} ", RED, '\u009bc1', '\u202ebidi'] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["\e", "\a", "\x9b", "\u202e", Zm9v] }
+
+  - id: s18-jsonl-output
+    name: the same bytes leave every JSONL record valid and free of escape sequences, with C1 and bidirectional characters as visible escapes
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input: { command: 'printf ''out-%s \033[31mRED\033[0m \033]52;c;Zm9v\007 \302\233c1 \342\200\256bidi\n'' ${run.id}' }
+            - { anthropic: { text: "Clean-${run.id} \e[31mred\e[0m \e]52;c;Zm9v\a \x9bc1 \u202ebidi end." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Print hostile bytes as JSONL for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": finished
+          contains:
+            "$.stdout_json.records[?@.type=='assistant_text'].text": ["Clean-${run.id} ", red, '\u009bc1', '\u202ebidi end.']
+            "$.stdout_json.records[?@.type=='action_result'].output": ["out-${run.id} ", RED, '\u009bc1', '\u202ebidi']
+          excludes:
+            $.stdout_json.records: ["\e", "\a", "\x9b", "\u202e"]
+            "$.stdout_json.records[?@.type=='assistant_text'].text": Zm9v
+            "$.stdout_json.records[?@.type=='action_result'].output": Zm9v
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["\e", "\a", "\x9b", "\u202e", Zm9v] }
+
+  - id: s18-prose-joiners
+    name: the final answer shows the zero-width joiner and non-joiner and the emoji variation selectors as themselves, so Persian words and emoji read as written, while the command in the progress lines and the bidirectional and zero-width-space characters still show as visible escapes
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo joined-‍-${run.id}" } } } }
+            - { anthropic: { text: "Persian می‌خواهم, careful ⚠️, coder \U0001f468‍\U0001f4bb, text ℹ︎, space ​here, flip ‮end-${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Answer with joiners for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text: ["Persian می‌خواهم,", "careful ⚠️,", "coder \U0001f468‍\U0001f4bb,", "text ℹ︎,", "space \\u200bhere", "flip \\u202eend-${run.id}"]
+            $.stderr_text: "echo joined-\\u200d-${run.id}"
+          excludes:
+            $.stdout_text: ["​", "‮"]
+            $.stderr_text: ["‍"]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: s18-unterminated-string
+    name: an escape string that never ends, such as a stray ESC ] in command output or model text, is cut at the end of its line and shown as a visible escape, so the lines after it still reach the screen and the model
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input: { command: 'printf ''start-%s \033]0;title\n'' ${run.id}; echo after-${run.id}' }
+            - { anthropic: { text: "Done-${run.id} \e]never closed\nNext line-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Print an unterminated string for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Done-${run.id} ", '\u001b]never closed', "Next line-${run.id}."] }
+          excludes:
+            $.stdout_text: ["\e"]
+            $.stderr_text: ["\e"]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["start-${run.id} ", '\u001b]0;title', "after-${run.id}"] }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": ["\e"] }
+
+  - id: s18-look-alike-letters
+    name: a command shows a letter from another script inside a Latin word, such as the Cyrillic о in githubusercоntent, a space other than the ASCII space, the line and paragraph separators, the braille blank, the combining grapheme joiner and the third and later of stacked combining marks as visible escapes, and keeps a word in one script as written
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo raw.githubusercоntent.com gіthub nb sp wide　sp line sep blank⠀x cg͏j é́́́ привет café ${run.id}" } } } }
+            - { anthropic: { text: "Look-alike letters shown for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-auto, args: ["Show look-alike letters for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+          contains:
+            "$.stdout_json.records[?@.type=='action_requested'].action.command":
+              - "raw.githubuserc\\u043entent.com"
+              - "g\\u0456thub"
+              - "nb\\u00a0sp"
+              - "wide\\u3000sp"
+              - "line\\u2028sep"
+              - "blank\\u2800x"
+              - "cg\\u034fj"
+              - "é́\\u0301\\u0301 "
+              - "привет café ${run.id}"
+          excludes:
+            "$.stdout_json.records[?@.type=='action_requested'].action.command": ["о", "і", " ", "　", " ", "⠀", "͏"]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+
+  - id: s18-long-sequence-dropped
+    name: a command whose output opens an escape sequence that never ends, such as ESC [ followed by thousands of digits, has that sequence cut at 4096 bytes and shown as visible text, as an unterminated string is, instead of Zest holding it all in memory and hiding it
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input: { command: "printf 'start-%s \\033[' ${run.id}; head -c 6000 /dev/zero | tr '\\0' 1; printf 'm end-%s\\n' ${run.id}" }
+            - { anthropic: { text: "Long sequence ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Print a long sequence for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Long sequence ${run.id}.\n" }
+      - id: model-saw-the-drop
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          matches: { "$.entries[1].body.messages[2].content[0].content": '(?s)^exit code: 0\nstdout:\nstart-${run.id} \\u001b\[1{100}.*1m end-${run.id}\n.*' }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": "\e" }
+
+  - id: s18-hidden-count
+    name: when the model's answer or a shown command output had escape sequences or hidden characters, a muted line under it says how many were removed or shown escaped, in the terminal UI, and on stderr with --print
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Count-${run.id} \e[31mred\e[0m ‮ end." } }
+            - anthropic:
+                tool_use:
+                  name: bash
+                  input: { command: 'printf ''fail-%s \033[31mRED\n'' ${run.id}; exit 3' }
+            - { anthropic: { text: "Plain-${run.id} \u202e after." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Count hidden for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text: "Count-${run.id} red \\u202e end."
+            $.stderr_text: "zest: the answer had 3 hidden characters, removed or shown escaped\n"
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "30", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Describe a task or hit / for commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Fail hidden ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["    fail-${run.id} RED\n    1 hidden character removed or shown escaped\n", "Plain-${run.id} \\u202e after.\n  1 hidden character removed or shown escaped\n"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 3 } }

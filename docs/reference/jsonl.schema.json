@@ -180,6 +180,16 @@
               "type": "integer",
               "minimum": 1
             },
+            "query": {
+              "type": "string"
+            },
+            "page": {
+              "type": "integer",
+              "minimum": 2
+            },
+            "text": {
+              "type": "string"
+            },
             "task": {
               "type": "string"
             },
@@ -324,6 +334,15 @@
             "sent_back": {
               "type": "boolean"
             },
+            "unchanged": {
+              "type": "boolean"
+            },
+            "edited_outside": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "tasks": {
               "type": "array",
               "items": {
@@ -449,6 +468,9 @@
         },
         "price_assumed": {
           "type": "boolean"
+        },
+        "cost_unknown": {
+          "const": true
         },
         "compactions": {
           "type": "integer",
@@ -723,6 +745,9 @@
         "cost_usd": {
           "type": "number",
           "minimum": 0
+        },
+        "cost_unknown": {
+          "const": true
         },
         "duration_ms": {
           "type": "integer",

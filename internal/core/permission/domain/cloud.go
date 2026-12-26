@@ -314,24 +314,32 @@ func (c cloudCall) isOption(at int) bool {
 }
 
 func (c cloudCall) asksHelp() bool {
-	asked := false
-	for i, a := range c.args {
-		asked = asked || slices.Contains(helpFlags, a) && c.isOption(i) && (c.tool.helps || i == len(c.args)-1)
-	}
-	if !asked {
+	if !c.given(helpFlags...) || !c.tool.helps && !c.endsWithHelp() {
 		return false
 	}
 	at := slices.IndexFunc(c.ops, func(w cloudWord) bool { return slices.Contains(c.tool.runsRest, w.text) })
 	return at < 0 || at == len(c.ops)-1
 }
 
+func (c cloudCall) endsWithHelp() bool {
+	last := len(c.args) - 1
+	name, _, _ := strings.Cut(opening(c.args[last]), "=")
+	return slices.Contains(helpFlags, name) && c.isOption(last)
+}
+
 func (c cloudCall) given(options ...string) bool {
+	found := false
 	for i, a := range c.args {
-		if slices.Contains(options, a) && c.isOption(i) {
-			return true
+		name, value, attached := strings.Cut(opening(a), "=")
+		switch {
+		case !slices.Contains(options, name):
+		case attached && !switchedOn(value):
+			return false
+		default:
+			found = found || c.isOption(i)
 		}
 	}
-	return false
+	return found
 }
 
 func (c cloudCall) dryRun() bool {

@@ -1,0 +1,2195 @@
+scenarios:
+  - id: r9c-01-compaction-cache-writes
+    name: "the cache writes of a /compact count in the cost, each at its own 5-minute or 1-hour price, although the API reports them only in the answer's iterations, and count once when the answer repeats them at the top level; an editor hears no context size for the compaction"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c01-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First r9c01.", usage: { input_tokens: 100, output_tokens: 10 } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_one","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary one for ${run.id}.","signature":"sig-one-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":10,"output_tokens":100,"cache_read_input_tokens":1000,"cache_creation_input_tokens":3000,"cache_creation":{"ephemeral_5m_input_tokens":1000,"ephemeral_1h_input_tokens":2000}}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Second r9c01.", usage: { input_tokens: 100, output_tokens: 10 } } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_two","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary two for ${run.id}.","signature":"sig-two-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"cache_creation_input_tokens":3000,"cache_creation":{"ephemeral_5m_input_tokens":1000,"ephemeral_1h_input_tokens":2000},"iterations":[{"type":"compaction","input_tokens":10,"output_tokens":100,"cache_read_input_tokens":1000,"cache_creation_input_tokens":3000,"cache_creation":{"ephemeral_5m_input_tokens":1000,"ephemeral_1h_input_tokens":2000}}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c01-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "usage_update"}, "as": "usage3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/compact"}]}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "usage_update"}, "as": "usage4", "after": "idle3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle4", "after": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 5}, "as": "r5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "usage_update"}, "as": "usage5", "after": "idle4"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle5", "after": "idle4"},
+              {"send": {"jsonrpc": "2.0", "id": 6, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/compact"}]}}},
+              {"wait": {"id": 6}, "as": "r6"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "usage_update"}, "as": "usage6", "after": "idle5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle6", "after": "idle5"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c01-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c01-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c01-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.usage3.params.update.cost.amount: 0.0006
+            $.stdout_json.got.usage4.params.update.cost.amount: 0.02384
+            $.stdout_json.got.usage5.params.update.cost.amount: 0.02444
+            $.stdout_json.got.usage6.params.update.cost.amount: 0.04768
+            $.stdout_json.got.usage3.params.update.used: 110
+            $.stdout_json.got.usage5.params.update.used: 110
+          absent: [$.stdout_json.error, $.stdout_json.got.usage4.params.update.used, $.stdout_json.got.usage6.params.update.used]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 4, $.unmatched: 0 } }
+
+  - id: r9c-02-context-of-the-last-iteration
+    name: "the context size of an answer made in several model calls, such as one with web searches, is the last call's, in the editor and in the journal, while tokens and cost count every call"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c02-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_r9c02","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":100,"cache_read_input_tokens":40000,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Found r9c02."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"input_tokens":300,"output_tokens":110,"cache_read_input_tokens":81000,"iterations":[{"type":"message","input_tokens":100,"output_tokens":50,"cache_read_input_tokens":40000,"cache_creation_input_tokens":0},{"type":"message","input_tokens":200,"output_tokens":60,"cache_read_input_tokens":41000,"cache_creation_input_tokens":0}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c02-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Search for ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "usage_update"}, "as": "usage3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c02-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c02-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c02-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.usage3.params.update.used: 41260
+            $.stdout_json.got.usage3.params.update.cost.amount: 0.0196
+          absent: [$.stdout_json.error]
+        save: { sid: $.stdout_json.got.new.result.sessionId }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "r9c02-${run.id}/sessions/${sid}.jsonl" }
+        expect: { contains: { $.text: "\"context_tokens\":41260" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: r9c-03-price-tier-of-each-iteration
+    name: "the higher price of Haiku 5.5 above 100,000 prompt tokens goes by each model call of an answer, not by their sum: two calls of 60,000 tokens cost the standard price, and after a compaction of 120,000 tokens the short reply does too"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_r9c03a","type":"message","role":"assistant","model":"claude-haiku-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":1000,"cache_read_input_tokens":59000,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Two calls r9c03."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"input_tokens":2000,"output_tokens":200,"cache_read_input_tokens":118000,"iterations":[{"type":"message","input_tokens":1000,"output_tokens":100,"cache_read_input_tokens":59000},{"type":"message","input_tokens":1000,"output_tokens":100,"cache_read_input_tokens":59000}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_r9c03b","type":"message","role":"assistant","model":"claude-haiku-5-5","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":5000,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary r9c03.","encrypted_content":"enc-r9c03"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Compacted r9c03."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":1}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":100,"iterations":[{"type":"compaction","input_tokens":120000,"output_tokens":1000},{"type":"message","input_tokens":5000,"output_tokens":100}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: two-calls
+        do: zest.run
+        with: { command: jsonl-home, args: ["--model=claude-haiku-5-5", "Two calls for ${run.id}"], env: { ZEST_HOME: "${state}/r9c03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          any:
+            $.stdout_json.records: { type: usage, input_tokens: 2000, output_tokens: 200, cache_read_tokens: 118000, cost_usd: 0.00148 }
+      - id: compacted
+        do: zest.run
+        with: { command: jsonl-home, args: ["--model=claude-haiku-5-5", "Compact for ${run.id}"], env: { ZEST_HOME: "${state}/r9c03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          any: { $.stdout_json.records: { type: usage, input_tokens: 125000, output_tokens: 1100, cost_usd: 0.06305, compactions: 1 } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+      - id: sessions
+        do: files.tree
+        with: { root: state, path: "r9c03-${run.id}/sessions", depth: 1 }
+        expect: { equal: { $.count: 4 } }
+
+  - id: r9c-16-trace-counts-a-compaction-once
+    name: "a model_call record of the trace counts a compaction's own tokens once, as the usage of the answer does"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_r9c16","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":50,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary r9c16.","encrypted_content":"enc-r9c16"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}}
+
+                event: content_block_delta
+                data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Compacted r9c16."}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":1}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":7,"iterations":[{"type":"compaction","input_tokens":160000,"output_tokens":900},{"type":"message","input_tokens":50,"output_tokens":7}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["--trace", "Compact r9c16 for ${run.id}"], env: { ZEST_HOME: "${state}/r9c16-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 }, any: { $.stdout_json.records: { type: usage, input_tokens: 160050, output_tokens: 907 } } }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: trace
+        do: files.read
+        with: { root: state, path: "r9c16-${run.id}/logs/trace-${sid}.jsonl" }
+        expect: { matches: { $.text: "(?s).*\"kind\":\"model_call\"[^\\n]*\"input_tokens\":160050,\"output_tokens\":907,.*" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: r9c-04-no-tool-choice-at-a-run-limit
+    name: "the closing answer at a run limit is asked for with the same request as the turns before it, without a tool_choice, which would make the API read the whole conversation again at full price; when the model asks for a tool there anyway, nothing runs and the person is told"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/r9c04-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "r9c04-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[agent]\nmax_turns = 1\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo first-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch r9c04-${run.id}" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["--autopilot", "Reach the limit for ${run.id}"], env: { ZEST_HOME: "${state}/r9c04-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 4, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": limit }
+          contains: { $.stderr_text: "no summary: the model's reply stopped with \"tool_use\", so it was discarded and no tool ran" }
+          count: { $.stdout_json.records: { where: { type: action_result }, is: 1 } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[1].body.messages[3].role": user }
+          contains: { "$.entries[1].body.messages[3].content[0].text": "no more tools can run." }
+          present: ["$.entries[1].body.tools"]
+          absent: ["$.entries[0].body.tool_choice", "$.entries[1].body.tool_choice"]
+      - id: nothing-ran
+        do: files.read
+        with: { root: project, path: "r9c04-${run.id}" }
+        expect: { equal: { $.exists: false } }
+
+  - id: r9c-05-helpers-cache-for-five-minutes
+    name: "in an editor, whose conversation is cached for an hour, an explore helper's requests ask for the five-minute cache, which costs less to write, and its usage doesn't replace the conversation's context size"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c05-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is r9c05 for ${run.id}?" } }, usage: { input_tokens: 1000, output_tokens: 10 } } }
+            - { anthropic: { text: "Nowhere r9c05.", usage: { input_tokens: 300, output_tokens: 5 } } }
+            - { anthropic: { text: "Done r9c05.", usage: { input_tokens: 1100, output_tokens: 10 } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c05-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Explore for ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "usage_update"}, "as": "usage1"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "usage_update"}, "as": "usage2", "after": "usage1"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "usage_update"}, "as": "usage3", "after": "usage2"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle1"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c05-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c05-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c05-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            $.stdout_json.got.usage1.params.update.used: 1010
+            $.stdout_json.got.usage3.params.update.used: 1110
+          absent: [$.stdout_json.error, $.stdout_json.got.usage2.params.update.used]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[0].body.cache_control": { type: ephemeral, ttl: "1h" }
+            "$.entries[0].body.system[-1].cache_control": { type: ephemeral, ttl: "1h" }
+            "$.entries[1].body.cache_control": { type: ephemeral }
+            "$.entries[1].body.system[-1].cache_control": { type: ephemeral }
+            "$.entries[2].body.cache_control": { type: ephemeral, ttl: "1h" }
+            "$.entries[2].body.system[-1].cache_control": { type: ephemeral, ttl: "1h" }
+          contains: { "$.entries[1].body.messages[0].content[0].text": "Where is r9c05 for ${run.id}?" }
+
+  - id: r9c-06-compaction-caches-its-request-for-five-minutes
+    name: "in an editor the request of a /compact caches the conversation for five minutes, since nothing reads it again, and the system prompt, which the next request reads, for an hour; the requests after it cache both for an hour"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First r9c06." } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_six","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary six for ${run.id}.","signature":"sig-six-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":200,"output_tokens":90}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Second r9c06." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c06-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/compact"}]}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle4", "after": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 5}, "as": "r5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle5", "after": "idle4"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c06-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c06-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c06-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.compaction.type": summarize
+            "$.entries[1].body.system[-1].cache_control": { type: ephemeral, ttl: "1h" }
+            "$.entries[1].body.cache_control": { type: ephemeral }
+            "$.entries[2].body.system[-1].cache_control": { type: ephemeral, ttl: "1h" }
+            "$.entries[2].body.cache_control": { type: ephemeral, ttl: "1h" }
+
+  - id: r9c-07-mark-where-the-last-request-ended
+    name: "each request marks for the cache where the request before it ended, so a turn with many tool calls and searches between the two still reads what is cached; the mark moves on, lasts as long as the others, and there are never more than four"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c07-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First r9c07." } }
+            - { anthropic: { content: [{ tool_use: { name: read, input: { path: "one-${run.id}" } } }, { tool_use: { name: read, input: { path: "two-${run.id}" } } }] } }
+            - { anthropic: { text: "Second r9c07." } }
+            - { anthropic: { text: "Third r9c07." } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_seven","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary seven for ${run.id}.","signature":"sig-seven-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":200,"output_tokens":90}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Fourth r9c07." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c07-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle4", "after": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Third question ${run.id}"}]}}},
+              {"wait": {"id": 5}, "as": "r5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle5", "after": "idle4"},
+              {"send": {"jsonrpc": "2.0", "id": 6, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/compact"}]}}},
+              {"wait": {"id": 6}, "as": "r6"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle6", "after": "idle5"},
+              {"send": {"jsonrpc": "2.0", "id": 7, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Fourth question ${run.id}"}]}}},
+              {"wait": {"id": 7}, "as": "r7"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle7", "after": "idle6"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c07-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c07-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c07-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 6
+            $.unmatched: 0
+            "$.entries[1].body.messages[0].content[-1].cache_control": { type: ephemeral, ttl: "1h" }
+            "$.entries[2].body.messages[2].content[-1].cache_control": { type: ephemeral, ttl: "1h" }
+            "$.entries[3].body.messages[4].content[-1].cache_control": { type: ephemeral, ttl: "1h" }
+            "$.entries[4].body.messages[6].content[-1].cache_control": { type: ephemeral }
+          length: { "$.entries[2].body.messages[4].content": 2 }
+          absent: ["$.entries[0].body.messages[0].content[-1].cache_control", "$.entries[1].body.messages[2].content[-1].cache_control", "$.entries[2].body.messages[0].content[-1].cache_control", "$.entries[2].body.messages[4].content[-1].cache_control", "$.entries[3].body.messages[2].content[-1].cache_control", "$.entries[3].body.messages[6].content[-1].cache_control", "$.entries[4].body.messages[4].content[-1].cache_control", "$.entries[5].body.messages[0].content[-1].cache_control", "$.entries[5].body.messages[1].content[-1].cache_control"]
+
+  - id: r9c-08-effort-changes-in-place
+    name: "a new effort level goes into the conversation as a message after the next prompt and stays there, so the request still starts with everything sent before: neither the top level nor the beta headers change, going back to the first level is one more message, and the journal records each"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answer 1 r9c08." } }
+            - { anthropic: { text: "Answer 2 r9c08." } }
+            - { anthropic: { text: "Answer 3 r9c08." } }
+            - { anthropic: { text: "Answer 4 r9c08." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c08-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "effort", "type": "id", "value": "high"}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 5}, "as": "r5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle5", "after": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 6, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Third question ${run.id}"}]}}},
+              {"wait": {"id": 6}, "as": "r6"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle6", "after": "idle5"},
+              {"send": {"jsonrpc": "2.0", "id": 7, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "effort", "type": "id", "value": "default"}}},
+              {"wait": {"id": 7}, "as": "r7"},
+              {"send": {"jsonrpc": "2.0", "id": 8, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Fourth question ${run.id}"}]}}},
+              {"wait": {"id": 8}, "as": "r8"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle8", "after": "idle6"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c08-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c08-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c08-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+        save: { sid: $.stdout_json.got.new.result.sessionId }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[1].body.messages[3]": { role: system, content: [], output_config: { effort: high } }
+            "$.entries[2].body.messages[3]": { role: system, content: [], output_config: { effort: high } }
+            "$.entries[3].body.messages[3]": { role: system, content: [], output_config: { effort: high } }
+            "$.entries[3].body.messages[8]": { role: system, content: [], output_config: { effort: medium } }
+            "$.entries[0].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[1].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[2].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[3].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+          length:
+            "$.entries[0].body.messages": 1
+            "$.entries[1].body.messages": 4
+            "$.entries[2].body.messages": 6
+            "$.entries[3].body.messages": 9
+          absent: ["$.entries[0].body.output_config", "$.entries[1].body.output_config", "$.entries[2].body.output_config", "$.entries[3].body.output_config"]
+      - id: journal
+        do: files.read
+        with: { root: state, path: "r9c08-${run.id}/sessions/${sid}.jsonl" }
+        expect: { matches: { $.text: "(?s).*\"type\":\"effort\"[^\\n]*\"effort\":\"high\".*\"type\":\"effort\"[^\\n]*\"effort\":\"default\".*" } }
+
+  - id: r9c-09-effort-after-resume-and-compaction
+    name: "an effort level set in the conversation keeps its place after a resume, a new level is said after the first new prompt, and after a /compact, whose summary carries no level, the level in use is said again after the next prompt while the top level stays as it was"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c09-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First r9c09." } }
+            - { anthropic: { text: "Second r9c09." } }
+            - { anthropic: { text: "Third r9c09." } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_nine","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary nine for ${run.id}.","signature":"sig-nine-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":200,"output_tokens":90}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Fourth r9c09." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c09-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "effort", "type": "id", "value": "high"}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 5}, "as": "r5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle5", "after": "idle3"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c09-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c09-${run.id}/script.json", acp, "--effort=low"], env: { ZEST_HOME: "${state}/r9c09-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+        save: { sid: $.stdout_json.got.new.result.sessionId }
+      - id: again-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c09-${run.id}/again.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/resume", "params": {"sessionId": "${sid}", "cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new"},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "${sid}", "prompt": [{"type": "text", "text": "Third question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3", "after": "r3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "${sid}", "prompt": [{"type": "text", "text": "/compact"}]}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle4", "after": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "${sid}", "prompt": [{"type": "text", "text": "Fourth question ${run.id}"}]}}},
+              {"wait": {"id": 5}, "as": "r5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle5", "after": "idle4"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-script-written
+        do: files.read
+        with: { root: state, path: "r9c09-${run.id}/again.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: again
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c09-${run.id}/again.json", acp, "--effort=max"], env: { ZEST_HOME: "${state}/r9c09-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[0].body.output_config": { effort: low }
+            "$.entries[1].body.output_config": { effort: low }
+            "$.entries[2].body.output_config": { effort: low }
+            "$.entries[3].body.output_config": { effort: low }
+            "$.entries[4].body.output_config": { effort: low }
+            "$.entries[1].body.messages[3]": { role: system, content: [], output_config: { effort: high } }
+            "$.entries[2].body.messages[3]": { role: system, content: [], output_config: { effort: high } }
+            "$.entries[2].body.messages[6]": { role: system, content: [], output_config: { effort: max } }
+            "$.entries[3].body.messages[6]": { role: system, content: [], output_config: { effort: max } }
+            "$.entries[4].body.messages[0].role": assistant
+            "$.entries[4].body.messages[1].role": user
+            "$.entries[4].body.messages[2]": { role: system, content: [], output_config: { effort: max } }
+          length: { "$.entries[0].body.messages": 1, "$.entries[4].body.messages": 3 }
+
+  - id: r9c-10-endpoint-refuses-effort-messages
+    name: "an endpoint that refuses an effort level inside the conversation gets the request again with the level at the top, the person is told that it cost more, and no later request tries it again"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c10-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First r9c10." } }
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "messages.3.output_config: Extra inputs are not permitted" } } }
+            - { anthropic: { text: "Second r9c10." } }
+            - { anthropic: { text: "Third r9c10." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c10-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "effort", "type": "id", "value": "high"}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 5}, "as": "r5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle5", "after": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 6, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Third question ${run.id}"}]}}},
+              {"wait": {"id": 6}, "as": "r6"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle6", "after": "idle5"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c10-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c10-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c10-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          absent: [$.stdout_json.error]
+          count:
+            $.stdout_json.messages:
+              where:
+                params.update.sessionUpdate: notice
+                params.update.title: "this model or endpoint takes a new effort level only for the whole conversation, so the prompt cache started over and this request cost more"
+              is: 1
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[1].body.messages[3]": { role: system, content: [], output_config: { effort: high } }
+            "$.entries[2].body.output_config": { effort: high }
+            "$.entries[3].body.output_config": { effort: high }
+            "$.entries[1].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[2].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[3].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+          length: { "$.entries[2].body.messages": 3, "$.entries[3].body.messages": 5 }
+          absent: ["$.entries[0].body.output_config", "$.entries[1].body.output_config"]
+
+  - id: r9c-11-effort-with-an-unlisted-model
+    name: "a model Zest doesn't list gets no effort message and no header for it: a new level goes at the top as before, and the person is told that the request cost more"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c11-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First r9c11." } }
+            - { anthropic: { text: "Second r9c11." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c11-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "effort", "type": "id", "value": "low"}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 5}, "as": "r5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle5", "after": "idle3"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c11-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c11-${run.id}/script.json", acp, "--model=claude-unlisted-9"], env: { ZEST_HOME: "${state}/r9c11-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          absent: [$.stdout_json.error]
+          count:
+            $.stdout_json.messages:
+              where:
+                params.update.sessionUpdate: notice
+                params.update.title: "this model or endpoint takes a new effort level only for the whole conversation, so the prompt cache started over and this request cost more"
+              is: 1
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.output_config": { effort: low }
+            "$.entries[0].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[1].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+          length: { "$.entries[1].body.messages": 3 }
+          absent: ["$.entries[0].body.output_config"]
+
+  - id: r9c-12-endpoint-refuses-a-beta
+    name: "an endpoint that refuses a beta header the conversation does not need yet gets the first request again without it, and no later request sends it"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c12-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { status: 400, json: { type: error, error: { type: invalid_request_error, message: "Unexpected value(s) `mid-conversation-output-config-2026-07-01`, `inline-tools-2026-09-15` for the `anthropic-beta` header." } } }
+            - { anthropic: { text: "First r9c12." } }
+            - { anthropic: { text: "Second r9c12." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c12-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle4", "after": "idle3"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c12-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c12-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c12-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[0].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[1].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,compact-2026-01-12,compact-2026-09-04"]
+            "$.entries[2].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,compact-2026-01-12,compact-2026-09-04"]
+
+  - id: r9c-13-same-beta-headers-throughout
+    name: "the beta headers, which are part of what Anthropic caches by, are the same on every request of a conversation: before, during and after a /compact"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c13-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First r9c13." } }
+            - headers: { Content-Type: text/event-stream }
+              text: |+
+                event: message_start
+                data: {"type":"message_start","message":{"id":"msg_thirteen","type":"message","role":"assistant","model":"claude-opus-5-6","content":[],"stop_reason":null,"stop_sequence":null,"usage":{"input_tokens":0,"output_tokens":0}}}
+
+                event: content_block_start
+                data: {"type":"content_block_start","index":0,"content_block":{"type":"compaction","content":"Summary thirteen for ${run.id}.","signature":"sig-thirteen-${run.id}"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
+
+                event: message_delta
+                data: {"type":"message_delta","delta":{"stop_reason":"compaction","stop_sequence":null},"usage":{"input_tokens":0,"output_tokens":0,"iterations":[{"type":"compaction","input_tokens":200,"output_tokens":90}]}}
+
+                event: message_stop
+                data: {"type":"message_stop"}
+
+            - { anthropic: { text: "Second r9c13." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c13-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/compact"}]}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle4", "after": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 5}, "as": "r5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle5", "after": "idle4"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c13-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/r9c13-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c13-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[0].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[1].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+            "$.entries[2].headers.anthropic-beta": ["thinking-binding-controls-2026-08-01,mid-conversation-output-config-2026-07-01,compact-2026-01-12,compact-2026-09-04,inline-tools-2026-09-15"]
+
+  - id: r9c-14-openai-effort-in-place
+    name: "with OpenAI a new effort level goes in as a configuration_update item before the next prompt and stays there while reasoning.effort keeps the first level; after a compaction the level in use is said again"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/r9c14-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "r9c14-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n" } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c14-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { openai_responses: { text: "Answer 1 r9c14.", usage: { input_tokens: 100, output_tokens: 10 } } }
+            - { openai_responses: { text: "Answer 2 r9c14.", usage: { input_tokens: 100, output_tokens: 10 } } }
+            - { openai_responses: { text: "Answer 3 r9c14.", usage: { input_tokens: 100, output_tokens: 10 } } }
+            - { openai_responses: { text: "Answer 4 r9c14.", usage: { input_tokens: 100, output_tokens: 10 } } }
+            - { openai_responses: { text: "Answer 5 r9c14.", usage: { input_tokens: 100, output_tokens: 10 } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c14-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "effort", "type": "id", "value": "high"}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 5}, "as": "r5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle5", "after": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 6, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Third question ${run.id}"}]}}},
+              {"wait": {"id": 6}, "as": "r6"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle6", "after": "idle5"},
+              {"send": {"jsonrpc": "2.0", "id": 7, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "/compact"}]}}},
+              {"wait": {"id": 7}, "as": "r7"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle7", "after": "idle6"},
+              {"send": {"jsonrpc": "2.0", "id": 8, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Fourth question ${run.id}"}]}}},
+              {"wait": {"id": 8}, "as": "r8"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle8", "after": "idle7"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c14-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: openai-home, args: [zest-acp-client, "${state}/r9c14-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c14-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[1].body.input[3]": { type: configuration_update, reasoning: { effort: high } }
+            "$.entries[2].body.input[3]": { type: configuration_update, reasoning: { effort: high } }
+            "$.entries[3].body.input[3]": { type: configuration_update, reasoning: { effort: high } }
+            "$.entries[4].body.input[2]": { type: configuration_update, reasoning: { effort: high } }
+            "$.entries[4].body.input[3].role": user
+          length: { "$.entries[1].body.input": 5, "$.entries[2].body.input": 7, "$.entries[4].body.input": 4 }
+          absent: ["$.entries[0].body.reasoning", "$.entries[1].body.reasoning", "$.entries[2].body.reasoning", "$.entries[3].body.reasoning", "$.entries[4].body.reasoning"]
+
+  - id: r9c-19-openai-endpoint-refuses-a-field
+    name: "an endpoint for OpenAI models that refuses the cache breakpoint, or an effort level inside the conversation, gets the request again without it, no later request holds it, and the person is told when a new level cost more"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/r9c19-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "r9c19-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n" } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c19-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { status: 400, json: { error: { type: invalid_request_error, message: "Unknown parameter: 'input[0].content[0].prompt_cache_breakpoint'.", code: null, param: null } } }
+            - { openai_responses: { text: "First r9c19.", usage: { input_tokens: 100, output_tokens: 10 } } }
+            - { status: 400, json: { error: { type: invalid_request_error, message: "Invalid value: 'configuration_update'.", code: null, param: null } } }
+            - { openai_responses: { text: "Second r9c19.", usage: { input_tokens: 100, output_tokens: 10 } } }
+            - { openai_responses: { text: "Third r9c19.", usage: { input_tokens: 100, output_tokens: 10 } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c19-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/set_config_option", "params": {"sessionId": "{{sid}}", "configId": "effort", "type": "id", "value": "high"}}},
+              {"wait": {"id": 4}, "as": "r4"},
+              {"send": {"jsonrpc": "2.0", "id": 5, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 5}, "as": "r5"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle5", "after": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 6, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Third question ${run.id}"}]}}},
+              {"wait": {"id": 6}, "as": "r6"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle6", "after": "idle5"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c19-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: openai-home, args: [zest-acp-client, "${state}/r9c19-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c19-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }
+          absent: [$.stdout_json.error]
+          count:
+            $.stdout_json.messages:
+              where:
+                params.update.sessionUpdate: notice
+                params.update.title: "this model or endpoint takes a new effort level only for the whole conversation, so the prompt cache started over and this request cost more"
+              is: 1
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[0].body.input[0].content[0].prompt_cache_breakpoint": { mode: explicit }
+            "$.entries[2].body.input[3]": { type: configuration_update, reasoning: { effort: high } }
+            "$.entries[3].body.reasoning.effort": high
+            "$.entries[4].body.reasoning.effort": high
+          length: { "$.entries[3].body.input": 4, "$.entries[4].body.input": 6 }
+          contains:
+            "$.entries[1].body.input[0].content": "You are running inside Zest"
+            "$.entries[4].body.input[0].content": "You are running inside Zest"
+          absent: ["$.entries[1].body.reasoning"]
+
+  - id: r9c-23-effort-after-undo-and-fork
+    name: "an effort level set in the conversation keeps its place after an /undo and in a session forked from a later prompt, whose first request starts with the same messages"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Did one." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch made-r9c23" } } } }
+            - { anthropic: { text: "Did two." } }
+            - { anthropic: { text: "Did three." } }
+            - { anthropic: { text: "Did fork." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/r9c23-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nsettings_scope = \"session\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9c23-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "fk-${run.id}", "200", "50", "r9c23-${run.id}", "r9c23-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: screen-1
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" } }
+      - id: type-2
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", "One ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-2
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: screen-3
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Did one.", "busy=no\n"] } }
+      - id: type-4
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", "/effort high"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-4
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: screen-5
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["(high)", "busy=no\n"] } }
+      - id: type-6
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", "Two ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-6
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: screen-7
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Did two.", "busy=no\n"] } }
+      - id: type-8
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", /undo] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-8
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: screen-9
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["/undo yes undoes it", "busy=no\n"] } }
+      - id: type-10
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", "/undo yes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-10
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: screen-11
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["undid the task", "busy=no\n"] } }
+      - id: type-12
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", "Three ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-12
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: screen-13
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Did three.", "busy=no\n"] } }
+      - id: type-14
+        do: zest.run
+        with: { command: tmux, args: [type, "fk-${run.id}", "/fork 3 keep"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-14
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: screen-15
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["forked session", "busy=no\n"] } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "fk-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: screen-16
+        do: zest.run
+        with: { command: tmux-screen, args: ["fk-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: "Did fork." } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[1].body.messages[3]": { role: system, content: [], output_config: { effort: high } }
+            "$.entries[2].body.messages[3]": { role: system, content: [], output_config: { effort: high } }
+            "$.entries[3].body.messages[3]": { role: system, content: [], output_config: { effort: high } }
+            "$.entries[4].body.messages[3]": { role: system, content: [], output_config: { effort: high } }
+          length: { "$.entries[3].body.messages": 8, "$.entries[4].body.messages": 8 }
+          contains: { "$.entries[4].body.messages[2].content[0].text": "Two ${run.id}" }
+          absent: ["$.entries[0].body.output_config", "$.entries[1].body.output_config", "$.entries[2].body.output_config", "$.entries[3].body.output_config", "$.entries[4].body.output_config"]
+      - id: made-gone
+        do: files.read
+        with: { root: project, path: "r9c23-${run.id}/made-r9c23" }
+        expect: { equal: { $.exists: false } }
+      - id: fork-saved
+        do: files.tree
+        with: { root: state, path: "keys/r9c23-${run.id}/sessions", depth: 1 }
+        expect: { at_least: { $.count: 2 } }
+
+  - id: r9c-15-openai-cancelled-answer-cost
+    name: "with OpenAI, an answer the person stops counts what the last finished request sent as cached input and only the new messages by their length, not the whole conversation at full price"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/r9c15-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "r9c15-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n" } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c15-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { openai_responses: { text: "First r9c15.", usage: { input_tokens: 200000, output_tokens: 10 } } }
+            - { openai_responses: { text: "A slow answer r9c15 that keeps going for a long while and never ends.", stream: { pause: "2s" } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c15-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"},
+              {"send": {"jsonrpc": "2.0", "id": 4, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "agent_message_chunk"}, "after": "idle3", "as": "chunk"},
+              {"send": {"jsonrpc": "2.0", "method": "session/cancel", "params": {"sessionId": "{{sid}}"}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "stopped", "after": "chunk"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c15-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: openai-home, args: [zest-acp-client, "${state}/r9c15-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c15-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.exit_code: 0, $.stdout_json.got.stopped.params.update.stopReason: cancelled }
+          absent: [$.stdout_json.error]
+        save: { sid: $.stdout_json.got.new.result.sessionId }
+      - id: journal
+        do: files.read
+        with: { root: state, path: "r9c15-${run.id}/sessions/${sid}.jsonl" }
+        expect: { matches: { $.text: "(?s).*\"type\":\"usage\"[^\\n]*\"cache_read_tokens\":200000[^\\n]*\"estimated\":true.*" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: r9c-17-openai-breakpoint-after-the-system-prompt
+    name: "with OpenAI the system prompt ends with an explicit cache breakpoint, for a model Zest knows; another model gets the prompt as plain text"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/r9c17-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "r9c17-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n" } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c17-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { openai_responses: { text: "Known r9c17.", usage: { input_tokens: 100, output_tokens: 10 } } }
+            - { openai_responses: { text: "Unknown r9c17.", usage: { input_tokens: 100, output_tokens: 10 } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: known
+        do: zest.run
+        with: { command: openai-home, args: [zest, "--print", "Ask r9c17 for ${run.id}"], env: { ZEST_HOME: "${state}/r9c17-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown
+        do: zest.run
+        with: { command: openai-home, args: [zest, "--print", "--model=gpt-unlisted-${run.id}", "Ask r9c17 for ${run.id}"], env: { ZEST_HOME: "${state}/r9c17-${run.id}" } }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.input[0].role": developer
+            "$.entries[0].body.input[0].content[0].type": input_text
+            "$.entries[0].body.input[0].content[0].prompt_cache_breakpoint": { mode: explicit }
+          length: { "$.entries[0].body.input[0].content": 1 }
+          contains:
+            "$.entries[0].body.input[0].content[0].text": "You are running inside Zest"
+            "$.entries[1].body.input[0].content": "You are running inside Zest"
+          absent: ["$.entries[0].body.prompt_cache_options"]
+      - id: sessions
+        do: files.tree
+        with: { root: state, path: "r9c17-${run.id}/sessions", depth: 1 }
+        expect: { equal: { $.count: 4 } }
+
+  - id: r9c-18-openai-web-off-keeps-the-tools
+    name: "with OpenAI, web access turned off in a conversation leaves the tool list as it was and names the tools the model may still call, which are all but the web search"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/r9c18-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "r9c18-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[provider]\nname = \"openai\"\n" } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/r9c18-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - { openai_responses: { text: "First r9c18.", usage: { input_tokens: 100, output_tokens: 10 } } }
+            - { openai_responses: { text: "Second r9c18.", usage: { input_tokens: 100, output_tokens: 10 } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: talk-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c18-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "First question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: talk-script-written
+        do: files.read
+        with: { root: state, path: "r9c18-${run.id}/script.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: talk
+        do: zest.run
+        with: { command: openai-home, args: [zest-acp-client, "${state}/r9c18-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/r9c18-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+        save: { sid: $.stdout_json.got.new.result.sessionId }
+      - id: web-off
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c18-${run.id}/config.toml"
+            - |-
+              schema_version = 1
+              
+              [provider]
+              name = "openai"
+              
+              [web]
+              enabled = false
+              
+        expect: { equal: { $.exit_code: 0 } }
+      - id: web-off-written
+        do: files.read
+        with: { root: state, path: "r9c18-${run.id}/config.toml" }
+        expect: { contains: { $.text: "schema_version = 1" } }
+      - id: again-script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/r9c18-${run.id}/again.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/resume", "params": {"sessionId": "${sid}", "cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new"},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "${sid}", "prompt": [{"type": "text", "text": "Second question ${run.id}"}]}}},
+              {"wait": {"id": 3}, "as": "r3"},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle3", "after": "r3"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-script-written
+        do: files.read
+        with: { root: state, path: "r9c18-${run.id}/again.json" }
+        expect: { contains: { $.text: "{\"steps\": [" } }
+      - id: again
+        do: zest.run
+        with: { command: openai-home, args: [zest-acp-client, "${state}/r9c18-${run.id}/again.json", acp], env: { ZEST_HOME: "${state}/r9c18-${run.id}" } }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.exit_code: 0 }, absent: [$.stdout_json.error] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: responses } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[0].body.tools[12].type": web_search
+            "$.entries[1].body.tools[12].type": web_search
+            "$.entries[1].body.tool_choice.type": allowed_tools
+            "$.entries[1].body.tool_choice.mode": auto
+            "$.entries[1].body.tool_choice.tools[0]": { type: function, name: bash }
+          length: { "$.entries[0].body.tools": 13, "$.entries[1].body.tools": 13, "$.entries[1].body.tool_choice.tools": 12 }
+          absent: ["$.entries[0].body.tool_choice"]
+          excludes: { "$.entries[1].body.tool_choice": web_search }
+
+  - id: r9c-20-first-adjudicator-writes-the-cache
+    name: "with several serious findings the first adjudicator starts alone and the others say that they wait for it, so they read the instructions they share from the prompt cache; once its answer begins the others are asked and the review finishes with all checked"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "r9c20-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "r9c20-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "r9c20-${run.id}", "main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "r9c20-${run.id}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: go-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9c20-${run.id}/cmd/main.go", "package main\n\nfunc main() { println(\"r9c20 ${run.id}\") }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dockerfile
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9c20-${run.id}/Dockerfile", "FROM scratch\nCOPY r9c20 /r9c20-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "r9c20-${run.id}/Dockerfile" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Report of the adversarial reviewer r9c20.", tool_use: { name: report_findings, input: { findings: [{ title: "One r9c20", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Two r9c20", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Three r9c20", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+      - id: adjudicators
+        do: anthropic.respond
+        as: adjudicators
+        with:
+          route: review_adjudicator
+          answers:
+            - { delay: 6s, anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+        expect: { equal: { $.active: true } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "200", "60", "r9c20-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: others-wait
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  • adjudicator: One r9c20 +\$0\.00 +[0-9]+s  thinking.*\n  • adjudicator: Two r9c20 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n  • adjudicator: Three r9c20 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n.*' }
+      - id: one-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_adjudicator } }
+        expect: { equal: { $.count: 1 } }
+      - id: all-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_adjudicator } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 3 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 300ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ review finished: 3 findings (3 fix now, 0 your decision, 0 won't fix)", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: all
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/r9c20-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: r9c-21-first-adjudicator-fails
+    name: "when the first adjudicator's request fails, the others start all the same and the review finishes"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "r9c21-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "r9c21-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "r9c21-${run.id}", "main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "r9c21-${run.id}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: go-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9c21-${run.id}/cmd/main.go", "package main\n\nfunc main() { println(\"r9c21 ${run.id}\") }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dockerfile
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9c21-${run.id}/Dockerfile", "FROM scratch\nCOPY r9c21 /r9c21-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "r9c21-${run.id}/Dockerfile" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Report of the adversarial reviewer r9c21.", tool_use: { name: report_findings, input: { findings: [{ title: "One r9c21", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Two r9c21", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Three r9c21", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+      - id: adjudicators
+        do: anthropic.respond
+        as: adjudicators
+        with:
+          route: review_adjudicator
+          answers:
+            - { delay: 2s, status: 400, json: { type: error, error: { type: invalid_request_error, message: "Refused r9c21." } } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+        expect: { equal: { $.active: true } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "200", "60", "r9c21-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: others-wait
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  • adjudicator: One r9c21 +\$0\.00 +[0-9]+s  thinking.*\n  • adjudicator: Two r9c21 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n  • adjudicator: Three r9c21 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n.*' }
+      - id: all-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_adjudicator } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 3 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 300ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ review finished: 3 findings (3 fix now, 0 your decision, 0 won't fix)", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: all
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/r9c21-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: r9c-22-first-adjudicator-stopped
+    name: "when the person stops the first adjudicator before its answer begins, the others start all the same and the review finishes"
+    steps:
+      - id: init
+        do: zest.run
+        with: { command: git-repo, args: [init, "r9c22-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: commit-base
+        do: zest.run
+        with: { command: git-repo, args: [commit, "r9c22-${run.id}", "base"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: main
+        do: zest.run
+        with: { command: git-repo, args: [rename, "r9c22-${run.id}", "main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: branch
+        do: zest.run
+        with: { command: git-repo, args: [branch, "r9c22-${run.id}", "feature"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: go-file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9c22-${run.id}/cmd/main.go", "package main\n\nfunc main() { println(\"r9c22 ${run.id}\") }\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dockerfile
+        do: zest.run
+        with: { command: fixture, args: [write, "project/r9c22-${run.id}/Dockerfile", "FROM scratch\nCOPY r9c22 /r9c22-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: repo-there
+        do: files.read
+        with: { root: project, path: "r9c22-${run.id}/Dockerfile" }
+        expect: { equal: { $.exists: true } }
+      - id: adversarial
+        do: anthropic.respond
+        as: adversarial
+        with:
+          route: reviewer_adversarial
+          answers:
+            - { anthropic: { text: "Report of the adversarial reviewer r9c22.", tool_use: { name: report_findings, input: { findings: [{ title: "One r9c22", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Two r9c22", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }, { title: "Three r9c22", severity: High, location: "cmd/main.go:1", evidence: "The notes name a secret.", fix: "", tested: untested, group: "fix now", claim: "notes.txt line 1 leaks a secret" }], risks: [] } } } }
+        expect: { equal: { $.active: true } }
+      - id: adjudicators
+        do: anthropic.respond
+        as: adjudicators
+        with:
+          route: review_adjudicator
+          answers:
+            - { delay: 60s, anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+            - { anthropic: { text: "HOLDS\n\nFix: untested\n" } }
+        expect: { equal: { $.active: true } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "200", "60", "r9c22-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/review"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: others-wait
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 5s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  • adjudicator: One r9c22 +\$0\.00 +[0-9]+s  thinking.*\n  • adjudicator: Two r9c22 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n  • adjudicator: Three r9c22 +\$0\.00 +[0-9]+s  waiting for the first adjudicator\n.*' }
+      - id: tab
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Tab] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stop
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [type, "s-${run.id}", x] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: all-asked
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: review_adjudicator } }
+        eventually: { within: 20s, every: 200ms }
+        expect: { equal: { $.count: 3 } }
+      - id: finished
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 60s, every: 300ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ review finished: 3 findings (3 fix now, 0 your decision, 0 won't fix)", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: all
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: { contains: "reviewer_" } } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+    cleanup:
+      - id: folder-removed-1
+        do: zest.run
+        with: { command: fixture, args: [remove, "project/r9c22-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: r9c-24-openai-refusal-that-stays
+    name: "with OpenAI, a refusal that names a request field, and stays when Zest leaves that field out because the word is in a tool's schema, ends the run with the API's own message after two requests"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/r9c24-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[[tools]]\nname = \"note\"\ndescription = \"Keeps a note.\"\ncommand = [\"/bin/echo\", \"{allowed_tools}\"]\n\n[tools.inputs]\nallowed_tools = \"The tools to note.\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "r9c24-${run.id}/config.toml"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "schema_version = 1\n\n[provider]\nname = \"openai\"\n\n[[tools]]\nname = \"note\"\ndescription = \"Keeps a note.\"\ncommand = [\"/bin/echo\", \"{allowed_tools}\"]\n\n[tools.inputs]\nallowed_tools = \"The tools to note.\"\n"
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "Invalid schema for function 'note': 'allowed_tools' is not a permitted property name.", "code": null, "param": null}}}
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "Invalid schema for function 'note': 'allowed_tools' is not a permitted property name.", "code": null, "param": null}}}
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "Invalid schema for function 'note': 'allowed_tools' is not a permitted property name.", "code": null, "param": null}}}
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "Invalid schema for function 'note': 'allowed_tools' is not a permitted property name.", "code": null, "param": null}}}
+            - {"openai_responses": {"text": "Too late.", "usage": {"input_tokens": 100, "output_tokens": 10}}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest", "--print", "Note ${run.id}"], "env": {"ZEST_HOME": "${state}/r9c24-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 1, "$.stdout_text": ""}, "contains": {"$.stderr_text": "'allowed_tools' is not a permitted property name."}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "responses"}}
+        expect: {"equal": {"$.count": 2, "$.unmatched": 0}}
+
+  - id: r9c-25-refused-field-of-one-model
+    name: "with OpenAI, a request field that one model refuses stays out of that model's requests and goes on in those of another model"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/r9c25-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"openai\"\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-there
+        do: files.read
+        with: {"root": "state", "path": "r9c25-${run.id}/config.toml"}
+        expect: {"equal": {"$.type": "file", "$.text": "schema_version = 1\n\n[provider]\nname = \"openai\"\n"}}
+      - id: project
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "project/r9c25-${run.id}", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"proj": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: responses
+          answers:
+            - {"status": 400, "json": {"error": {"type": "invalid_request_error", "message": "Unknown parameter: 'input[0].content[0].prompt_cache_breakpoint'.", "code": null, "param": null}}}
+            - {"openai_responses": {"text": "One.", "usage": {"input_tokens": 100, "output_tokens": 10}}}
+            - {"openai_responses": {"text": "Two.", "usage": {"input_tokens": 100, "output_tokens": 10}}}
+            - {"openai_responses": {"text": "Three.", "usage": {"input_tokens": 100, "output_tokens": 10}}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: script
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/r9c25-${run.id}/script.json", "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}, \"as\": \"new\", \"save\": {\"sid\": \"result.sessionId\"}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"First ${run.id}\"}]}}},\n{\"wait\": {\"id\": 3}, \"as\": \"r3\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle3\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 4, \"method\": \"session/set_config_option\", \"params\": {\"sessionId\": \"{{sid}}\", \"configId\": \"model\", \"type\": \"id\", \"value\": \"gpt-6.1-terra\"}}},\n{\"wait\": {\"id\": 4}, \"as\": \"r4\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 5, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Second ${run.id}\"}]}}},\n{\"wait\": {\"id\": 5}, \"as\": \"r5\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle5\", \"after\": \"idle3\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 6, \"method\": \"session/set_config_option\", \"params\": {\"sessionId\": \"{{sid}}\", \"configId\": \"model\", \"type\": \"id\", \"value\": \"gpt-6.2-sol\"}}},\n{\"wait\": {\"id\": 6}, \"as\": \"r6\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 7, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Third ${run.id}\"}]}}},\n{\"wait\": {\"id\": 7}, \"as\": \"r7\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle7\", \"after\": \"idle5\"}\n]}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: script-there
+        do: files.read
+        with: {"root": "state", "path": "r9c25-${run.id}/script.json"}
+        expect:
+          equal:
+            "$.type": "file"
+            "$.text": "{\"steps\": [\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 1, \"method\": \"initialize\", \"params\": {\"protocolVersion\": 2, \"info\": {\"name\": \"proctor-${run.id}\", \"version\": \"1\"}}}},\n{\"wait\": {\"id\": 1}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 2, \"method\": \"session/new\", \"params\": {\"cwd\": \"${proj}\"}}},\n{\"wait\": {\"id\": 2}, \"as\": \"new\", \"save\": {\"sid\": \"result.sessionId\"}},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 3, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"First ${run.id}\"}]}}},\n{\"wait\": {\"id\": 3}, \"as\": \"r3\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle3\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 4, \"method\": \"session/set_config_option\", \"params\": {\"sessionId\": \"{{sid}}\", \"configId\": \"model\", \"type\": \"id\", \"value\": \"gpt-6.1-terra\"}}},\n{\"wait\": {\"id\": 4}, \"as\": \"r4\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 5, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Second ${run.id}\"}]}}},\n{\"wait\": {\"id\": 5}, \"as\": \"r5\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle5\", \"after\": \"idle3\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 6, \"method\": \"session/set_config_option\", \"params\": {\"sessionId\": \"{{sid}}\", \"configId\": \"model\", \"type\": \"id\", \"value\": \"gpt-6.2-sol\"}}},\n{\"wait\": {\"id\": 6}, \"as\": \"r6\"},\n{\"send\": {\"jsonrpc\": \"2.0\", \"id\": 7, \"method\": \"session/prompt\", \"params\": {\"sessionId\": \"{{sid}}\", \"prompt\": [{\"type\": \"text\", \"text\": \"Third ${run.id}\"}]}}},\n{\"wait\": {\"id\": 7}, \"as\": \"r7\"},\n{\"wait\": {\"method\": \"session/update\", \"params.update.sessionUpdate\": \"state_update\", \"params.update.state\": \"idle\"}, \"as\": \"idle7\", \"after\": \"idle5\"}\n]}"
+      - id: talk
+        do: zest.run
+        with: {"command": "openai-home", "args": ["zest-acp-client", "${state}/r9c25-${run.id}/script.json", "acp"], "env": {"ZEST_HOME": "${state}/r9c25-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_json.exit_code": 0}, "absent": ["$.stdout_json.error"]}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "responses"}}
+        expect:
+          equal:
+            "$.count": 4
+            "$.unmatched": 0
+            "$.entries[2].body.model": "gpt-6.1-terra"
+            "$.entries[2].body.input[0].content[0].prompt_cache_breakpoint": {"mode": "explicit"}
+            "$.entries[3].body.model": "gpt-6.2-sol"
+          contains:
+            "$.entries[1].body.input[0].content": "You are running inside Zest"
+            "$.entries[3].body.input[0].content": "You are running inside Zest"

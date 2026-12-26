@@ -1,0 +1,987 @@
+scenarios:
+  - id: sr-01-inside
+    name: the search tool finds text inside files and files by name under the project without asking, even with no approval channel; it gives each match as path, line number and text, cuts a long line, skips .git folders, binary files and secret-looking names, and says what it skipped; the request offers it after read, and the JSON Lines output and the journal record the search with its folder, location, pattern and name
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "sr-${run.id}-in"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-in/proj/src/deep/notes.md" }
+        expect: { equal: { $.exists: true, $.text: "Beta two\nnothing\nbeta three\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: beta } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "(?i)beta", name: "*.md" } } } }
+            - { anthropic: { tool_use: { name: search, input: { name: "*.txt", path: src } } } }
+            - { anthropic: { tool_use: { name: search, input: { name: config } } } }
+            - { anthropic: { text: "Searched inside for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr-${run.id}-in", "Search the project for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.action.pattern=='beta' && @.type=='action_requested'].tool": search
+            "$.stdout_json.records[?@.action.pattern=='beta' && @.type=='action_requested'].action.kind": search
+            "$.stdout_json.records[?@.action.pattern=='beta' && @.type=='action_requested'].action.location": inside
+            "$.stdout_json.records[?@.action.name=='*.md' && @.type=='action_requested'].action.pattern": "(?i)beta"
+            "$.stdout_json.records[?@.action.name=='*.txt' && @.type=='action_requested'].action.kind": search
+            "$.stdout_json.records[-1].reason": finished
+          count:
+            $.stdout_json.records: { where: { type: action_result, status: completed }, is: 4 }
+          matches:
+            "$.stdout_json.records[?@.action.pattern=='beta' && @.type=='action_requested'].action.path": '^/.*/sr-${run.id}-in/proj$'
+            "$.stdout_json.records[?@.action.name=='*.txt' && @.type=='action_requested'].action.path": '^/.*/sr-${run.id}-in/proj/src$'
+          absent: ["$.stdout_json.records[?@.action.name=='*.txt' && @.type=='action_requested'].action.pattern"]
+          excludes: { $.stderr_text: [approval, "no terminal"] }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[0].body.tools[3].name": search
+            "$.entries[0].body.tools[3].input_schema.properties.pattern.type": string
+            "$.entries[0].body.tools[3].input_schema.properties.name.type": string
+            "$.entries[0].body.tools[3].input_schema.properties.path.type": string
+            "$.entries[0].body.tools[3].input_schema.additionalProperties": false
+            "$.entries[2].body.messages[4].content[0].content": "src/deep/notes.md:1: Beta two\nsrc/deep/notes.md:3: beta three\n\n[2 matches in 1 file]"
+            "$.entries[3].body.messages[6].content[0].content": "src/main.txt\n\n[1 file]"
+            "$.entries[4].body.messages[8].content[0].content": "[no matches]"
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '^src/deep/notes\.md:3: beta three\nsrc/main\.txt:2: beta\nwide\.txt:1: betax{296}…\n\n\[3 matches in 3 files\. Not searched: 1 binary file, 1 file with a secret-looking name, which read asks for\. Lines starting or ending in … were cut to 300 characters\]$'
+          absent: ["$.entries[1].body.messages[2].content[0].is_error", "$.entries[0].body.tools[3].input_schema.required"]
+          contains:
+            "$.entries[0].body.tools[3].description": [grep, rg, find, "regular expression", "no lookaround or backreferences", "no /, ** or {a,b}", "200", "64 KiB", "folder-name order", "absolute outside it", "Files and folders the project's .gitignore files list are skipped", .git, without asking]
+            "$.entries[0].body.tools[0].description": "use the search tool"
+          excludes:
+            "$.entries[1].body.messages[2].content[0].content": [beta in git, beta-secret, "bin.dat:", ".env:", ".git/"]
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches:
+            $.text: '(?s).*"type":"tool_requested"[^\n]*"tool":"search","action":\{"kind":"search","path":"/[^"]*/sr-${run.id}-in/proj","location":"inside","pattern":"beta"\}.*"tool":"search","action":\{"kind":"search","path":"/[^"]*/sr-${run.id}-in/proj/src","location":"inside","name":"\*\.txt"\}.*'
+
+  - id: sr-09-git-folder-any-case
+    name: search skips a .git folder spelled in any letter case, such as .GIT, which macOS's file system opens as .git, and still searches the rest of the project
+    steps:
+      - id: hidden
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr09-${run.id}/proj/.GIT/notes.txt", "needle-${run.id} in git\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr09-${run.id}/proj/plain.txt", "needle-${run.id} in plain\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: project, path: "sr09-${run.id}/proj/.GIT/notes.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "needle-${run.id}" } } } }
+            - { anthropic: { text: "Searched around .GIT for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr09-${run.id}", "Search for the needle ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.invalid: [] } }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "plain.txt:1: needle-${run.id} in plain" }
+          excludes: { "$.entries[1].body.messages[2].content[0].content": [in git, .GIT] }
+
+  - id: sr-13-path-inside-git
+    name: a search whose path is a folder inside .git, such as .git/modules, isn't walked, so neither a submodule's config nor any other file under .git reaches the model, while the rest of the project is still searched
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr13-${run.id}/proj/.git/modules/sub/config", "[remote]\n\turl = needle-config-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: notes
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr13-${run.id}/proj/.git/modules/sub/description", "needle-description-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr13-${run.id}/proj/plain.txt", "needle-plain-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written
+        do: files.read
+        with: { root: project, path: "sr13-${run.id}/proj/.git/modules/sub/description" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: search, input: { pattern: "needle-", path: .git/modules } } }
+                  - { tool_use: { name: search, input: { pattern: "needle-" } } }
+            - { anthropic: { text: "Searched beside .git for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr13-${run.id}", "Search inside git for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          excludes: { $.stdout_text: ["needle-config-${run.id}", "needle-description-${run.id}"] }
+      - id: request
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "[no matches]"
+            "$.entries[1].body.messages[2].content[1].content": "plain.txt:1: needle-plain-${run.id}\n\n[1 match in 1 file]"
+          excludes: { "$.entries[1].body": ["needle-config-${run.id}", "needle-description-${run.id}"] }
+
+  - id: sr-02-caps-and-input
+    name: a search shows at most 200 results and says how many there were and how to see the rest; input with neither pattern nor name, an invalid regular expression, a name with a slash, or a path that isn't there is refused with the reason, and the run goes on
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "sr-${run.id}-caps"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: big-folder
+        do: zest.run
+        with: { command: read-fixture, args: [big-folder, "sr-${run.id}-caps"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-caps/proj/big/f510" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { name: "f*" } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "^line 1", path: many.txt } } } }
+            - { anthropic: { tool_use: { name: search, input: { path: src } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "(" } } } }
+            - { anthropic: { tool_use: { name: search, input: { name: "src/*.txt" } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: beta, path: missing } } } }
+            - { anthropic: { tool_use: { name: search, input: { name: "*.{ts,tsx}" } } } }
+            - { anthropic: { tool_use: { name: search, input: { name: "f[0-9" } } } }
+            - { anthropic: { text: "Caps checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr-${run.id}-caps", "Search a lot for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-1].reason": finished
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 9
+            "$.entries[7].body.messages[14].content[0].is_error": true
+            "$.entries[8].body.messages[16].content[0].is_error": true
+            "$.entries[3].body.messages[6].content[0].is_error": true
+            "$.entries[4].body.messages[8].content[0].is_error": true
+            "$.entries[5].body.messages[10].content[0].is_error": true
+            "$.entries[6].body.messages[12].content[0].is_error": true
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '^big/f001\nbig/f002\n(?:big/f[0-9]{3}\n){197}big/f200\n\n\[the first 200 of 510 files; narrow the name or the path to see the rest\]$'
+            "$.entries[2].body.messages[4].content[0].content": '^many\.txt:1: line 1\nmany\.txt:10: line 10\n(?:many\.txt:[0-9]+: line [0-9]+\n){197}many\.txt:1088: line 1088\n\n\[the first 200 of 1111 matches, in 1 file; narrow the pattern or the path to see the rest\]$'
+          contains:
+            "$.entries[3].body.messages[6].content[0].content": 'invalid input for search, so nothing ran: give "pattern", "name" or both'
+            "$.entries[4].body.messages[8].content[0].content": ['invalid input for search, so nothing ran: "pattern" is not a valid regular expression', "RE2 has no lookaround or backreferences"]
+            "$.entries[5].body.messages[10].content[0].content": 'invalid input for search, so nothing ran: "name" matches file names, not paths, so it can''t hold a /; put the folder in "path"'
+            "$.entries[6].body.messages[12].content[0].content": "search refused: missing does not exist"
+            "$.entries[7].body.messages[14].content[0].content": 'invalid input for search, so nothing ran: "name" can''t hold {a,b}: search once for each name'
+            "$.entries[8].body.messages[16].content[0].content": 'invalid input for search, so nothing ran: "name" is not a valid file name pattern (syntax error in pattern): it takes *, ? and [...], and a [ needs its ]'
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/sr-${run.id}-caps", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sr-03-outside
+    name: a search outside the project asks first, so with no approval channel it is not run; --autopilot approves it, and its results show absolute paths
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "sr-${run.id}-out"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { base: $.stdout_text }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-out/out/notes.txt" }
+        expect: { equal: { $.exists: true, $.text: "beta outside\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: beta, path: "${base}/out" } } } }
+            - { anthropic: { text: "Outside asked for ${run.id}." } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: beta, path: "${base}/out" } } } }
+            - { anthropic: { text: "Outside searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: outside
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr-${run.id}-out", "Search outside for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 3
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested'].action.kind": search
+            "$.stdout_json.records[?@.type=='action_requested'].action.path": "${base}/out"
+            "$.stdout_json.records[?@.type=='action_requested'].action.location": outside
+            "$.stdout_json.records[?@.type=='decision'].allowed": false
+            "$.stdout_json.records[?@.type=='decision'].source": no-approval-channel
+            "$.stdout_json.records[?@.type=='action_result'].status": not_run
+      - id: outside-autopilot
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr-${run.id}-out", --autopilot, "Search outside under autopilot for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='decision'].allowed": true
+            "$.stdout_json.records[?@.type=='decision'].source": autopilot
+            "$.stdout_json.records[?@.type=='action_result'].status": completed
+            "$.stdout_json.records[?@.type=='action_result'].output": "${base}/out/notes.txt:1: beta outside\n\n[1 match in 1 file]"
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[3].body.messages[2].content[0].content": "${base}/out/notes.txt:1: beta outside\n\n[1 match in 1 file]"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)"
+
+  - id: sr-12-outside-secret-folder
+    name: an approved search outside the project whose path is a .ssh or .aws folder itself only counts the secret-looking files in it, as one under it would, so their text never reaches the model
+    steps:
+      - id: plain
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr12-${run.id}/proj/plain.txt", "nothing here\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ssh
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr12-${run.id}/out/.ssh/config", "Host beta-ssh-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: aws
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr12-${run.id}/out/.aws/config", "[default]\nregion = beta-aws-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: where
+        do: zest.run
+        with: { command: fixture, args: [path, "project/sr12-${run.id}", "-"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '/.*/sr12-${run.id}\n' }
+        save: { base: { from: $.stdout_text, capture: '^(.*)\n$' } }
+      - id: written
+        do: files.read
+        with: { root: project, path: "sr12-${run.id}/out/.ssh/config" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: search, input: { pattern: beta, path: "${base}/out/.ssh" } } }
+                  - { tool_use: { name: search, input: { pattern: beta, path: "${base}/out/.aws" } } }
+            - { anthropic: { text: "Secret folders searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr12-${run.id}", --autopilot, "Search the secret folders for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [] }
+          excludes: { $.stdout_text: ["beta-ssh-${run.id}", "beta-aws-${run.id}"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "[no matches. Not searched: 1 file with a secret-looking name, which read asks for]"
+            "$.entries[1].body.messages[2].content[1].content": "[no matches. Not searched: 1 file with a secret-looking name, which read asks for]"
+          excludes: { "$.entries[1].body": ["beta-ssh-${run.id}", "beta-aws-${run.id}"] }
+
+  - id: sr-04-ui-and-print
+    name: in the terminal UI a search inside the project shows one line with what it looked for and how many matches it found, never the matches, and a search outside asks with its folder; zest --print shows a search on stderr the same way
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "sr-${run.id}-ui"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { base: $.stdout_text }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-ui/proj/src/main.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: beta, name: "*.md", path: src } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: beta, path: "${base}/out" } } } }
+            - { anthropic: { text: "UI searches done for ${run.id}." } }
+            - { anthropic: { tool_use: { name: search, input: { name: "*.txt", path: src } } } }
+            - { anthropic: { text: "Printed search for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: read-ui, args: ["sr-${run.id}-ui"] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Search two places for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: asked
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*↳(?:\x1b\[[0-9;:]*m|[ ])*search "beta" in files named \*\.md under src, 1 match in 1 file.*Search outside the project\?.*/sr-${run.id}-ui/out.*outside the project.*"beta".*' }
+          excludes: { $.stdout_text: ["beta three", "Run this command?"] }
+      - id: deny
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "n" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*denied \(user\).*◆(?:\x1b\[[0-9;:]*m|[ ])*UI searches done for ${run.id}\..*' }
+          excludes: { $.stdout_text: "beta outside" }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*denied \(user\).*◆(?:\x1b\[[0-9;:]*m|[ ])*UI searches done for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: print
+        do: zest.run
+        with: { command: read-print, args: ["sr-${run.id}-ui", "Search in print mode for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Printed search for ${run.id}.\n" }
+          contains: { $.stderr_text: "» search files named *.txt under src\n  completed: 1 file\n" }
+          excludes: { $.stderr_text: ["src/main.txt", denied] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            "$.entries[1].body.messages[2].content[0].content": "src/deep/notes.md:3: beta three\n\n[1 match in 1 file]"
+            "$.entries[2].body.messages[4].content[0].is_error": true
+            "$.entries[4].body.messages[2].content[0].content": "src/main.txt\n\n[1 file]"
+          contains:
+            "$.entries[2].body.messages[4].content[0].content": "Not run (denied)"
+
+  - id: sr-06-long-line
+    name: a match far into a long line is found, past the 64 KiB read buffer too, and the result shows the 300 characters around the match, starting with … where the start of the line is left out
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search-long, "sr-${run.id}-long"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-long/proj/mid.js" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: needle } } } }
+            - { anthropic: { text: "Long lines searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr-${run.id}-long", "Search long lines for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          matches:
+            "$.entries[1].body.messages[2].content[0].content": '^end\.js:1: …x{100}needley{50}\nmid\.js:2: …x{100}needley{194}…\n\n\[2 matches in 2 files\. Lines starting or ending in … were cut to 300 characters\]$'
+
+  - id: sr-07-many-entries
+    name: a search walks a project with more than 50,000 files and folders to the end and finds a match in the last folder, without saying it stopped
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search-wide, "sr-${run.id}-wide"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-wide/proj/d49/f50049" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: needle } } } }
+            - { anthropic: { text: "Wide project searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr-${run.id}-wide", "Search a wide project for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "zz/needle.txt:1: needle\n\n[1 match in 1 file]"
+    cleanup:
+      - id: files-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/sr-${run.id}-wide", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: sr-08-case-and-either
+    name: an ignore-case search finds a word spelled with the long s or the Kelvin sign, which Go's ignore-case matching takes as s and k; an either-or pattern finds each alternative, with ignore-case only where the pattern asks for it; a pattern with plain text after \w+ finds it; a pattern with the replacement character U+FFFD finds a byte that isn't valid UTF-8, as Go's matching reads it
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search-fold, "sr-${run.id}-fold"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-fold/proj/longs.txt" }
+        expect: { equal: { $.exists: true, $.text: "teſt here\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "(?i)test here" } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "(?i)make here" } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "todo|(?i)fixme" } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "\\w+Error\\(ctx" } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "\\x{FFFD}needle" } } } }
+            - { anthropic: { text: "Folded searches done for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr-${run.id}-fold", "Search with folding for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 6
+            "$.entries[1].body.messages[2].content[0].content": "longs.txt:1: teſt here\n\n[1 match in 1 file]"
+            "$.entries[2].body.messages[4].content[0].content": "kelvin.txt:1: maKe here\n\n[1 match in 1 file]"
+            "$.entries[3].body.messages[6].content[0].content": "mixed.txt:1: todo now\nmixed.txt:2: FIXME later\n\n[2 matches in 1 file]"
+            "$.entries[4].body.messages[8].content[0].content": "run.go:1: if err := runError(ctx); err != nil {\n\n[1 match in 1 file]"
+            "$.entries[5].body.messages[10].content[0].content": "bad.txt:1: x \uFFFDneedle here\n\n[1 match in 1 file]"
+
+  - id: sr-14-secret-file-asks
+    name: a search whose path is a secret-looking file inside the project asks under the title Search inside the project?, and once approved it searches that file
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [files, "sr-${run.id}-sec"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-sec/proj/.env" }
+        expect: { equal: { $.exists: true, $.type: file }, contains: { $.text: "PLAIN=rd-env-value" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: PLAIN, path: .env } } } }
+            - { anthropic: { text: "Secret file searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: read-ui, args: ["sr-${run.id}-sec"] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Search the env file for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: asked
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Search inside the project\?.*\.env.*' }
+          excludes: { $.stdout_text: "Search outside the project?" }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*1 match in 1 file.*◆(?:\x1b\[[0-9;:]*m|[ ])*Secret file searched for ${run.id}\..*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*1 match in 1 file.*◆(?:\x1b\[[0-9;:]*m|[ ])*Secret file searched for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": ".env:1: PLAIN=rd-env-value\n\n[1 match in 1 file]"
+
+  - id: sr-10-pattern-across-lines
+    name: a pattern that could match across lines, such as (?s)func.*return, over a 270 KB file finishes in seconds and still finds only matches within one line, since search matches line by line
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search-span, "sr-${run.id}-span"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-span/proj/span.go" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "(?s)func.*return" } } } }
+            - { anthropic: { text: "Searched across lines for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr-${run.id}-span", "Search across lines for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          at_most: { $.duration_ms: 15000 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "span.go:30001: func g() int { return 1 }\n\n[1 match in 1 file]"
+
+  - id: sr-17-newline-pattern-refused
+    name: a pattern that can only match across a line break, a newline in the pattern or its \n escape, is refused with the reason, since search matches one line at a time, instead of a search that reports no matches; a pattern whose newline is optional still runs
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: [write, "project/sr17-${run.id}/proj/block.txt", "start block\nend block\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "sr17-${run.id}/proj/block.txt" }
+        expect: { equal: { $.text: "start block\nend block\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: search, input: { pattern: "start block\nend block" } } }
+                  - { tool_use: { name: search, input: { pattern: "start block\\nend" } } }
+                  - { tool_use: { name: search, input: { pattern: "end block\\n?" } } }
+            - { anthropic: { text: "Searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr17-${run.id}", "Search the block for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+          count:
+            $.stdout_json.records:
+              - { where: { type: action_result, status: rejected }, is: 2 }
+              - { where: { type: action_result, status: completed }, is: 1 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].is_error": true
+            "$.entries[1].body.messages[2].content[0].content": "invalid input for search, so nothing ran: \"pattern\" holds a newline, which never matches: search matches one line at a time, so search for one of the lines"
+            "$.entries[1].body.messages[2].content[1].content": "invalid input for search, so nothing ran: \"pattern\" holds a newline, which never matches: search matches one line at a time, so search for one of the lines"
+            "$.entries[1].body.messages[2].content[2].content": "block.txt:2: end block\n\n[1 match in 1 file]"
+
+  - id: sr-11-ctrl-c-inside-a-file
+    name: Ctrl+C stops a search at once even while it is still matching inside one large file, and the run ends with exit code 130
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search-slow, "sr-${run.id}-slow"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "sr-${run.id}-slow/proj/slow.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "[a-z]{1,1000}Q", path: "sr-${run.id}-slow/proj" } } } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: print-auto-start, args: ["Search a slow file for ${run.id}"], close_stdin: true }
+        expect: { equal: { $.started: true } }
+      - id: searching
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stderr_text: "» search" }
+      - id: still-searching
+        do: zest.output
+        on: zest
+        consistently: { for: 1s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+      - id: interrupt
+        do: zest.signal
+        on: zest
+        with: { signal: INT }
+        expect: { equal: { $.running: true } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 2s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 130 }
+      - id: nothing-more-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+
+  - id: sr-15-gitignore
+    name: search leaves out what the .gitignore files list, from the session root down and in each folder it walks, with anchored, folder-only, ** and ! patterns, counts what it left out in the footer, and still searches an ignored folder that path names
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/.gitignore", "node_modules/\n*.log\n/build\n!keep.log\nsub/**/gen\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-0
+        do: files.read
+        with: { root: project, path: "g-${run.id}/.gitignore" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/app.txt", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-1
+        do: files.read
+        with: { root: project, path: "g-${run.id}/app.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/debug.log", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-2
+        do: files.read
+        with: { root: project, path: "g-${run.id}/debug.log" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-3
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/keep.log", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-3
+        do: files.read
+        with: { root: project, path: "g-${run.id}/keep.log" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-4
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/node_modules/lib/a.txt", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-4
+        do: files.read
+        with: { root: project, path: "g-${run.id}/node_modules/lib/a.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-5
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/build/out.txt", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-5
+        do: files.read
+        with: { root: project, path: "g-${run.id}/build/out.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-6
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/src/build/x.txt", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-6
+        do: files.read
+        with: { root: project, path: "g-${run.id}/src/build/x.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-7
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/src/.gitignore", "local.md\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-7
+        do: files.read
+        with: { root: project, path: "g-${run.id}/src/.gitignore" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-8
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/src/local.md", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-8
+        do: files.read
+        with: { root: project, path: "g-${run.id}/src/local.md" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-9
+        do: zest.run
+        with: { command: fixture, args: [format, "project/g-${run.id}/sub/a/gen", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-9
+        do: files.read
+        with: { root: project, path: "g-${run.id}/sub/a/gen" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "needle-${run.id}", path: "g-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "needle-${run.id}", path: "g-${run.id}/node_modules/lib" } } } }
+            - { anthropic: { text: "Searched ignored files for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-auto, args: ["Search ignored files for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Searched ignored files for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "g-${run.id}/app.txt:1: needle-${run.id}\ng-${run.id}/keep.log:1: needle-${run.id}\ng-${run.id}/src/build/x.txt:1: needle-${run.id}\n\n[3 matches in 3 files. Not searched: 5 files or folders listed in .gitignore]"
+            "$.entries[2].body.messages[4].content[0].content": "g-${run.id}/node_modules/lib/a.txt:1: needle-${run.id}\n\n[1 match in 1 file]"
+  - id: sr-16-hostile-gitignore
+    name: a .gitignore whose pattern repeats ** many times doesn't slow the search down, which still skips what it lists and finds the rest within seconds
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [format, "project/h-${run.id}/.gitignore", "**/d/**/d/**/d/**/d/**/d/**/d/**/d/**/d/**/d/**/d/**/d/**/d/**/d/**/d/**/d/**/d/none\n*.log\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-0
+        do: files.read
+        with: { root: project, path: "h-${run.id}/.gitignore" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [format, "project/h-${run.id}/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/x.txt", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-1
+        do: files.read
+        with: { root: project, path: "h-${run.id}/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/x.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: file-2
+        do: zest.run
+        with: { command: fixture, args: [format, "project/h-${run.id}/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/x.log", "needle-${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: check-2
+        do: files.read
+        with: { root: project, path: "h-${run.id}/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/x.log" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: "needle-${run.id}", path: "h-${run.id}" } } } }
+            - { anthropic: { text: "Searched past the hostile .gitignore for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        timeout: 20s
+        with: { command: print-auto, args: ["Search past the hostile .gitignore for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Searched past the hostile .gitignore for ${run.id}.\n" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+            "$.entries[1].body.messages[2].content[0].content": "h-${run.id}/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/d/x.txt:1: needle-${run.id}\n\n[1 match in 1 file. Not searched: 1 file or folder listed in .gitignore]"
+
+  - id: sr-18-gitignore-with-a-byte-order-mark
+    name: "search leaves out what the first rule of a .gitignore lists when the file starts with a byte order mark, which editors on Windows write and git skips"
+    steps:
+      - id: ignore
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr18-${run.id}/proj/.gitignore", "\ufeffout/\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignore-written
+        do: files.read
+        with: { root: project, path: "sr18-${run.id}/proj/.gitignore" }
+        expect: { equal: { $.exists: true } }
+      - id: ignored
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr18-${run.id}/proj/out/a.txt", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ignored-written
+        do: files.read
+        with: { root: project, path: "sr18-${run.id}/proj/out/a.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: shown
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/sr18-${run.id}/proj/b.txt", "needle\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown-written
+        do: files.read
+        with: { root: project, path: "sr18-${run.id}/proj/b.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: search, input: { pattern: needle } } } }
+            - { anthropic: { text: "Searched for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["sr18-${run.id}", "Search past the mark for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 2
+            "$.entries[1].body.messages[2].content[0].content": "b.txt:1: needle\n\n[1 match in 1 file. Not searched: 1 file or folder listed in .gitignore]"

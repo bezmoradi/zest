@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -27,7 +28,7 @@ type report struct {
 	closing string
 	last    string
 	oneLine bool
-	keyCap  int
+	alignTo []reportRow
 }
 
 func (m *model) commitReport(reports ...report) {
@@ -46,7 +47,7 @@ func (m *model) reportLines(r report) []string {
 	for _, line := range wrapSpans([]span{{r.heading, th.strong}}, m.width-len(reportLead)) {
 		out = append(out, reportLead+line)
 	}
-	widths := columnWidths(r.groups, r.keyCap)
+	widths := columnWidths(slices.Concat(r.groups, [][]reportRow{r.alignTo}))
 	first := true
 	for i, group := range r.groups {
 		if len(group) == 0 {
@@ -88,9 +89,6 @@ func (m *model) rowLines(row reportRow, widths []int, right int, oneLine bool) [
 	start := len(reportIndent)
 	if !oneLine && m.width-columnsEnd(widths) < reportStackFloor {
 		return m.stackedRowLines(lead, row)
-	}
-	if len(row.cols) == 1 && cellWidth(row.cols[0].text) > widths[0] {
-		return m.wideRowLines(lead, row, start+widths[0]+reportGap)
 	}
 	for i, c := range row.cols {
 		pad := strings.Repeat(" ", widths[i]-cellWidth(c.text)+reportGap)
@@ -134,14 +132,12 @@ func (m *model) stackedRowLines(lead []span, row reportRow) []string {
 	indent := strings.Repeat(" ", len(reportIndent))
 	width := m.width - len(reportIndent)
 	joined := strings.Join(texts, " ")
-	keys := wrapChoices(joined, width)
-	if len(texts) > 1 && cellWidth(joined) > width {
-		keys = nil
-		for _, text := range texts {
-			keys = append(keys, wrapChoices(text, width)...)
-		}
+	keys := []string{joined}
+	if cellWidth(joined) > width {
+		keys = texts
 	}
-	for i, line := range keys {
+	for i, key := range keys {
+		line := fit(key, width)
 		if i == 0 {
 			out = append(out, spans(append(lead, span{line, style})...))
 			continue
@@ -154,7 +150,7 @@ func (m *model) stackedRowLines(lead []span, row reportRow) []string {
 	return out
 }
 
-func columnWidths(groups [][]reportRow, keyCap int) []int {
+func columnWidths(groups [][]reportRow) []int {
 	var widths []int
 	for _, group := range groups {
 		for _, row := range group {
@@ -162,9 +158,7 @@ func columnWidths(groups [][]reportRow, keyCap int) []int {
 				if i == len(widths) {
 					widths = append(widths, 0)
 				}
-				if w := cellWidth(c.text); i > 0 || keyCap == 0 || w <= keyCap {
-					widths[i] = max(widths[i], w)
-				}
+				widths[i] = max(widths[i], cellWidth(c.text))
 			}
 		}
 	}
@@ -187,22 +181,4 @@ func spansWidth(parts []span) int {
 		width += cellWidth(p.text)
 	}
 	return width
-}
-
-func (m *model) wideRowLines(lead []span, row reportRow, start int) []string {
-	key := row.cols[0]
-	var out []string
-	indent := strings.Repeat(" ", len(reportIndent))
-	for i, line := range wrapChoices(key.text, m.width-len(reportIndent)) {
-		if i == 0 {
-			out = append(out, spans(append(lead, span{line, key.style})...))
-			continue
-		}
-		out = append(out, indent+key.style.Render(line))
-	}
-	pad := strings.Repeat(" ", start)
-	for _, line := range wrapLines(spans(row.value...), max(m.width-start, reportWrapFloor)) {
-		out = append(out, pad+line)
-	}
-	return out
 }

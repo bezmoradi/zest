@@ -16,7 +16,6 @@ import (
 
 const (
 	Name             = "explore"
-	name             = Name
 	maxInputBytes    = 64 << 10
 	maxQuestionRunes = 4000
 	inputSchema      = `{"type":"object","properties":{"question":{"type":"string"},"helper":{"type":"string"},"close":{"type":"string"}},"additionalProperties":false}`
@@ -52,11 +51,11 @@ func New(sanitizer contracts.Sanitizer) (*Tool, error) {
 }
 
 func (t *Tool) Name() string {
-	return name
+	return Name
 }
 
 func (t *Tool) Spec() conversation.ToolSpec {
-	return conversation.ToolSpec{Name: name, Description: t.description, InputSchema: []byte(inputSchema), ReadOnly: true, Role: conversation.RolePlanning}
+	return conversation.ToolSpec{Name: Name, Description: t.description, InputSchema: []byte(inputSchema), ReadOnly: true, Role: conversation.RolePlanning}
 }
 
 func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.PreparedCall, error) {
@@ -72,12 +71,12 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 		if err != nil {
 			return domain.PreparedCall{}, err
 		}
-		return prepared(callID, permission.Action{Kind: permission.ActionExplore, Tool: name, Helper: id, HelperOp: permission.HelperClose}), nil
+		return prepared(callID, permission.Action{Kind: permission.ActionExplore, Tool: Name, Helper: id, HelperOp: permission.HelperClose}), nil
 	}
 	if err := checkQuestion(in.Question); err != nil {
 		return domain.PreparedCall{}, err
 	}
-	action := permission.Action{Kind: permission.ActionExplore, Tool: name, Question: *in.Question}
+	action := permission.Action{Kind: permission.ActionExplore, Tool: Name, Question: *in.Question}
 	if in.Helper != nil {
 		id, err := helperID("helper", *in.Helper)
 		if err != nil {
@@ -89,7 +88,7 @@ func (t *Tool) Prepare(_ context.Context, callID string, raw []byte) (domain.Pre
 }
 
 func prepared(callID string, action permission.Action) domain.PreparedCall {
-	return domain.PreparedCall{CallID: callID, Tool: name, Action: action}
+	return domain.PreparedCall{CallID: callID, Tool: Name, Action: action}
 }
 
 func checkQuestion(q *string) error {
@@ -114,7 +113,7 @@ func helperID(field, id string) (string, error) {
 }
 
 func (t *Tool) Execute(ctx context.Context, call domain.PreparedCall, hooks domain.ExecHooks) (domain.Outcome, error) {
-	if call.Action.Kind != permission.ActionExplore || call.Action.Tool != name {
+	if call.Action.Kind != permission.ActionExplore || call.Action.Tool != Name {
 		return domain.Outcome{}, fmt.Errorf("explore tool: call %s is not an explore call", call.CallID)
 	}
 	if hooks.Explore == nil {

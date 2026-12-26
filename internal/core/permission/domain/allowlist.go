@@ -9,6 +9,7 @@ import (
 )
 
 const (
+	AnyArguments       = "*"
 	PrefixCovers       = "any command that starts with "
 	forbiddenWordChars = "'\"$`\\*?[]{}~;|&<>()#"
 	allowEntryWarning  = "%s lets %s run without asking, under autopilot too; an approval prompt's a key never offers such an entry, since it covers a command that always asks"
@@ -103,6 +104,14 @@ func (e Entry) String() string {
 	return list
 }
 
+func (e Entry) Typed() string {
+	rule := strings.Join(e.Words, " ")
+	if e.Prefix {
+		rule += " " + AnyArguments
+	}
+	return rule
+}
+
 func quoteWord(w string) string {
 	var b strings.Builder
 	b.WriteByte('"')
@@ -121,15 +130,20 @@ func quoteWord(w string) string {
 	return b.String()
 }
 
-func AllowEntryWarning(e Entry, ask Asklist) string {
+func (e Entry) SkipsAsking(ask Asklist) string {
 	covered := e.alwaysAskCovered(ask)
-	if covered == "" && AlwaysAsksWhy([][]string{e.Words}, ask) != "" {
+	if covered == "" && AlwaysAsksWhy(Reach(nil, Call{Words: e.Words}).Words(), ask) != "" {
 		covered = shown(e.Words)
 	}
+	return covered
+}
+
+func AllowEntryWarning(e Entry, ask Asklist) string {
+	covered := e.SkipsAsking(ask)
 	if covered == "" {
 		return ""
 	}
-	return fmt.Sprintf(allowEntryWarning, e, covered)
+	return fmt.Sprintf(allowEntryWarning, e.Typed(), covered)
 }
 
 const maxPrefixWords = 64
@@ -141,7 +155,7 @@ func EntryChoices(words []string, ask Asklist) []Entry {
 	choices := []Entry{ExactEntry(words...)}
 	for n := min(len(words), maxPrefixWords); n >= 1; n-- {
 		prefix := PrefixEntry(words[:n]...)
-		if prefix.coversAlwaysAsk(ask) {
+		if prefix.coversAlwaysAsk(ask) || prefix.OpensFileChanger() {
 			break
 		}
 		choices = append(choices, prefix)
@@ -170,6 +184,14 @@ func (a Allowlist) MissingDefaults() []Entry {
 		}
 	}
 	return missing
+}
+
+func (a Allowlist) MissingDefaultCovers(s Survey) bool {
+	if !s.Listable() || s.AlwaysAsks != "" {
+		return false
+	}
+	_, covered := Allowlist{Entries: a.MissingDefaults()}.Match(s.Words)
+	return covered
 }
 
 func (a Allowlist) Has(entry Entry) bool {

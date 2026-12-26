@@ -120,6 +120,13 @@ func (m *model) forgetPictures() {
 }
 
 func (m *model) hold(msg tea.Msg) (tea.Cmd, bool) {
+	if m.takesKey() && asksUser(msg) {
+		if !m.runAsks() {
+			m.notify(notifyApproval)
+		}
+		m.keepHeld(msg)
+		return nil, true
+	}
 	if m.panelBusy() && !m.quitting && m.pictures == 0 {
 		return nil, m.holdForPanel(msg)
 	}
@@ -180,12 +187,35 @@ func typedByUser(msg tea.Msg) bool {
 	return false
 }
 
+func (m *model) takesKey() bool {
+	return m.keyFieldOpen() && !m.quitting && !m.quitAfterRun
+}
+
+func asksUser(msg tea.Msg) bool {
+	switch msg.(type) {
+	case approvalMsg, approvalGoneMsg, questionMsg, questionGoneMsg:
+		return true
+	}
+	return false
+}
+
+func (m *model) runAsks() bool {
+	return slices.ContainsFunc(m.held, func(h heldMsg) bool { return asksUser(h.msg) })
+}
+
+func (m *model) releasable(h heldMsg) bool {
+	if typedByUser(h.msg) {
+		return m.approval == nil && !m.panelBusy()
+	}
+	return !m.takesKey() || !asksUser(h.msg)
+}
+
 func (m *model) releaseHeld() tea.Cmd {
 	var cmds []tea.Cmd
 	m.replaying = true
 	defer func() { m.replaying = false }()
 	for m.pictures == 0 {
-		next := slices.IndexFunc(m.held, func(h heldMsg) bool { return !typedByUser(h.msg) || (m.approval == nil && !m.panelBusy()) })
+		next := slices.IndexFunc(m.held, m.releasable)
 		if next < 0 {
 			break
 		}
@@ -193,6 +223,7 @@ func (m *model) releaseHeld() tea.Cmd {
 		m.held = slices.Delete(m.held, next, next+1)
 		m.arrived, m.reheld = h.at, 0
 		cmds = append(cmds, m.update(h.msg))
+		m.bringBackAside()
 	}
 	return tea.Batch(cmds...)
 }
@@ -209,11 +240,15 @@ func (m *model) readPictures(paths []string, stop func() tea.Cmd, then func(pict
 }
 
 func (m *model) promptPaths(text string) []string {
+	return m.inputNow().promptPaths(text)
+}
+
+func (s inputState) promptPaths(text string) []string {
 	paths := agentdomain.PromptImagePaths(text)
-	if m.input.Value() != m.recalled {
+	if s.value != s.recalled {
 		return paths
 	}
-	return slices.DeleteFunc(paths, func(path string) bool { return !slices.Contains(m.recalledPaths, path) })
+	return slices.DeleteFunc(paths, func(path string) bool { return !slices.Contains(s.recalledPaths, path) })
 }
 
 func (m *model) lookUpPictures(lookups []pictureLookup, then func([]stillNamed) tea.Cmd) tea.Cmd {

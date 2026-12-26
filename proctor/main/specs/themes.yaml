@@ -1,0 +1,1007 @@
+tables:
+  - id: th-02-bad-theme-at-startup
+    name: a ui.theme whose file is a symbolic link, a FIFO, too large, not JSON, or breaks the theme format stops zest before the UI opens with exit 2, naming the file and the problem, and nothing reaches the model
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/${row.home}-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"bad\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-file
+        do: zest.run
+        with: { command: fixture, args: ["${row.op}", "zest-home/${row.home}-${run.id}/themes/bad.json", "${row.value}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "${row.home}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "theme = \"bad\"" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/${row.home}-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: refused
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 2 }
+          contains: { $.stdout_text: ["theme bad", "${state}/${row.home}-${run.id}/themes/bad.json", "${row.problem}", "zest config set ui.theme default"] }
+          excludes: { $.stdout_text: "Describe a task" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+    columns: [case, home, op, value, problem]
+    rows:
+      - ['th02-unknown-key', 'th02-unknown-key', 'write', '{"schema_version": 1, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}, "font": "mono"}', 'unknown key "font"']
+      - ['th02-unknown-color', 'th02-unknown-color', 'write', '{"schema_version": 1, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7", "link": "#fff"}}', 'unknown key "colors.link"']
+      - ['th02-missing-color', 'th02-missing-color', 'write', '{"schema_version": 1, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000"}}', 'colors.rule is missing']
+      - ['th02-bad-color', 'th02-bad-color', 'write', '{"schema_version": 1, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#12345", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}', 'colors.user must be #RGB or #RRGGBB']
+      - ['th02-named-color', 'th02-named-color', 'write', '{"schema_version": 1, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "red", "rule": "#00d7d7"}}', 'colors.error must be #RGB or #RRGGBB']
+      - ['th02-appearance', 'th02-appearance', 'write', '{"schema_version": 1, "name": "bad", "appearance": "dim", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}', 'appearance must be "dark" or "light"']
+      - ['th02-wrong-name', 'th02-wrong-name', 'write', '{"schema_version": 1, "name": "other", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}', 'name "other" doesn''t match the file name bad.json']
+      - ['th02-schema', 'th02-schema', 'write', '{"schema_version": 2, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}', 'schema_version must be 1']
+      - ['th02-duplicate', 'th02-duplicate', 'write', '{"schema_version": 1, "name": "bad", "appearance": "dark", "colors": {"accent": "#f00", "user": "#00ff00", "user": "#00ff00", "assistant": "#00f", "command": "#ff00ff", "muted": "#5f5f5f", "success": "#00af00", "warning": "#ffff00", "error": "#af0000", "rule": "#00d7d7"}}', 'duplicate key']
+      - ['th02-not-json', 'th02-not-json', 'write', '{"schema_version": 1,', 'isn''t valid JSON']
+      - ['th02-symlink', 'th02-symlink', 'link', '../probe.json', 'symbolic link']
+      - ['th02-fifo', 'th02-fifo', 'fifo', '-', 'not a regular file']
+      - ['th02-large', 'th02-large', 'fill', '70000', 'larger than 64 KiB']
+
+scenarios:
+  - id: th-01-theme-at-startup
+    name: ui.theme picks a theme file from Zest's config folder at startup, and the UI draws with its colors, in #RGB and #RRGGBB, instead of the built-in default's
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/th01-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"probe\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/th01-${run.id}/themes/probe.json", "{\"schema_version\": 1, \"name\": \"probe\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-written
+        do: files.read
+        with: { root: state, path: "th01-${run.id}/themes/probe.json" }
+        expect: { equal: { $.type: file }, contains: { $.text: "\"name\": \"probe\"" } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "th01-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "theme = \"probe\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Probe answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/th01-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: header-accent
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;196mzest.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Draw with the probe theme for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;21m◆(?:\x1b\[[0-9;:]*m|[ ])*Probe answer for ${run.id}.*' }
+      - id: user-colored
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Draw with the probe theme for ${run.id}.*' }
+      - id: no-default-colors
+        do: zest.output
+        on: zest
+        expect:
+          excludes:
+            $.stdout_text:
+              - '38;5;185'
+              - '38;5;215'
+              - '38;5;245'
+              - '38;5;238'
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Draw with the probe theme for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Draw with the probe theme for ${run.id}" }
+
+  - id: th-03-theme-only-from-config-folder
+    name: a ui.theme with no file in Zest's config folder stops zest with exit 2 before the UI opens, even when the project holds a theme of that name in themes/ or .zest/themes/
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/th03-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"${run.id}\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project-theme
+        do: zest.run
+        with: { command: fixture, args: [write, "project/themes/${run.id}.json", "{\"schema_version\": 1, \"name\": \"${run.id}\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project-zest-theme
+        do: zest.run
+        with: { command: fixture, args: [write, "project/.zest/themes/${run.id}.json", "{\"schema_version\": 1, \"name\": \"${run.id}\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: project-theme-written
+        do: files.read
+        with: { root: project, path: "themes/${run.id}.json" }
+        expect: { equal: { $.type: file }, contains: { $.text: "\"name\": \"${run.id}\"" } }
+      - id: project-zest-theme-written
+        do: files.read
+        with: { root: project, path: ".zest/themes/${run.id}.json" }
+        expect: { equal: { $.type: file }, contains: { $.text: "\"name\": \"${run.id}\"" } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "th03-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "theme = \"${run.id}\"" } }
+      - id: mark
+        do: anthropic.received
+        with: { text_contains: "${run.id}" }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/th03-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: refused
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 2 }
+          contains: { $.stdout_text: ["theme ${run.id}", "${state}/th03-${run.id}/themes/${run.id}.json", "not found"] }
+          excludes: { $.stdout_text: "Describe a task" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}" }
+        expect:
+          equal: { $.count: 0, $.unmatched: 0 }
+
+  - id: th-04-theme-command
+    name: /theme opens the theme picker, which lists the built-in themes and each theme file with its appearance or its problem, marks the current one and says where theme files go; a choice or /theme <name> switches at once and saves ui.theme; a broken theme leaves the current one in place, and a name the picker doesn't list is refused at once, naming only the themes that can be used
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/th04-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"th04-${run.id}\"]]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: probe
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/th04-${run.id}/themes/probe.json", "{\"schema_version\": 1, \"name\": \"probe\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\", \"rule\": \"#00d7d7\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: paper
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/th04-${run.id}/themes/paper.json", "{\"schema_version\": 1, \"name\": \"paper\", \"appearance\": \"light\", \"colors\": {\"accent\": \"#005f00\", \"user\": \"#875f00\", \"assistant\": \"#5f0087\", \"command\": \"#005f87\", \"muted\": \"#585858\", \"success\": \"#005f00\", \"warning\": \"#875f00\", \"error\": \"#870000\", \"rule\": \"#bcbcbc\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: broken
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/th04-${run.id}/themes/broken.json", "{\"schema_version\": 1, \"name\": \"broken\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#f00\", \"user\": \"#00ff00\", \"assistant\": \"#00f\", \"command\": \"#ff00ff\", \"muted\": \"#5f5f5f\", \"success\": \"#00af00\", \"warning\": \"#ffff00\", \"error\": \"#af0000\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "First probe answer for ${run.id}" } }
+            - { anthropic: { text: "Second probe answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/th04-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: list
+        do: zest.stdin
+        on: zest
+        with: { text: "/theme\r" }
+        expect: { equal: { $.closed: false } }
+      - id: listed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Enter to choose · Esc to close.*broken(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+can''t be used: colors\.rule is missing.*calm(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in.*›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light.*high-contrast(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in.*paper(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+light.*probe(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+dark.*' }
+      - id: folder-shown
+        do: zest.output
+        on: zest
+        expect:
+          contains:
+            $.stdout_text:
+              - 'theme files go in ${state}/th04-${run.id}/themes'
+      - id: down-1
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "\e[B" }
+        expect: { equal: { $.closed: false } }
+      - id: down-2
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "\e[B" }
+        expect: { equal: { $.closed: false } }
+      - id: down-3
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "\e[B" }
+        expect: { equal: { $.closed: false } }
+      - id: switch
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: switch-default
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: switched
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*theme probe(?:\x1b\[[0-9;:]*m)* now, and saved for new sessions.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "First prompt in probe colors for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: first-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;21m◆(?:\x1b\[[0-9;:]*m|[ ])*First probe answer for ${run.id}.*' }
+      - id: first-user
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*First prompt in probe colors for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*First prompt in probe colors for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: broken-switch
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/theme broken\r" }
+        expect: { equal: { $.closed: false } }
+      - id: broken-refused
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*✗(?:\x1b\[[0-9;:]*m|[ ])*theme broken.*colors\.rule is missing.*the theme stays probe.*' }
+      - id: missing-switch
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/theme nosuch\r" }
+        expect: { equal: { $.closed: false } }
+      - id: missing-refused
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains:
+            $.stdout_text:
+              - "theme nosuch isn't on the list; choose calm, default, high-contrast, paper or probe"
+          excludes: { $.stdout_text: "choose broken" }
+      - id: bad-name
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/theme ../probe\r" }
+        expect: { equal: { $.closed: false } }
+      - id: bad-name-refused
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          contains:
+            $.stdout_text:
+              - "theme ../probe isn't on the list; choose calm, default, high-contrast, paper or probe"
+          excludes: { $.stdout_text: "choose broken" }
+      - id: list-again
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/theme\r" }
+        expect: { equal: { $.closed: false } }
+      - id: probe-current
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*theme probe(?:\x1b\[[0-9;:]*m)* now, and saved for new sessions.*›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+probe(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+dark.*' }
+      - id: keep
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: kept
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*theme probe(?:\x1b\[[0-9;:]*m)* now, and saved for new sessions.*theme probe(?:\x1b\[[0-9;:]*m)* is already in use, and is saved for new sessions.*' }
+      - id: second-prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Second prompt still in probe colors for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: second-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;21m◆(?:\x1b\[[0-9;:]*m|[ ])*Second probe answer for ${run.id}.*' }
+      - id: second-user
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Second prompt still in probe colors for ${run.id}.*' }
+      - id: run-ended-2
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;46m› (?:\x1b\[[0-9;:]*m)*Second prompt still in probe colors for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: config-saved
+        do: files.read
+        with: { root: state, path: "th04-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: file, $.text: "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"th04-${run.id}\"]]\n\n[ui]\ntheme = \"probe\"\n" }
+
+  - id: th-08-badly-named-and-cut-files
+    name: on an 80-column window the theme picker lists a theme file whose name isn't a theme name with that problem instead of leaving it out, reports a file cut off mid-object as invalid JSON rather than an unknown key, wraps each long problem under its column, and /theme <unknown> names only the themes that can be used
+    steps:
+      - id: upper
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/th08-${run.id}/themes/Upper.json", "{}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cut
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/th08-${run.id}/themes/cut.json", "{\"bad\":"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "30", "th08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/theme"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: picker
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "\n  Theme · ↑↓ to move · Enter to choose · Esc to close\n  calm            built-in, dark and light\n  cut             can't be used: it isn't valid JSON: it ends too early\n› default         built-in, dark and light\n  high-contrast   built-in, dark and light\n  Upper           can't be used: its file name isn't a theme name, which is 1 to\n                  64 lowercase letters, digits and hyphens, starting with a\n                  letter or digit, followed by .json\n  unset           remove the key from the file, so its default applies\n  theme files go in "
+          excludes: { $.stdout_text: ["unknown key", "to…", "a…"] }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [type, "s-${run.id}", "/theme nosuch"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✗ theme nosuch isn't on the list; choose calm, default or high-contrast\n" }
+      - id: files-kept
+        do: files.read
+        with: { root: state, path: "keys/th08-${run.id}/themes/cut.json" }
+        expect: { equal: { $.text: "{\"bad\":" } }
+
+  - id: th-05-print-ignores-theme
+    name: zest --print never reads a theme, so a ui.theme with no file doesn't stop a scripted run
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/th05-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"gone\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "th05-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "theme = \"gone\"" } }
+      - id: no-theme
+        do: files.read
+        with: { root: state, path: "th05-${run.id}/themes/gone.json" }
+        expect: { equal: { $.exists: false } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Printed without a theme for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Print without a theme for ${run.id}"], env: { ZEST_HOME: "${state}/th05-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Printed without a theme for ${run.id}.\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Print without a theme for ${run.id}" }
+
+  - id: th-06-true-color
+    name: in a terminal with true color (COLORTERM=truecolor), the UI draws a theme file's colors in their exact #RGB and #RRGGBB values as 24-bit codes, never the nearest 256-color one
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/th06-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"exact\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/th06-${run.id}/themes/exact.json", "{\"schema_version\": 1, \"name\": \"exact\", \"appearance\": \"dark\", \"colors\": {\"accent\": \"#a1b2c3\", \"user\": \"#3c5\", \"assistant\": \"#123456\", \"command\": \"#c0ffee\", \"muted\": \"#6a6b6c\", \"success\": \"#2e8b57\", \"warning\": \"#daa520\", \"error\": \"#b22223\", \"rule\": \"#40e0d1\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: theme-written
+        do: files.read
+        with: { root: state, path: "th06-${run.id}/themes/exact.json" }
+        expect: { equal: { $.type: file }, contains: { $.text: "\"name\": \"exact\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Exact answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home-truecolor, env: { ZEST_HOME: "${state}/th06-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: header-accent
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;161;178;195mzest.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Draw in true color for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;18;52;86m◆(?:\x1b\[[0-9;:]*m|[ ])*Exact answer for ${run.id}.*' }
+      - id: user-colored
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;51;204;85m› (?:\x1b\[[0-9;:]*m)*Draw in true color for ${run.id}.*' }
+      - id: no-256-colors
+        do: zest.output
+        on: zest
+        expect:
+          excludes: { $.stdout_text: '38;5;' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;51;204;85m› (?:\x1b\[[0-9;:]*m)*Draw in true color for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": "Draw in true color for ${run.id}" }
+
+  - id: th-07-built-in-themes
+    name: Zest ships the built-in themes high-contrast and calm beside default, each with a dark and a light variant; ui.theme and /theme pick them, the picker lists them as built-in, and a theme file with a built-in name is not used
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/th07-${run.id}/config.toml", "schema_version = 1\n\n[ui]\ntheme = \"high-contrast\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: decoy
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/th07-${run.id}/themes/calm.json", "{\"schema_version\": 1, \"name\": \"calm\", \"appearance\": \"light\", \"colors\": {\"accent\": \"#010203\", \"user\": \"#010203\", \"assistant\": \"#010203\", \"command\": \"#010203\", \"muted\": \"#010203\", \"success\": \"#010203\", \"warning\": \"#010203\", \"error\": \"#010203\", \"rule\": \"#010203\"}}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "High contrast answer for ${run.id}" } }
+            - { anthropic: { text: "Calm answer for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home-truecolor, env: { ZEST_HOME: "${state}/th07-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: header-accent
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;180;255;60mzest.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Draw in high contrast for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: answered
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;255;232;115m◆(?:\x1b\[[0-9;:]*m|[ ])*High contrast answer for ${run.id}.*' }
+      - id: user-colored
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;255;184;107m› (?:\x1b\[[0-9;:]*m)*Draw in high contrast for ${run.id}.*' }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;255;184;107m› (?:\x1b\[[0-9;:]*m)*Draw in high contrast for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: list
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/theme\r" }
+        expect: { equal: { $.closed: false } }
+      - id: listed
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Theme(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+·(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+↑↓ to move · Enter to choose · Esc to close.*calm(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+default(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+›(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+high-contrast(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+built-in, dark and light(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+unset(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+remove the key from the file, so its default applies(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+theme files go in .*' }
+      - id: keep
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: kept
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*theme high-contrast(?:\x1b\[[0-9;:]*m)* is already in use, and is saved for new sessions.*' }
+      - id: calm
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "/theme calm\r" }
+        expect: { equal: { $.closed: false } }
+      - id: calm-default
+        do: zest.stdin
+        on: zest
+        wait: 300ms
+        with: { text: "\r" }
+        expect: { equal: { $.closed: false } }
+      - id: calm-set
+        do: zest.output
+        on: zest
+        eventually: { within: 10s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*theme calm(?:\x1b\[[0-9;:]*m)* now, and saved for new sessions.*' }
+      - id: second-prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Draw calmly for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: calm-answer
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;211;199;149m◆(?:\x1b\[[0-9;:]*m|[ ])*Calm answer for ${run.id}.*' }
+      - id: calm-user
+        do: zest.output
+        on: zest
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;216;174;140m› (?:\x1b\[[0-9;:]*m)*Draw calmly for ${run.id}.*' }
+          excludes: { $.stdout_text: "38;2;1;2;3m" }
+      - id: run-ended-2
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;216;174;140m› (?:\x1b\[[0-9;:]*m)*Draw calmly for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: saved
+        do: files.read
+        with: { root: state, path: "th07-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[ui]\ntheme = \"calm\"\n" }
+  - id: th-09-theme-folder-unreadable
+    name: when the themes folder can't be read, a bare / says nothing of it, the / list says why once, in the usual failure form, when it suggests Theme, and /help, which names no theme, doesn't say it again
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/th09-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: themes-file
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/th09-${run.id}/themes", "not a folder\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: themes-written
+        do: files.read
+        with: { root: state, path: "keys/th09-${run.id}/themes" }
+        expect: { equal: { $.type: file } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/th09-${run.id}/notes.txt", "th09\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-written
+        do: files.read
+        with: { root: project, path: "th09-${run.id}/notes.txt" }
+        expect: { equal: { $.text: "th09\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "th09-${run.id}", "220", "40", "th09-${run.id}", "th09-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["th09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: slash
+        do: zest.run
+        with: { command: tmux, args: [type, "th09-${run.id}", "/"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        with: { command: tmux-screen, args: ["th09-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /\n", "  /settings"] }
+          excludes: { $.stdout_text: "✗" }
+      - id: narrow
+        do: zest.run
+        with: { command: tmux, args: [type, "th09-${run.id}", "th"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: narrowed
+        do: zest.run
+        with: { command: tmux-screen, args: ["th09-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› /th\n", "/settings > Theme"] }
+          matches: { $.stdout_text: '\A[^✗]*✗ reading /[^\n]*/keys/th09-${run.id}/themes: not a directory\n[^✗]*\z' }
+      - id: clear
+        do: zest.run
+        with: { command: tmux, args: [keys, "th09-${run.id}", BSpace, BSpace, BSpace] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["th09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: help
+        do: zest.run
+        with: { command: tmux, args: [type, "th09-${run.id}", "/help"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-sent
+        do: zest.run
+        with: { command: tmux, args: [keys, "th09-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-shown
+        do: zest.run
+        with: { command: tmux-history, args: ["th09-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '\A[^✗]*✗ reading /[^\n]*/keys/th09-${run.id}/themes: not a directory\n[^✗]*\n  Commands\n[^✗]*\z' }
+
+  - id: th-90-background-asked-again
+    name: "after the terminal's background turns light, /reload takes the default theme's light variant without a restart, and /theme takes the dark one after it turns dark again"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answer
+        with: {"route": "messages", "answers": [{"anthropic": {"text": "One."}}, {"anthropic": {"text": "Two."}}]}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-truecolor", "s-${run.id}", "80", "30", "th90-${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}}
+      - id: dark
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["38;2;244;166;93m"]}}
+      - id: early
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "1b5d31313b7267623a666666662f666666662f6666666607"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: light
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "1b5d31313b7267623a666666662f666666662f6666666607"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "say one"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: one-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["One."]}}
+      - id: light-shown
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["38;2;180;80;14m"]}}
+      - id: theme-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: theme
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "/theme default"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: theme-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: dark-again
+        do: zest.run
+        wait: 600ms
+        with: {"command": "tmux", "args": ["hex-string", "s-${run.id}", "1b5d31313b7267623a303030302f303030302f3030303007"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "s-${run.id}", "say two"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "s-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: two-shown
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
+        eventually: { within: 20s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["Two."]}}
+      - id: dark-shown
+        do: zest.run
+        with: {"command": "tmux-colors", "args": ["s-${run.id}"]}
+        eventually: { within: 10s, every: 200ms }
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["38;2;244;166;93m"]}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.unmatched": 0, "$.count": 2}}

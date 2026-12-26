@@ -41,19 +41,24 @@ func (iso isolateOptions) settle(cfg configs.Config) isolateOptions {
 	return iso
 }
 
-func (iso isolateOptions) resumeFlag(cfg configs.Config) string {
-	configured := cfg.ShellRunner == configs.RunnerContainer
+func (iso isolateOptions) resumeFlags(cfg configs.Config) string {
+	flags, configured := configFlag(cfg), cfg.ShellRunner == configs.RunnerContainer
 	switch {
 	case iso.isolate == configured:
-		return ""
+		return flags
 	case iso.isolate:
-		return "--isolate "
+		return flags + "--isolate "
 	}
-	return "--isolate=false "
+	return flags + "--isolate=false "
 }
 
-func resumeCommand(flag, id string) string {
-	return "zest " + flag + "--resume " + id
+func (iso isolateOptions) resumeCommandOf(cfg configs.Config) func(id string) string {
+	flags := iso.resumeFlags(cfg)
+	return func(id string) string { return resumeCommand(flags, id) }
+}
+
+func resumeCommand(flags, id string) string {
+	return "zest " + flags + "--resume " + id
 }
 
 func selectShell(ctx context.Context, iso isolateOptions, cfg configs.Config, root string, kills *killSwitch, tell func(string) error, logger contracts.Logger) (shell, error) {

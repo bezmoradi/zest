@@ -120,7 +120,7 @@ func (m *model) approvalBody() []bodyLine {
 		m.addCommand(add, a.call.Action.Command)
 	case a.kind == promptDefaults:
 		for _, e := range a.defaults {
-			add(span{"", th.plain}, plainEntry(e), th.command)
+			add(span{"", th.plain}, e.Typed(), th.command)
 		}
 		add(span{"to    ", th.muted}, m.revealLine(m.cfg.Allowlist.Path()), th.plain)
 	case a.kind == promptLeftovers:
@@ -134,7 +134,7 @@ func (m *model) approvalBody() []bodyLine {
 		m.addBatch(add, prose, a.batchCalls())
 	case a.always != nil:
 		entry := a.always.choices[a.always.index]
-		add(span{"adds  ", th.muted}, entry.String(), th.command)
+		add(span{"adds  ", th.muted}, entry.Typed(), th.command)
 		if means := entry.PrefixMeans(); means != "" {
 			m.addPrefixMeans(add, prose, "allows "+m.revealLine(means))
 		}
@@ -394,6 +394,10 @@ func keyRows(parts []span, sepStyle lipgloss.Style, width int) []string {
 		used += size
 	}
 	return append(rows, wrapSpans(row, width)...)
+}
+
+func inMargin(parts []span, width int) []string {
+	return barred(sideMargin, wrapSpans(parts, width-len(sideMargin)))
 }
 
 func barred(bar string, rows []string) []string {

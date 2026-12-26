@@ -23,6 +23,8 @@ type helperRun struct {
 	instructions ports.ProjectInstructions
 	loaded       domain.Instructions
 	filters      bool
+	findings     *findingsIntake
+	answerBegun  func()
 }
 
 func (rn *run) helper(h helperRun) *Runner {
@@ -42,9 +44,17 @@ func (rn *run) helper(h helperRun) *Runner {
 
 		DoorCommands: rn.deps.DoorCommands,
 	}
+	tools := h.tools.Specs()
+	if rn.readOnlyRun {
+		tools = domain.AllowedTools(tools, domain.ToolMode{ReadOnly: true}, specOf(h.tools))
+	}
+	if h.findings != nil {
+		tools = append(tools, h.findings.tool.Spec())
+	}
 	cfg := Config{
 		Model:                 cmp.Or(h.model, rn.cfg.Model),
 		System:                h.system,
+		Tools:                 tools,
 		MaxOutputTokens:       rn.maxOutputTokens,
 		Limits:                h.limits,
 		SessionID:             rn.cfg.SessionID,
@@ -53,17 +63,20 @@ func (rn *run) helper(h helperRun) *Runner {
 		Hooks:                 domain.BeforeToolHooks(rn.cfg.Hooks),
 		ResendInterruptedOnce: rn.cfg.ResendInterruptedOnce,
 		ParentCallID:          h.parentCallID,
+		ParentRunID:           rn.id,
 		NeverAsks:             h.neverAsks,
 		HiddenKeys:            rn.cfg.HiddenKeys,
 		WaysOn:                rn.cfg.WaysOn.ForHelper(h.model != ""),
+		ResumeCommand:         rn.cfg.ResumeCommand,
 		Extensions:            rn.cfg.Extensions,
 		NoFilters:             !h.filters,
+		Brief:                 true,
+		AnswerBegun:           h.answerBegun,
 		ChangesClosed:         true,
 	}
 	if rn.readOnlyRun {
 		cfg.LeftReadOnly, cfg.ToldBefore = true, conversation.Told{ReadOnly: true}
-		cfg.Tools = domain.AllowedTools(h.tools.Specs(), domain.ToolMode{ReadOnly: true}, specOf(h.tools))
-		cfg.System += "\n\n" + domain.ReadOnlyFromStart(domain.ToolNames(cfg.Tools, nil))
+		cfg.System += "\n\n" + domain.ReadOnlyFromStart(domain.ToolNames(tools, nil))
 	}
 	if h.toolRecords && rn.deps.Journal != nil {
 		deps.Journal = &toolJournal{inner: rn.deps.Journal, parentCall: h.parentCallID}
@@ -74,13 +87,15 @@ func (rn *run) helper(h helperRun) *Runner {
 	if h.savedOutput {
 		deps.Outputs, cfg.SavedOutput = rn.deps.Outputs, rn.cfg.SavedOutput
 	}
-	return NewRunner(deps, cfg)
+	helper := NewRunner(deps, cfg)
+	helper.findings = h.findings
+	return helper
 }
 
-func (r *Runner) nestUnder(callID string) {
+func (r *Runner) nestUnder(runID, callID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.cfg.ParentCallID = callID
+	r.cfg.ParentRunID, r.cfg.ParentCallID = runID, callID
 	if j, ok := r.deps.Journal.(*toolJournal); ok {
 		j.parentCall = callID
 	}

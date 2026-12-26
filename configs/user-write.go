@@ -69,7 +69,7 @@ func AddExtensionTool(path string, entry permission.ExtensionAllowEntry) (User, 
 	if !ValidExtensionToolName(entry.Tool) {
 		return User{}, 0, fmt.Errorf("%s isn't an extension tool name", Quote(entry.Tool))
 	}
-	if !lowerHex(entry.SHA256, sha256HexDigits) {
+	if !sha256Hex(entry.SHA256) {
 		return User{}, 0, fmt.Errorf("%s isn't a module's SHA-256", Quote(entry.SHA256))
 	}
 	return addToolEntry(path, toolList[permission.ExtensionAllowEntry]{key: "allow_extension_tools", member: "sha256", entries: func(u User) []permission.ExtensionAllowEntry { return u.AllowExtensionTools }, tool: func(e permission.ExtensionAllowEntry) string { return e.Tool }, digest: func(e permission.ExtensionAllowEntry) string { return e.SHA256 }, line: extensionAllowLine}, entry)

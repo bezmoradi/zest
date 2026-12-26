@@ -150,7 +150,11 @@ func (s Spot) findHold(call Call) string {
 
 func (s Spot) findDeletesHold(f findCommand, started map[int]Reached, call Call) string {
 	f.runs = s.removalsRun(started)
-	return s.foundDeletesHold(f, call)
+	hold := s.foundDeletesHold(f, call)
+	if slices.ContainsFunc(f.removals(), func(r removal) bool { return !r.moves }) {
+		return hold
+	}
+	return asMove(hold)
 }
 
 func (s Spot) foundDeletesHold(f findCommand, call Call) string {

@@ -15,6 +15,11 @@ const (
 	ReportComplete   = "complete"
 	ReportIncomplete = "incomplete"
 
+	buildUnchanged = "this build changed no file in the project; files that /undo doesn't cover, such as those git ignores, aren't checked"
+
+	buildEditedOutside = "this build also edited files outside the project: "
+	maxNamedOutside    = 5
+
 	reportEndTurn = "End your turn now with one short line and no tool call."
 )
 
@@ -81,10 +86,27 @@ func CheckReport(tasks []permission.BuildTask, r permission.BuildReport) ReportG
 }
 
 type HandoffReport struct {
-	Tasks    []permission.BuildTask
-	Report   *permission.BuildReport
-	Gaps     ReportGaps
-	SentBack bool
+	Tasks         []permission.BuildTask
+	Report        *permission.BuildReport
+	Gaps          ReportGaps
+	SentBack      bool
+	Unchanged     bool
+	EditedOutside []string
+}
+
+func BuildFacts(unchanged bool, editedOutside []string) []string {
+	var facts []string
+	if unchanged {
+		facts = append(facts, buildUnchanged)
+	}
+	if len(editedOutside) > 0 {
+		facts = append(facts, buildEditedOutside+FirstNamed(editedOutside, maxNamedOutside))
+	}
+	return facts
+}
+
+func (h HandoffReport) Facts() []string {
+	return BuildFacts(h.Unchanged, h.EditedOutside)
 }
 
 func (h HandoffReport) Outcome() string {

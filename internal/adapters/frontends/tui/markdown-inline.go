@@ -8,87 +8,103 @@ import (
 
 const maxSchemeLength = 32
 
+type inlineWriter struct {
+	th    theme
+	out   []run
+	plain strings.Builder
+}
+
 func inlineRuns(text string, style lipgloss.Style, th theme) []run {
-	var out []run
-	var plain strings.Builder
-	flush := func() {
-		if plain.Len() > 0 {
-			out = append(out, run{span: span{plain.String(), style}, links: webLinks(plain.String())})
-			plain.Reset()
-		}
+	w := inlineWriter{th: th}
+	w.write(readMarks(text), 0, len(text), style)
+	return w.out
+}
+
+func (w *inlineWriter) flush(style lipgloss.Style) {
+	if w.plain.Len() > 0 {
+		w.out = append(w.out, run{span: span{w.plain.String(), style}, links: webLinks(w.plain.String())})
+		w.plain.Reset()
 	}
-	for i := 0; i < len(text); {
-		c := text[i]
+}
+
+func (w *inlineWriter) write(m inlineMarks, from, to int, style lipgloss.Style) {
+	for i := from; i < to; {
+		c := m.text[i]
 		switch c {
 		case '\\':
-			if i+1 < len(text) && isASCIIPunct(text[i+1]) {
-				plain.WriteByte(text[i+1])
+			if i+1 < to && isASCIIPunct(m.text[i+1]) {
+				w.plain.WriteByte(m.text[i+1])
 				i += 2
 				continue
 			}
 		case '`':
-			if content, n, ok := codeSpan(text[i:]); ok {
-				flush()
-				if th.noColor {
+			if content, end, ok := m.codeSpan(i); ok {
+				w.flush(style)
+				if w.th.noColor {
 					content = "`" + content + "`"
 				}
-				out = append(out, run{span: span{content, th.code.Inherit(style)}, verbatim: true})
-				i += n
+				w.out = append(w.out, run{span: span{content, w.th.code.Inherit(style)}, verbatim: true})
+				i = end
 				continue
 			}
-			n := runLength(text[i:], '`')
-			plain.WriteString(text[i : i+n])
+			n := runLength(m.text[i:to], '`')
+			w.plain.WriteString(m.text[i : i+n])
 			i += n
 			continue
 		case '!':
-			if _, _, n, ok := inlineLink(text[i+1:]); ok {
-				plain.WriteString(text[i : i+1+n])
-				i += 1 + n
+			if image, ok := m.link(i+1, to); ok {
+				w.plain.WriteString(m.text[i:image.end])
+				i = image.end
 				continue
 			}
 		case '[':
-			if label, url, n, ok := inlineLink(text[i:]); ok {
-				flush()
-				out = append(out, linkRuns(label, url, style, th)...)
-				i += n
+			if link, ok := m.link(i, to); ok {
+				w.flush(style)
+				w.writeLink(m, link, style)
+				i = link.end
 				continue
 			}
 		case '<':
-			if url, n, ok := autolink(text[i:]); ok {
-				flush()
-				out = append(out, run{span: span{url, style}, links: addressLink(url, 0)})
+			if url, n, ok := autolink(m.text[i:to]); ok {
+				w.flush(style)
+				w.out = append(w.out, run{span: span{url, style}, links: addressLink(url, 0)})
 				i += n
 				continue
 			}
 		case '*', '_':
-			if inner, n, strong, ok := emphasis(text, i); ok {
-				flush()
-				inherited := th.emphasis.Inherit(style)
+			if inner, end, strong, ok := m.emphasis(i, to); ok {
+				w.flush(style)
+				inherited := w.th.emphasis.Inherit(style)
 				if strong {
-					inherited = th.strong.Inherit(style)
+					inherited = w.th.strong.Inherit(style)
 				}
-				out = append(out, inlineRuns(inner, inherited, th)...)
-				i += n
+				w.write(readMarks(inner), 0, len(inner), inherited)
+				i = end
 				continue
 			}
-			n := runLength(text[i:], c)
-			plain.WriteString(text[i : i+n])
+			n := runLength(m.text[i:to], c)
+			w.plain.WriteString(m.text[i : i+n])
 			i += n
 			continue
 		}
-		plain.WriteByte(c)
+		w.plain.WriteByte(c)
 		i++
 	}
-	flush()
-	return out
+	w.flush(style)
 }
 
-func linkRuns(label, url string, style lipgloss.Style, th theme) []run {
-	if label == "" || label == url {
-		return []run{{span: span{url, style}, links: addressLink(url, 0)}}
+func (w *inlineWriter) writeLink(m inlineMarks, link inlineLink, style lipgloss.Style) {
+	label := m.text[link.labelFrom:link.labelTo]
+	if label == "" || label == link.url {
+		w.out = append(w.out, run{span: span{link.url, style}, links: addressLink(link.url, 0)})
+		return
 	}
-	out := inlineRuns(label, style, th)
-	return append(out, run{span: span{" ", style}}, run{span: span{"(" + url + ")", th.muted}, links: addressLink(url, len("("))})
+	if m.codeCrosses(link.labelFrom, link.labelTo) {
+		w.write(readMarks(label), 0, len(label), style)
+	} else {
+		w.write(m, link.labelFrom, link.labelTo, style)
+	}
+	w.out = append(w.out, run{span: span{" ", style}}, run{span: span{"(" + link.url + ")", w.th.muted}, links: addressLink(link.url, len("("))})
 }
 
 func isASCIIPunct(c byte) bool {
@@ -101,94 +117,6 @@ func runLength(text string, c byte) int {
 		n++
 	}
 	return n
-}
-
-func codeSpan(text string) (string, int, bool) {
-	open := runLength(text, '`')
-	for i := open; i < len(text); {
-		if text[i] != '`' {
-			i++
-			continue
-		}
-		n := runLength(text[i:], '`')
-		if n == open {
-			content := strings.ReplaceAll(text[open:i], "\n", " ")
-			if len(content) >= 2 && content[0] == ' ' && content[len(content)-1] == ' ' && strings.TrimSpace(content) != "" {
-				content = content[1 : len(content)-1]
-			}
-			return content, i + n, true
-		}
-		i += n
-	}
-	return "", 0, false
-}
-
-func inlineLink(text string) (string, string, int, bool) {
-	if text == "" || text[0] != '[' {
-		return "", "", 0, false
-	}
-	end := closingBracket(text)
-	if end < 0 || end+1 >= len(text) || text[end+1] != '(' {
-		return "", "", 0, false
-	}
-	label := text[1:end]
-	i := end + 2
-	i += len(text[i:]) - len(strings.TrimLeft(text[i:], " "))
-	var url string
-	if i < len(text) && text[i] == '<' {
-		closeAt := strings.IndexAny(text[i:], ">\n")
-		if closeAt < 0 || text[i+closeAt] != '>' {
-			return "", "", 0, false
-		}
-		url, i = text[i+1:i+closeAt], i+closeAt+1
-	} else {
-		start, depth := i, 0
-		for i < len(text) && text[i] != ' ' && text[i] != '\n' && (text[i] != ')' || depth > 0) {
-			switch text[i] {
-			case '(':
-				depth++
-			case ')':
-				depth--
-			}
-			i++
-		}
-		url = text[start:i]
-	}
-	i += len(text[i:]) - len(strings.TrimLeft(text[i:], " \n"))
-	if i < len(text) && (text[i] == '"' || text[i] == '\'') {
-		closeAt := strings.IndexByte(text[i+1:], text[i])
-		if closeAt < 0 {
-			return "", "", 0, false
-		}
-		i += closeAt + 2
-		i += len(text[i:]) - len(strings.TrimLeft(text[i:], " \n"))
-	}
-	if i >= len(text) || text[i] != ')' {
-		return "", "", 0, false
-	}
-	return label, url, i + 1, true
-}
-
-func closingBracket(text string) int {
-	depth := 0
-	for i := 0; i < len(text); i++ {
-		switch text[i] {
-		case '\\':
-			i++
-		case '`':
-			if _, n, ok := codeSpan(text[i:]); ok {
-				i += n - 1
-			}
-		case '[':
-			depth++
-		case ']':
-			depth--
-			if depth == 0 {
-				return i
-			}
-		}
-	}
-	return -1
 }
 
 func autolink(text string) (string, int, bool) {
@@ -214,57 +142,6 @@ func isSchemeName(s string) bool {
 		}
 	}
 	return true
-}
-
-func emphasis(text string, at int) (string, int, bool, bool) {
-	c := text[at]
-	run := runLength(text[at:], c)
-	if !opensEmphasis(text, at, run) {
-		return "", 0, false, false
-	}
-	if run >= 2 {
-		if end, ok := closingDelimiter(text, at+2, c, 2); ok {
-			return text[at+2 : end], end + 2 - at, true, true
-		}
-	}
-	if end, ok := closingDelimiter(text, at+1, c, 1); ok {
-		return text[at+1 : end], end + 1 - at, false, true
-	}
-	return "", 0, false, false
-}
-
-func opensEmphasis(text string, at, run int) bool {
-	next := at + run
-	if next >= len(text) || isSpace(text[next]) {
-		return false
-	}
-	return text[at] != '_' || at == 0 || !isWordByte(text[at-1])
-}
-
-func closingDelimiter(text string, from int, c byte, size int) (int, bool) {
-	for i := from; i < len(text); {
-		switch text[i] {
-		case '\\':
-			i += 2
-			continue
-		case '`':
-			if _, n, ok := codeSpan(text[i:]); ok {
-				i += n
-				continue
-			}
-		case c:
-			run := runLength(text[i:], c)
-			end := i + run
-			closes := i > from && !isSpace(text[i-1]) && (c != '_' || end >= len(text) || !isWordByte(text[end]))
-			if closes && (run == size || (size == 2 && run > 2)) {
-				return end - size, true
-			}
-			i = end
-			continue
-		}
-		i++
-	}
-	return 0, false
 }
 
 func isSpace(c byte) bool {

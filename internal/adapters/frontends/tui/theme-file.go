@@ -8,17 +8,14 @@ import (
 	"image/color"
 	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 )
 
 const (
 	DefaultThemeName   = "default"
 	ThemeSchemaVersion = 1
 	ThemeFileSuffix    = ".json"
-	maxThemeBytes      = 64 << 10
 	appearanceDark     = "dark"
 	appearanceLight    = "light"
 )
@@ -86,60 +83,18 @@ func ReadTheme(dir, name string) (Theme, error) {
 	if name == "" || strings.ContainsAny(name, `/\`) || strings.HasPrefix(name, ".") {
 		return fail("not a theme name")
 	}
-	data, problem := readThemeFile(path)
-	if problem != "" {
-		return fail(problem)
+	data, err := readFolderFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return fail("not found; Zest reads themes only from this folder")
+	}
+	if err != nil {
+		return fail(err.Error())
 	}
 	t, problem := parseTheme(name, data)
 	if problem != "" {
 		return fail(problem)
 	}
 	return t, nil
-}
-
-const onlyRegularThemes = "; Zest reads only regular theme files"
-
-func readThemeFile(path string) (data []byte, problem string) {
-	info, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, "not found; Zest reads themes only from this folder"
-	}
-	if err != nil {
-		return nil, err.Error()
-	}
-	if info.Mode()&fs.ModeSymlink != 0 {
-		return nil, "it is a symbolic link" + onlyRegularThemes
-	}
-	if !info.Mode().IsRegular() {
-		return nil, "it is not a regular file" + onlyRegularThemes
-	}
-	if info.Size() > maxThemeBytes {
-		return nil, "it is larger than 64 KiB"
-	}
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return nil, err.Error()
-	}
-	defer func() {
-		if err := f.Close(); err != nil && problem == "" {
-			data, problem = nil, "closing it failed: "+err.Error()
-		}
-	}()
-	opened, err := f.Stat()
-	if err != nil {
-		return nil, err.Error()
-	}
-	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
-		return nil, "it is not a regular file" + onlyRegularThemes
-	}
-	read, err := io.ReadAll(io.LimitReader(f, maxThemeBytes+1))
-	if err != nil {
-		return nil, err.Error()
-	}
-	if len(read) > maxThemeBytes {
-		return nil, "it is larger than 64 KiB"
-	}
-	return read, ""
 }
 
 type themeDoc struct {

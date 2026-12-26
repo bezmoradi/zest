@@ -26,6 +26,7 @@ const (
 type signInHandler struct {
 	library  *auth.AuthorizationCodeHandler
 	client   *http.Client
+	server   Server
 	mu       sync.Mutex
 	resource string
 }
@@ -54,6 +55,9 @@ func (h *signInHandler) Authorize(ctx context.Context, req *http.Request, resp *
 	ctx = context.WithValue(ctx, metadataKey{}, answers)
 	found, err := h.findResource(ctx, metadataHint(challenges), *req.URL)
 	if err != nil {
+		return errors.Join(err, resp.Body.Close())
+	}
+	if err := checkIssuer(h.server, found.issuer); err != nil {
 		return errors.Join(err, resp.Body.Close())
 	}
 	h.mu.Lock()
@@ -91,6 +95,7 @@ type resourcePlace struct {
 	server   url.URL
 	resource url.URL
 	hinted   bool
+	issuer   string
 }
 
 func (p resourcePlace) challenge() string {
@@ -116,29 +121,33 @@ func (h *signInHandler) findResource(ctx context.Context, hint string, address u
 	bare := address
 	bare.RawQuery, bare.ForceQuery = "", false
 	for _, place := range resourcePlaces(hint, address, bare) {
-		found, err := h.describes(ctx, place)
+		described, err := h.describes(ctx, place)
 		if err != nil {
 			return resourcePlace{}, err
 		}
-		if found {
+		if described != nil {
+			if len(described.AuthorizationServers) > 0 {
+				place.issuer = described.AuthorizationServers[0]
+			}
 			return place, nil
 		}
 	}
-	return resourcePlace{server: bare, resource: bare}, nil
+	root := withPath(bare, "")
+	return resourcePlace{server: bare, resource: bare, issuer: root.String()}, nil
 }
 
-func (h *signInHandler) describes(ctx context.Context, place resourcePlace) (bool, error) {
-	_, err := oauthex.GetProtectedResourceMetadata(ctx, place.metadata, place.resource.String(), h.client)
+func (h *signInHandler) describes(ctx context.Context, place resourcePlace) (*oauthex.ProtectedResourceMetadata, error) {
+	described, err := oauthex.GetProtectedResourceMetadata(ctx, place.metadata, place.resource.String(), h.client)
 	if err == nil {
-		return true, nil
+		return described, nil
 	}
 	if failed, ok := errors.AsType[*metadataFailure](err); ok {
-		return false, failed
+		return nil, failed
 	}
 	if failed, ok := errors.AsType[*url.Error](err); ok {
-		return false, fmt.Errorf("asking how to name the server in the sign-in: %w", failed)
+		return nil, fmt.Errorf("asking how to name the server in the sign-in: %w", failed)
 	}
-	return false, nil
+	return nil, nil
 }
 
 func pathMetadata(address url.URL) string {

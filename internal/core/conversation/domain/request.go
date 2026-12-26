@@ -38,9 +38,19 @@ type Request struct {
 	MaxOutputTokens int
 	NoToolUse       bool
 	Web             bool
+	Brief           bool
+	Effort          Effort
 	DropThinking    bool
+	Measured        Measured
 	Trace           TraceScope
 	OnWait          func(Wait)
+}
+
+type Measured struct {
+	Model    string
+	Messages int
+	Tokens   int64
+	At       time.Time
 }
 
 type Wait struct {
@@ -86,10 +96,14 @@ type Response struct {
 	Model            string
 	CompactAt        int64
 	CompactionFailed bool
+	EffortResent     bool
+	Notice           string
+	Summary          string
 	Web              []WebCall
 }
 
 type TextDelta struct {
+	Begun   bool
 	Text    string
 	Apart   bool
 	Discard bool

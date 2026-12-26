@@ -1,0 +1,236 @@
+version: 1
+routes:
+  - id: reviewer_adversarial_blocked
+    match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its adversarial reviewer\\..*", tools_exactly: [read, search, bash, report_findings] }, body_paths: { "$.messages[-1].content[0].content": { contains: "Not run (denied): the extension blk blocked this call, so it never ran. Its reason: check-block blocks touch e47-" } } }
+    respond: { anthropic: { text: "Report of the adversarial reviewer, whose command was blocked.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+  - id: reviewer_adversarial_raw
+    match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its adversarial reviewer\\..*", tools_exactly: [read, search, bash, report_findings] }, body_paths: { "$.messages[-1].content[0].content": { contains: "ok-ext36-reviewer-raw\n--- FAIL: R\n" } } }
+    respond: { anthropic: { text: "Report of the adversarial reviewer, which read the raw output.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+  - id: reviewer_adversarial_shown_key
+    match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its adversarial reviewer\\..*", prompt_matches: '(?s).* k44 .*proctor-dummy-key-not-a-secret.*|(?s).*proctor-dummy-key-not-a-secret.* k44 .*', tools_exactly: [read, search, bash, report_findings] } }
+    respond: { anthropic: { text: "Report.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+  - id: reviewer_adversarial_hidden_key
+    match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its adversarial reviewer\\..*", prompt_matches: '(?s).*mind \[Zest.s API key, hidden\] k44.*token \[Zest.s API key, hidden\] k44 .*', tools_exactly: [read, search, bash, report_findings] } }
+    respond: { anthropic: { text: "Report.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+  - id: reviewer_adversarial
+    match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its adversarial reviewer\\..*", tools_exactly: [read, search, bash, report_findings] } }
+    respond: { anthropic: { text: "Report of the adversarial reviewer, which found nothing.\n\nThe brief it read:\n\n<brief>\n{{body.messages.0.content.0.text}}\n</brief>", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+  - id: reviewer_adversarial_read_only
+    match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its adversarial reviewer\\..*This session is in read-only mode.*", tools_exactly: [read, search, report_findings] } }
+    respond: { anthropic: { text: "Report of the read-only adversarial reviewer, which found nothing.", tool_use: { name: report_findings, input: { findings: [], risks: [] } } } }
+  - id: review_adjudicator
+    match: { method: POST, path: /v1/messages, anthropic: { system_matches: "(?s)You are part of Zest's /review, as its adjudicator\\..*", tools_exactly: [read, search, bash] } }
+    respond: { anthropic: { text: "HOLDS\n\nThe claim held when checked.\n\nFix: untested\n" } }
+  - id: messages
+    match: { method: POST, path: /v1/messages }
+    respond: { anthropic: { text: Hello from the Anthropic simulator. } }
+  - id: responses_wrong_key
+    match: { method: POST, path: /v1/responses, headers: { authorization: "Bearer proctor-anthropic-file-key-not-a-secret" } }
+    respond: { status: 401, json: { error: { message: "Zest sent the Anthropic key file's key to OpenAI.", type: invalid_request_error, code: invalid_api_key } } }
+  - id: responses_reviewer_adversarial
+    match: { method: POST, path: /v1/responses, openai_responses: { system_matches: "(?s)You are part of Zest's /review, as its adversarial reviewer\\..*", tools_exactly: [read, search, bash, report_findings] } }
+    record: { body_kept: 1048576, sha256: ["$.input[*]"] }
+    respond: { openai_responses: { text: "Report of the adversarial reviewer, which found nothing.", function_calls: [{ name: report_findings, arguments: { findings: [], risks: [] } }] } }
+  - id: responses
+    match: { method: POST, path: /v1/responses }
+    record: { sha256: ["$.input[*]"] }
+    respond:
+      headers: { Content-Type: text/event-stream }
+      text: |+
+        event: response.output_text.delta
+        data: {"type":"response.output_text.delta","delta":"Hello from the OpenAI simulator."}
+
+        event: response.completed
+        data: {"type":"response.completed","response":{"status":"completed","model":"gpt-6.2-sol","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello from the OpenAI simulator.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+  - id: interactions_other_key
+    match: { method: POST, path: /v1/interactions, headers: { x-goog-api-key: proctor-anthropic-file-key-not-a-secret } }
+    respond: { status: 400, json: [{ error: { code: 400, message: "API key not valid. Please pass a valid API key.", status: INVALID_ARGUMENT, details: [{ "@type": type.googleapis.com/google.rpc.ErrorInfo, reason: API_KEY_INVALID, domain: googleapis.com }] } }] }
+  - id: interactions_reviewer_adversarial
+    match: { method: POST, path: /v1/interactions, body_paths: { "$.system_instruction": { contains: "You are part of Zest's /review, as its adversarial reviewer." } } }
+    record: { body_kept: 1048576, sha256: ["$.input[*]"] }
+    respond:
+      headers: { Content-Type: text/event-stream }
+      text: |+
+        event: step.start
+        data: {"index":0,"step":{"type":"function_call","id":"call_report","name":"report_findings","arguments":{"findings":[],"risks":[]}},"event_type":"step.start"}
+
+        event: step.stop
+        data: {"index":0,"event_type":"step.stop"}
+
+        event: interaction.completed
+        data: {"interaction":{"status":"requires_action","model":"gemini-helium","usage":{"total_input_tokens":100,"total_output_tokens":10}},"event_type":"interaction.completed"}
+
+  - id: interactions
+    match: { method: POST, path: /v1/interactions }
+    record: { sha256: ["$.input[*]"] }
+    respond:
+      headers: { Content-Type: text/event-stream }
+      text: |+
+        event: step.start
+        data: {"index":0,"step":{"type":"model_output"},"event_type":"step.start"}
+
+        event: step.delta
+        data: {"index":0,"delta":{"type":"text","text":"Hello from the Gemini simulator."},"event_type":"step.delta"}
+
+        event: step.stop
+        data: {"index":0,"event_type":"step.stop"}
+
+        event: interaction.completed
+        data: {"interaction":{"status":"completed","model":"gemini-helium","usage":{"total_input_tokens":100,"total_output_tokens":10}},"event_type":"interaction.completed"}
+
+        event: done
+        data: [DONE]
+
+  - id: gemini_models
+    match: { method: GET, path: /v1beta/models }
+    respond:
+      json:
+        models:
+          - { name: models/gemini-helium, displayName: Gemini Helium }
+
+  - id: openrouter_refused_key
+    match: { method: GET, path: /openrouter/v1/key, headers: { authorization: "Bearer proctor-wrong-key-not-a-secret" } }
+    respond: { status: 401, json: { error: { code: 401, message: "User not found." } } }
+  - id: openrouter_key
+    match: { method: GET, path: /openrouter/v1/key }
+    respond: { json: { data: { label: "sk-or-v1-...abc", limit: null, limit_remaining: null, usage: 1.5, is_free_tier: false } } }
+  - id: openrouter_models
+    match: { method: GET, path: /openrouter/v1/models }
+    respond:
+      json:
+        data:
+          - { id: openai/gpt-6.2-sol, name: "OpenAI: GPT-6.2 Sol", context_length: 1050000, pricing: { prompt: "0.000002", completion: "0.00001", web_search: "0.01", input_cache_read: "0.0000001", input_cache_write: "0.0000025", overrides: [{ min_prompt_tokens: 272000, prompt: "0.000004", completion: "0.000015" }] }, top_provider: { context_length: 1050000, max_completion_tokens: 128000 }, reasoning: { supported_efforts: [max, xhigh, high, medium, low] }, supported_parameters: [max_tokens, reasoning, tool_choice, tools], architecture: { input_modalities: [file, image, text] } }
+          - { id: anthropic/claude-opus-5.6, name: "Anthropic: Claude Opus 5.6", context_length: 1000000, pricing: { prompt: "0.000004", completion: "0.00002", input_cache_read: "0.0000002", input_cache_write: "0.000005" }, top_provider: { context_length: 1000000, max_completion_tokens: 128000 }, reasoning: { supported_efforts: [max, xhigh, high, medium, low] }, supported_parameters: [max_tokens, reasoning, tool_choice, tools], architecture: { input_modalities: [text, image, file] } }
+          - { id: x-ai/grok-4.7, name: "SpaceXSI: Grok 4.7", context_length: 500000, pricing: { prompt: "0.000002", completion: "0.000006", input_cache_read: "0.0000005", overrides: [{ min_prompt_tokens: 200000, prompt: "0.000004", completion: "0.000012" }] }, top_provider: { context_length: 500000, max_completion_tokens: 450000 }, reasoning: { supported_efforts: [xhigh, high, medium, low] }, supported_parameters: [max_tokens, reasoning, tool_choice, tools], architecture: { input_modalities: [text, image, file] } }
+          - { id: small/coder, name: "Small: Coder", context_length: 60000, pricing: { prompt: "0.000001", completion: "0.000002" }, top_provider: { context_length: 60000, max_completion_tokens: 8000 }, supported_parameters: [max_tokens, tool_choice, tools], architecture: { input_modalities: [text] } }
+          - { id: small/talker, name: "Small: Talker", context_length: 60000, pricing: { prompt: "0", completion: "0" }, top_provider: { context_length: 60000, max_completion_tokens: null }, supported_parameters: [max_tokens], architecture: { input_modalities: [text] } }
+          - { id: broken/nan, name: "Broken: nan", context_length: 60000, pricing: { prompt: "NaN", completion: "NaN" }, top_provider: { context_length: 60000, max_completion_tokens: 8000 }, supported_parameters: [max_tokens, tool_choice, tools], architecture: { input_modalities: [text] } }
+          - { id: broken/inf, name: "Broken: inf", context_length: 60000, pricing: { prompt: "Inf", completion: "Inf" }, top_provider: { context_length: 60000, max_completion_tokens: 8000 }, supported_parameters: [max_tokens, tool_choice, tools], architecture: { input_modalities: [text] } }
+          - { id: broken/huge, name: "Broken: huge", context_length: 60000, pricing: { prompt: "1e300", completion: "1e300" }, top_provider: { context_length: 60000, max_completion_tokens: 8000 }, supported_parameters: [max_tokens, tool_choice, tools], architecture: { input_modalities: [text] } }
+          - { id: openrouter/auto, name: Auto Router, context_length: 2000000, pricing: { prompt: "-1", completion: "-1" }, top_provider: { context_length: null, max_completion_tokens: null }, supported_parameters: [max_tokens, tools], architecture: { input_modalities: [text, image] } }
+  - id: openrouter_responses
+    match: { method: POST, path: /openrouter/v1/responses }
+    record: { sha256: ["$.input[*]"] }
+    respond:
+      headers: { Content-Type: text/event-stream }
+      text: |+
+        event: response.completed
+        data: {"type":"response.completed","response":{"status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello from the OpenRouter simulator.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10,"cost":0.0003}}}
+
+  - id: vercel_credits
+    match: { method: GET, path: /vercel/v1/credits }
+    respond: { json: { balance: "95.50", total_used: "4.50" } }
+  - id: vercel_models
+    match: { method: GET, path: /vercel/v1/models }
+    respond:
+      json:
+        object: list
+        data:
+          - { id: openai/gpt-6.2-sol, type: language, context_window: 1050000, max_tokens: 128000, tags: [reasoning, tool-use, vision, web-search], reasoning_options: [{ type: effort, values: [low, medium, high, xhigh, max] }], pricing: { input: "0.000002", input_tiers: [{ cost: "0.000002", min: 0, max: 272001 }, { cost: "0.000004", min: 272001 }], output: "0.00001", output_tiers: [{ cost: "0.00001", min: 0, max: 272001 }, { cost: "0.000015", min: 272001 }], input_cache_read: "0.0000001", input_cache_write: "0.0000025", web_search: "10" } }
+          - { id: anthropic/claude-opus-5.6, type: language, context_window: 1000000, max_tokens: 128000, tags: [explicit-caching, reasoning, tool-use, vision, web-search], reasoning_options: [{ type: effort, values: [low, medium, high, xhigh, max] }], pricing: { input: "0.000004", output: "0.00002", input_cache_read: "0.0000002", input_cache_write: "0.000005", web_search: "10" } }
+          - { id: spacexai/grok-4.7, type: language, context_window: 500000, max_tokens: 500000, tags: [reasoning, tool-use, vision, web-search], reasoning_options: [{ type: effort, values: [low, medium, high, xhigh] }], pricing: { input: "0.000002", input_tiers: [{ cost: "0.000002", min: 0, max: 200001 }, { cost: "0.000004", min: 200001 }], output: "0.000006", input_cache_read: "0.0000005", web_search: "5" } }
+          - { id: small/coder, type: language, context_window: 60000, max_tokens: 8000, tags: [tool-use], pricing: { input: "0.000001", output: "0.000002" } }
+          - { id: small/embedder, type: embedding, context_window: 8000, tags: [], pricing: { input: "0.00000002" } }
+  - id: vercel_responses
+    match: { method: POST, path: /vercel/v1/responses }
+    record: { sha256: ["$.input[*]"] }
+    respond:
+      headers: { Content-Type: text/event-stream }
+      text: |+
+        event: response.completed
+        data: {"type":"response.completed","response":{"status":"completed","model":"openai/gpt-6.2-sol","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello from the Vercel simulator.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+  - id: grok_key
+    match: { method: GET, path: /grok/v1/api-key }
+    respond: { json: { name: proctor, acls: ["api-key:model:*"], team_blocked: false, api_key_blocked: false, api_key_disabled: false } }
+  - id: grok_models
+    match: { method: GET, path: /grok/v1/models }
+    respond:
+      json:
+        object: list
+        data:
+          - { id: grok-4.7, aliases: [grok-latest], context_length: 500000, prompt_text_token_price: 20000, cached_prompt_text_token_price: 5000, completion_text_token_price: 60000, prompt_text_token_price_long_context: 40000, completion_text_token_price_long_context: 120000, long_context_threshold: 200000, capabilities: { reasoning_effort: [low, medium, high, xhigh], default_reasoning_effort: high } }
+          - { id: grok-4.3, aliases: [], context_length: 1000000, prompt_text_token_price: 12500, cached_prompt_text_token_price: 2000, completion_text_token_price: 25000 }
+          - { id: grok-broken, aliases: [], context_length: 500000, prompt_text_token_price: 9000000000000000000, completion_text_token_price: 9000000000000000000 }
+          - { id: grok-imagine-image, aliases: [], context_length: 1024, image_price: 2 }
+  - id: grok_responses
+    match: { method: POST, path: /grok/v1/responses }
+    record: { sha256: ["$.input[*]"] }
+    respond:
+      headers: { Content-Type: text/event-stream }
+      text: |+
+        event: response.completed
+        data: {"type":"response.completed","response":{"status":"completed","model":"grok-4.7","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello from the Grok simulator.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+  - id: ollama_tags
+    match: { method: GET, path: /ollama/api/tags }
+    respond:
+      json:
+        models:
+          - { name: "qwen:big", size: 18600000000, capabilities: [completion, tools, thinking] }
+          - { name: "talker:1b", size: 1300000000, capabilities: [completion] }
+          - { name: "glm:cloud", size: 384, remote_host: "https://ollama.com:443", capabilities: [completion, tools, thinking] }
+  - id: ollama_show_talker
+    match: { method: POST, path: /ollama/api/show, body: { model: "talker:1b" } }
+    respond: { json: { capabilities: [completion], model_info: { general.architecture: talker, talker.context_length: 8192 } } }
+  - id: ollama_show_gone
+    match: { method: POST, path: /ollama/api/show, body: { model: "gone:1b" } }
+    respond: { status: 404, json: { error: "model 'gone:1b' not found" } }
+  - id: ollama_show_cloud
+    match: { method: POST, path: /ollama/api/show, body: { model: "glm:cloud" } }
+    respond: { json: { capabilities: [completion, tools, thinking], remote_host: "https://ollama.com:443", model_info: { general.architecture: glm, glm.context_length: 202752 } } }
+  - id: ollama_show
+    match: { method: POST, path: /ollama/api/show }
+    respond: { json: { capabilities: [completion, tools, thinking], model_info: { general.architecture: qwen, qwen.context_length: 262144 } } }
+  - id: ollama_ps
+    match: { method: GET, path: /ollama/api/ps }
+    respond: { json: { models: [{ name: "qwen:big", model: "qwen:big", context_length: 65536 }] } }
+  - id: ollama_load
+    match: { method: POST, path: /ollama/api/generate }
+    respond: { json: { model: "qwen:big", response: "", done: true, done_reason: load } }
+  - id: ollama_responses
+    match: { method: POST, path: /ollama/v1/responses }
+    record: { sha256: ["$.input[*]"] }
+    respond:
+      headers: { Content-Type: text/event-stream }
+      text: |+
+        event: response.completed
+        data: {"type":"response.completed","response":{"status":"completed","model":"qwen:big","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hello from the Ollama simulator.","annotations":[]}]}],"usage":{"input_tokens":100,"output_tokens":10}}}
+
+  - id: decoy
+    match: { method: POST, path: /decoy/v1/messages }
+    respond: { anthropic: { text: Hello from the decoy base URL. } }
+  - id: models
+    match: { method: GET, path: /v1/models }
+    respond:
+      json:
+        data:
+          - { type: model, id: claude-opus-5-6, display_name: Claude Opus 5.6, created_at: "2026-12-22T00:00:00Z" }
+        has_more: false
+        first_id: claude-opus-5-6
+        last_id: claude-opus-5-6
+  - id: otlp_redirect
+    match: { method: POST, path: "/otlp/307/v1/{signal}" }
+    respond: { status: 307, headers: { Location: "/otlp/followed/v1/{{path.signal}}" }, json: {} }
+  - id: otlp_followed
+    match: { method: POST, path: "/otlp/followed/v1/{signal}" }
+    respond: { status: 200, json: {} }
+  - id: otlp_refused_401
+    match: { method: POST, path: "/otlp/401/v1/{signal}" }
+    respond: { status: 401, json: {} }
+  - id: otlp_refused_403
+    match: { method: POST, path: "/otlp/403/v1/{signal}" }
+    respond: { status: 403, json: {} }
+  - id: otlp_refused_503
+    match: { method: POST, path: "/otlp/503/v1/{signal}" }
+    respond: { status: 503, json: {} }
+  - id: wx_http_get
+    match: { method: GET, path: /wx/http-get }
+    respond: { status: 200, json: { got: wx-http-get } }
+  - id: wx_http_post
+    match: { method: POST, path: /wx/http-post }
+    respond: { status: 201, json: { posted: true } }
+  - id: wx_http_redirect
+    match: { method: GET, path: /wx/http-redirect }
+    respond: { status: 302, headers: { Location: "http://not-granted.test/x" } }

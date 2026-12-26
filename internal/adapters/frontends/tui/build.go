@@ -56,4 +56,21 @@ func (m *model) commitBuildReport(r *agentdomain.HandoffReport) {
 		}
 		m.commitWrapped(lead, m.sanitize(line), m.th.muted)
 	}
+	for _, fact := range r.Facts() {
+		m.commitWrapped(lead, m.revealLine(fact), m.th.muted)
+	}
+}
+
+func (m *model) buildFactLines(facts []string) func() []string {
+	shown := make([]string, len(facts))
+	for i, fact := range facts {
+		shown[i] = m.revealLine(fact)
+	}
+	return func() []string {
+		var lines []string
+		for _, fact := range shown {
+			lines = append(lines, gutter(span{"  ", m.th.muted}, "  ", wrapLines(fact, m.width-2), m.th.muted)...)
+		}
+		return lines
+	}
 }

@@ -46,6 +46,11 @@ func burstText(k tea.KeyPressMsg) (string, bool) {
 	return k.Text, k.Text != "" && k.Mod&^tea.ModShift == 0
 }
 
+func (m *model) typesOrOpens(k tea.KeyPressMsg) (string, bool) {
+	text, types := burstText(k)
+	return text, types || m.isShortcut(k)
+}
+
 func (w waitingKeys) last() time.Time {
 	return w.keys[len(w.keys)-1].at
 }
@@ -122,7 +127,7 @@ func (m *model) spillEnds() bool {
 }
 
 func (m *model) gatherKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
-	text, types := burstText(k)
+	text, types := m.typesOrOpens(k)
 	atPrompt := m.approval != nil && !m.quitting
 	switch {
 	case m.followsWaiting(k):
@@ -140,7 +145,7 @@ func (m *model) gatherKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 		return nil, false
 	case !atPrompt && text != "\r" && m.inBurst():
 		return m.typeBurst(text, m.arrived), true
-	case atPrompt || text == "\r" || text == "\t" || text == "\n" && m.inputFull():
+	case atPrompt || text == "" || text == "\r" || text == "\t" || text == "\n" && m.inputFull():
 		return m.waitWith(k), true
 	case text == "\n":
 		cmd := m.onKey(k)
@@ -151,7 +156,7 @@ func (m *model) gatherKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 }
 
 func (m *model) followsWaiting(k tea.KeyPressMsg) bool {
-	_, types := burstText(k)
+	_, types := m.typesOrOpens(k)
 	return types && m.comesRightBehind()
 }
 
@@ -160,7 +165,7 @@ func (m *model) comesRightBehind() bool {
 }
 
 func (m *model) addsToBurst(k tea.KeyPressMsg) bool {
-	_, types := burstText(k)
+	_, types := m.typesOrOpens(k)
 	if len(m.waiting.behind) > 0 || m.spillEnds() || m.approval == nil && m.pictures != 0 {
 		return false
 	}

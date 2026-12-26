@@ -1,0 +1,922 @@
+scenarios:
+  - id: sm-01-print-config-read-only
+    name: with agent.read_only = true in the config file zest --print starts in read-only mode, says so on stderr and tells the model it may use only the read tools, so a bash call is refused by Zest; --read-only=false overrides the config file and offers bash again
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sm01-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nread_only = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "sm01-${run.id}/config.toml" }
+        expect: { contains: { $.text: "read_only = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch sm01-${run.id}-bash" } } } }
+            - { anthropic: { text: "Read only for ${run.id}." } }
+            - { anthropic: { text: "Writable for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Touch for ${run.id}"], env: { ZEST_HOME: "${state}/sm01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Read only for ${run.id}.\n" }
+          contains: { $.stderr_text: "zest: read-only mode is on, as agent.read_only in the config file says: the model can only read" }
+      - id: run-overridden
+        do: zest.run
+        with: { command: print-home, args: [--read-only=false, "Plain for ${run.id}"], env: { ZEST_HOME: "${state}/sm01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Writable for ${run.id}.\n" }
+          excludes: { $.stderr_text: "read-only mode is on" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 3
+            $.unmatched: 0
+            "$.entries[0].body.tools[2].name": read
+            "$.entries[1].body.messages[2].content[0].content": "bash can't be used now: read-only mode is on and doesn't allow it, so nothing ran; the tools are read, search, skill, explore, shell_output, shell_watch, web_search, web_fetch"
+            "$.entries[2].body.tools[0].name": bash
+          contains:
+            "$.entries[0].body.messages[0].content[0].text": "This session is in read-only mode"
+      - id: bash-not-run
+        do: files.read
+        with: { root: project, path: "sm01-${run.id}-bash" }
+        expect: { equal: { $.exists: false } }
+
+  - id: sm-02-print-config-autopilot
+    name: with agent.autopilot = true in the config file zest --print runs a command without asking and says autopilot is on because the config file says so; --autopilot=false overrides the config file, so the same call has nobody to ask, doesn't run, and zest exits 3, saying autopilot is off and that --autopilot or agent.autopilot turns it on
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sm02-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "sm02-${run.id}/config.toml" }
+        expect: { contains: { $.text: "autopilot = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch sm02-${run.id}-ran" } } } }
+            - { anthropic: { text: "Ran for ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch sm02-${run.id}-asked" } } } }
+            - { anthropic: { text: "Asked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-home, args: ["Touch for ${run.id}"], env: { ZEST_HOME: "${state}/sm02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Ran for ${run.id}.\n" }
+          contains: { $.stderr_text: "autopilot is on (config file)\n" }
+      - id: ran
+        do: files.read
+        with: { root: project, path: "sm02-${run.id}-ran" }
+        expect: { equal: { $.exists: true } }
+      - id: run-overridden
+        do: zest.run
+        with: { command: print-home, args: [--autopilot=false, "Touch again for ${run.id}"], env: { ZEST_HOME: "${state}/sm02-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains: { $.stdout_text: "Asked for ${run.id}.", $.stderr_text: "approval is unavailable: no terminal to ask on, and autopilot is off (--autopilot or agent.autopilot turns it on)" }
+          excludes: { $.stderr_text: "autopilot is on" }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "sm02-${run.id}-asked" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          contains: { "$.entries[3].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+
+  - id: sm-03-print-config-autopilot-at-home
+    name: with agent.autopilot = true in the config file and the session root at your home folder, zest --print starts with autopilot off and says why on stderr, so a command has nobody to ask and doesn't run; --autopilot there is still refused with exit 2
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sm03-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "sm03-${run.id}/config.toml" }
+        expect: { contains: { $.text: "autopilot = true" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch sm03-${run.id}-ran" } } } }
+            - { anthropic: { text: "Home for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-at-home, args: ["sm03-home-${run.id}", "Touch at home for ${run.id}"], env: { ZEST_HOME: "${state}/sm03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 3 }
+          contains:
+            $.stdout_text: "Home for ${run.id}."
+            $.stderr_text: "agent.autopilot is true in the config file, but autopilot stays off: the session root is your home folder or holds it"
+          excludes: { $.stderr_text: "autopilot is on" }
+      - id: not-run
+        do: files.read
+        with: { root: project, path: "sm03-home-${run.id}/sm03-${run.id}-ran" }
+        expect: { equal: { $.exists: false } }
+      - id: flag-refused
+        do: zest.run
+        with: { command: print-at-home, args: ["sm03-home-${run.id}", --autopilot, "Flag at home for ${run.id}"], env: { ZEST_HOME: "${state}/sm03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: "--autopilot can't be used here: the session root is your home folder or holds it" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "Not run (no-approval-channel)" }
+
+  - id: sm-04-acp-config-modes
+    name: with agent.autopilot = true and agent.read_only = true in the config file, a session zest acp starts reports the mode autopilot and read_only on, says read-only mode wins over autopilot and where each came from, and tells the model it may use only the read tools
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sm04-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\nread_only = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "sm04-${run.id}/config.toml" }
+        expect: { contains: { $.text: "read_only = true" } }
+      - id: project
+        do: zest.run
+        with: { command: fixture, args: [path, "project/sm04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { proj: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Modes for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: script
+        do: zest.run
+        with:
+          command: fixture
+          args:
+            - write
+            - "zest-home/sm04-${run.id}/script.json"
+            - |-
+              {"steps": [
+              {"send": {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": 2, "info": {"name": "proctor-${run.id}", "version": "1"}}}},
+              {"wait": {"id": 1}},
+              {"send": {"jsonrpc": "2.0", "id": 2, "method": "session/new", "params": {"cwd": "${proj}"}}},
+              {"wait": {"id": 2}, "as": "new", "save": {"sid": "result.sessionId"}},
+              {"send": {"jsonrpc": "2.0", "id": 3, "method": "session/prompt", "params": {"sessionId": "{{sid}}", "prompt": [{"type": "text", "text": "Modes for ${run.id}"}]}}},
+              {"wait": {"method": "session/update", "params.update.sessionUpdate": "state_update", "params.update.state": "idle"}, "as": "idle"}
+              ]}
+        expect: { equal: { $.exit_code: 0 } }
+      - id: script-written
+        do: files.read
+        with: { root: state, path: "sm04-${run.id}/script.json" }
+        expect: { contains: { $.text: "Modes for ${run.id}" } }
+      - id: talk
+        do: zest.run
+        with: { command: acp, args: ["zest-home/sm04-${run.id}/script.json", acp], env: { ZEST_HOME: "${state}/sm04-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.exit_code: 0
+            "$.stdout_json.got.new.result.configOptions[?@.configId=='mode'].currentValue": "autopilot"
+            "$.stdout_json.got.new.result.configOptions[?@.configId=='read_only'].currentValue": "on"
+            $.stdout_json.got.idle.params.update.stopReason: end_turn
+          contains:
+            "$.stdout_json.messages[?@.params.update.sessionUpdate=='notice'].params.update.title": { some: ["autopilot is on, as agent.autopilot in the config file says, but read-only mode wins, so autopilot has nothing to let through while it is on.", "read-only mode is on, as agent.read_only in the config file says: the model can only read"] }
+          length: { $.stdout_json.unparsed: 0 }
+          absent: [$.stdout_json.error]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            "$.entries[0].body.tools[2].name": read
+          length: { "$.entries[0].body.tools": 14 }
+
+  - id: sm-05-ui-config-modes
+    name: with agent.autopilot = true and agent.read_only = true in the config file the terminal UI starts with autopilot and read-only mode on, and says autopilot is on because the config file says so but has nothing to let through while read-only mode wins; the /settings rows show both on without this session only, since the session matches the saved values
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sm05-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\nread_only = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/sm05-${run.id}/config.toml" }
+        expect: { contains: { $.text: "read_only = true" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "sm05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "autopilot is on, as agent.autopilot in the config file says, but read-only mode wins, so autopilot has nothing to let through while it is on." }
+          excludes: { $.stdout_text: "autopilot is on (config file)" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n  read-only · autopilot on \(Shift\+Tab to turn off\) {2,}Opus 5\.6 \(default\) · [^\n]+\n.*' }
+      - id: settings
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: rows
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Working\n    Autopilot                 on                         Run most commands and edits without asking\n    Builder                   off                        The model plans and reviews; a builder makes the changes\n    Read-only                 on                         Run no command and change none of your files\n"] }
+  - id: sm-06-settings-saves-modes
+    name: the Autopilot and Read-only rows of /settings say this session only just when the session's mode differs from the saved one; a choice that differs from the saved value asks the scope question with this session preselected, saving writes agent.autopilot or agent.read_only, and a choice equal to the saved value asks nothing and writes nothing; turning read-only off still asks Leave read-only mode? first, then the scope question
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "50", "sm06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: rows
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  Working\n    Autopilot                 off                        Run most commands and edits without asking\n    Builder                   off                        The model plans and reviews; a builder makes the changes\n    Read-only                 off                        Run no command and change none of your files\n"] }
+      - id: to-autopilot
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: to-autopilot-row
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  › Autopilot                 off                        Run most commands and edits without asking\n"] }
+      - id: autopilot-on
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: autopilot-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Autopilot on · ↑↓ and Enter · Esc to go back\n", "  save as the default for this session and new ones\n› this session only\n"] }
+      - id: autopilot-save
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Up, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: autopilot-saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["autopilot: on, and saved for new sessions\n", "  › Autopilot                 on                         Run most commands and edits without asking\n"] }
+      - id: autopilot-file
+        do: files.read
+        with: { root: state, path: "keys/sm06-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[agent]\nautopilot = true\n" } }
+      - id: autopilot-off
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter, Up, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: autopilot-off-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Autopilot off · ↑↓ and Enter · Esc to go back\n", "› this session only\n"] }
+      - id: autopilot-off-session
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: autopilot-off-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["autopilot: off, this session only\n", "  › Autopilot                 off, this session only     Run most commands and edits without asking\n"] }
+      - id: autopilot-off-file
+        do: files.read
+        with: { root: state, path: "keys/sm06-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[agent]\nautopilot = true\n" } }
+      - id: autopilot-as-saved
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: autopilot-as-saved-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["autopilot: on, as saved for new sessions\n", "  › Autopilot                 on                         Run most commands and edits without asking\n"] }
+      - id: close
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: read-only-command
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/read-only on"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read-only-command-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read-only-command-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ read-only: on\n", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: read-only-open
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read-only-open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read-only-row-list
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
+      - id: read-only-row
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "read-only"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: read-only-session-row
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "  › Read-only                 on, this session only      Run no command and change none of your files\n" }
+      - id: leave
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter, Up, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: leave-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Leave read-only mode?\n", "The model can then run commands and edit files again, as your approval rules and autopilot allow.\n", "y leave · n or Esc stay\n"] }
+          excludes: { $.stdout_text: "Settings ·" }
+      - id: leave-yes
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", y] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: left
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["busy=no", "✓ read-only: off, as saved for new sessions\n", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: left-file
+        do: files.read
+        with: { root: state, path: "keys/sm06-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[agent]\nautopilot = true\n" } }
+      - id: save-open
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: save-open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: save-row-list
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
+      - id: save-row
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "read-only"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: save-pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter, Down, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: save-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Read-only on · ↑↓ and Enter · Esc to go back\n", "› this session only\n"] }
+      - id: save-default
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Up, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ read-only: on, and saved for new sessions\n", "  › Read-only                 on                         Run no command and change none of your files\n"] }
+      - id: saved-file
+        do: files.read
+        with: { root: state, path: "keys/sm06-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[agent]\nautopilot = true\nread_only = true\n" } }
+      - id: off-pick
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter, Up, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-leave-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Leave read-only mode?" }
+      - id: off-leave-yes
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", y] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Read-only off · ↑↓ and Enter · Esc to close\n", "  save as the default for this session and new ones\n› this session only\n"] }
+      - id: off-session
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: off-set
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["✓ read-only: off, this session only\n", "cursor-row=› Describe a task or hit / for commands\n"] }
+      - id: off-file
+        do: files.read
+        with: { root: state, path: "keys/sm06-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[agent]\nautopilot = true\nread_only = true\n" } }
+
+  - id: sm-07-settings-leave-read-only-shows-question
+    name: choosing off on the Read-only row of /settings while read-only mode is on closes the panel and shows Leave read-only mode? at once, without waiting for Esc
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "sm07-${run.id}", --read-only] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: open
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /settings] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: open-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
+      - id: row
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "s-${run.id}", "read-only"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: pick-off
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter, Up, Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asked
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Leave read-only mode?\n", "The model can then run commands and edit files again, as your approval rules and autopilot allow.\n", "y leave · n or Esc stay\n"] }
+          excludes: { $.stdout_text: "Settings ·" }
+      - id: stay
+        do: zest.run
+        wait: 1s
+        with: { command: tmux, args: [keys, "s-${run.id}", n] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stayed
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["read-only: still on\n", "cursor-row=› Describe a task or hit / for commands\n"] }
+
+  - id: sm-08-reload-names-mode-keys
+    name: /reload after agent.builder, agent.autopilot and agent.read_only changed in the config file names them as waiting for a restart of Zest, not as other settings
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sm08-${run.id}/config.toml", "schema_version = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/sm08-${run.id}/config.toml" }
+        expect: { equal: { $.type: file } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "sm08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: change
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sm08-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nbuilder = true\nautopilot = true\nread_only = true\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: change-written
+        do: files.read
+        with: { root: state, path: "keys/sm08-${run.id}/config.toml" }
+        expect: { contains: { $.text: "read_only = true" } }
+      - id: reload
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /reload] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reload-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: reloaded
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["config reloaded\n", "waits for a restart of Zest: agent.builder, agent.autopilot, agent.read_only\n"] }
+          excludes: { $.stdout_text: other settings }
+
+  - id: sh-61-reload-after-a-saved-effort-and-builder
+    name: "an effort and builder mode saved from the terminal UI are in use, so /reload has nothing to say about them, also when Zest was started with --effort; the next session's record names the saved effort"
+    steps:
+      - id: config
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "zest-home/keys/sh61-${run.id}/config.toml", "schema_version = 1\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: config-written
+        do: files.read
+        with: {"root": "state", "path": "keys/sh61-${run.id}/config.toml"}
+        expect: {"equal": {"$.text": "schema_version = 1\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"text": "Answer sh61 for ${run.id}."}}
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "project/sh61-${run.id}/keep.txt", "keep\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: folder-written
+        do: files.read
+        with: {"root": "project", "path": "sh61-${run.id}/keep.txt"}
+        expect: {"equal": {"$.text": "keep\n"}}
+      - id: server
+        do: zest.start
+        as: tmux
+        with: {"command": "tmux-server"}
+        expect: {"equal": {"$.started": true}}
+      - id: start
+        do: zest.run
+        with: {"command": "tmux", "args": ["start-in-home", "sh61-${run.id}", "100", "50", "sh61-${run.id}", "sh61-${run.id}", "--effort=high"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: ready
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["cursor-row=› Describe a task or hit / for commands\n"]}
+      - id: reload-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh61-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: same
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["config reloaded: nothing changed\n", "cursor-row=› Describe a task or hit / for commands\n"]}
+      - id: effort-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh61-${run.id}", "/effort low"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: effort-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: scope
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["effort low"]}
+          excludes: {"$.stdout_text": ["✓ effort low"]}
+      - id: default
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: effort-saved
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["✓ effort low from the next request, and saved for new sessions\n", "cursor-row=› Describe a task or hit / for commands\n"]}
+      - id: settings-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh61-${run.id}", "/settings"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: rows
+        do: zest.run
+        with: { command: tmux-screen, args: ["sh61-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Settings · type to filter"] }
+      - id: to-builder
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "sh61-${run.id}", "builder"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: to-builder-row
+        do: zest.run
+        with: { command: tmux-screen, args: ["sh61-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["  › Builder                   off\n"] }
+      - id: builder
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "sh61-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: builder-list
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["Builder · ↑↓ to move"]}
+      - id: builder-on
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["press", "sh61-${run.id}", "150", "Down", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: builder-scope
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["Builder on · ↑↓ and Enter"]}
+      - id: builder-default
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: builder-saved
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["✓ builder on from the next prompt, and saved for new sessions\n"]}
+      - id: close
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Escape"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: closed
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["busy=no", "cursor-row=› Describe a task or hit / for commands\n"]}
+      - id: in-the-file
+        do: files.read
+        with: {"root": "state", "path": "keys/sh61-${run.id}/config.toml"}
+        expect: {"contains": {"$.text": ["effort = \"low\"", "builder = true"]}}
+      - id: clear
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "C-l"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: again-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh61-${run.id}", "/new"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: again-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: new
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["✓ new session ", "cursor-row=› Describe a task or hit / for commands\n"]}
+        save: {"sid": {"from": "$.stdout_text", "capture": "new session ([0-9]{8}-[0-9]{6}-[0-9a-f]{8})"}}
+      - id: reload-2-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh61-${run.id}", "/reload"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: reload-2-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: nothing
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          matches: {"$.stdout_text": "(?s).*✓ new session .*› /reload\n[^\n]*config reloaded: nothing changed\n.*"}
+          excludes: {"$.stdout_text": ["waits for a restart"]}
+      - id: prompt-type
+        do: zest.run
+        with: {"command": "tmux", "args": ["type", "sh61-${run.id}", "Prompt sh61 for ${run.id}"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: {"command": "tmux", "args": ["keys", "sh61-${run.id}", "Enter"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: answered
+        do: zest.run
+        with: {"command": "tmux-screen", "args": ["sh61-${run.id}"]}
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: {"$.exit_code": 0}
+          contains: {"$.stdout_text": ["Answer sh61 for ${run.id}.", "cursor-row=› Describe a task or hit / for commands\n"]}
+          excludes: {"$.stdout_text": ["Ctrl+C to stop"]}
+      - id: record
+        do: files.read
+        with: {"root": "state", "path": "keys/sh61-${run.id}/sessions/${sid}.jsonl", "format": "lines"}
+        expect: {"contains": {"$.lines[1]": "{\"name\":\"effort\",\"value\":\"low\"}"}}
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: {"equal": {"$.count": 1, "$.unmatched": 0, "$.entries[0].body.output_config.effort": "low"}}

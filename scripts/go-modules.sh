@@ -1,6 +1,6 @@
 #!/bin/sh
 cd "$(dirname -- "$0")/.." || exit 2
-guests=proctor/tools/wasmguests/
+guests=proctor/main/tools/wasmguests/
 guest_flags=-tags=bigdata,zestexec,zesthttp,zestmodel,zestnet,zestuser
 [ "${1:-}" != wasm-flags ] || {
 	printf '%s\n' "$guest_flags"

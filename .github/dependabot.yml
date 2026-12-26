@@ -13,7 +13,7 @@ updates:
     directories:
       - /
       - /tools/repocheck
-      - /proctor/tools/jsonlcheck
+      - /proctor/main/tools/jsonlcheck
     schedule:
       interval: quarterly
     cooldown:
@@ -22,7 +22,7 @@ updates:
       go-modules:
         patterns: ["*"]
   - package-ecosystem: docker
-    directory: /proctor/environments/image
+    directory: /proctor/main/environments/image
     schedule:
       interval: quarterly
     cooldown:
@@ -31,7 +31,7 @@ updates:
       base-images:
         patterns: ["*"]
   - package-ecosystem: docker-compose
-    directory: /proctor/environments
+    directory: /proctor/main/environments
     schedule:
       interval: quarterly
     cooldown:

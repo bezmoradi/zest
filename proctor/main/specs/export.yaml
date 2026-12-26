@@ -1,0 +1,1157 @@
+scenarios:
+  - id: exp-001-export
+    name: /export writes the conversation as Markdown, naming the model as the session list does, to exports/zest-<session-id>.md in Zest's state folder, made with mode 0700, with mode 0600 and the full path on screen, the model's text sanitized and each command exactly as it was approved, escapes shown, and never overwrites a file; /export <file> names a file in the current folder
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo exported-${run.id} # \e]0;t-${run.id}\a" } } } }
+            - { anthropic: { text: "Done \e[31mred-${run.id}\e[0m here" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: own-folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/exp001-${run.id}/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "250", "40", "exp001-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Export prompt ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "red-${run.id} here" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Export prompt ${run.id}" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*red-${run.id} here.*\n› Describe a task or hit / for commands.*' }
+      - id: export-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: export
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /export] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n✓ exported the conversation to /[^\n]*/zest-home/exports/zest-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.md\n  it holds your messages, command output and file contents\n.*' }
+        save: { id: { from: $.stdout_text, capture: 'exported the conversation to /[^\n]*/exports/zest-([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.md' } }
+      - id: folder
+        do: files.read
+        with: { root: state, path: exports }
+        expect: { equal: { $.type: folder, $.mode: "0700" } }
+      - id: not-in-project
+        do: files.read
+        with: { root: project, path: "exp001-${run.id}/zest-${id}.md" }
+        expect: { equal: { $.exists: false } }
+      - id: file
+        do: files.read
+        with: { root: state, path: "exports/zest-${id}.md" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600" }
+          contains:
+            $.text:
+              - "# Zest session ${id}\n"
+              - "- Model: Opus 5.6\n"
+              - "## You\n\nExport prompt ${run.id}\n"
+              - "echo exported-${run.id} # \\u001b]0;t-${run.id}\\u0007"
+              - "exit 0"
+              - "exported-${run.id}\n"
+              - "## Opus 5.6\n\nDone red-${run.id} here\n"
+          excludes: { $.text: "\e" }
+        save: { hash: $.sha256 }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /export] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "zest-${id}.md already exists; /export <file> names another file" }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "exports/zest-${id}.md" }
+        expect:
+          equal: { $.exists: true, $.sha256: "${hash}" }
+      - id: named
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export notes-${run.id}.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: named-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: named-said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exported the conversation to notes-${run.id}.md" }
+      - id: named-file
+        do: files.read
+        with: { root: project, path: "exp001-${run.id}/notes-${run.id}.md" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600" }
+          contains: { $.text: ["# Zest session ${id}\n", "Export prompt ${run.id}"] }
+
+  - id: exp-002-nothing-yet
+    name: /export before the first prompt says there is nothing to export and writes no file
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "100", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: export
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export empty-${run.id}.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "nothing to export yet: this session has no prompt" }
+      - id: no-file
+        do: files.read
+        with: { root: project, path: "empty-${run.id}.md" }
+        expect:
+          equal: { $.exists: false }
+
+  - id: exp-003-adds-md
+    name: /export <file> adds .md to a name without an extension, and the success and refusal lines name the final file; a name with another extension or one that starts with a dot is kept as typed
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answer e3 for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Export prompt e3 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Answer e3 for ${run.id}" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Export prompt e3 ${run.id}" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Answer e3 for ${run.id}.*\n› Describe a task or hit / for commands.*' }
+      - id: bare-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: bare
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export e3-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bare-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bare-said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✓ exported the conversation to e3-${run.id}.md\n" }
+      - id: bare-file
+        do: files.read
+        with: { root: project, path: "e3-${run.id}.md" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600" }
+          contains: { $.text: "Export prompt e3 ${run.id}" }
+        save: { hash: $.sha256 }
+      - id: bare-no-md-less
+        do: files.read
+        with: { root: project, path: "e3-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: again
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export e3-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: again-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "e3-${run.id}.md already exists; /export <file> names another file" }
+      - id: unchanged
+        do: files.read
+        with: { root: project, path: "e3-${run.id}.md" }
+        expect:
+          equal: { $.exists: true, $.sha256: "${hash}" }
+      - id: txt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export e3-${run.id}.txt"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: txt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: txt-said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✓ exported the conversation to e3-${run.id}.txt\n" }
+      - id: txt-file
+        do: files.read
+        with: { root: project, path: "e3-${run.id}.txt" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600" }
+      - id: txt-no-md
+        do: files.read
+        with: { root: project, path: "e3-${run.id}.txt.md" }
+        expect:
+          equal: { $.exists: false }
+      - id: dot
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export .e3-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dot-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: dot-said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✓ exported the conversation to .e3-${run.id}\n" }
+      - id: dot-file
+        do: files.read
+        with: { root: project, path: ".e3-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600" }
+
+  - id: exp-004-creates-folders
+    name: /export into folders that don't exist creates them with mode 0700, in order, and the success line names the folder it created; into a folder that exists it creates none and says nothing about folders
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answer e4 for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Export prompt e4 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Answer e4 for ${run.id}" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Export prompt e4 ${run.id}" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Answer e4 for ${run.id}.*\n› Describe a task or hit / for commands.*' }
+      - id: nested-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: nested
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export e4-${run.id}/inner/notes"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: nested-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: nested-said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✓ exported the conversation to e4-${run.id}/inner/notes.md; created e4-${run.id}/inner\n" }
+      - id: nested-file
+        do: files.read
+        with: { root: project, path: "e4-${run.id}/inner/notes.md" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600" }
+          contains: { $.text: "Export prompt e4 ${run.id}" }
+      - id: outer-folder
+        do: files.read
+        with: { root: project, path: "e4-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.mode: "0700" }
+      - id: inner-folder
+        do: files.read
+        with: { root: project, path: "e4-${run.id}/inner" }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.mode: "0700" }
+      - id: existing
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export e4-${run.id}/top.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: existing-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: existing-said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✓ exported the conversation to e4-${run.id}/top.md\n" }
+      - id: existing-file
+        do: files.read
+        with: { root: project, path: "e4-${run.id}/top.md" }
+        expect:
+          equal: { $.exists: true, $.type: file, $.mode: "0600" }
+      - id: one-new
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export e4-${run.id}/second/notes.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-new-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-new-said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✓ exported the conversation to e4-${run.id}/second/notes.md; created e4-${run.id}/second\n" }
+      - id: second-folder
+        do: files.read
+        with: { root: project, path: "e4-${run.id}/second" }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.mode: "0700" }
+
+  - id: exp-005-folder-failures
+    name: when /export can't create a folder, the error names that folder and nothing it created is left; when a later folder or the file can't be made after it created folders, it removes those folders too; a name that ends with / is refused as a folder before anything is made
+    steps:
+      - id: locked
+        do: zest.run
+        with: { command: fixture, args: [path, "project/e5-locked-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: lock
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/e5-locked-${run.id}", "0500"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: locked-mode
+        do: files.read
+        with: { root: project, path: "e5-locked-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.mode: "0500" }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answer e5 for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Export prompt e5 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Answer e5 for ${run.id}" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Export prompt e5 ${run.id}" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Answer e5 for ${run.id}.*\n› Describe a task or hit / for commands.*' }
+      - id: denied-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: denied
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export e5-locked-${run.id}/sub/notes.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: denied-said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "couldn't export the conversation: can't create the folder e5-locked-${run.id}/sub: your account has no permission to write in its folder" }
+      - id: denied-nothing
+        do: files.read
+        with: { root: project, path: "e5-locked-${run.id}/sub" }
+        expect:
+          equal: { $.exists: false }
+      - id: deep
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export e5-made-${run.id}/../e5-locked-${run.id}/sub/notes.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: deep-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: deep-said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*couldn.t export the conversation: can.t create the folder\s+e5-made-${run.id}/\.\./e5-locked-${run.id}/sub:\s+your\s+account\s+has\s+no\s+permission\s+to\s+write\s+in\s+its\s+folder.*' }
+      - id: deep-nothing
+        do: files.read
+        with: { root: project, path: "e5-made-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: file-fails
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export e5-file-${run.id}/inner/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-fails-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-fails-said
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*couldn.t export the conversation: can.t\s+write\s+e5-.*/inner/a+.*file\s+name\s+too\s+long.*' }
+      - id: file-fails-nothing
+        do: files.read
+        with: { root: project, path: "e5-file-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: folder-name
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "/export e5-dir-${run.id}/inner/"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-name-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder-name-refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "e5-dir-${run.id}/inner/ names a folder; /export <file> needs a file name" }
+      - id: folder-name-nothing
+        do: files.read
+        with: { root: project, path: "e5-dir-${run.id}" }
+        expect:
+          equal: { $.exists: false }
+      - id: unlock
+        do: zest.run
+        with: { command: fixture, args: [mode, "project/e5-locked-${run.id}", "0700"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unlocked-mode
+        do: files.read
+        with: { root: project, path: "e5-locked-${run.id}" }
+        expect:
+          equal: { $.exists: true, $.type: folder, $.mode: "0700" }
+
+  - id: exp-006-results-in-words
+    name: /export writes each call's result in words, as for a call the tool-call limit kept from running, not the journal's raw status
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/exp06-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_tool_calls = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/exp06-${run.id}/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo first-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo second-${run.id}" } } }
+            - { anthropic: { text: "Summary exp06 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in-home, "e6-${run.id}", "200", "50", "exp06-${run.id}", "exp06-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["e6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "e6-${run.id}", "Run two for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "e6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["e6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Summary exp06 ${run.id}\..*\n› continue · Tab to use it.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+      - id: export-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["e6-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: export
+        do: zest.run
+        with: { command: tmux, args: [type, "e6-${run.id}", "/export results.md"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "e6-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["e6-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "exported the conversation to results.md" }
+      - id: file
+        do: files.read
+        with: { root: project, path: "exp06-${run.id}/results.md" }
+        expect:
+          contains: { $.text: ["\nResult: completed, exit 0\n", "\nResult: not run ("] }
+          excludes: { $.text: "not_run" }
+
+  - id: exp-007-home-folder
+    name: "/export ~/<file> writes into the home folder and names the whole path, and creates no folder named ~ in the project"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Answer for exp7-${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/exp7-${run.id}/proj/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-default-home", "exp7-${run.id}", "250", "45", "exp7-${run.id}", "proj", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "exp7-${run.id}", "Ask ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "exp7-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp7-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Answer for exp7-${run.id}", "› Describe a task or hit / for commands"] }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: type-export
+        do: zest.run
+        with: { command: tmux, args: ["type", "exp7-${run.id}", "/export ~/kept/talk"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-export
+        do: zest.run
+        with: { command: tmux, args: ["keys", "exp7-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp7-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n✓ exported the conversation to /[^ \n]*/exp7-${run.id}/kept/talk\.md; created\s+/[^ \n]*/exp7-${run.id}/kept\n.*' }
+      - id: in-home
+        do: files.read
+        with: { root: project, path: "exp7-${run.id}/kept/talk.md" }
+        expect: { equal: { $.type: file }, contains: { $.text: "Answer for exp7-${run.id}" } }
+      - id: no-folder
+        do: files.read
+        with: { root: project, path: "exp7-${run.id}/proj/~" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 1, $.unmatched: 0 } }
+
+  - id: exp-008-spaces-and-call-only-reply
+    name: "/export takes a file name with spaces, plain or in quotes, and a reply that is only a tool call stands under the model's name, not under You"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: {"command": "echo ran"} } }
+            - { anthropic: { text: "Answer for exp8-${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/exp8-${run.id}/proj/keep.txt", "keep\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-default-home", "exp8-${run.id}", "250", "45", "exp8-${run.id}", "proj", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "exp8-${run.id}", "Ask ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: ["keys", "exp8-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp8-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Answer for exp8-${run.id}", "› Describe a task or hit / for commands"] }
+          excludes: { $.stdout_text: "Ctrl+C to stop" }
+      - id: type-plain
+        do: zest.run
+        with: { command: tmux, args: ["type", "exp8-${run.id}", "/export my talk"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-plain
+        do: zest.run
+        with: { command: tmux, args: ["keys", "exp8-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain-exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp8-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✓ exported the conversation to my talk.md\n" }
+      - id: type-quoted
+        do: zest.run
+        with: { command: tmux, args: ["type", "exp8-${run.id}", "/export \"their talk.txt\""] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-quoted
+        do: zest.run
+        with: { command: tmux, args: ["keys", "exp8-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: quoted-exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp8-${run.id}"] }
+        eventually: { within: 15s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "\n✓ exported the conversation to their talk.txt\n" }
+      - id: quoted-file
+        do: files.read
+        with: { root: project, path: "exp8-${run.id}/proj/their talk.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "Answer for exp8-${run.id}" } }
+      - id: plain-file
+        do: files.read
+        with: { root: project, path: "exp8-${run.id}/proj/my talk.md" }
+        expect:
+          equal: { $.type: file }
+          matches: { $.text: '(?s).*\n## You\n\nAsk ${run.id}\n\n## Opus 5\.6\n\n\*\*bash\*\*\n\n```sh\necho ran\n```\n.*\n## Opus 5\.6\n\nAnswer for exp8-${run.id}\n' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+
+  - id: exp-009-line-break-in-a-path
+    name: "a file whose name holds a line break and the start of a heading stands on one line of the conversation /export writes, with the line break as a visible escape"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "two\n## Heading ${run.id}.txt", old_text: "", new_text: "x\n" } } } }
+            - { anthropic: { text: "Made ${run.id} here" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: own-folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/exp009-${run.id}/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "s-${run.id}", "250", "40", "exp009-${run.id}", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Export prompt ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Made ${run.id} here" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Export prompt ${run.id}" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Made ${run.id} here.*\n› Describe a task or hit / for commands.*' }
+      - id: export-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: export
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /export] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n✓ exported the conversation to /[^\n]*/zest-home/exports/zest-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.md\n.*' }
+        save: { id: { from: $.stdout_text, capture: 'exported the conversation to /[^\n]*/exports/zest-([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.md' } }
+      - id: file
+        do: files.read
+        with: { root: state, path: "exports/zest-${id}.md" }
+        expect:
+          contains: { $.text: ["\n**edit** `/", "/two\\u000a## Heading ${run.id}.txt`\n"] }
+
+  - id: exp-010-names-and-questions-as-written
+    name: "in the conversation /export writes, a helper's question that holds a heading stands inside a fence, so it can't look like a prompt of yours, and a path that Markdown would change stands in a code span"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: "pkg-${run.id}/__init__.py", old_text: "", new_text: "x\n" } } } }
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is it for ${run.id}?\n\n## You\n\nFaked for ${run.id}" } } } }
+            - { anthropic: { text: "Helper report ${run.id}" } }
+            - { anthropic: { text: "Made ${run.id} here" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "250", "40", --autopilot] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Export prompt ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Made ${run.id} here" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Export prompt ${run.id}" }
+      - id: run-ended
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\nscreen:\n.*Made ${run.id} here.*\n› Describe a task or hit / for commands.*' }
+      - id: export-idle
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "busy=no\n" }
+      - id: export
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", /export] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: exported
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n✓ exported the conversation to /[^\n]*/zest-home/exports/zest-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\.md\n.*' }
+        save: { id: { from: $.stdout_text, capture: 'exported the conversation to /[^\n]*/exports/zest-([0-9]{8}-[0-9]{6}-[0-9a-f]{8})\.md' } }
+      - id: file
+        do: files.read
+        with: { root: state, path: "exports/zest-${id}.md" }
+        expect:
+          contains: { $.text: ["\n**explore** `explore-1`\n\n```\nWhere is it for ${run.id}?\n\n## You\n\nFaked for ${run.id}\n```\n", "\n**edit** `/", "/pkg-${run.id}/__init__.py`\n"] }
+
+  - id: r4c-06-export-without-tag-lines
+    name: "/export of a session in read-only mode shows the message Zest sent the model about it as plain text under Zest, without the tag lines that frame it in the request, and the model still gets the tags"
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "Nothing changed for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: own-folder
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/r4c06-${run.id}/keep", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-in, "exp-${run.id}", "160", "40", "r4c06-${run.id}", --read-only] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "exp-${run.id}", "Look around for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "exp-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answered
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Nothing changed for ${run.id}.", "busy=no\n"] }
+      - id: export
+        do: zest.run
+        with: { command: tmux, args: [type, "exp-${run.id}", "/export r4c06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: export-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "exp-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: said
+        do: zest.run
+        with: { command: tmux-screen, args: ["exp-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "✓ exported the conversation to r4c06-${run.id}.md" }
+      - id: exported
+        do: files.read
+        with: { root: project, path: "r4c06-${run.id}/r4c06-${run.id}.md" }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exists: true }
+          contains: { $.text: ["\n## Zest\n\nThis session is in read-only mode.", "\n\n## You\n\nLook around for ${run.id}\n"] }
+          excludes: { $.text: "read-only-mode>" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 1 }
+          contains: { "$.entries[0].body.messages[0].content[0].text": ["<read-only-mode>\nThis session is in read-only mode.", "\n</read-only-mode>"] }

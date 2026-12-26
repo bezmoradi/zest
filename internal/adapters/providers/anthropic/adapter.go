@@ -1,13 +1,12 @@
 package anthropic
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 	"github.com/bezmoradi/zest/internal/core/contracts"
@@ -17,10 +16,9 @@ import (
 )
 
 const (
-	requestTimeout = 60 * time.Minute
-	apiVersion     = "2026-10-21"
-	betaFeatures   = "thinking-binding-controls-2026-08-01"
-	maxRetryAfter  = 60 * time.Second
+	apiVersion = "2026-10-21"
+
+	betaThinkingBinding = "thinking-binding-controls-2026-08-01"
 )
 
 type Config struct {
@@ -45,7 +43,8 @@ type Adapter struct {
 	logger        contracts.Logger
 	tuning        atomic.Pointer[wire.Tuning]
 	compactionOff atomic.Bool
-	tracer        contracts.Tracer
+	refusedBetas  sync.Map
+	trace         wire.Trace
 	sanitizer     contracts.Sanitizer
 	hideKeys      func(text string) string
 	custom        bool
@@ -71,8 +70,10 @@ func New(cfg Config) (*Adapter, error) {
 	if err != nil {
 		return nil, fmt.Errorf("anthropic provider: the default base URL is not usable: %w", err)
 	}
-	if strings.TrimSpace(cfg.Effort) != cfg.Effort {
-		return nil, fmt.Errorf("anthropic provider: effort %q has surrounding spaces", cfg.Effort)
+	if cfg.Effort != "" {
+		if p := wire.EffortProblem(Efforts, cfg.Effort); p != "" {
+			return nil, fmt.Errorf("anthropic provider: effort %s, got %q", p, cfg.Effort)
+		}
 	}
 	a := &Adapter{
 		server:   server,
@@ -82,14 +83,11 @@ func New(cfg Config) (*Adapter, error) {
 		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		}},
-		logger:    cfg.Logger,
-		tracer:    cfg.Tracer,
+		logger:    wire.LoggerOrSilent(cfg.Logger),
+		trace:     wire.NewTrace(cfg.Tracer, cfg.HideKeys),
 		sanitizer: cfg.Sanitizer,
 		hideKeys:  cfg.HideKeys,
 		custom:    endpoint != defaultEndpoint,
-	}
-	if a.logger == nil {
-		a.logger = nopLogger{}
 	}
 	if cfg.CacheOneHour {
 		a.cache = cacheOneHour
@@ -99,6 +97,13 @@ func New(cfg Config) (*Adapter, error) {
 		return nil, err
 	}
 	return a, nil
+}
+
+func (a *Adapter) cacheFor(req domain.Request) cacheControl {
+	if req.Brief {
+		return cacheFiveMinutes
+	}
+	return a.cache
 }
 
 func (a *Adapter) Retune(t wire.Tuning) error {
@@ -114,8 +119,10 @@ func (a *Adapter) Effort() string {
 }
 
 func (a *Adapter) SetEffort(level string) error {
-	if problem := EffortProblem(level); level != "" && problem != "" {
-		return errors.New("it " + problem)
+	if level != "" {
+		if p := wire.EffortProblem(Efforts, level); p != "" {
+			return errors.New("it " + p)
+		}
 	}
 	a.effort.Store(&level)
 	return nil
@@ -134,11 +141,5 @@ func (a *Adapter) Server() domain.Server {
 }
 
 func (a *Adapter) Name() string {
-	return providerName
+	return Name
 }
-
-type nopLogger struct{}
-
-func (nopLogger) Error(context.Context, string, ...any) {}
-func (nopLogger) Info(context.Context, string, ...any)  {}
-func (nopLogger) Warn(context.Context, string, ...any)  {}

@@ -16,12 +16,13 @@ import (
 	"github.com/charmbracelet/x/term"
 
 	"github.com/bezmoradi/zest/configs"
+	"github.com/bezmoradi/zest/internal/adapters/commanduses/jsonfile"
 	"github.com/bezmoradi/zest/internal/adapters/files/osroot"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
 	"github.com/bezmoradi/zest/internal/adapters/journals/jsonl"
 	"github.com/bezmoradi/zest/internal/adapters/loggers/trace"
-	"github.com/bezmoradi/zest/internal/adapters/tools/mergedfindings"
 	"github.com/bezmoradi/zest/internal/adapters/tools/read"
+	"github.com/bezmoradi/zest/internal/adapters/tools/reportfindings"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
 	agentservices "github.com/bezmoradi/zest/internal/core/agent/services"
@@ -55,10 +56,6 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	prompts, err := reviewPrompts()
-	if err != nil {
-		return agentdomain.ExitError, err
-	}
 	cfg, err := loadConfig(opts.config)
 	if err != nil {
 		return agentdomain.ExitUsage, err
@@ -74,7 +71,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if _, err := effortFlag(cfg, opts.effort); err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	cfg, welcomed, code, err := offerSetup(ctx, opts.config, cfg, in, out)
+	cfg, welcomed, code, err := offerSetup(ctx, opts.config, cfg, cfg.Model == "" && opts.model == "" && opts.resume == "" && !opts.cont, in, out)
 	if err != nil {
 		return code, err
 	}
@@ -169,7 +166,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		return agentdomain.ExitUsage, err
 	}
 	secrets := hiddenKeys(ctx, cfg)
-	provider, err := buildProvider(cfg, keys, secrets, logger, tracerOf(tw), true)
+	provider, err := buildProvider(cfg, keys, logger, tracerOf(tw), true)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -210,8 +207,9 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	if opts.isolate && len(cfg.MCPServers) > 0 {
 		notices = append(notices, mcpOffNotice)
 	}
-	if text, ok := endpointNotice(cfg, sanitizer); ok {
-		notices = append(notices, text)
+	notices = append(notices, providerNotices(cfg, sanitizer)...)
+	for _, text := range installedNotices(ctx, cfg) {
+		notices = append(notices, sanitizer.Sanitize(text))
 	}
 	for _, text := range hookNotices(cfg, root, opts.isolate) {
 		notices = append(notices, sanitizer.Sanitize(text))
@@ -222,13 +220,6 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 			notices = append(notices, sanitizer.Sanitize(line))
 		}
 	}
-	offer, ok, err := takeAllowlistOffer(cfg.Paths, cfg.User.Allowlist())
-	if err != nil {
-		return agentdomain.ExitError, err
-	}
-	if ok {
-		notices = append(notices, offer)
-	}
 	attach, err := newAttachments(ctx, cfg)
 	if err != nil {
 		return agentdomain.ExitUsage, err
@@ -238,7 +229,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 	sessions.reload = reload
 
 	ui := tui.New(tui.Config{
-		HideKeys:      func(text string) string { return agentdomain.HideKeysInProse(text, secrets) },
+		HideKeys:      func(text string) string { return agentdomain.HideKeysInProse(text, secrets()) },
 		PlainWrite:    osroot.PlainWrite,
 		In:            in,
 		Out:           out,
@@ -250,6 +241,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Clean:         opts.clean,
 		ConfigFile:    cfg.Paths.UserConfig(),
 		ExportFolder:  cfg.Paths.Exports(),
+		PromptFolder:  cfg.Paths.Prompts(),
 		Welcomed:      welcomed,
 		Notices:       notices,
 		Prompt:        prompt,
@@ -257,15 +249,18 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		OpeningGrace:  openingGrace,
 		JobControl:    underJobControl,
 		Allowlist:     allowlist,
+		OfferDefaults: func() (string, error) { return takeAllowlistOffer(cfg.Paths, allowlist.Current()) },
 		Theme:         theme,
 		Themes:        themes,
 		Reload:        reload.reload,
+		Uses:          jsonfile.New(cfg.Paths.State),
 		SaveModel:     reload.saveModel,
 		Models:        uiModels(cfg),
+		FindModel:     findModel(wiringOf(cfg), provider),
 		ModelName:     modelDisplayName,
 		Settings:      sessions.settings(cfg.Provider),
-		EffortLevels:  providerWirings[cfg.Provider].efforts,
-		Effort:        effortSwitch(provider),
+		EffortLevels:  wiringOf(cfg).efforts,
+		Effort:        provider,
 		Update: func(ctx context.Context, notify, progress func(string) error) (tui.UpdateOutcome, error) {
 			return updateZest(ctx, os.Getenv, notify, progress)
 		},
@@ -291,6 +286,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		MaxProjectFiles: read.MaxProjectFiles,
 
 		MaxRunCostMicroUSD: cfg.MaxRunCostMicroUSD,
+		CostUnseen:         wiringOf(cfg).countless,
+		Plan:               wiringOf(cfg).plan,
 	})
 	kills.onForce(ui.ForceQuit, ui.Done())
 	go func() {
@@ -312,8 +309,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Changes:            newReviewChanges(cfg),
 		Commits:            newCommits(cfg),
 		Reviews:            store,
-		ReviewPrompts:      prompts,
-		MergeTool:          mergedfindings.Tool{},
+		ReviewPrompts:      reviewPrompts,
+		FindingsTool:       reportfindings.Tool{},
 		Notes:              store,
 		Snapshots:          newSnapshots(cfg, logLeftFiles(ctx, logger)),
 		TypedText:          typedText,
@@ -321,9 +318,10 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Checks:             processExtensions(),
 		Sanitizer:          sanitizer,
 	}, agentservices.SessionConfig{
-		ZestVersion: zestVersion,
-		HiddenKeys:  secrets,
-		WaysOn:      agentdomain.TerminalWays,
+		ZestVersion:   zestVersion,
+		HiddenKeys:    secrets,
+		WaysOn:        agentdomain.TerminalWays,
+		ResumeCommand: opts.resumeCommandOf(cfg),
 	})
 	hideTelemetryNotices := tel.showIn(ui.Sink())
 	defer hideTelemetryNotices()
@@ -347,7 +345,7 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		}
 	}
 	last, forkedFrom := ui.LastSession()
-	if err := continueLine(out, store, opts.resumeFlag(cfg), last, forkedFrom); err != nil {
+	if err := continueLine(out, store, opts.resumeFlags(cfg), last, forkedFrom); err != nil {
 		if err := printNotice(stderr, "warning: "+sanitizer.Sanitize(err.Error())); err != nil {
 			return agentdomain.ExitError, errors.Join(stopErr, err)
 		}
@@ -364,7 +362,7 @@ func (s *uiSessions) closer(runner *agentservices.Runner, id string) func() erro
 	}
 }
 
-func continueLine(out io.Writer, store *jsonl.Store, flag string, ids ...string) error {
+func continueLine(out io.Writer, store *jsonl.Store, flags string, ids ...string) error {
 	for _, id := range ids {
 		if id == "" {
 			continue
@@ -376,7 +374,7 @@ func continueLine(out io.Writer, store *jsonl.Store, flag string, ids ...string)
 		if !saved {
 			continue
 		}
-		if _, err := fmt.Fprintf(out, "Continue: %s\n", resumeCommand(flag, id)); err != nil {
+		if _, err := fmt.Fprintf(out, "Continue: %s\n", resumeCommand(flags, id)); err != nil {
 			return fmt.Errorf("printing how to continue the session: %w", err)
 		}
 		return nil
@@ -570,10 +568,10 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 			return agentports.Workspace{}, err
 		}
 	}
-	if err := s.mcp.register(ctx, registry, s.sink); err != nil {
+	if err := s.mcp.register(ctx, commandEnv(cfg), registry, s.sink); err != nil {
 		return agentports.Workspace{}, err
 	}
-	if ws, err = withExplore(ctx, ws, cfg, root, s.sanitizer, &s.savedOutput); err != nil {
+	if ws, err = withExplore(ctx, ws, cfg, root, s.sanitizer); err != nil {
 		return agentports.Workspace{}, err
 	}
 	if ws, err = withReview(ctx, ws, cfg, root, sh, s.sanitizer, &s.savedOutput); err != nil {
@@ -605,16 +603,24 @@ func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error)
 	if err != nil {
 		return tui.Session{}, err
 	}
+	if change == nil {
+		return s.create(ctx, model)
+	}
+	restore := s.adoptProvider(change)
+	sess, err := s.create(ctx, change.cfg.Model)
+	if err != nil {
+		restore()
+		return tui.Session{}, err
+	}
+	sess.Provider = change.view
+	sess.Notices = append(change.notices, sess.Notices...)
+	return sess, nil
+}
+
+func (s *uiSessions) create(ctx context.Context, model string) (tui.Session, error) {
 	cfg := s.config()
 	cfg.Model = model
-	if change != nil {
-		cfg = change.cfg
-	}
-	client := s.currentProvider()
-	if change != nil {
-		client = change.provider
-	}
-	settings, notices := s.settingsFor(cfg, client, s.cwd)
+	settings, notices := s.settingsFor(cfg, s.currentProvider(), s.cwd)
 	sh, _, err := s.shellFor(ctx, s.cwd)
 	if err != nil {
 		return tui.Session{}, err
@@ -630,11 +636,6 @@ func (s *uiSessions) New(ctx context.Context, model string) (tui.Session, error)
 	sess, err := s.session(started, settings, false, false, notices)
 	if err != nil {
 		return tui.Session{}, withJournalClosed(started.Journal, err)
-	}
-	if change != nil {
-		s.adoptProvider(change)
-		sess.Provider = change.view
-		sess.Notices = append(change.notices, sess.Notices...)
 	}
 	return sess, nil
 }
@@ -769,7 +770,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	if err := startTrace(s.trace, started.Header.SessionID, started.Info.Model, started.Header.Provider, started.Header.Root); err != nil {
 		return tui.Session{}, err
 	}
-	policy := services.NewPolicy(policyConfig(s.allowlist, rootHoldsHome(started.Header.Root), s.config()), s.prompter)
+	policy := newPolicy(s.prompter, s.allowlist, s.config(), rootHoldsHome(started.Header.Root))
 	settings.ExploreApprover = exploreApprover(started.Header.Root)
 	settings.Asker = s.asker
 	runner, err := s.core.Runner(s.ctx, started, settings, denyFirst(s.allowlist, isolateApprover(s.isolateOptions, policy)))
@@ -790,6 +791,7 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		notices = append(notices, s.shells[s.root].outsideRepoNotices(s.sanitizer)...)
 	}
 	s.mu.Unlock()
+	s.mcp.closeReplaced(s.ctx)
 	deleted := &deletedWatch{store: s.store, sink: s.sink, logger: s.logger, session: started.Header.SessionID, seen: recordResume}
 	return tui.Session{
 		Info:          started.Info,
@@ -817,12 +819,20 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 		PromptSeqs:    started.State.PromptSeqs,
 		FromZest:      started.State.FromZest,
 		WebCalls:      started.State.Web,
-		Web:           runner,
+		Builds:        started.State.Builds,
+		Web:           webSwitch(runner, settings.Client),
 		Explore:       runner,
 		Usage:         started.State.Usage,
 		Notices:       notices,
 		Close:         s.closer(runner, started.Header.SessionID),
 	}, nil
+}
+
+func webSwitch(runner *agentservices.Runner, client conversationports.Provider) agentports.WebSwitch {
+	if len(client.WebTools()) == 0 {
+		return nil
+	}
+	return runner
 }
 
 func (s *uiSessions) stopBackground() (int, error) {

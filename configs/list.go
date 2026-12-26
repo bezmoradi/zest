@@ -33,7 +33,6 @@ var (
 type ListChange struct {
 	Path    string
 	Entry   string
-	Wrote   bool
 	Warning string
 }
 
@@ -62,7 +61,7 @@ func ParsePattern(text string) (permission.Entry, error) {
 		return permission.Entry{}, &ValueError{Problem: "a rule needs a command, such as npm test, or npm * for every npm command"}
 	}
 	entry := permission.ExactEntry(words...)
-	if words[len(words)-1] == "*" {
+	if words[len(words)-1] == permission.AnyArguments {
 		entry = permission.PrefixEntry(words[:len(words)-1]...)
 	}
 	if err := entry.Validate(); err != nil {
@@ -81,8 +80,8 @@ func AddListEntry(ctx context.Context, src Sources, key, value string) (ListChan
 	}
 	change := ListChange{Entry: label}
 	var asked []permission.Entry
-	path, wrote, err := editList(ctx, src, key, func(data []byte, old User, blank bool) ([]byte, error) {
-		if slices.Contains(listLabels(key, old), label) || (name != "" && slices.Contains(entryNames(key, old), name)) {
+	path, err := editList(ctx, src, key, func(data []byte, old User, blank bool) ([]byte, error) {
+		if holdsEntry(key, old, block, label) || (name != "" && slices.Contains(entryNames(key, old), name)) {
 			return nil, &ValueError{Problem: fmt.Sprintf("%s already holds %s; nothing was written", key, label)}
 		}
 		return addEntry(data, blank, key, block)
@@ -94,7 +93,7 @@ func AddListEntry(ctx context.Context, src Sources, key, value string) (ListChan
 		}
 		return len(after) == len(before)+1 && slices.Equal(after[:len(before)], before)
 	})
-	change.Path, change.Wrote = path, wrote
+	change.Path = path
 	if err == nil && key == allowKey {
 		entry, parseErr := ParsePattern(value)
 		if parseErr != nil {
@@ -111,7 +110,7 @@ func RemoveListEntry(ctx context.Context, src Sources, key, which string) (ListC
 	}
 	var change ListChange
 	at := -1
-	path, wrote, err := editList(ctx, src, key, func(data []byte, old User, _ bool) ([]byte, error) {
+	path, err := editList(ctx, src, key, func(data []byte, old User, _ bool) ([]byte, error) {
 		labels := listLabels(key, old)
 		i, err := findEntry(key, which, old, labels)
 		if err != nil {
@@ -123,12 +122,12 @@ func RemoveListEntry(ctx context.Context, src Sources, key, which string) (ListC
 		want := slices.Delete(renderList(key, old), at, at+1)
 		return slices.Equal(renderList(key, updated), want)
 	})
-	change.Path, change.Wrote = path, wrote
+	change.Path = path
 	return change, err
 }
 
 func checkListKey(src Sources, key, command string) error {
-	if key == telemetryHeadersKey {
+	if key == TelemetryHeadersKey {
 		return &KeyError{Problem: key + " holds secret header values: edit the file by hand, so no value lands in your shell history"}
 	}
 	if key == extensionsKey {
@@ -149,7 +148,7 @@ func newListEntry(key, value string) (block, label, name string, err error) {
 		if err != nil {
 			return "", "", "", err
 		}
-		return entry.String(), entry.String(), "", nil
+		return entry.String(), entry.Typed(), "", nil
 	}
 	order, fields, err := inlineTable(key, value)
 	if err != nil {
@@ -338,10 +337,10 @@ func findEntry(key, which string, old User, labels []string) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if i := slices.Index(labels, entry.String()); i >= 0 {
+		if i := slices.IndexFunc(rules(key, old), entry.Equal); i >= 0 {
 			return i, nil
 		}
-		return 0, &ValueError{Problem: fmt.Sprintf("%s holds no %s; zest config show lists its entries", key, entry)}
+		return 0, &ValueError{Problem: fmt.Sprintf("%s holds no %s; zest config show lists its entries", key, entry.Typed())}
 	}
 	if key == hooksKey {
 		return 0, &ValueError{Problem: "a hook has no name: give its number as zest config show lists it, such as zest config remove hooks 1"}
@@ -350,6 +349,25 @@ func findEntry(key, which string, old User, labels []string) (int, error) {
 		return i, nil
 	}
 	return 0, &ValueError{Problem: fmt.Sprintf("%s has no entry named %s; zest config show lists them", key, Quote(which))}
+}
+
+func holdsEntry(key string, u User, block, label string) bool {
+	if slices.Contains(patternKeys, key) {
+		return slices.Contains(renderList(key, u), block)
+	}
+	return slices.Contains(listLabels(key, u), label)
+}
+
+func rules(key string, u User) []permission.Entry {
+	switch key {
+	case allowKey:
+		return u.Allow
+	case denyKey:
+		return u.Deny
+	case askKey:
+		return u.Ask
+	}
+	return nil
 }
 
 func entryCount(n int) string {
@@ -361,12 +379,13 @@ func entryCount(n int) string {
 
 func listLabels(key string, u User) []string {
 	switch key {
-	case allowKey:
-		return entryStrings(u.Allow)
-	case denyKey:
-		return entryStrings(u.Deny)
-	case askKey:
-		return entryStrings(u.Ask)
+	case allowKey, denyKey, askKey:
+		list := rules(key, u)
+		out := make([]string, len(list))
+		for i, e := range list {
+			out[i] = e.Typed()
+		}
+		return out
 	case hooksKey:
 		out := make([]string, len(u.Hooks))
 		for i, h := range u.Hooks {
@@ -401,14 +420,6 @@ func entryNames(key string, u User) []string {
 	return out
 }
 
-func entryStrings(list []permission.Entry) []string {
-	out := make([]string, len(list))
-	for i, e := range list {
-		out[i] = e.String()
-	}
-	return out
-}
-
 func renderList(key string, u User) []string {
 	var out []string
 	switch key {
@@ -433,7 +444,9 @@ func renderList(key string, u User) []string {
 			out = append(out, fmt.Sprintf("%#v", s))
 		}
 	default:
-		out = listLabels(key, u)
+		for _, e := range rules(key, u) {
+			out = append(out, e.String())
+		}
 	}
 	return out
 }
@@ -447,19 +460,19 @@ func containsAll(list, items []string) bool {
 	return true
 }
 
-func editList(ctx context.Context, src Sources, key string, change func(data []byte, old User, blank bool) ([]byte, error), check func(old, updated User) bool) (_ string, _ bool, err error) {
+func editList(ctx context.Context, src Sources, key string, change func(data []byte, old User, blank bool) ([]byte, error), check func(old, updated User) bool) (_ string, err error) {
 	paths, err := Locate(src)
 	if err != nil {
-		return "", false, err
+		return "", err
 	}
 	path := paths.UserConfig()
 	target, err := resolveTarget(path)
 	if err != nil {
-		return path, false, err
+		return path, err
 	}
 	unlock, err := lockFile(ctx, target)
 	if err != nil {
-		return path, false, err
+		return path, err
 	}
 	defer func() {
 		if uerr := unlock(); uerr != nil {
@@ -468,19 +481,19 @@ func editList(ctx context.Context, src Sources, key string, change func(data []b
 	}()
 	mode, data, err := currentFile(target)
 	if err != nil {
-		return path, false, err
+		return path, err
 	}
 	old := User{}
 	blank := data == nil
 	if data != nil {
 		doc, err := decodeDoc(path, data)
 		if err != nil {
-			return path, false, err
+			return path, err
 		}
 		blank = len(doc) == 0
 		if !blank {
 			if old, err = validateUser(path, doc); err != nil {
-				return path, false, err
+				return path, err
 			}
 		}
 	}
@@ -489,22 +502,22 @@ func editList(ctx context.Context, src Sources, key string, change func(data []b
 		if ee, ok := errors.AsType[*EditError](err); ok {
 			ee.Path = path
 		}
-		return path, false, err
+		return path, err
 	}
 	if err := listHolds(src, paths, path, updated, old, key, check); err != nil {
-		return path, false, &ValueError{Problem: err.Error() + "; nothing was written"}
+		return path, &ValueError{Problem: err.Error() + "; nothing was written"}
 	}
 	if err := writeAtomic(target, updated, mode); err != nil {
-		return path, false, err
+		return path, err
 	}
 	written, err := readUserFile(path)
 	if err != nil {
-		return path, true, fmt.Errorf("reading %s again: %w", path, err)
+		return path, fmt.Errorf("reading %s again: %w", path, err)
 	}
 	if err := listHolds(src, paths, path, written, old, key, check); err != nil {
-		return path, true, fmt.Errorf("%s changed after it was written: %w", path, err)
+		return path, fmt.Errorf("%s changed after it was written: %w", path, err)
 	}
-	return path, true, nil
+	return path, nil
 }
 
 func listHolds(src Sources, paths Paths, path string, data []byte, old User, key string, check func(old, updated User) bool) error {

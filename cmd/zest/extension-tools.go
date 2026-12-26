@@ -23,7 +23,7 @@ type extensionTool struct {
 	ext       agentdomain.ActiveExtension
 	holds     *permission.ExtensionHolds
 	tool      agentdomain.ExtensionTool
-	keys      []string
+	keys      func() []string
 	sanitizer contracts.Sanitizer
 }
 
@@ -109,7 +109,7 @@ func (t *extensionTool) Execute(ctx context.Context, call agentdomain.PreparedCa
 	if t.ext.Unavailable != "" {
 		err = &agentdomain.RunError{Reason: agentdomain.ReasonNotStarted, Detail: "it didn't start: " + t.ext.Unavailable}
 	} else {
-		text, isError, err = t.session.CallTool(ctx, hooks.Scope, doorKeeperOf(hooks.Doors), t.ext, t.tool.Name, agentdomain.HideKeys(x.Input, t.keys))
+		text, isError, err = t.session.CallTool(ctx, hooks.Scope, doorKeeperOf(hooks.Doors), t.ext, t.tool.Name, agentdomain.HideKeys(x.Input, t.keys()))
 	}
 	run.Duration = time.Since(started)
 	if err != nil {
@@ -117,7 +117,7 @@ func (t *extensionTool) Execute(ctx context.Context, call agentdomain.PreparedCa
 		if !ok {
 			return agentdomain.Outcome{}, err
 		}
-		run.Status, run.Reason, run.Detail = agentdomain.RunFailed, failure.Reason, agentdomain.ExtensionShown(agentdomain.HideAsShown(failure.Detail, func(text string) string { return agentdomain.HideKeys(text, t.keys) }, t.sanitizer.Sanitize))
+		run.Status, run.Reason, run.Detail = agentdomain.RunFailed, failure.Reason, agentdomain.ExtensionShown(agentdomain.HideAsShown(failure.Detail, func(text string) string { return agentdomain.HideKeys(text, t.keys()) }, t.sanitizer.Sanitize))
 		why := t.sanitizer.Sanitize(run.Detail)
 		return agentdomain.Outcome{
 			Status:       agentdomain.StatusFailed,

@@ -34,6 +34,7 @@ const (
 	HoldWriteSettings   = autopilotAsks + "it writes to a settings file in your home folder"
 	HoldWriteUnnamed    = HoldMayWriteHome + ", whose name Zest can't read"
 	HoldMayWriteHome    = autopilotAsks + "it may write to a settings file in your home folder"
+	HoldWriteTooLong    = autopilotAsks + "it writes to a path that only a variable names, in a command too long for Zest to follow"
 	HoldMayWriteGit     = autopilotAsks + "it may write a git hook or a repository's git config"
 	HoldMayWriteOwn     = autopilotAsks + "it may write to Zest's own config or state folder"
 	HoldEditSettings    = autopilotAsks + "an edit of a settings file in your home folder"
@@ -66,11 +67,10 @@ const (
 
 var HoldNesting = autopilotAsks + "it has " + DenyNestingDetail
 
-var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("su"), PrefixEntry("git", "push"), PrefixEntry(zestProgram, "extension")}
+var builtinAsk = []Entry{PrefixEntry("sudo"), PrefixEntry("doas"), PrefixEntry("su"), PrefixEntry("pkexec"), PrefixEntry("run0"), PrefixEntry("sudoedit"), PrefixEntry("git", "push"), PrefixEntry("git", "send-pack"), PrefixEntry("git", "subtree", "push"), PrefixEntry("git", "lfs", "push"), PrefixEntry(zestProgram, "extension")}
 
 var (
 	tempFolders         = []string{"/tmp", "/private/tmp"}
-	fileWriters         = []string{"tee", "cp", "mv", "install", "ln", "rsync", "truncate", "sed", "perl", "ruby", "curl", "wget", "tar", "bsdtar", "unzip", "sort", "touch"}
 	downloaders         = []string{"curl", "wget"}
 	publishers          = map[string][]string{"npm": {"publish"}, "pnpm": {"publish"}, "yarn": {"publish"}, "cargo": {"publish"}, "docker": {"push"}}
 	quietDevices        = []string{"/dev/null", "/dev/stdout", "/dev/stderr"}
@@ -80,7 +80,7 @@ var (
 	gitCreates          = []string{"-b", "-B", "--orphan"}
 	gitReadsWords       = []string{"push", "reset", "clean", "restore", "stash", "branch"}
 	gitConfigValueFlags = []string{"--blob", "--type", "--default", "--comment", "--value", "--url", "-t"}
-	gitConfigReads      = []string{"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "-l", "--list", "--blob"}
+	gitConfigReads      = []string{"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "-l", "--list"}
 	gitConfigWrites     = []string{"--add", "--replace-all", "--unset", "--unset-all", "--rename-section", "--remove-section", "-e", "--edit"}
 	gitConfigVerbs      = map[string]bool{"get": false, "list": false, "set": true, "unset": true, "edit": true, "rename-section": true, "remove-section": true}
 	gitSetupConfig      = []string{"-c", "--config", "--template"}
@@ -95,7 +95,6 @@ type Spot struct {
 	RealRoot string
 	Places   Places
 	Effort   *Effort
-	RealPath func(path string) (string, bool)
 	IsFolder func(path string) bool
 	Exists   func(path string) bool
 	ReadText func(path string) (text string, ok bool)
@@ -105,6 +104,9 @@ type Spot struct {
 	WalkFolder FolderWalk
 
 	countsRebuilt bool
+
+	onDisk func(path string) (string, bool)
+	made   *madePlaces
 
 	unnamed map[placedWord]bool
 	scripts map[string]Survey
@@ -117,7 +119,7 @@ type placedWord struct {
 }
 
 func NewSpot(root string, places Places, seen Classification, stopped <-chan struct{}) Spot {
-	return Spot{Root: root, RealRoot: seen.RealRoot, Places: places, RealPath: seen.RealPath, IsFolder: seen.IsFolder, Exists: seen.Exists, ReadText: seen.ReadText, Ignored: seen.Ignored, Expand: seen.Expand, WalkFolder: seen.WalkFolder, Effort: NewEffort(stopped), unnamed: map[placedWord]bool{}, lists: map[string]string{}}
+	return Spot{Root: root, RealRoot: seen.RealRoot, Places: places, onDisk: seen.RealPath, made: &madePlaces{folders: map[string]bool{}, gone: map[string]bool{}}, IsFolder: seen.IsFolder, Exists: seen.Exists, ReadText: seen.ReadText, Ignored: seen.Ignored, Expand: seen.Expand, WalkFolder: seen.WalkFolder, Effort: NewEffort(stopped), unnamed: map[placedWord]bool{}, lists: map[string]string{}}
 }
 
 func HoldOn(hold, subject string) string {
@@ -163,21 +165,30 @@ func shellWord(w string) string {
 }
 
 func HoldBuiltin(calls [][]string) string {
+	if hold := alwaysAskHold(calls); hold != "" {
+		return hold
+	}
+	return SelfGrantHold(calls)
+}
+
+func alwaysAskHold(calls [][]string) string {
 	if e, ok := matchCalls(builtinAsk, calls); ok {
 		return autopilotAsks + strings.Join(e.Words, " ") + alwaysAsks
 	}
-	return SelfGrantHold(calls)
+	return ""
 }
 
 func AlwaysAsksWhy(calls [][]string, ask Asklist) string {
 	if e, ok := matchCalls(builtinAsk, calls); ok {
 		return strings.Join(e.Words, " ") + alwaysAsks
 	}
-	if slices.ContainsFunc(calls, selfGrant) {
-		return selfGrantWhy
+	for _, words := range calls {
+		if why := selfGrantWhy(words); why != "" {
+			return why
+		}
 	}
 	if e, ok := matchCalls(ask.Entries, calls); ok {
-		return e.String() + askListFromSettings
+		return e.Typed() + askListFromSettings
 	}
 	return ""
 }
@@ -190,19 +201,22 @@ func (e Entry) alwaysAskCovered(ask Asklist) string {
 	if e.Prefix && LeavesCommandOpen(e.Words) {
 		return "any command"
 	}
-	folded := Entry{Words: withFoldedProgram(e.Words), Prefix: e.Prefix}
-	at := slices.IndexFunc(slices.Concat(builtinAsk, selfGrantEntries, ask.Entries), func(a Entry) bool {
-		return folded.Matches(withFoldedProgram(a.Words))
-	})
-	if at < 0 {
-		return ""
+	asking := slices.Concat(builtinAsk, selfGrantEntries, ask.Entries)
+	for _, words := range Reach(nil, Call{Words: e.Words}).Words() {
+		folded := Entry{Words: withFoldedProgram(words), Prefix: e.Prefix}
+		if e.Prefix {
+			folded.Words = beforeVerb(folded.Words)
+		}
+		if at := slices.IndexFunc(asking, func(a Entry) bool { return folded.Matches(withFoldedProgram(a.Words)) }); at >= 0 {
+			return shown(asking[at].Words)
+		}
 	}
-	return shown(slices.Concat(builtinAsk, selfGrantEntries, ask.Entries)[at].Words)
+	return ""
 }
 
 func (a Asklist) Hold(calls [][]string) string {
 	if e, ok := matchCalls(a.Entries, calls); ok {
-		return autopilotAsks + e.String() + askListFromSettings
+		return autopilotAsks + e.Typed() + askListFromSettings
 	}
 	return ""
 }
@@ -214,7 +228,10 @@ func (s Spot) CallHold(step Step) string {
 			return HoldOn(HoldUnreadCommand, call.Words[0])
 		}
 		name := ProgramKey(call.Words[0])
-		hold := s.commandHold(name, call)
+		hold := s.reachedZestHold(call)
+		if hold == "" {
+			hold = s.commandHold(name, call)
+		}
 		if hold == "" {
 			hold = s.listedHold(name, call)
 		}
@@ -245,6 +262,7 @@ func (s Spot) commandHold(name string, call Call) string {
 	words, args := call.Words, call.Words[1:]
 	fed := call.Args.Kind != InputNone
 	files, rewrites := rewritten(name, args)
+	packer, packs := compressors[name]
 	switch {
 	case call.Read && slices.ContainsFunc(call.ownText(), Unread):
 		return call.script(call.ownText()...).Hold()
@@ -274,15 +292,19 @@ func (s Spot) commandHold(name string, call Call) string {
 		return cloudHold(name, call)
 	case publishers[name] != nil:
 		return publishHold(name, call)
-	case strings.HasPrefix(name, "mkfs"):
+	case formatsDisk(name):
 		return HoldOn(HoldDisk, call.shown(words))
 	case name == "dd":
 		if hold := s.writesHold(slices.Values(ddTargets(args)), call); hold != "" {
 			return hold
 		}
 		return ddHold(call)
-	case slices.Contains(fileWriters, name):
+	case writesFiles(name):
 		deleted, deletes := s.deletedBy(name, args, call)
+		worded := func(hold string) string { return hold }
+		if name == "mv" {
+			worded = asMove
+		}
 		if fed && deletes {
 			hold, judged := "", false
 			if name == "mv" {
@@ -290,25 +312,31 @@ func (s Spot) commandHold(name string, call Call) string {
 			}
 			switch {
 			case !judged:
-				return HoldOn(HoldDeleteInput, call.shown(words))
+				return worded(HoldOn(HoldDeleteInput, call.shown(words)))
 			case hold != "":
 				return hold
 			}
 			deleted = nil
 		}
 		if hold := s.deletes(deleted, call, nil); hold != "" {
-			return hold
+			return worded(hold)
 		}
 		if name == "rsync" {
 			if hold := s.syncedHold(args, call); hold != "" {
 				return hold
 			}
 		}
+		s = s.replacingLinks(name, args, call)
 		hold := s.writesHold(writeTargets(name, args), call)
 		if matched, ok := s.withMatches(name, args, call); hold != "" && ok {
-			return s.writesHold(writeTargets(name, matched), call)
+			hold = s.writesHold(writeTargets(name, matched), call)
 		}
-		return hold
+		if hold != "" {
+			return hold
+		}
+		return s.contentsHold(name, args, call)
+	case packs:
+		return s.compressorHold(packer, args, call)
 	case rewrites:
 		return s.writesHold(slices.Values(files), call)
 	case slices.Contains(shells, name):
@@ -352,7 +380,7 @@ func operands(args []string) []string {
 }
 
 func deletesOnly(name string, args []string) bool {
-	return name == "rm" || name == "rmdir" || name == "unlink" || name == "shred" && shredRemoves(args)
+	return slices.Contains(deleters, name) && (name != "shred" || shredRemoves(args))
 }
 
 func (s Spot) deletes(paths []string, call Call, sparesGit func(start string) bool) string {
@@ -452,7 +480,7 @@ func entersFolder(written string) bool {
 }
 
 func (s Spot) deleted(abs, written string) string {
-	if s.RealPath == nil {
+	if s.onDisk == nil {
 		return abs
 	}
 	if entersFolder(written) {
@@ -586,12 +614,16 @@ func (s Spot) gitHold(args []string, call Call) string {
 		}
 	case "push":
 		return HoldOn(HoldGitPush, subject)
+	case "lfs", "subtree":
+		if verb := wordAt(given.operands, 0); Unread(verb) {
+			return unread(verb)
+		}
 	case "reset":
 		if given.has("--hard") {
 			return HoldOn(HoldGitReset, subject)
 		}
 	case "clean":
-		if !given.has("-n", "--dry-run") {
+		if !given.keeps("-n", "--dry-run") {
 			return HoldOn(HoldGitClean, subject)
 		}
 	case "checkout":
@@ -599,7 +631,7 @@ func (s Spot) gitHold(args []string, call Call) string {
 		if addsWords {
 			named -= len(args) - len(written) - 1
 		}
-		if given.paths || given.has(gitDiscards...) || !given.has(gitCreates...) && (named > 1 || slices.ContainsFunc(given.operands, neverBranch)) {
+		if given.paths || given.has(gitDiscards...) || !given.keeps(gitCreates...) && (named > 1 || slices.ContainsFunc(given.operands, neverBranch)) {
 			return HoldOn(HoldGitDiscard, subject)
 		}
 	case "switch":
@@ -655,7 +687,7 @@ func literalEnds(text string) []string {
 
 func (s Spot) gitConfigHold(args []string, subject string, call Call, unread func(word string) string) string {
 	var file, unclear string
-	var global, reads, writes bool
+	var global, blob, reads, writes bool
 	doubt := func(word string) {
 		if unclear == "" {
 			unclear = word
@@ -667,6 +699,10 @@ func (s Spot) gitConfigHold(args []string, subject string, call Call, unread fun
 		switch {
 		case shortened(a, "--global"):
 			global = true
+		case shortened(a, gitNegation+"file"):
+			file = ""
+		case shortened(a, gitNegation+"blob"):
+			blob = false
 		case a == "-f" || shortened(a, "--file"):
 			_, value, attached := cutValue(a, opening(a))
 			if !attached {
@@ -677,11 +713,11 @@ func (s Spot) gitConfigHold(args []string, subject string, call Call, unread fun
 				doubt(value)
 			}
 			file = value
+		case a == "--blob":
+			blob = true
+			i++
 		case slices.Contains(gitConfigReads, a):
 			reads = true
-			if a == "--blob" {
-				i++
-			}
 		case slices.ContainsFunc(gitConfigWrites, func(long string) bool { return a == long || shortened(a, long) }):
 			writes = true
 		case slices.Contains(gitConfigValueFlags, a):
@@ -694,6 +730,7 @@ func (s Spot) gitConfigHold(args []string, subject string, call Call, unread fun
 			ops = append(ops, a)
 		}
 	}
+	reads = reads || blob
 	settled := reads || wordAt(args, 0) == wordAt(ops, 0)
 	if len(ops) > 0 {
 		if verbWrites, ok := gitConfigVerbs[ops[0]]; ok {
@@ -824,7 +861,7 @@ func (s Spot) WriteHold(w Write) string {
 		}
 		w.Path, settings = path, HoldMayWriteHome
 	}
-	if !s.Effort.Spend(w.steps()) {
+	if !s.Effort.Spend(w.steps(w.Path)) {
 		return HoldExhausted
 	}
 	candidates := s.writtenAt(w, w.Path)
@@ -857,21 +894,22 @@ func (s Spot) WriteHold(w Write) string {
 	return ""
 }
 
-func (w Write) steps() int {
-	return (pathSteps + len(w.Path)/pathBytesPerStep) * (1 + len(w.Folders))
-}
-
 func (s Spot) writtenAt(w Write, path string) []string {
 	return s.withReal(w.paths(s.Root, path))
 }
 
 func (s Spot) withReal(paths []string) []string {
-	if s.RealPath == nil {
+	if s.onDisk == nil {
 		return paths
 	}
 	for _, path := range paths {
 		if real, ok := s.RealPath(path); ok && real != path {
 			paths = append(paths, real)
+		}
+	}
+	for _, path := range paths {
+		if target, linked := s.hardLinked(path); linked {
+			paths = append(paths, target)
 		}
 	}
 	return paths
@@ -893,7 +931,7 @@ func (s Spot) unreadWriteHold(w Write) string {
 	if start == "" && (!w.AfterCd || runsProcess(w.Path)) {
 		return ""
 	}
-	if !s.Effort.Spend(w.steps()) {
+	if !s.Effort.Spend(w.steps(w.Path)) {
 		return HoldExhausted
 	}
 	folder, name := filepath.Split(start)
@@ -920,7 +958,7 @@ func (s Spot) unreadWriteHold(w Write) string {
 
 func (s Spot) spellings(path string) []string {
 	out := []string{path}
-	if path == "" || s.RealPath == nil {
+	if path == "" || s.onDisk == nil {
 		return out
 	}
 	if real, ok := s.RealPath(path); ok && real != path {
@@ -1005,26 +1043,4 @@ func within(path, folder string) bool {
 
 func BuiltinAsk() []Entry {
 	return slices.Clone(builtinAsk)
-}
-
-func AutopilotAlwaysAsks() []string {
-	out := autopilotHolds()
-	for i, text := range out {
-		out[i] = strings.TrimPrefix(strings.TrimPrefix(text, autopilotAsks), asks)
-	}
-	return out
-}
-
-func autopilotHolds() []string {
-	fixed := []string{
-		HoldDeleteOutside, HoldDeleteGit, HoldDeleteAfterCd, HoldDeleteUp, HoldDeleteUnread, HoldDeleteInput, HoldDeleteLinks, HoldDeleteIgnored, HoldMoveIgnored, HoldDeleteRepository, HoldDeleteUnchecked, HoldIgnoreUnread,
-		HoldSelfGrant, HoldGitReset, HoldGitClean, HoldGitDiscard, HoldGitStash, HoldGitBranch, HoldGitProgram, HoldGitUnread,
-		HoldWriteSettings, HoldWriteUnnamed, HoldMayWriteHome, HoldEditSettings, HoldWriteGit, HoldMayWriteGit, HoldChangeGit, HoldChangeGitUnchecked, HoldEditGit, HoldEditSecret, HoldWriteOwn, HoldMayWriteOwn, HoldEditOwn, HoldEditReadOnly, HoldDownloadShell, HoldDownloadProgram, HoldPublish, HoldTerraform, HoldCluster, HoldGitHub, HoldCloudDelete, HoldAddOn, HoldDisk,
-		HoldUnreadCommand, HoldStdinScript, HoldStdinProgram, HoldReadSecret, HoldSearchSecret, HoldUnreadable, HoldNesting, HoldExhausted, HoldFolders, AsksReviewer, AsksRepeat,
-	}
-	out := make([]string, 0, len(builtinAsk)+len(fixed))
-	for _, e := range builtinAsk {
-		out = append(out, autopilotAsks+strings.Join(e.Words, " ")+alwaysAsks)
-	}
-	return append(out, fixed...)
 }

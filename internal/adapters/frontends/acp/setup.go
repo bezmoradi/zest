@@ -258,10 +258,10 @@ func (s *sess) syncInfo(entries []session.Entry) {
 		}
 	}
 	s.mu.Lock()
-	total := s.costMicro
+	spent := s.spent
 	s.mu.Unlock()
-	if total > 0 {
-		s.sendNow(usageUpdate{SessionUpdate: "usage_update", Cost: cost{Amount: float64(total) / microUSD, Currency: "USD"}})
+	if spent.CostMicroUSD > 0 || spent.CostUnknown {
+		s.sendNow(costUpdate(spent))
 	}
 }
 

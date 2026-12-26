@@ -11,7 +11,6 @@ import (
 )
 
 const (
-	maxErrorBody  = 64 << 10
 	promptTooLong = "prompt is too long"
 	thinkingBound = "the block is bound to a different conversation"
 )
@@ -74,18 +73,8 @@ func statusKind(status int, errType string) domain.ErrorKind {
 	return domain.ErrorMalformedStream
 }
 
-type apiKey interface {
-	Reveal() string
-	Redact(text string) string
-	String() string
-}
-
-func (a *Adapter) keysBeside(key apiKey) wire.KeyHider {
-	return wire.NewKeyHider(func(text string) string { return a.hideKeys(key.Redact(text)) }, key.String())
-}
-
 func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hidden wire.KeyHider) attemptResult {
-	raw, readErr := wire.ReadBody(res.Body, maxErrorBody)
+	raw, readErr := wire.ReadBody(res.Body, wire.MaxErrorBytes)
 	var body apiErrorBody
 	var bodyNote string
 	switch {
@@ -113,13 +102,7 @@ func (a *Adapter) statusFailure(res *http.Response, model, requestID string, hid
 	if status < 400 {
 		pe.Message = wire.UnexpectedStatus(res, hidden, a.sanitizer.Sanitize)
 	}
-	retry := status == http.StatusRequestTimeout || status == http.StatusConflict || status == http.StatusTooManyRequests || status >= 500
-	switch res.Header.Get("x-should-retry") {
-	case "true":
-		retry = true
-	case "false":
-		retry = false
-	}
+	retry := wire.ShouldRetry(res.Header, status == http.StatusRequestTimeout || status == http.StatusConflict || status == http.StatusTooManyRequests || status >= 500)
 	if status == http.StatusBadRequest && strings.HasPrefix(strings.ToLower(body.Error.Message), promptTooLong) {
 		pe.Kind = domain.ErrorContextOverflow
 	}

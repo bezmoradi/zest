@@ -18,11 +18,11 @@ type Setting struct {
 func (c Config) Settings() []Setting {
 	provider := "provider." + c.Provider + "."
 	settings := []Setting{
-		{Key: "model.id", Value: Quote(c.Model)},
+		modelSetting(c),
 		{Key: "model.max_output_tokens", Value: strconv.Itoa(c.MaxOutputTokens)},
 		exploreModelSetting(c),
-		{Key: "provider.name", Value: Quote(c.Provider)},
-		{Key: provider + "api_key_env", Value: Quote(c.APIKeyEnv)},
+		{Key: ProviderNameKey, Value: Quote(c.Provider)},
+		keyEnvSetting(provider, c),
 		keySourceSetting(provider, c),
 		baseURLSetting(provider, c),
 		effortSetting(provider, c),
@@ -67,6 +67,7 @@ func (c Config) Settings() []Setting {
 		{Key: "ui.paste_chip_chars", Value: strconv.Itoa(c.PasteChipChars)},
 		limitSetting("ui.prompt_history", c.PromptHistory, "off: Up and Down recall no earlier prompts"),
 		limitSetting("ui.resumed_messages", c.ResumedMessages, "off: a resumed session shows none of its messages"),
+		commandsKeySetting(c),
 	}
 	settings = append(settings, telemetrySettings(c)...)
 	for _, server := range c.MCPServers {
@@ -77,6 +78,13 @@ func (c Config) Settings() []Setting {
 	return settings
 }
 
+func modelSetting(c Config) Setting {
+	if c.Model == "" {
+		return Setting{Key: "model.id", Note: "unset: " + c.Provider + " has no default model"}
+	}
+	return Setting{Key: "model.id", Value: Quote(c.Model)}
+}
+
 func exploreModelSetting(c Config) Setting {
 	if c.ExploreModel == "" {
 		return Setting{Key: "explore.model", Note: "unset: the session's model"}
@@ -84,7 +92,26 @@ func exploreModelSetting(c Config) Setting {
 	return Setting{Key: "explore.model", Value: Quote(c.ExploreModel)}
 }
 
+func commandsKeySetting(c Config) Setting {
+	if c.CommandsKey == "" {
+		return Setting{Key: commandsKey, Note: "unset: no shortcut opens the list of commands"}
+	}
+	return Setting{Key: commandsKey, Value: Quote(c.CommandsKey)}
+}
+
+func keyEnvSetting(provider string, c Config) Setting {
+	if c.APIKeyEnv == "" {
+		return Setting{Key: provider + "api_key_env", Note: noKeyNote(c)}
+	}
+	return Setting{Key: provider + "api_key_env", Value: Quote(c.APIKeyEnv)}
+}
+
+func noKeyNote(c Config) string { return "unset: " + c.Provider + " needs no API key" }
+
 func keySourceSetting(provider string, c Config) Setting {
+	if c.APIKeyEnv == "" {
+		return Setting{Key: provider + "key_source", Note: noKeyNote(c)}
+	}
 	if c.KeySource == "" {
 		return Setting{Key: provider + "key_source", Note: "unset: the key file if it exists, else $" + c.APIKeyEnv}
 	}
@@ -119,7 +146,7 @@ func seconds(d time.Duration) string {
 }
 
 func costSetting(c Config) Setting {
-	s := Setting{Key: runCostKey, Value: FormatUSD(c.MaxRunCostMicroUSD)}
+	s := Setting{Key: RunCostKey, Value: FormatUSD(c.MaxRunCostMicroUSD)}
 	if c.MaxRunCostMicroUSD == 0 {
 		s.Note = "off: no spending limit per run"
 	}

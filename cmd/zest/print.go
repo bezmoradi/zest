@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
-	"github.com/bezmoradi/zest/internal/adapters/prompters/terminal"
 	"github.com/bezmoradi/zest/internal/adapters/tools/mcp"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	agentports "github.com/bezmoradi/zest/internal/core/agent/ports"
@@ -147,12 +146,12 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	defer tel.finish(ctx)
 	defer func() { failWith(&code, &err, finishTrace(tw, stderr, sanitizer)) }()
 	secrets := hiddenKeys(ctx, cfg)
-	provider, err := newProvider(cfg, keys, secrets, logger, tracerOf(tw), sanitizer, stderr)
+	provider, err := newProvider(cfg, keys, logger, tracerOf(tw), sanitizer, stderr)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
 	if name := slashWord(prompt.text); tui.BuiltIn(name) {
-		return agentdomain.ExitUsage, fmt.Errorf("/%s is a command of Zest's own and works only in a session, not under --print; nothing was sent", name)
+		return agentdomain.ExitUsage, onlyInSession(name)
 	}
 	if err := agentdomain.CheckPromptSize(agentdomain.Prompt{Text: prompt.text, Images: preparedImages(attached)}, 0, provider.ContextWindow(cfg.Model), cfg.Model); err != nil {
 		return agentdomain.ExitUsage, err
@@ -179,7 +178,8 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitError, err
 	}
 	userCfg := newUserConfig(cfg)
-	policy := newApprover(sanitizer, userCfg, cfg, home)
+	prompter := newLinePrompter(sanitizer, stderr)
+	policy := newApprover(prompter, userCfg, cfg, home)
 	approver := denyFirst(userCfg, isolateApprover(opts.isolateOptions, policy))
 	if homeNotice != "" {
 		if err := printNotice(stderr, homeNotice); err != nil {
@@ -215,7 +215,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 			return agentdomain.ExitError, err
 		}
 	}
-	if workspace, err = withExplore(ctx, workspace, cfg, root, sanitizer, saved); err != nil {
+	if workspace, err = withExplore(ctx, workspace, cfg, root, sanitizer); err != nil {
 		return agentdomain.ExitError, err
 	}
 	if workspace, err = withShells(workspace, cfg, shell, sanitizer); err != nil {
@@ -244,6 +244,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		ResendInterruptedOnce: true,
 		HiddenKeys:            secrets,
 		WaysOn:                agentdomain.PrintWays,
+		ResumeCommand:         opts.resumeCommandOf(cfg),
 	})
 	settings := sessionSettings(cfg, provider, opts.auto, opts.readOnly, opts.isolateOptions)
 	settings.ChecksMustFinish = true
@@ -332,7 +333,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	defer func() { failWith(&code, &err, forgetUnsavedTrace(tw, store, cfg.Paths, started.Header.SessionID)) }()
 	settings.ExploreApprover = exploreApprover(started.Header.Root)
-	settings.Asker = lineQuestioner{prompter: terminal.New(terminal.Config{Sanitizer: sanitizer})}
+	settings.Asker = lineQuestioner{prompter: prompter}
 	runner, err := sessions.Runner(ctx, started, settings, approver)
 	if err != nil {
 		return agentdomain.ExitError, err
@@ -360,6 +361,9 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	}
 	if name := slashWord(prompt.text); name != "" {
 		if _, _, known := started.Skills.Command(prompt.text); !known {
+			if tui.SettingName(name) {
+				return agentdomain.ExitUsage, onlyInSession(name)
+			}
 			if err := printNotice(stderr, fmt.Sprintf("no skill is named %s, so the prompt goes to the model as typed", name)); err != nil {
 				return agentdomain.ExitError, err
 			}
@@ -437,6 +441,10 @@ func slashWord(prompt string) string {
 		return ""
 	}
 	return m[1]
+}
+
+func onlyInSession(name string) error {
+	return fmt.Errorf("/%s is a command of Zest's own and works only in a session, not under --print; nothing was sent", name)
 }
 
 func sentPrompt(ctx context.Context, started agentservices.Session, line string) (agentdomain.Prompt, error) {

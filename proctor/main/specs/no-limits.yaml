@@ -1,0 +1,517 @@
+scenarios:
+  - id: nl-01-defaults-off
+    name: with no config file, zest config show lists agent.max_turns, agent.max_tool_calls and agent.max_run_cost_usd as 0, each noted as off
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: no-file
+        do: files.read
+        with: { root: state, path: "nl01-${run.id}/config.toml" }
+        expect: { equal: { $.exists: false } }
+      - id: show
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/nl01-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "agent.max_turns = 0 (off: no limit on model replies per run)\n"
+              - "agent.max_tool_calls = 0 (off: no limit on tool calls per run)\n"
+              - "agent.max_run_cost_usd = 0 (off: no spending limit per run)\n"
+
+  - id: nl-02-past-the-old-defaults
+    name: with no limit set, one reply that costs far more than $20 and asks for 102 tool calls runs every call in order and the run finishes with exit 0, and the session's config_snapshot records all three limits as off
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/nl02-${run.id}/config.toml", "schema_version = 1\n\n[context]\ncompaction = \"off\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "nl02-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: file }
+          contains: { $.text: "compaction = \"off\"" }
+          excludes: { $.text: ["[agent]", "max_"] }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                usage: { input_tokens: 6000000, output_tokens: 10 }
+                content:
+                  - { tool_use: { name: bash, input: { command: "echo 1 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 2 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 3 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 4 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 5 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 6 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 7 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 8 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 9 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 10 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 11 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 12 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 13 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 14 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 15 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 16 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 17 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 18 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 19 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 20 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 21 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 22 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 23 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 24 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 25 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 26 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 27 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 28 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 29 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 30 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 31 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 32 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 33 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 34 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 35 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 36 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 37 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 38 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 39 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 40 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 41 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 42 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 43 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 44 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 45 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 46 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 47 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 48 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 49 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 50 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 51 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 52 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 53 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 54 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 55 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 56 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 57 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 58 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 59 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 60 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 61 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 62 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 63 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 64 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 65 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 66 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 67 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 68 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 69 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 70 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 71 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 72 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 73 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 74 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 75 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 76 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 77 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 78 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 79 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 80 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 81 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 82 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 83 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 84 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 85 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 86 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 87 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 88 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 89 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 90 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 91 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 92 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 93 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 94 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 95 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 96 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 97 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 98 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 99 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 100 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 101 >> nl02-${run.id}" } } }
+                  - { tool_use: { name: bash, input: { command: "echo 102 >> nl02-${run.id}" } } }
+            - { anthropic: { text: "All calls ran nl02 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: [--autopilot, "Run past the old limits nl02 for ${run.id}"], env: { ZEST_HOME: "${state}/nl02-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[-2].text": "All calls ran nl02 for ${run.id}."
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[-1].exit_code": 0
+          at_least: { "$.stdout_json.records[2].run_cost_usd": 20 }
+          count:
+            $.stdout_json.records: { where: { type: action_result, status: completed }, is: 102 }
+          excludes: { $.stderr_text: "limit" }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: ran-in-order
+        do: files.read
+        with: { root: project, path: "nl02-${run.id}", format: lines }
+        expect:
+          equal:
+            $.lines: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57", "58", "59", "60", "61", "62", "63", "64", "65", "66", "67", "68", "69", "70", "71", "72", "73", "74", "75", "76", "77", "78", "79", "80", "81", "82", "83", "84", "85", "86", "87", "88", "89", "90", "91", "92", "93", "94", "95", "96", "97", "98", "99", "100", "101", "102"]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent: ["$.entries[1].body.tool_choice"]
+      - id: snapshot
+        do: files.read
+        with: { root: state, path: "nl02-${run.id}/sessions/${sid}.jsonl", format: lines }
+        expect:
+          matches: { "$.lines[1]": '\{"seq":1,.*"type":"config_snapshot","config":\[.*\{"name":"max_turns","value":"off"\},\{"name":"max_tool_calls","value":"off"\},\{"name":"max_run_cost_usd","value":"off"\},.*\]\}' }
+
+  - id: nl-03-zero-accepted
+    name: agent.max_turns = 0 and agent.max_tool_calls = 0 are valid in the config file and through zest config set, and a value above the range is refused with a message that names 0 as no limit
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/cfg/nl03-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = 0\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "cfg/nl03-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_turns = 0" } }
+      - id: check
+        do: zest.run
+        with: { command: config-home, args: [check], env: { ZEST_HOME: "${state}/cfg/nl03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "nl03-${run.id}/config.toml is valid" }
+      - id: set-calls
+        do: zest.run
+        with: { command: config-set, args: [agent.max_tool_calls, "0"], env: { ZEST_HOME: "${state}/cfg/nl03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "", $.stdout_text: "Set agent.max_tool_calls = 0 in ${state}/cfg/nl03-${run.id}/config.toml.\n" }
+      - id: set-written
+        do: files.read
+        with: { root: state, path: "cfg/nl03-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[agent]\nmax_turns = 0\nmax_tool_calls = 0\n" }
+      - id: too-many
+        do: zest.run
+        with: { command: config-set, args: [agent.max_turns, "10001"], env: { ZEST_HOME: "${state}/cfg/nl03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "" }
+          contains: { $.stderr_text: ["agent.max_turns must be a whole number of model replies from 0 (no limit) to 10000, got 10001", "nothing was written"] }
+      - id: unchanged
+        do: files.read
+        with: { root: state, path: "cfg/nl03-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[agent]\nmax_turns = 0\nmax_tool_calls = 0\n" }
+      - id: show
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/cfg/nl03-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains:
+            $.stdout_text:
+              - "agent.max_turns = 0 (off: no limit on model replies per run)\n"
+              - "agent.max_tool_calls = 0 (off: no limit on tool calls per run)\n"
+
+  - id: nl-04-explore-has-no-limits-of-its-own
+    name: with no limits set, an explore helper runs all 61 tool calls of one reply, more than its old limit of 60, and its answer reaches the main conversation with no limit note
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "nl04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "nl04-${run.id}/proj/src/main.txt" }
+        expect: { equal: { $.exists: true, $.text: "alpha\nbeta\ngamma\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Search a lot for ${run.id}" } } } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: search, input: { pattern: "nl04-1-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-2-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-3-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-4-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-5-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-6-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-7-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-8-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-9-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-10-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-11-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-12-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-13-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-14-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-15-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-16-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-17-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-18-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-19-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-20-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-21-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-22-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-23-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-24-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-25-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-26-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-27-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-28-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-29-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-30-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-31-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-32-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-33-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-34-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-35-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-36-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-37-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-38-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-39-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-40-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-41-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-42-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-43-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-44-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-45-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-46-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-47-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-48-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-49-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-50-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-51-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-52-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-53-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-54-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-55-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-56-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-57-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-58-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-59-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-60-", path: src } } }
+                  - { tool_use: { name: search, input: { pattern: "nl04-61-", path: src } } }
+            - { anthropic: { text: "Helper answer nl04 for ${run.id}." } }
+            - { anthropic: { text: "Main answer nl04 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["nl04-${run.id}", "Search a lot nl04 for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_result'].status": completed
+            "$.stdout_json.records[?@.type=='action_result'].output": "Helper answer nl04 for ${run.id}.\n\n[explore-1 stays open: send it a follow-up with helper \"explore-1\" and a question, and close it with close \"explore-1\" once you have what you need]"
+            "$.stdout_json.records[-1].reason": finished
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          absent: ["$.entries[2].body.tool_choice"]
+          length: { "$.entries[2].body.messages[2].content": 61 }
+          excludes: { "$.entries[2].body.messages[2].content": ["limit", "not run"] }
+
+  - id: nl-05-explore-follows-max-turns
+    name: an explore helper follows the session's agent.max_turns, counting its own replies, so with max_turns = 2 it is asked for a summary after its second reply and the result says it stopped at its limit of 2 replies, while the main run goes on
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/nl05-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = 2\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/nl05-${run.id}/notes.txt", "notes for nl05\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "nl05-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_turns = 2" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Look around nl05 for ${run.id}" } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "nl05-first", path: "nl05-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "nl05-second", path: "nl05-${run.id}" } } } }
+            - { anthropic: { text: "Partial answer nl05 for ${run.id}." } }
+            - { anthropic: { text: "Main answer nl05 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["Explore nl05 for ${run.id}"], env: { ZEST_HOME: "${state}/nl05-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_result'].status": completed
+            "$.stdout_json.records[-2].text": "Main answer nl05 for ${run.id}."
+            "$.stdout_json.records[-1].reason": finished
+          contains:
+            "$.stdout_json.records[?@.type=='action_result'].output": ["Partial answer nl05 for ${run.id}.", "[the explore helper stopped at its limit of 2 replies before it finished; this is what it found so far]"]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+          absent: ["$.entries[2].body.tool_choice", "$.entries[4].body.tool_choice", "$.entries[3].body.tool_choice"]
+
+  - id: nl-06-explore-follows-max-tool-calls
+    name: an explore helper follows the session's agent.max_tool_calls, counting its own calls, so with max_tool_calls = 1 its second call doesn't run, it is asked for a summary and the result says it stopped at its limit of 1 tool call
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/nl06-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_tool_calls = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: folder
+        do: zest.run
+        with: { command: fixture, args: [write, "project/nl06-${run.id}/notes.txt", "notes for nl06\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "nl06-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_tool_calls = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Look around nl06 for ${run.id}" } } } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: search, input: { pattern: "nl06-first", path: "nl06-${run.id}" } } }
+                  - { tool_use: { name: search, input: { pattern: "nl06-second", path: "nl06-${run.id}" } } }
+            - { anthropic: { text: "Partial answer nl06 for ${run.id}." } }
+            - { anthropic: { text: "Main answer nl06 for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["Explore nl06 for ${run.id}"], env: { ZEST_HOME: "${state}/nl06-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_result'].status": completed
+            "$.stdout_json.records[-2].text": "Main answer nl06 for ${run.id}."
+            "$.stdout_json.records[-1].reason": finished
+          contains:
+            "$.stdout_json.records[?@.type=='action_result'].output": ["Partial answer nl06 for ${run.id}.", "[the explore helper stopped at its limit of 1 tool call before it finished; this is what it found so far]"]
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[2].body.messages[2].content[1].is_error": true
+          absent: ["$.entries[3].body.tool_choice", "$.entries[2].body.messages[2].content[0].is_error", "$.entries[2].body.tool_choice"]
+
+  - id: nl-07-status-line-without-a-limit
+    name: with no config file, the status line shows only the session's total cost during a run, with no run cost against a limit
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                tool_use: { name: bash, input: { command: "touch nl07-${run.id}" } }
+                usage: { input_tokens: 100000, output_tokens: 0 }
+            - anthropic:
+                text: "No limit done nl07 ${run.id}"
+                usage: { input_tokens: 50000, output_tokens: 0 }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$0\.00\n.*' }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "No limit run nl07 ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "touch nl07-${run.id}" }
+          matches: { $.stdout_text: '(?s).*\n─{200}\n[^\n]* Opus 5\.6 \(default\) · [^\n·]+ · \$0\.40\n.*' }
+          excludes: { $.stdout_text: [" of $", "run $"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 1
+            $.unmatched: 0
+            "$.entries[0].body.messages[0].content[0].text": "No limit run nl07 ${run.id}"

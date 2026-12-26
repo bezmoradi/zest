@@ -46,6 +46,7 @@ type MCPServer struct {
 	Dir          string
 	URL          string
 	ClientID     string
+	Issuer       string
 	Tools        []string
 	StartTimeout time.Duration
 	CallTimeout  time.Duration
@@ -103,7 +104,7 @@ func (d *userDecoder) mcpServer(prefix, name string, t map[string]any) (MCPServe
 			return MCPServer{}, d.err("unknown key %[2]q in [%[1]s]: a server Zest starts inherits your environment, so set its variables in the shell that starts Zest; a server at a url signs in with zest mcp login", prefix, key)
 		}
 	}
-	if err := d.keys(prefix, t, "command", "args", "cwd", "url", "client_id", "tools", "start_timeout_seconds", "call_timeout_seconds"); err != nil {
+	if err := d.keys(prefix, t, "command", "args", "cwd", "url", "client_id", "issuer", "tools", "start_timeout_seconds", "call_timeout_seconds"); err != nil {
 		return MCPServer{}, err
 	}
 	s := MCPServer{Name: name, StartTimeout: DefaultMCPStartTimeout, CallTimeout: DefaultMCPCallTimeout}
@@ -131,8 +132,10 @@ func (d *userDecoder) mcpServer(prefix, name string, t map[string]any) (MCPServe
 		if s.Dir, err = d.mcpDir(prefix, t); err != nil {
 			return MCPServer{}, err
 		}
-		if _, ok := t["client_id"]; ok {
-			return MCPServer{}, d.err("%s.client_id is for a remote server, one with url", prefix)
+		for _, key := range []string{"client_id", "issuer"} {
+			if _, ok := t[key]; ok {
+				return MCPServer{}, d.err("%s.%s is for a remote server, one with url", prefix, key)
+			}
 		}
 	default:
 		for _, key := range []string{"args", "cwd"} {
@@ -152,6 +155,9 @@ func (d *userDecoder) mcpServer(prefix, name string, t map[string]any) (MCPServe
 			return MCPServer{}, d.err("%s.client_id must be 1 to %d printable ASCII characters, got %s", prefix, maxMCPClientIDBytes, Quote(id))
 		}
 		s.ClientID = id
+		if s.Issuer, err = d.mcpIssuer(prefix, t, s.ClientID); err != nil {
+			return MCPServer{}, err
+		}
 	}
 	if s.Tools, err = d.mcpServerTools(prefix, t); err != nil {
 		return MCPServer{}, err
@@ -202,6 +208,22 @@ func (d *userDecoder) mcpDir(prefix string, t map[string]any) (string, error) {
 		return "", d.err("%s.cwd must be an absolute path to the folder the server starts in, of at most %d bytes with no control characters, got %s", prefix, maxMCPDirBytes, Quote(dir))
 	}
 	return dir, nil
+}
+
+func (d *userDecoder) mcpIssuer(prefix string, t map[string]any, clientID string) (string, error) {
+	issuer, ok, err := d.text(t, "issuer")
+	switch {
+	case err != nil:
+		return "", prefixed(err, prefix+".")
+	case !ok:
+		return "", nil
+	case clientID == "":
+		return "", d.err("%s.issuer names the sign-in server of a client_id, and there is no client_id", prefix)
+	}
+	if problem := MCPURLProblem(issuer); problem != "" {
+		return "", d.err("%s.issuer %s, got %s", prefix, problem, Quote(conversation.ShownURL(issuer)))
+	}
+	return issuer, nil
 }
 
 func (d *userDecoder) mcpServerTools(prefix string, t map[string]any) ([]string, error) {

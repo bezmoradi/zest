@@ -124,7 +124,10 @@ func (m *moduleInfo) functionType(index uint32) (funcType, bool) {
 	return m.types[typeIndex], true
 }
 
-type shapeError struct{ problem string }
+type shapeError struct {
+	problem string
+	cut     bool
+}
 
 func (e *shapeError) Error() string { return e.problem }
 
@@ -132,7 +135,11 @@ func refuse(format string, args ...any) error {
 	return &shapeError{problem: fmt.Sprintf(format, args...)}
 }
 
-var errTruncated error = &shapeError{problem: "the module ends in the middle of a declaration"}
+func cutShort(format string, args ...any) error {
+	return &shapeError{problem: fmt.Sprintf(format, args...), cut: true}
+}
+
+var errTruncated = cutShort("it ends in the middle of a declaration")
 
 type reader struct {
 	data []byte
@@ -211,7 +218,7 @@ func (r *reader) count(what string, limit int) (int, error) {
 		return 0, err
 	}
 	if uint64(n) > uint64(r.left()) {
-		return 0, refuse("the module declares %s %s, more than the %s bytes left to hold them", permission.GroupDigits(uint64(n)), what, permission.GroupDigits(uint64(r.left())))
+		return 0, cutShort("the module declares %s %s, more than the %s bytes left to hold them", permission.GroupDigits(uint64(n)), what, permission.GroupDigits(uint64(r.left())))
 	}
 	if limit > 0 && uint64(n) > uint64(limit) {
 		return 0, refuse("the module declares %s %s; ABI 1 allows at most %s", permission.GroupDigits(uint64(n)), what, permission.GroupDigits(uint64(limit)))
@@ -223,8 +230,11 @@ func preparse(data []byte) (*moduleInfo, error) {
 	if len(data) > maxModuleBytes {
 		return nil, refuse("the module is larger than 16 MiB, the most ABI 1 allows")
 	}
-	if len(data) < 8 || !bytes.Equal(data[:4], wasmMagic) {
+	if !bytes.HasPrefix(data, wasmMagic) {
 		return nil, refuse("isn't a WebAssembly module")
+	}
+	if len(data) < len(wasmMagic)+len(wasmVersion1) {
+		return nil, cutShort("it ends inside its header")
 	}
 	if bytes.Equal(data[4:8], componentMark) {
 		return nil, refuse("is a WebAssembly component; build a WASI preview 1 core module instead")
@@ -246,7 +256,7 @@ func preparse(data []byte) (*moduleInfo, error) {
 		}
 		body, err := r.bytes(size)
 		if err != nil {
-			return nil, refuse("a section is longer than the module")
+			return nil, cutShort("a section is longer than the module")
 		}
 		if id != sectionCustom {
 			order, known := sectionOrder[id]
@@ -260,7 +270,7 @@ func preparse(data []byte) (*moduleInfo, error) {
 		}
 		if err := info.section(id, &reader{data: body}); err != nil {
 			if errors.Is(err, errTruncated) {
-				return nil, refuse("section %d ends in the middle of a declaration", id)
+				return nil, cutShort("section %d ends in the middle of a declaration", id)
 			}
 			return nil, err
 		}

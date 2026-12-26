@@ -11,13 +11,13 @@ fix:
 	@guests=$$(sh scripts/go-modules.sh wasm) && for m in $$guests; do (cd "$$m" && GOWORK=off GOOS=wasip1 GOARCH=wasm go fix ./...) || exit 1; done
 
 proctor: build
-	@proctor run --config proctor/proctor.yaml --instances 4 $(PROCTOR_FLAGS)
+	@proctor run --config proctor/main/proctor.yaml --instances 4 $(PROCTOR_FLAGS)
 
 proctor-container:
-	@ZEST_PROCTOR_TOPOLOGY=container proctor run --config proctor/proctor.yaml --instances 4 $(PROCTOR_FLAGS)
+	@ZEST_PROCTOR_TOPOLOGY=container proctor run --config proctor/main/proctor.yaml --instances 4 $(PROCTOR_FLAGS)
 
 proctor-macos:
-	@proctor run --config proctor-macos/proctor.yaml
+	@proctor run --config proctor/macos/proctor.yaml
 
 proctor-docker:
-	@proctor run --config proctor-docker/proctor.yaml
+	@proctor run --config proctor/docker/proctor.yaml

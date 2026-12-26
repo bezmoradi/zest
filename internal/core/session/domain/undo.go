@@ -109,10 +109,12 @@ type UndoPlan struct {
 	RepositoryErr   error
 	RepositoryTook  time.Duration
 	CommitsUnknown  bool
+	AsBefore        bool
 
 	OtherSessions    []string
 	OtherSessionsErr error
 
+	PassedOver    []string
 	Running       string
 	BesideRunning bool
 }
@@ -454,6 +456,7 @@ type NothingToUndoError struct {
 	Undone     bool
 	PassedOver bool
 	Ran        bool
+	AsBefore   bool
 	ReviewRan  bool
 	NotCovered []string
 }
@@ -477,15 +480,26 @@ func (e *NothingToUndoError) tasks() string {
 	case !e.Ran:
 		return "no task in this session changed files, so there is nothing to undo"
 	}
+	if e.AsBefore {
+		return e.asBefore()
+	}
 	text := "there is nothing /undo can take back: "
 	if e.Undone {
 		text = "nothing is left that /undo can take back: "
 	}
 	text += "it covers only files in the project folder that git doesn't ignore, not ignored files, files in a nested git repository such as a submodule, or files outside the project."
-	if len(e.NotCovered) > 0 {
-		text += " The tasks' edits of " + strings.Join(e.NotCovered, ", ") + " stay."
+	return text + e.stay()
+}
+
+func (e *NothingToUndoError) asBefore() string {
+	return "there is nothing to undo now: the files that tasks of this session changed are as they were before. If their changes come back, such as with git stash pop or git switch, run /undo again." + e.stay()
+}
+
+func (e *NothingToUndoError) stay() string {
+	if len(e.NotCovered) == 0 {
+		return ""
 	}
-	return text
+	return " The tasks' edits of " + strings.Join(e.NotCovered, ", ") + " stay."
 }
 
 type TooBigError struct {
@@ -494,11 +508,6 @@ type TooBigError struct {
 
 func (e *TooBigError) Error() string {
 	return fmt.Sprintf("the project's files that git doesn't ignore are over %d MiB, so Zest takes no snapshots in this session", e.Limit>>20)
-}
-
-type Largest struct {
-	Path string
-	Size int64
 }
 
 type CantUndoError struct {
@@ -520,8 +529,8 @@ func RanTaskDuring(entries []Entry, from, to time.Time) bool {
 				open[e.RunID] = 1
 			}
 		case RecordToolRequested:
-			background[e.CallID] = e.Action.Kind == ActionCommand && e.Action.Background
-		case RecordToolStarted:
+			background[e.CallID] = e.Action.runsInBackground()
+		case RecordToolLaunched:
 			if open[e.RunID] > 0 && background[e.CallID] {
 				open[e.RunID]++
 			}

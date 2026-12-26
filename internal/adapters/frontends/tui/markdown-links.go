@@ -65,13 +65,16 @@ func addressLength(rest string) int {
 	if end < 0 {
 		end = len(rest)
 	}
+	unopened := map[byte]int{
+		')': strings.Count(rest[:end], ")") - strings.Count(rest[:end], "("),
+		']': strings.Count(rest[:end], "]") - strings.Count(rest[:end], "["),
+	}
 	for end > 0 {
 		last := rest[end-1]
-		unopened := last == ')' && strings.Count(rest[:end], ")") > strings.Count(rest[:end], "(") ||
-			last == ']' && strings.Count(rest[:end], "]") > strings.Count(rest[:end], "[")
-		if !unopened && strings.IndexByte(endsNoAddress, last) < 0 {
+		if unopened[last] <= 0 && strings.IndexByte(endsNoAddress, last) < 0 {
 			break
 		}
+		unopened[last]--
 		end--
 	}
 	return end

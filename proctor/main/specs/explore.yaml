@@ -1,0 +1,432 @@
+scenarios:
+  - id: ex-01-answers
+    name: the explore tool answers one question in a fresh conversation of its own that offers only read and search, with no instructions block, using the session's model; the main conversation gets only the answer; the JSON Lines output holds the explore call and its answer but not the helper's reads, and the journal holds those reads only under the explore call; the helper's usage counts toward the run's cost
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "ex-${run.id}-in"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "ex-${run.id}-in/proj/src/main.txt" }
+        expect: { equal: { $.exists: true, $.text: "alpha\nbeta\ngamma\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is beta written for ${run.id}?" } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "^beta$" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: src/main.txt } } } }
+            - { anthropic: { text: "beta is on line 2 of src/main.txt for ${run.id}." } }
+            - { anthropic: { text: "Explored for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["ex-${run.id}-in", "Find beta for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_requested'].tool": explore
+            "$.stdout_json.records[?@.type=='action_requested'].action.kind": explore
+            "$.stdout_json.records[?@.type=='action_requested'].action.question": "Where is beta written for ${run.id}?"
+            "$.stdout_json.records[?@.type=='decision'].allowed": true
+            "$.stdout_json.records[?@.type=='decision'].source": read-only
+            "$.stdout_json.records[?@.type=='action_result'].status": completed
+            "$.stdout_json.records[?@.type=='action_result'].output": "beta is on line 2 of src/main.txt for ${run.id}.\n\n[explore-1 stays open: send it a follow-up with helper \"explore-1\" and a question, and close it with close \"explore-1\" once you have what you need]"
+            "$.stdout_json.records[-1].reason": finished
+          count:
+            $.stdout_json.records: { where: { type: usage }, is: 5 }
+        save: { sid: "$.stdout_json.records[0].session_id" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[0].body.tools[5].name": explore
+            "$.entries[0].body.tools[5].input_schema.properties.helper.type": string
+            "$.entries[0].body.tools[5].input_schema.properties.close.type": string
+            "$.entries[0].body.tools[5].input_schema.properties.question.type": string
+            "$.entries[0].body.tools[5].input_schema.additionalProperties": false
+            "$.entries[1].body.model": claude-opus-5-6
+            "$.entries[1].body.tools[0].name": read
+            "$.entries[1].body.tools[1].name": search
+            "$.entries[1].body.messages[0].content[0].text": "Where is beta written for ${run.id}?"
+            "$.entries[2].body.messages[2].content[0].content": "src/main.txt:2: beta\n\n[1 match in 1 file. Not searched: 1 binary file, 1 file with a secret-looking name, which read asks for]"
+            "$.entries[3].body.messages[4].content[0].content": "     1\talpha\n     2\tbeta\n     3\tgamma\n\n[lines 1-3 of 3: the whole file]"
+            "$.entries[4].body.messages[2].content[0].content": "beta is on line 2 of src/main.txt for ${run.id}.\n\n[explore-1 stays open: send it a follow-up with helper \"explore-1\" and a question, and close it with close \"explore-1\" once you have what you need]"
+          length: { "$.entries[1].body.tools": 2, "$.entries[1].body.messages": 1, "$.entries[1].body.messages[0].content": 1 }
+          contains:
+            "$.entries[0].body.tools[5].description": [read-only, read, search, "can't edit", "only its answer"]
+            "$.entries[1].body.system[0].text": [read-only helper, read and search, "can't change files or run commands"]
+          absent: ["$.entries[4].body.messages[2].content[0].is_error"]
+      - id: journal
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          equal: { $.exists: true }
+          matches:
+            $.text: '(?s).*"type":"tool_requested"[^\n]*"tool":"explore","action":\{"kind":"explore","question":"Where is beta written for ${run.id}\?","helper":"explore-1"\}.*"type":"approval_resolved"[^\n]*"allowed":true,"source":"read-only".*beta is on line 2 of src/main\.txt for ${run.id}\..*'
+        save:
+          ecid: { from: $.text, capture: '"type":"tool_requested","run_id":"[^"]+","call_id":"([^"]+)","tool":"explore"' }
+          hcid: { from: $.text, capture: '"type":"tool_requested","run_id":"[^"]+","call_id":"([^"]+)","parent_call_id":"[^"]+","tool":"search"' }
+          rcid: { from: $.text, capture: '"type":"tool_requested","run_id":"[^"]+","call_id":"([^"]+)","parent_call_id":"[^"]+","tool":"read"' }
+      - id: journal-nested
+        do: files.read
+        with: { root: state, path: "sessions/${sid}.jsonl" }
+        expect:
+          matches: { $.text: '(?s).*"type":"tool_requested","run_id":"[^"]+","call_id":"${ecid}",[^\n]*\n(\{[^\n]*\n)*\{[^\n]*"type":"tool_requested","run_id":"[^"]+","call_id":"${hcid}","parent_call_id":"${ecid}","tool":"search",[^\n]*\n(\{[^\n]*\n)*\{[^\n]*"type":"tool_completed","run_id":"[^"]+","call_id":"${hcid}","parent_call_id":"${ecid}",[^\n]*\n(\{[^\n]*\n)*\{[^\n]*"type":"tool_completed","run_id":"[^"]+","call_id":"${ecid}",.*' }
+          contains: { $.text: '"call_id":"${rcid}","parent_call_id":"${ecid}","tool":"read"' }
+          excludes: { $.text: ['"call_id":"${hcid}","tool":"search"', '"call_id":"${rcid}","tool":"read"'] }
+
+  - id: ex-02-read-only
+    name: inside explore, a tool other than read and search is unknown, a read outside the project is refused, and a read that would ask, such as .env, is refused, even when the session runs with --autopilot; the helper still answers
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "ex-${run.id}-ro"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { base: $.stdout_text }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "ex-${run.id}-ro/proj/.env" }
+        expect: { equal: { $.exists: true, $.text: "PLAIN=beta-secret\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Read everything for ${run.id}" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch ex02-${run.id}" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: "${base}/out/notes.txt" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: .env } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: beta, path: .env } } } }
+            - { anthropic: { text: "I could not read those for ${run.id}." } }
+            - { anthropic: { text: "Read-only checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["ex-${run.id}-ro", --autopilot, "Try everything for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_result'].output": "I could not read those for ${run.id}.\n\n[explore-1 stays open: send it a follow-up with helper \"explore-1\" and a question, and close it with close \"explore-1\" once you have what you need]"
+            "$.stdout_json.records[-1].reason": finished
+          count:
+            $.stdout_json.records: { where: { type: action_requested }, is: 1 }
+      - id: no-marker
+        do: files.read
+        with: { root: project, path: "ex-${run.id}-ro/proj/ex02-${run.id}" }
+        expect: { equal: { $.exists: false } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 7
+            "$.entries[2].body.messages[2].content[0].is_error": true
+            "$.entries[3].body.messages[4].content[0].is_error": true
+            "$.entries[4].body.messages[6].content[0].is_error": true
+            "$.entries[5].body.messages[8].content[0].is_error": true
+            "$.entries[5].body.messages[8].content[0].content": "search refused: .env has a secret-looking name, and the explore helper never asks, so it can't search it"
+          contains:
+            "$.entries[2].body.messages[2].content[0].content": unknown tool "bash"
+            "$.entries[4].body.messages[6].content[0].content": "read refused: .env has a secret-looking name, and the explore helper never asks, so it can't read it"
+          excludes:
+            "$.entries[5].body": [beta-secret, outside notes, non-interactive]
+            "$.entries[6].body.messages[2].content[0].content": [beta-secret, outside notes]
+          matches: { "$.entries[3].body.messages[4].content[0].content": 'read refused: [^\n]*/out/notes\.txt is outside the project, and the explore helper reads only inside it' }
+
+  - id: r4p-06-helper-refused-saved-output
+    name: "an explore helper's read or search of the session's saved full output is refused because it is in Zest's own folders, which is why the helper can't have it, and never as a call that needed approval"
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [files, "r4p06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "r4p06-${run.id}/proj/src/main.txt" }
+        expect: { equal: { $.exists: true } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "awk 'BEGIN { for (i = 1; i <= 20000; i++) print \"r4p06 line \" i }'" } } } }
+            - { anthropic: { text: "Output saved for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: read-jsonl, args: ["r4p06-${run.id}", --autopilot, "Make a long output for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.invalid: [] } }
+      - id: saved
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
+        save: { full: { from: "$.entries[1].body.messages[2].content[0].content", capture: 'The full output is saved in (/[^\n;]+); read it' } }
+      - id: answer-helper
+        do: anthropic.respond
+        as: helper_answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "What does the saved output of ${run.id} say?" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: "${full}" } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: "line 7", path: "${full}" } } } }
+            - { anthropic: { text: "I can't read it for ${run.id}." } }
+            - { anthropic: { text: "Helper refused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark_helper: $.last_seq }
+      - id: ask-helper
+        do: zest.run
+        with: { command: read-jsonl, args: ["r4p06-${run.id}", --continue, "Ask a helper for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_json.invalid: [], "$.stdout_json.records[-1].reason": finished } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark_helper}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 5
+            $.unmatched: 0
+            "$.entries[2].body.messages[2].content[0].is_error": true
+            "$.entries[3].body.messages[4].content[0].is_error": true
+          matches:
+            "$.entries[2].body.messages[2].content[0].content": "(?s).* is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the read tool never reads it.*"
+            "$.entries[3].body.messages[4].content[0].content": "(?s).* is in Zest's own config and state folders, which hold its API key, its config and your sessions, so the search tool never searches it.*"
+          excludes:
+            "$.entries[2].body.messages[2].content[0].content": "needed approval"
+            "$.entries[3].body.messages[4].content[0].content": ["needed approval", "r4p06 line 7"]
+
+  - id: ex-03-spending-limit
+    name: the helper's tokens count toward the run's spending limit, so a helper reply that crosses it stops the helper with a summary that the main conversation gets, and the run then ends at the limit
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/ex03-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_run_cost_usd = 20\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ex03-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "max_run_cost_usd = 20" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Spend a lot for ${run.id}" } } } }
+            - anthropic:
+                tool_use: { name: search, input: { pattern: "ex03-${run.id}" } }
+                usage: { input_tokens: 6000000, output_tokens: 10 }
+            - { anthropic: { text: "Partial answer for ${run.id}." } }
+            - { anthropic: { text: "Main summary for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: [--autopilot, "Explore past the budget for ${run.id}"], env: { ZEST_HOME: "${state}/ex03-${run.id}" } }
+        expect:
+          equal:
+            $.exit_code: 4
+            $.stdout_json.invalid: []
+            "$.stdout_json.records[?@.type=='action_result'].status": completed
+            "$.stdout_json.records[-2].text": "Main summary for ${run.id}."
+            "$.stdout_json.records[-1].reason": limit
+            "$.stdout_json.records[-1].limit": max_run_cost_usd
+          contains:
+            "$.stdout_json.records[?@.type=='action_result'].output": ["Partial answer for ${run.id}.", "spending limit"]
+          count:
+            $.stdout_json.records: { where: { type: action_requested }, is: 1 }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+          contains:
+            "$.entries[3].body.messages[2].content[0].content": "Partial answer for ${run.id}."
+          absent: ["$.entries[2].body.tool_choice", "$.entries[3].body.tool_choice"]
+
+  - id: ex-04-ui-and-print
+    name: in the terminal UI an explore call shows one line with its question, then one with what the helper read, how long it took and its cost, never the helper's own calls as calls of their own; zest --print shows it on stderr the same way
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: read-fixture, args: [search, "ex-${run.id}-ui"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "ex-${run.id}-ui/proj/src/main.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is gamma for ${run.id}?" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: src/main.txt } } } }
+            - { anthropic: { text: "gamma is on line 3 for ${run.id}.", usage: { input_tokens: 812, output_tokens: 9 } } }
+            - { anthropic: { text: "UI explore done for ${run.id}." } }
+            - { anthropic: { tool_use: { name: explore, input: { question: "Where is alpha for ${run.id}?" } } } }
+            - { anthropic: { tool_use: { name: search, input: { pattern: alpha, path: src } } } }
+            - { anthropic: { text: "alpha is on line 1 for ${run.id}." } }
+            - { anthropic: { text: "Printed explore for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: read-ui, args: ["ex-${run.id}-ui"] }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        wait: 500ms
+        with: { text: "Explore in the UI for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*explore-1(?:\x1b\[[0-9;:]*m|[ ])*Where is gamma for ${run.id}\?.*↳(?:\x1b\[[0-9;:]*m|[ ])*explore-1 answered after 1 call: read src/main\.txt · [0-9]+s · \$[0-9]+\.[0-9]{2}.*◆(?:\x1b\[[0-9;:]*m|[ ])*UI explore done for ${run.id}\..*' }
+          excludes: { $.stdout_text: ["read src/main.txt, lines", "gamma is on line 3"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*explore-1(?:\x1b\[[0-9;:]*m|[ ])*Where is gamma for ${run.id}\?.*↳(?:\x1b\[[0-9;:]*m|[ ])*explore-1 answered after 1 call: read src/main\.txt · [0-9]+s · \$[0-9]+\.[0-9]{2}.*◆(?:\x1b\[[0-9;:]*m|[ ])*UI explore done for ${run.id}\..*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+      - id: print
+        do: zest.run
+        with: { command: read-print, args: ["ex-${run.id}-ui", "Explore in print mode for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Printed explore for ${run.id}.\n" }
+          contains: { $.stderr_text: "» explore-1 Where is alpha for ${run.id}?\n  completed: explore-1 answered after 1 call: search \"alpha\" under src\n" }
+          excludes: { $.stderr_text: ["» search", "alpha is on line 1"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 8
+            "$.entries[3].body.messages[2].content[0].content": "gamma is on line 3 for ${run.id}.\n\n[explore-1 stays open: send it a follow-up with helper \"explore-1\" and a question, and close it with close \"explore-1\" once you have what you need]"
+            "$.entries[7].body.messages[2].content[0].content": "alpha is on line 1 for ${run.id}.\n\n[explore-1 stays open: send it a follow-up with helper \"explore-1\" and a question, and close it with close \"explore-1\" once you have what you need]"
+
+  - id: ex-06-never-asks-reason
+    name: with the session root at the home folder, a read inside explore needs approval, so it doesn't run, and its result says the explore helper never asks rather than blaming a non-interactive run; the file's text never reaches the model
+    steps:
+      - id: fixture
+        do: zest.run
+        with: { command: fixture, args: [write, "project/ex06-${run.id}/notes.txt", "ex06 home notes ${run.id}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: fixture-check
+        do: files.read
+        with: { root: project, path: "ex06-${run.id}/notes.txt" }
+        expect: { equal: { $.exists: true, $.type: file } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: explore, input: { question: "Read the notes for ${run.id}" } } } }
+            - { anthropic: { tool_use: { name: read, input: { path: notes.txt } } } }
+            - { anthropic: { text: "I could not read the notes for ${run.id}." } }
+            - { anthropic: { text: "Home explore checked for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: edits-at, args: ["ex06-${run.id}", home, "Explore at home for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Home explore checked for ${run.id}." }
+          excludes: { $.stdout_text: "ex06 home notes" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+            "$.entries[2].body.messages[2].content[0].is_error": true
+            "$.entries[2].body.messages[2].content[0].content": "Not run (no-approval-channel): this call needed approval, and the explore helper never asks, so it never ran."
+            "$.entries[3].body.messages[2].content[0].content": "I could not read the notes for ${run.id}.\n\n[explore-1 stays open: send it a follow-up with helper \"explore-1\" and a question, and close it with close \"explore-1\" once you have what you need]"
+          excludes:
+            "$.entries[2].body": [ex06 home notes, non-interactive]
+            "$.entries[3].body": ex06 home notes
+
+  - id: ex-07-never-ran-has-no-helper
+    name: "an explore call that a limit kept from running is written to JSON Lines without a helper, since none was started, and the line still matches the schema"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/ex07-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_tool_calls = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "ex07-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "schema_version = 1" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { content: [{ tool_use: { name: bash, input: { command: "true" } } }, { tool_use: { name: explore, input: { question: "Where is main for ${run.id}?" } } }] } }
+            - { anthropic: { text: "Stopped for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: jsonl-home, args: ["--autopilot", "Look for ${run.id}"], env: { ZEST_HOME: "${state}/ex07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 4, $.stdout_json.invalid: [], "$.stdout_json.records[-1].type": run_end, "$.stdout_json.records[-1].reason": limit }
+          contains: { $.stdout_text: "\"action\":{\"kind\":\"explore\",\"question\":\"Where is main for ${run.id}?\"}" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }

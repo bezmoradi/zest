@@ -32,7 +32,7 @@ jobs:
           SOURCE: ${{ github.event.pull_request.head.repo.full_name }}
           OPENED: ${{ github.event.pull_request.created_at }}
           OWNER: bezmoradi
-          GUARDED: '^(\.github/|\.githooks/|scripts/|tools/|proctor/|proctor-docker/|proctor-macos/|Makefile$|\.golangci\.yml$|\.go-arch-lint\.yml$|\.gitleaks\.toml$|\.gitmodules$|\.lfsconfig$|CODEOWNERS$|docs/CODEOWNERS$)|(^|/)(\.markdownlint(-cli2)?\.(ya?ml|jsonc?|cjs|mjs)|(_typos|typos|\.typos)\.toml|lychee\.toml|\.gitattributes|\.shellcheckrc|\.gitleaksignore|\.lycheeignore)$'
+          GUARDED: '^(\.github/|\.githooks/|scripts/|tools/|proctor/|Makefile$|\.golangci\.yml$|\.go-arch-lint\.yml$|\.gitleaks\.toml$|\.gitmodules$|\.lfsconfig$|CODEOWNERS$|docs/CODEOWNERS$)|(^|/)(\.markdownlint(-cli2)?\.(ya?ml|jsonc?|cjs|mjs)|(_typos|typos|\.typos)\.toml|lychee\.toml|\.gitattributes|\.shellcheckrc|\.gitleaksignore|\.lycheeignore)$'
         run: |
           set -u
           gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$NUMBER/files" > "$RUNNER_TEMP/files.json"

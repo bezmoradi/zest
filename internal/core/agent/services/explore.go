@@ -138,7 +138,7 @@ func (rn *run) ask(ctx context.Context, callID string, h *exploreHelper, a permi
 	limits := rn.budget.HelperLimits()
 	rn.usageMu.Unlock()
 	h.runner.SetLimits(rn.maxOutputTokens, limits)
-	h.runner.nestUnder(callID)
+	h.runner.nestUnder(rn.id, callID)
 	h.sink.start(callID)
 	started := time.Now()
 	end := h.runner.Run(ctx, domain.Prompt{Text: a.Question})
@@ -233,7 +233,7 @@ func (s *exploreSink) count(ev domain.Event) error {
 		s.journalErr = err
 		return err
 	}
-	if err := rn.countUsage(ev.Usage); err != nil {
+	if err := rn.countAside(ev.Usage, ""); err != nil {
 		s.err = err
 		return err
 	}

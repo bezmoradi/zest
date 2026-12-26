@@ -15,8 +15,6 @@ import (
 )
 
 const (
-	panelLabel      = 17
-	panelRowsKeys   = "↑↓ to move · Enter to change · Esc to close"
 	panelListKeys   = "↑↓ to move · Enter to choose · Esc to go back"
 	panelPickKeys   = "↑↓ to move · Enter to choose · Esc to close"
 	panelSwitchKeys = "↑↓ to move · Enter to switch · Esc to close"
@@ -38,7 +36,7 @@ const (
 
 type Settings interface {
 	File() string
-	Problem() error
+	Warnings(key string) (wrong, foreign string)
 	Limit() (string, error)
 	SaveLimit(ctx context.Context, dollars string) error
 	ValidLimit(dollars string) bool
@@ -47,7 +45,9 @@ type Settings interface {
 	SaveTheme(ctx context.Context, name string) error
 	SaveNotify(ctx context.Context, setting string) error
 	SaveVerbosity(ctx context.Context, level string) error
-	SaveProvider(ctx context.Context, name string) (bool, error)
+	KeyMarks(ctx context.Context) (map[string]string, error)
+	Connection(ctx context.Context, name string) (way *SignIn, key string, err error)
+	SaveProvider(ctx context.Context, name string) (ProviderSaved, error)
 	Web() (bool, error)
 	SaveWeb(ctx context.Context, on bool) error
 	SaveBuilder(ctx context.Context, on bool) error
@@ -58,6 +58,7 @@ type Settings interface {
 	SaveReadOnly(ctx context.Context, on bool) error
 	StartReadOnly(on bool)
 	ConfigKeys() ([]ConfigKey, error)
+	KeyChoices(key string) []string
 	SetKey(ctx context.Context, key, value string) (string, error)
 	UnsetKey(ctx context.Context, key string) (bool, error)
 	UseKey(key string) (InUse, error)
@@ -95,7 +96,8 @@ type ProviderChoice struct {
 type settingKind int
 
 const (
-	settingModel settingKind = iota
+	settingKey settingKind = iota
+	settingModel
 	settingEffort
 	settingLimit
 	settingTheme
@@ -108,8 +110,6 @@ const (
 	settingSession
 	settingFork
 	settingBuilder
-	settingAdvanced
-	settingKey
 	settingRules
 	settingRuleText
 	settingRuleList
@@ -125,26 +125,6 @@ const (
 	settingExtensionConfirm
 )
 
-var settingLabels = map[settingKind]string{
-	settingModel:     "Model",
-	settingEffort:    "Effort",
-	settingLimit:     "Spending limit",
-	settingTheme:     "Theme",
-	settingAutopilot: "Autopilot",
-	settingReadOnly:  "Read-only",
-	settingNotify:    "Notifications",
-	settingVerbosity: "Verbosity",
-	settingProvider:  "Provider",
-	settingBuilder:   "Builder",
-	settingWeb:       "Web search",
-	settingAdvanced:  advancedTitle,
-}
-
-type settingRow struct {
-	kind  settingKind
-	value string
-}
-
 type settingChoice struct {
 	value    string
 	cols     []string
@@ -155,12 +135,19 @@ type settingChoice struct {
 }
 
 type settingsPanel struct {
-	row     int
+	at      string
+	filter  lineField
+	values  map[string]ConfigKey
+	unread  string
 	editing bool
 	direct  bool
+	typed   bool
+	use     string
 	kind    settingKind
 	title   string
 	note    string
+	about   string
+	asks    string
 	choices []settingChoice
 	pick    int
 
@@ -168,13 +155,17 @@ type settingsPanel struct {
 	top        int
 	field      lineField
 	text       bool
+	pressing   bool
 	problem    string
 	scope      *scopeQuestion
-	keys       []ConfigKey
 	key        string
 	hooks      bool
 	rules      []ruleEntry
 	ext        *extensionFlow
+	saved      *savedPrompts
+	entry      *providerKeyEntry
+	connect    *connection
+	signedIn   *SignedIn
 }
 
 type scopeQuestion struct {
@@ -189,22 +180,18 @@ type scopeQuestion struct {
 	alone   bool
 }
 
-func (m *model) settingsCommand(args []string) {
-	if len(args) != 0 {
-		m.commitUsage("usage: /settings, with no arguments")
-		return
-	}
-	if m.cfg.Settings == nil {
-		m.commitUsage("/settings isn't available in this session")
-		return
-	}
-	m.panel = &settingsPanel{}
+func (m *model) openPicker(kind settingKind) {
+	m.openInPanel(func() { m.openList(kind) })
 }
 
-func (m *model) openPicker(kind settingKind) {
+func (m *model) openDirect(s setting) {
+	m.openInPanel(func() { m.openSetting(s) })
+}
+
+func (m *model) openInPanel(open func()) {
 	m.panel = &settingsPanel{direct: true}
-	m.openSetting(kind)
-	if !m.panel.editing {
+	open()
+	if m.panel != nil && !m.panel.editing {
 		m.panel = nil
 	}
 }
@@ -213,6 +200,7 @@ func (m *model) listed(choices []settingChoice, value, what string) bool {
 	if pickOf(choices, value) >= 0 {
 		return true
 	}
+	m.using = ""
 	names := make([]string, 0, len(choices))
 	for _, c := range choices {
 		if c.value != "" && !c.unusable {
@@ -222,37 +210,6 @@ func (m *model) listed(choices []settingChoice, value, what string) bool {
 	text := fmt.Sprintf("%s %s isn't on the list; choose %s", what, m.reveal(value), conversation.JoinOr(names))
 	m.commitWrapped(span{glyphError + " ", m.th.danger.Bold(true)}, text, m.th.danger)
 	return false
-}
-
-func (m *model) settingRows() []settingRow {
-	rows := []settingRow{{kind: settingModel, value: m.modelName(m.session.Info.Model)}}
-	if m.cfg.Effort != nil {
-		rows = append(rows, settingRow{kind: settingEffort, value: effortLabel(m.cfg.Effort.Effort())})
-	}
-	rows = append(rows, settingRow{kind: settingLimit, value: m.limitInForce()})
-	if m.cfg.Themes != nil {
-		rows = append(rows, settingRow{kind: settingTheme, value: m.reveal(m.theme.Name())})
-	}
-	rows = append(rows, settingRow{kind: settingAutopilot, value: m.modeRow(settingAutopilot)})
-	if m.session.Builder != nil {
-		rows = append(rows, settingRow{kind: settingBuilder, value: m.builderRow()})
-	}
-	if m.session.ReadOnly != nil {
-		rows = append(rows, settingRow{kind: settingReadOnly, value: m.modeRow(settingReadOnly)})
-	}
-	rows = append(rows, settingRow{kind: settingVerbosity, value: m.cfg.Verbosity}, settingRow{kind: settingWeb, value: m.webRow()})
-	if len(m.cfg.Providers) > 1 {
-		rows = append(rows, settingRow{kind: settingProvider, value: m.providerRow()})
-	}
-	if m.cfg.Notifier != nil {
-		rows = append(rows, settingRow{kind: settingNotify, value: m.cfg.Notify.setting})
-	}
-	slices.SortStableFunc(rows, func(a, b settingRow) int { return byName(settingLabels[a.kind], settingLabels[b.kind]) })
-	return append(rows, settingRow{kind: settingAdvanced})
-}
-
-func byName(a, b string) int {
-	return strings.Compare(strings.ToLower(a), strings.ToLower(b))
 }
 
 func (m *model) modelName(id string) string {
@@ -323,30 +280,28 @@ func limitChosen(microUSD int64) string {
 }
 
 func (m *model) panelKey(k tea.KeyPressMsg) tea.Cmd {
-	p := m.panel
-	stroke := k.Keystroke()
-	if p.editing {
+	if m.panel.editing {
 		return m.panelEditKey(k)
 	}
-	rows := m.settingRows()
-	switch stroke {
-	case "esc", "ctrl+c":
-		m.panel = nil
-	case "up":
-		p.row = (p.row + len(rows) - 1) % len(rows)
-	case "down":
-		p.row = (p.row + 1) % len(rows)
-	case "enter":
-		m.openSetting(rows[min(p.row, len(rows)-1)].kind)
-	}
+	m.settingsKey(k)
 	return nil
 }
 
-func (m *model) openSetting(kind settingKind) {
+func (m *model) openSetting(s setting) {
+	if !m.hasScreen(s.kind) {
+		m.openKey(s)
+		return
+	}
+	m.panel.show(s.kind, s, s.keyFor(m.cfg.Provider))
+	m.openList(s.kind)
+	if p := m.panel; p.editing && !p.text && s.kind != settingEffort && s.unsets() {
+		p.choices = append(p.choices, unsetChoice(s.kind))
+	}
+}
+
+func (m *model) openList(kind settingKind) {
 	p := m.panel
-	p.problem, p.note = "", ""
-	p.choices, p.pick, p.top, p.text = nil, 0, 0, false
-	p.kind, p.title = kind, settingLabels[kind]
+	p.kind = kind
 	switch kind {
 	case settingModel:
 		p.choices, p.pick = m.modelChoices()
@@ -362,12 +317,12 @@ func (m *model) openSetting(kind settingKind) {
 		p.choices, p.pick = choices, pickOf(choices, m.theme.Name())
 		p.note = "theme files go in " + shortPath(m.reveal(m.cfg.Themes.Folder()), m.home)
 	case settingAutopilot:
-		p.choices = []settingChoice{{value: "off", cols: []string{"off"}}, {value: "on", cols: []string{"on"}}}
+		p.choices = switchChoices()
 		if m.autopilotOn {
 			p.pick = 1
 		}
 	case settingReadOnly:
-		p.choices = []settingChoice{{value: "off", cols: []string{"off"}}, {value: "on", cols: []string{"on"}}}
+		p.choices = switchChoices()
 		if m.readOnly {
 			p.pick = 1
 		}
@@ -378,14 +333,22 @@ func (m *model) openSetting(kind settingKind) {
 		p.choices = verbosityChoices()
 		p.pick = pickOf(p.choices, m.cfg.Verbosity)
 	case settingBuilder:
-		p.choices = []settingChoice{{value: "off", cols: []string{"off"}}, {value: "on", cols: []string{"on"}}}
+		p.choices = switchChoices()
 		if m.builderOn {
 			p.pick = 1
 		}
 		p.note = "builder mode takes effect from the next prompt"
 	case settingProvider:
+		marks, err := m.cfg.Settings.KeyMarks(m.parent)
+		if err != nil {
+			p.problem = m.sanitize(err.Error())
+		}
 		for _, c := range m.cfg.Providers {
-			p.choices = append(p.choices, settingChoice{value: c.Name, cols: []string{c.Label}})
+			cols := []string{c.Label}
+			if mark := marks[c.Name]; mark != "" {
+				cols = append(cols, mark)
+			}
+			p.choices = append(p.choices, settingChoice{value: c.Name, cols: cols})
 		}
 		slices.SortStableFunc(p.choices, func(a, b settingChoice) int { return byName(a.cols[0], b.cols[0]) })
 		p.pick = pickOf(p.choices, m.shownProvider())
@@ -396,11 +359,18 @@ func (m *model) openSetting(kind settingKind) {
 			m.commitFailure(err, "")
 			return
 		}
-		p.choices = []settingChoice{{value: "off", cols: []string{"off"}}, {value: "on", cols: []string{"on"}}}
+		p.choices = switchChoices()
 		if saved {
 			p.pick = 1
 		}
-		p.note = "web search and page reads change" + fromNextPrompt
+		switch {
+		case m.session.Web == nil:
+			p.note = m.noWebSearch() + "; the setting counts for the other providers"
+		case m.session.Web.WebStaysOff():
+			p.note = "this session started without the web tools and stays without them; the setting counts for new sessions"
+		default:
+			p.note = "web search and page reads change" + fromNextPrompt
+		}
 	case settingFork:
 		points, ok := m.forkPoints()
 		if !ok {
@@ -420,9 +390,6 @@ func (m *model) openSetting(kind settingKind) {
 		p.pick = max(pickOf(p.choices, m.session.Info.ID), 0)
 		p.title = "Sessions"
 		p.note = "sessions started in " + shown
-	case settingAdvanced:
-		m.openAdvanced(p.key)
-		return
 	case settingLimit:
 		saved, err := m.cfg.Settings.Limit()
 		if err != nil {
@@ -434,15 +401,22 @@ func (m *model) openSetting(kind settingKind) {
 		if micro, err := m.cfg.Settings.ParseLimit(saved); err != nil || micro != 0 {
 			p.field.set(m.reveal(saved))
 		}
+	default:
+		m.commitFailure(errUnknownSetting, "")
+		return
 	}
 	p.editing = true
+}
+
+func switchChoices() []settingChoice {
+	return []settingChoice{{value: settingOff, cols: []string{settingOff}}, {value: settingOn, cols: []string{settingOn}}}
 }
 
 func (m *model) modelChoices() ([]settingChoice, int) {
 	current := m.session.Info.Model
 	choices := make([]settingChoice, 0, len(m.cfg.Models)+1)
 	for _, c := range m.cfg.Models {
-		choices = append(choices, settingChoice{value: c.ID, cols: []string{m.reveal(c.Name), m.reveal(c.About), m.reveal(c.Rates)}})
+		choices = append(choices, settingChoice{value: c.ID, cols: []string{m.reveal(c.Name), m.reveal(c.About)}})
 	}
 	if pickOf(choices, current) < 0 {
 		choices = append(choices, settingChoice{value: current, cols: []string{m.reveal(current)}})
@@ -452,7 +426,7 @@ func (m *model) modelChoices() ([]settingChoice, int) {
 
 func (m *model) effortChoices() []settingChoice {
 	choices := []settingChoice{{value: "", cols: []string{modelDefault}}}
-	for _, level := range m.cfg.EffortLevels {
+	for _, level := range m.cfg.EffortLevels(m.session.Info.Model) {
 		choices = append(choices, settingChoice{value: level, cols: []string{level}})
 	}
 	return choices
@@ -489,6 +463,12 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
+	if p.entry != nil {
+		return m.providerKeyKey(k)
+	}
+	if p.connect != nil {
+		return m.connectKey(k)
+	}
 	if p.scope != nil {
 		m.scopeKey(stroke)
 		return nil
@@ -497,11 +477,15 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 		cmd := m.extensionsKey(k)
 		return tea.Batch(cmd, m.countExtensionData())
 	}
-	if cmd, done := m.advancedKey(stroke); done {
-		return cmd
+	if p.saved != nil {
+		m.promptsKey(k)
+		return nil
 	}
 	if ruleKind(p.kind) && m.rulesKey(stroke) {
 		return nil
+	}
+	if p.pressing {
+		return m.shortcutPressed(k)
 	}
 	if stroke == "esc" || stroke == "ctrl+c" {
 		m.panelDone()
@@ -510,12 +494,20 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 	if p.text {
 		if stroke != "enter" {
 			p.field.key(k)
-			if p.kind == settingLimit {
-				m.limitEdited()
-			}
+			m.limitEdited()
 			return nil
 		}
-		m.enterLimit(strings.TrimSpace(p.field.text()))
+		value := strings.TrimSpace(p.field.text())
+		if p.kind == settingKey {
+			return m.saveKey(value)
+		}
+		m.enterLimit(value)
+		return nil
+	}
+	if len(p.choices) == 0 {
+		if stroke == "left" && !p.direct {
+			m.panelDone()
+		}
 		return nil
 	}
 	switch stroke {
@@ -537,7 +529,7 @@ func (m *model) panelEditKey(k tea.KeyPressMsg) tea.Cmd {
 
 func (m *model) limitEdited() {
 	p := m.panel
-	if p.problem != "" && m.cfg.Settings.ValidLimit(strings.TrimSpace(p.field.text())) {
+	if p.kind == settingLimit && p.problem != "" && m.cfg.Settings.ValidLimit(strings.TrimSpace(p.field.text())) {
 		p.problem = ""
 	}
 }
@@ -547,10 +539,10 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 		m.ruleChosen(value)
 		return nil
 	}
+	if value == keyDefault {
+		return m.saveKey(value)
+	}
 	switch kind {
-	case settingAdvanced:
-		m.openKey(value)
-		return nil
 	case settingKey:
 		return m.saveKey(value)
 	case settingAutopilot:
@@ -582,7 +574,7 @@ func (m *model) applySetting(kind settingKind, value string) tea.Cmd {
 		m.panelDone()
 		return nil
 	case settingProvider:
-		m.saveProvider(value)
+		m.chooseConnection(value)
 		return nil
 	}
 	if err := m.chooseSetting(kind, value); err != nil {
@@ -630,7 +622,7 @@ func (m *model) settingChanged(kind settingKind, value string) bool {
 	case settingModel:
 		return value != m.session.Info.Model || m.next != ""
 	case settingEffort:
-		return m.cfg.Effort != nil && value != m.cfg.Effort.Effort()
+		return value != m.cfg.Effort.Effort()
 	case settingTheme:
 		return value != m.theme.Name()
 	case settingNotify:
@@ -681,18 +673,18 @@ func (m *model) applySettingScope(kind settingKind, value string, save bool) err
 	case settingLimit:
 		return m.applyLimit(value, save)
 	}
-	return nil
+	return errUnknownSetting
 }
 
 func (m *model) askScope(kind settingKind, value string) {
 	alone := m.panel == nil
 	if alone {
-		m.panel = &settingsPanel{direct: true, editing: true, kind: kind}
+		m.panel = &settingsPanel{direct: true, editing: true, kind: kind, use: m.takeUse()}
 	}
 	p := m.panel
 	p.scope = &scopeQuestion{kind: kind, value: value, title: m.scopeTitle(kind, value), choices: p.choices, pick: p.pick, top: p.top, text: p.text, note: p.note, alone: alone}
 	p.choices = []settingChoice{
-		{value: scopeDefault, cols: []string{"save as the default for new sessions"}},
+		{value: scopeDefault, cols: []string{"save as the default for this session and new ones"}},
 		{value: scopeSession, cols: []string{"this session only"}},
 	}
 	p.pick, p.top, p.text, p.note, p.problem = 0, 0, false, "", ""
@@ -702,7 +694,7 @@ func (m *model) askScope(kind settingKind, value string) {
 }
 
 func (m *model) scopeTitle(kind settingKind, value string) string {
-	label := settingLabels[kind] + " "
+	label := settingOfKind(kind).name + " "
 	switch kind {
 	case settingModel:
 		return label + m.modelName(value)
@@ -732,7 +724,13 @@ func (m *model) scopeKey(stroke string) {
 	case "enter":
 		save := p.choices[p.pick].value == scopeDefault
 		m.scopeBack()
-		if err := m.applyScoped(q.kind, q.value, save); err != nil {
+		var err error
+		m.counted(p.use, func() {
+			if err = m.applyScoped(q.kind, q.value, save); err != nil {
+				m.using = ""
+			}
+		})
+		if err != nil {
 			if m.panel == nil {
 				m.commitFailure(err, "")
 				return
@@ -769,7 +767,11 @@ func (m *model) panelDone() {
 		m.panel = nil
 		return
 	}
-	m.panel.editing, m.panel.problem = false, ""
+	m.panel.editing, m.panel.problem, m.panel.connect, m.panel.signedIn = false, "", nil, nil
+	if err := m.readSettings(m.panel); err != nil {
+		m.panel = nil
+		m.commitFailure(err, "")
+	}
 }
 
 func (m *model) applyModel(id string, save bool) error {
@@ -798,6 +800,9 @@ func (m *model) applyModel(id string, save bool) error {
 }
 
 func (m *model) useModel(id string) error {
+	if err := m.takesEffort(id, m.cfg.Effort.Effort()); err != nil {
+		return fmt.Errorf("couldn't switch the model: %w; change it with /effort first", err)
+	}
 	if err := m.session.Model.SetModel(m.parent, id); err != nil {
 		return fmt.Errorf("couldn't switch the model: %w", err)
 	}
@@ -805,15 +810,34 @@ func (m *model) useModel(id string) error {
 	return nil
 }
 
+func (m *model) takesEffort(id, level string) error {
+	if problem := conversation.EffortProblem(m.reveal(id), level, m.cfg.EffortLevels(id)); problem != "" {
+		return errors.New(problem)
+	}
+	return nil
+}
+
+func (m *model) useEffort(level string) error {
+	if err := m.takesEffort(m.session.Info.Model, level); err != nil {
+		return err
+	}
+	if helper := m.session.ExploreModel; helper != "" {
+		if err := m.takesEffort(helper, level); err != nil {
+			return fmt.Errorf("%s %w", exploreModelKey, err)
+		}
+	}
+	return m.cfg.Effort.SetEffort(level)
+}
+
 func (m *model) applyEffort(level string, save bool) error {
-	if m.cfg.Effort == nil || m.cfg.Settings == nil {
+	if m.cfg.Settings == nil {
 		return errors.New("the effort can't be changed in this session")
 	}
 	when := " from the next request"
 	if level == m.cfg.Effort.Effort() {
 		when = alreadyInUse
 	}
-	if err := m.cfg.Effort.SetEffort(level); err != nil {
+	if err := m.useEffort(level); err != nil {
 		return fmt.Errorf("couldn't change the effort: %w", err)
 	}
 	shown := "effort " + effortLabel(level)
@@ -845,20 +869,23 @@ func savedLine(when string) string {
 }
 
 func (m *model) enterLimit(text string) {
-	if strings.TrimSpace(text) == "" {
-		text = "0"
-	}
-	if _, err := m.cfg.Settings.ParseLimit(text); err != nil {
-		m.panel.problem = m.sanitize(err.Error())
-		return
-	}
-	if err := m.chooseSetting(settingLimit, text); err != nil {
+	if err := m.chooseLimit(text); err != nil {
 		m.panel.problem = m.sanitize(err.Error())
 		return
 	}
 	if m.panel.scope == nil {
 		m.panelDone()
 	}
+}
+
+func (m *model) chooseLimit(text string) error {
+	if text == "" {
+		text = "0"
+	}
+	if _, err := m.cfg.Settings.ParseLimit(text); err != nil {
+		return err
+	}
+	return m.chooseSetting(settingLimit, text)
 }
 
 func (m *model) applyLimit(text string, save bool) error {
@@ -901,6 +928,12 @@ func (m *model) providerRow() string {
 	if m.providerNext != "" && m.providerNext != m.cfg.Provider {
 		return m.providerLabel(m.providerNext) + ", " + fromNextNew
 	}
+	if m.wayNext {
+		return m.providerLabel(m.cfg.Provider) + ", another way to connect " + fromNextNew
+	}
+	if m.cfg.Plan.Name != "" {
+		return m.providerLabel(m.cfg.Provider) + separator + m.cfg.Plan.Name
+	}
 	return m.providerLabel(m.cfg.Provider)
 }
 
@@ -910,31 +943,25 @@ func (m *model) switchProvider(to *ProviderSwitch) {
 	}
 	m.cfg.Provider = to.Name
 	m.cfg.Models = to.Models
+	m.cfg.FindModel = to.FindModel
 	m.cfg.Settings = to.Settings
 	m.cfg.EffortLevels = to.EffortLevels
 	m.cfg.Effort = to.Effort
 	m.cfg.Attach = to.Attach
-	m.providerNext = ""
+	m.cfg.CostUnseen, m.cfg.Plan = to.CostUnseen, to.Plan
+	m.providerNext, m.wayNext = "", false
 	delete(m.sessionOnly, settingModel)
 	delete(m.sessionOnly, settingEffort)
 }
 
-func (m *model) noteFileProblem() {
-	if err := m.cfg.Settings.Problem(); err != nil {
-		m.commitWarning("something else in the config file is still wrong, and Zest doesn't start until you correct it: " + m.sanitize(err.Error()))
+func (m *model) noteSaved(key string) (fileWrong bool) {
+	wrong, foreign := m.cfg.Settings.Warnings(key)
+	for _, text := range []string{wrong, foreign} {
+		if text != "" {
+			m.commitWarning(m.sanitize(text))
+		}
 	}
-}
-
-func (m *model) saveProvider(name string) {
-	p, settings := m.panel, m.cfg.Settings
-	dropped := false
-	m.saveInPanel(panelSaving, func(ctx context.Context) (err error) {
-		dropped, err = settings.SaveProvider(ctx, name)
-		return err
-	}, func() {
-		m.panelLeft(p)
-		m.providerSaved(name, dropped)
-	})
+	return wrong != ""
 }
 
 func (m *model) panelLeft(p *settingsPanel) {
@@ -943,26 +970,17 @@ func (m *model) panelLeft(p *settingsPanel) {
 	}
 }
 
-func (m *model) providerSaved(name string, dropped bool) {
-	label := m.providerLabel(name)
-	if name == m.cfg.Provider {
-		m.providerNext = ""
-		m.commitInfo([]span{{"provider ", m.th.muted}, {label, m.th.plain}, {savedLine(alreadyInUse), m.th.muted}})
-		return
-	}
-	m.providerNext = name
-	tail := " " + fromNextNew + ", and " + savedForNew
-	if dropped {
-		tail += "; model.id is removed, so " + label + "'s default model is used"
-	}
-	m.commitDone([]span{{"provider " + label, m.th.plain}, {tail, m.th.muted}})
-	m.noteFileProblem()
+func (m *model) noWebSearch() string {
+	return "Zest has no web search with " + m.providerLabel(m.cfg.Provider)
 }
 
 func (m *model) webRow() string {
 	saved, err := m.cfg.Settings.Web()
 	if err != nil {
-		return "can't be read: " + m.sanitize(err.Error())
+		return cantBeRead
+	}
+	if m.session.Web == nil {
+		return "not with " + m.providerLabel(m.cfg.Provider)
 	}
 	if saved != m.cfg.Web {
 		return onOff(saved) + ", " + afterRestart
@@ -972,7 +990,7 @@ func (m *model) webRow() string {
 
 func (m *model) useWeb(on bool) (bool, error) {
 	if m.session.Web == nil {
-		return false, errors.New("web search can't be changed in this session")
+		return false, errors.New(m.noWebSearch())
 	}
 	reaches, err := m.session.Web.SetWeb(on)
 	if err != nil {
@@ -983,6 +1001,13 @@ func (m *model) useWeb(on bool) (bool, error) {
 }
 
 func (m *model) applyWeb(on bool) error {
+	settings := m.cfg.Settings
+	save := func(ctx context.Context) error { return settings.SaveWeb(ctx, on) }
+	if m.session.Web == nil {
+		m.cfg.Web = on
+		m.saveChoice("", []span{{"web search " + onOff(on), m.th.plain}}, save).then(func() { m.commitNotice(m.noWebSearch() + ", so the setting has no effect here") })
+		return nil
+	}
 	when := fromNextPrompt
 	if on == m.cfg.Web {
 		when = alreadyInUse
@@ -991,11 +1016,12 @@ func (m *model) applyWeb(on bool) error {
 	if err != nil {
 		return err
 	}
-	settings := m.cfg.Settings
-	m.saveChoice(when, []span{{"web search " + onOff(on), m.th.plain}}, func(ctx context.Context) error { return settings.SaveWeb(ctx, on) })
-	if !reaches && when != alreadyInUse {
-		m.commitNotice(agentdomain.WebStaysOffNotice)
+	row := []span{{"web search " + onOff(on), m.th.plain}}
+	if !reaches {
+		m.saveChoice("", row, save).then(func() { m.commitNotice(agentdomain.WebStaysOffNotice) })
+		return nil
 	}
+	m.saveChoice(when, row, save)
 	return nil
 }
 
@@ -1027,46 +1053,43 @@ func (m *model) panelLines() []string {
 	if p.ext != nil {
 		return m.extensionLines()
 	}
-	var lines []string
-	if !p.editing {
-		rows := m.settingRows()
-		p.row = min(p.row, len(rows)-1)
-		lines = append(lines, wrapSpans([]span{{"Settings", th.strong}, {separator + "saved in ", th.muted}, {shortPath(m.reveal(m.cfg.Settings.File()), m.home), th.muted}}, m.width)...)
-		shown := newRowList(len(rows), func(i int) []string {
-			r := rows[i]
-			lead, style := span{"  ", th.plain}, th.plain
-			if i == p.row {
-				lead, style = span{glyphUser + " ", th.accentRegular}, th.accentRegular
-			}
-			label := settingLabels[r.kind]
-			value := r.value
-			if r.kind == settingAdvanced {
-				value = firstFitting(advancedRow, m.width-2-panelLabel)
-			}
-			return []string{fit(spans(lead, span{label + strings.Repeat(" ", panelLabel-cellWidth(label)), style}, span{value, th.plain}), m.width)}
-		})
-		keys := wrapSpans([]span{{panelRowsKeys, th.muted}}, m.width)
-		lines = append(lines, m.visibleRows(shown, p.row, len(lines)+len(keys))...)
-		return append(lines, keys...)
+	if p.saved != nil {
+		return m.promptsLines()
 	}
+	if p.entry != nil {
+		return m.providerKeyLines()
+	}
+	if m.panel.connect != nil {
+		return m.connectLines()
+	}
+	if !p.editing {
+		return m.settingsLines()
+	}
+	var lines []string
 	if p.text {
 		keys := panelLimitKeys
 		switch p.kind {
 		case settingKey:
-			lines = append(lines, wrapSpans([]span{{p.title, th.strong}, {separator + p.note, th.muted}}, m.width)...)
-			keys = panelKeyText
+			head := []span{{p.title, th.strong}}
+			if p.note != "" {
+				head = append(head, span{separator + p.note, th.muted})
+			}
+			lines = append(lines, inMargin(head, m.width)...)
+			keys = p.asks + panelKeyText
 		case settingRuleText:
-			lines = append(lines, wrapSpans([]span{{p.title, th.strong}}, m.width)...)
+			lines = append(lines, inMargin([]span{{p.title, th.strong}}, m.width)...)
 			keys = panelRuleText
 			if p.hooks {
 				keys = panelHookText
 			}
 		}
-		lines = append(lines, wrapSpans([]span{{keys, th.muted}}, m.width)...)
+		lines = append(lines, inMargin([]span{{keys, th.muted}}, m.width)...)
 		lines = append(lines, spans(span{glyphUser + " ", th.accentRegular})+p.field.view(m.width-2, th.plain.Reverse(true)))
 	} else {
 		keys := panelListKeys
 		switch {
+		case p.pressing:
+			keys = m.shortcutHead()
 		case p.scope != nil && p.scope.alone:
 			keys = panelScopeKeys + " · Esc to close"
 		case p.scope != nil:
@@ -1084,25 +1107,37 @@ func (m *model) panelLines() []string {
 		if p.scope != nil {
 			title = p.scope.title
 		}
-		head := wrapSpans([]span{{title, th.strong}, {separator + keys, th.muted}}, m.width)
+		head := inMargin([]span{{title, th.strong}, {separator + keys, th.muted}}, m.width)
 		lines = append(lines, head...)
-		lines = append(lines, m.visibleChoices(choiceRows(th, p.choices, p.pick, m.width), len(head))...)
-		if p.note != "" {
-			lines = append(lines, wrapSpans([]span{{p.note, th.muted}}, m.width)...)
+		if len(p.choices) > 0 {
+			lines = append(lines, m.visibleChoices(choiceRows(th, p.choices, p.pick, m.width), len(head))...)
 		}
 	}
+	lines = append(lines, m.panelFoot(len(lines))...)
 	if p.problem != "" {
 		lines = append(lines, problemRows(th, p.problem, m.width)...)
 	}
 	return lines
 }
 
-func (m *model) visibleChoices(rows rowList, head int) []string {
+func (m *model) panelFoot(used int) []string {
 	p := m.panel
-	if p.note != "" {
-		head += len(wrapSpans([]span{{p.note, m.th.muted}}, m.width))
+	var foot []string
+	if p.note != "" && !p.text {
+		foot = inMargin([]span{{p.note, m.th.muted}}, m.width)
 	}
-	return m.visibleRows(rows, p.pick, head)
+	if p.about == "" || p.scope != nil {
+		return foot
+	}
+	about := inMargin([]span{{p.key + separator + p.about, m.th.muted}}, m.width)
+	if m.approvalRoom()-used-len(foot)-len(about) < 0 {
+		return foot
+	}
+	return append(foot, about...)
+}
+
+func (m *model) visibleChoices(rows rowList, head int) []string {
+	return m.visibleRows(rows, m.panel.pick, head+len(m.panelFoot(head+min(len(rows.drawn), fewestRows))))
 }
 
 type rowList struct {
@@ -1153,22 +1188,39 @@ func (m *model) visibleRows(rows rowList, pick, reserved int) []string {
 	if p.problem != "" {
 		reserved += len(problemRows(m.th, p.problem, m.width))
 	}
-	room := max(m.approvalRoom()-reserved, 1)
-	last := len(rows.drawn) - 1
+	shown, top := rows.window(pick, p.top, m.approvalRoom()-reserved)
+	p.top = top
+	return shown
+}
+
+func (l rowList) window(pick, top, room int) ([]string, int) {
+	room = max(room, 1)
+	last := len(l.drawn) - 1
 	pick = min(max(pick, 0), last)
-	p.top = rows.firstWithin(room, pick, min(p.top, pick))
-	if rows.endsWithin(room, p.top) {
-		p.top = rows.firstWithin(room, last, 0)
+	top = l.firstWithin(room, pick, min(top, pick))
+	if l.endsWithin(room, top) {
+		top = l.firstWithin(room, last, 0)
 	}
 	var out []string
-	for i := p.top; i <= last; i++ {
-		row := rows.row(i)
+	for i := top; i <= last; i++ {
+		row := l.row(i)
 		if len(out) > 0 && len(out)+len(row) > room {
 			break
 		}
 		out = append(out, row...)
 	}
-	return out
+	return out, top
+}
+
+func (l rowList) steady(pick, top, room int) ([]string, int) {
+	shown, first := l.window(pick, top, room)
+	if len(shown) > 0 && shown[0] == "" {
+		shown = shown[1:]
+	}
+	for !l.endsWithin(room, 0) && len(shown) < room {
+		shown = append(shown, "")
+	}
+	return shown, first
 }
 
 const (

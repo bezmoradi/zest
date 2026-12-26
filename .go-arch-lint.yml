@@ -59,6 +59,8 @@ components:
   contain:               { in: internal/adapters/contain }
   hide:                  { in: internal/adapters/hide }
   process-group:         { in: internal/adapters/procgroup }
+  browser-login:         { in: internal/adapters/browserlogin }
+  private-file:          { in: internal/adapters/privatefile }
   files:                 { in: internal/adapters/files/** }
   sanitizers:            { in: internal/adapters/sanitizers/** }
   keys:                  { in: internal/adapters/keys/** }
@@ -73,9 +75,10 @@ components:
   instructions:          { in: internal/adapters/instructions/** }
   attachments:           { in: internal/adapters/attachments/** }
   extensions:            { in: internal/adapters/extensions/** }
+  command-uses:          { in: internal/adapters/commanduses/** }
   configs:               { in: configs/** }
   cmd:                   { in: cmd/zest }
-  proctor-tools:         { in: proctor/tools/** }
+  proctor-tools:         { in: proctor/main/tools/** }
   repo-tools:            { in: tools/** }
 
 deps:
@@ -117,6 +120,8 @@ deps:
   otel-logger:
     mayDependOn: [contracts, conversation-domain]
     canUse: [otel]
+  provider-wire:
+    mayDependOn: [conversation-domain, contracts]
   providers:
     mayDependOn: [provider-wire, conversation-domain, conversation-ports, keys-ports, contracts]
   shells:
@@ -125,7 +130,7 @@ deps:
   changes:
     mayDependOn: [agent-domain, agent-ports, execution-domain, permission-domain]
   tools-adapters:
-    mayDependOn: [tool-input, contain, hide, process-group, agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
+    mayDependOn: [tool-input, contain, hide, process-group, browser-login, private-file, agent-domain, agent-ports, conversation-domain, execution-domain, execution-ports, permission-domain, contracts]
     canUse: [udiff, mcp-sdk]
   files:
     mayDependOn: [contain, execution-domain, execution-ports]
@@ -133,7 +138,7 @@ deps:
     mayDependOn: [contracts]
     canUse: [ansi]
   keys:
-    mayDependOn: [keys-domain, keys-ports]
+    mayDependOn: [private-file, keys-domain, keys-ports]
     canUse: [go-keyring]
   journals:
     mayDependOn: [session-domain, session-ports, conversation-domain, instructions-domain]
@@ -166,9 +171,11 @@ deps:
   extensions:
     mayDependOn: [agent-domain, agent-ports, permission-domain]
     canUse: [wazero, x-sys]
+  command-uses:
+    mayDependOn: [private-file, agent-domain, agent-ports]
 
   cmd:
-    mayDependOn: [contracts, contain, otel-logger, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, changes, tools-adapters, sanitizers, keys, prompters, frontends, tui, acp, configs, session-domain, session-ports, session-services, journals, snapshots, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files, attachments, extensions, conversation-domain]
+    mayDependOn: [contracts, contain, browser-login, otel-logger, conversation-ports, execution-domain, execution-ports, permission-ports, permission-services, agent-domain, agent-ports, agent-services, keys-domain, keys-ports, keys-services, loggers, providers, shells, changes, tools-adapters, sanitizers, keys, prompters, frontends, tui, acp, configs, session-domain, session-ports, session-services, journals, snapshots, releases-domain, releases-ports, releases-services, releases, instructions-services, instructions, classifiers, permission-domain, files, attachments, extensions, command-uses, conversation-domain]
     anyVendorDeps: true
   proctor-tools:
     canUse: [jsonschema]

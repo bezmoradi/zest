@@ -188,7 +188,7 @@ func (t TempFile) Deep() bool {
 }
 
 func MakesLinks(words []string) bool {
-	return ProgramKey(words[0]) == "ln"
+	return slices.Contains([]string{linkProgram, linkOnly}, ProgramKey(words[0]))
 }
 
 func (t TempFile) Reaches(rest string) (TempFile, bool) {
@@ -210,7 +210,7 @@ func (s Spot) tempHold(temp TempFile, call Call) (string, bool) {
 }
 
 func (s Spot) copiesLink(source, below string, call Call) bool {
-	if Unread(source) || strings.ContainsAny(source, GlobChars) || call.AfterCd && !filepath.IsAbs(source) || s.RealPath == nil {
+	if Unread(source) || strings.ContainsAny(source, GlobChars) || call.AfterCd && !filepath.IsAbs(source) || s.onDisk == nil {
 		return true
 	}
 	top := s.absolute(source)
@@ -277,10 +277,10 @@ func Copies(reached Reached) []Move {
 	var out []Move
 	for _, command := range reached.Commands {
 		name, args := ProgramKey(command.Words[0]), command.Words[1:]
-		if name != "rsync" && (name != "cp" || !slices.ContainsFunc(args, copiesFolders)) {
+		into, from, copies := copiedInto(name, args)
+		if !copies {
 			continue
 		}
-		into, from := writerReadings[name][0].joinedArguments(args).destination()
 		if command.Args.Kind != InputNone || command.Found {
 			from = append(slices.Clone(from), AddedWord(foundPath))
 		}
@@ -289,6 +289,21 @@ func Copies(reached Reached) []Move {
 		}
 	}
 	return out
+}
+
+func copiedInto(name string, args []string) (into string, from []string, copies bool) {
+	switch {
+	case slices.Contains(mirrorPrograms, name):
+		into, from, copies = mirrored(name, writerReadings[name][0].joinedArguments(args))
+		if len(from) == 0 {
+			from = []string{AddedWord(foundPath)}
+		}
+		return into, from, copies
+	case name == syncProgram, name == copyProgram && slices.ContainsFunc(args, copiesFolders):
+		into, from = writerReadings[name][0].joinedArguments(args).destination()
+		return into, from, true
+	}
+	return "", nil, false
 }
 
 func copiesFolders(arg string) bool {

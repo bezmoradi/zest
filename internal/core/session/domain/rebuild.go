@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 
@@ -30,8 +31,10 @@ type Resumed struct {
 	PromptSeqs                   map[int]int64
 	FromZest                     map[int]ZestMessage
 	Web                          map[int][]conversation.WebCall
+	Builds                       map[int][]BuildReport
 	Context                      int64
 	ContextFrom                  int
+	Effort                       conversation.Effort
 	PendingReview                string
 	PendingUndo                  string
 	Undoable                     []Undoable
@@ -100,6 +103,7 @@ func (r *Resumed) compacted(e Entry) error {
 	}
 	r.ToldBefore = r.ToldBefore.After(r.History[r.ContextFrom:summarized])
 	r.ContextFrom = len(r.History)
+	r.Effort.Start = r.Effort.Top
 	r.NoUserMessageSinceCompaction = true
 	r.DropThinking = false
 	return nil
@@ -147,7 +151,12 @@ func (t *turn) pending() []PendingCall {
 }
 
 func Rebuild(entries []Entry) (Resumed, error) {
-	r := Resumed{Unknown: unsureActions(entries)}
+	r := Resumed{Unknown: unsureActions(entries), Effort: conversation.Effort{Start: conversation.EffortDefault}}
+	model, answeredBy, answered := "", "", false
+	settleEffort := func() {
+		r.Effort = r.Effort.After(r.History[r.ContextFrom:], answered && answeredBy == model)
+		answeredBy, answered = model, true
+	}
 	var open *turn
 	actions := map[string]Action{}
 	tries, summaries := map[string]int{}, map[string]int{}
@@ -171,7 +180,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	for _, e := range entries {
 		if e.Agent == AgentBuilder {
 			builder = append(builder, e)
-			undo.edited(e, undo.runs[e.ParentCallID])
+			undo.edited(e)
 			if e.Type == RecordUserMessage {
 				r.BuilderUndo = ""
 			}
@@ -229,6 +238,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
 			if e.Assistant.Kept {
+				settleEffort()
 				if err := r.compacted(e); err != nil {
 					return Resumed{}, err
 				}
@@ -247,6 +257,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 				return Resumed{}, err
 			}
 			begunRun = e.RunID
+			settleEffort()
 			r.Usage = r.Usage.Add(e.Assistant.Usage)
 			r.measure(e.Assistant)
 			if !e.Assistant.Kept {
@@ -270,6 +281,13 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			}
 		case RecordBuilderStarted:
 			r.System, r.Tools = e.System, e.Tools
+		case RecordModelChanged:
+			model = e.Model
+		case RecordEffort:
+			if len(r.History) == 0 || !r.History[len(r.History)-1].SaysSomethingNew() {
+				return Resumed{}, fmt.Errorf("%w: record %d (%s) doesn't follow a user message", ErrDamaged, e.Seq, e.Type)
+			}
+			r.History[len(r.History)-1].Effort = e.Effort
 		case RecordThinkingDropped:
 			r.DropThinking = true
 		case RecordUsage:
@@ -302,11 +320,20 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := applyCall(open, e, actions); err != nil {
 				return Resumed{}, err
 			}
-			undo.started(e, actions)
-			if e.Type == RecordToolStarted {
+			switch e.Type {
+			case RecordToolStarted:
+				undo.started(e)
 				r.Worked = true
+			case RecordToolLaunched:
+				undo.launched(e, actions[e.CallID])
 			}
-			undo.edited(e, e.RunID)
+			undo.edited(e)
+			if e.Type == RecordToolCompleted && e.Result.Report != nil {
+				if r.Builds == nil {
+					r.Builds = map[int][]BuildReport{}
+				}
+				r.Builds[len(r.History)] = append(r.Builds[len(r.History)], *e.Result.Report)
+			}
 			if e.Type == RecordToolCompleted && len(e.Result.Instructions.Folders) > 0 {
 				r.Instructions = append(r.Instructions, e.Result.Instructions)
 			}
@@ -322,6 +349,9 @@ func Rebuild(entries []Entry) (Resumed, error) {
 	r.Pending = append(r.Pending, nested.running()...)
 	r.Undoable, r.Unfinished = undo.result()
 	r.Undone, r.PassedOver = undo.undone, undo.passed
+	if answeredBy != model {
+		r.Effort.Top = ""
+	}
 	if err := r.rebuildBuilder(builder, restartedAt); err != nil {
 		return Resumed{}, err
 	}
@@ -563,38 +593,40 @@ func (u *taskLog) apply(e Entry) {
 	}
 }
 
-func (u *taskLog) edited(e Entry, runID string) {
+func (u *taskLog) edited(e Entry) {
 	if e.Type == RecordToolRequested && e.Action.Kind == ActionEdit {
 		u.edits[e.CallID] = e.Action.Path
 	}
-	t := u.find(runID)
-	if t == nil {
+	path, ok := u.edits[e.CallID]
+	if !ok || !e.completes() {
 		return
 	}
-	switch {
-	case e.Type == RecordEditWriting:
-		t.Edited = append(t.Edited, u.edits[e.CallID])
-	case e.Type == RecordToolCompleted && e.Result.Status != ResultCompleted:
-		if i := slices.Index(t.Edited, u.edits[e.CallID]); i >= 0 {
-			t.Edited = slices.Delete(t.Edited, i, i+1)
-		}
+	if t := u.find(u.runs[cmp.Or(e.ParentCallID, e.CallID)]); t != nil {
+		t.Edited = append(t.Edited, path)
 	}
 }
 
-func (u *taskLog) started(e Entry, actions map[string]Action) {
-	if e.Type != RecordToolStarted {
-		return
-	}
+func (e Entry) completes() bool {
+	return e.Type == RecordToolCompleted && e.Result.Status == ResultCompleted || e.Type == RecordRecovery && e.Recovery.Result.Status == ResultCompleted
+}
+
+func (u *taskLog) started(e Entry) {
 	u.runs[e.CallID] = e.RunID
-	t := u.find(e.RunID)
-	if t == nil {
-		return
+	if u.find(e.RunID) != nil {
+		u.ran[e.RunID] = true
 	}
-	u.ran[e.RunID] = true
-	if a := actions[e.CallID]; a.Kind == ActionCommand && a.Background && t.Before != "" {
-		u.background[e.CallID] = e.RunID
+}
+
+func (u *taskLog) launched(e Entry, a Action) {
+	runID := u.runs[e.CallID]
+	if t := u.find(runID); t != nil && a.runsInBackground() && t.Before != "" {
+		u.background[e.CallID] = runID
 		t.Waiting++
 	}
+}
+
+func (a Action) runsInBackground() bool {
+	return a.Kind == ActionCommand && a.Background
 }
 
 func (u *taskLog) result() ([]Undoable, []string) {

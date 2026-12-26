@@ -75,7 +75,7 @@ type sess struct {
 	responses int
 	commands  int
 	titled    bool
-	costMicro int64
+	spent     conversation.Usage
 	model     string
 	effort    string
 	setModel  string
@@ -101,10 +101,8 @@ func (s *sess) attach(id string, host Session) {
 	defer s.mu.Unlock()
 	s.id, s.host = id, host
 	s.model = host.Info.Model
-	if host.Effort != nil {
-		s.effort = host.Effort.Effort()
-	}
-	s.costMicro = host.Usage.CostMicroUSD
+	s.effort = host.Effort.Effort()
+	s.spent = host.Usage
 	for _, e := range host.Entries {
 		switch {
 		case userPrompt(e):

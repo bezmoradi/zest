@@ -1,0 +1,577 @@
+scenarios:
+  - id: uo-001-success-folds
+    name: with ui.verbosity normal, a command that succeeds shows its command and a result line that counts its output lines, without the output itself
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/uo01-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nverbosity = \"normal\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "uo01-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "verbosity = \"normal\"" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'L%s-${run.id}\\n' 1 2 3 4 5 6 7 8 9 10" } } } }
+            - { anthropic: { text: "Printed ten lines for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui-home, env: { ZEST_HOME: "${state}/uo01-${run.id}" } }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Print ten lines for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["printf 'L%s-${run.id}\\n' 1 2 3 4 5 6 7 8 9 10", "Run this command?"] }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: result-folded
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*↳(?:\x1b\[[0-9;:]*m|[ ])*exit 0 · 10 lines.*◆(?:\x1b\[[0-9;:]*m|[ ])*Printed ten lines for ${run.id}.*' }
+          excludes: { $.stdout_text: ["L1-${run.id}", "L6-${run.id}", "L10-${run.id}", "more line"] }
+      - id: model-got-output
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].type": tool_result }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["L1-${run.id}", "L10-${run.id}"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*Printed ten lines for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: uo-002-failure-shows-tail
+    name: a command that fails shows its exit code, how many earlier lines were left out, and its last six output lines, with escape sequences in them removed, as contracts.md says for command output
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "printf 'F%s-${run.id}\\n' 1 2 3 4 5 6 7 8 9 10; printf '\\033]52;c;T1VU\\007-tail-${run.id}\\n'; exit 3" } } } }
+            - { anthropic: { text: "The command failed for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Run the failing command for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["exit 3", "Run this command?"] }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: tail-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*↳(?:\x1b\[[0-9;:]*m|[ ])*exit 3[^…]*5 earlier lines.*F6-${run.id}.*F7-${run.id}.*F8-${run.id}.*F9-${run.id}.*F10-${run.id}.*-tail-${run.id}.*◆(?:\x1b\[[0-9;:]*m|[ ])*The command failed for ${run.id}.*' }
+          excludes: { $.stdout_text: ["F1-${run.id}", "F2-${run.id}", "F3-${run.id}", "F4-${run.id}", "F5-${run.id}", "\e]52;", "T1VU\a-tail", "T1VU-tail", 'T1VU\u0007-tail', "more line"] }
+      - id: model-got-output
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].type": tool_result }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["F1-${run.id}", "F10-${run.id}", "exit code: 3"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*The command failed for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: uo-003-signal-result
+    name: a command a signal ended shows the signal on its result line, never completed, as --print does
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo sig-${run.id}; kill -KILL $$" } } } }
+            - { anthropic: { text: "The signal ended it for ${run.id}" } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: start
+        do: zest.start
+        as: zest
+        with: { command: ui }
+        expect: { equal: { $.started: true } }
+      - id: ready
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          equal: { $.exited: false }
+          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+      - id: prompt
+        do: zest.stdin
+        on: zest
+        with: { text: "Run the killed command for ${run.id}\r" }
+        expect: { equal: { $.closed: false } }
+      - id: approval-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          contains: { $.stdout_text: ["kill -KILL", "Run this command?"] }
+      - id: approve
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "y" }
+        expect: { equal: { $.closed: false } }
+      - id: result-shown
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*↳(?:\x1b\[[0-9;:]*m|[ ])*ended(?:\x1b\[[0-9;:]*m|[ ])+by(?:\x1b\[[0-9;:]*m|[ ])+signal(?:\x1b\[[0-9;:]*m|[ ])+SIGKILL.*◆(?:\x1b\[[0-9;:]*m|[ ])*The signal ended it for ${run.id}.*' }
+          excludes: { $.stdout_text: "completed" }
+      - id: model-got-output
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 2, "$.entries[1].body.messages[2].content[0].type": tool_result }
+          contains: { "$.entries[1].body.messages[2].content[0].content": ["sig-${run.id}", "ended by signal SIGKILL"] }
+      - id: run-ended
+        do: zest.output
+        on: zest
+        eventually: { within: 20s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s).*The signal ended it for ${run.id}.*─(?:\x1b\[[0-9;:]*m)*\r?\n(?:\x1b\[[0-9;:]*m|[ ])*(?:autopilot|read-only).*' }
+      - id: exit
+        do: zest.stdin
+        on: zest
+        wait: 1s
+        with: { text: "/exit\r" }
+        expect: { equal: { $.closed: false } }
+      - id: exited
+        do: zest.output
+        on: zest
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          equal: { $.exited: true, $.exit_code: 0 }
+
+  - id: uo-004-refused-calls-keep-their-line
+    name: "at 80 columns a call refused before approval, an edit whose old_text matches twice, a read and a search of a missing path, a shell_output of no shell, a call with invalid input and one of an unknown tool, each shows its own line first and its rejected line under it"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uo04-${run.id}/dup.txt", "dup\ndup\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "uo04-${run.id}/dup.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "dup" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: {"path": "dup.txt", "old_text": "dup", "new_text": "one"} } } }
+            - { anthropic: { tool_use: { name: read, input: {"path": "missing.txt"} } } }
+            - { anthropic: { tool_use: { name: search, input: {"pattern": "x", "path": "nofolder"} } } }
+            - { anthropic: { tool_use: { name: shell_output, input: {"id": "bg9"} } } }
+            - { anthropic: { tool_use: { name: read, input: {"path": ""} } } }
+            - { anthropic: { tool_use: { name: nosuch, input: {} } } }
+            - { anthropic: { text: "Six refused for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "80", "50", "uo04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Refuse six uo04"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n✎ dup\.txt\n  ↳ rejected: .*\n◇ read missing\.txt\n  ↳ rejected: .*\n◇ search "x" under nofolder\n  ↳ rejected: .*\n◇ shell_output bg9\n  ↳ rejected: .*\n◇ read\n  ↳ rejected: invalid input for read, .*\n◇ nosuch\n  ↳ rejected: unknown tool "nosuch", .*\n◆ Six refused for ${run.id}\..*' }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 7, $.unmatched: 0 }
+
+  - id: uo-005-reasons-shown-once
+    name: "at 80 columns a refused edit, read, search and shell_output and a skill file that can't be loaded each give their reason once, without a second refusal, failure or name in front of it"
+    steps:
+      - id: file
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uo05-${run.id}/dup.txt", "dup\ndup\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-written
+        do: files.read
+        with: { root: project, path: "uo05-${run.id}/dup.txt" }
+        expect: { equal: { $.type: file }, contains: { $.text: "dup" } }
+      - id: skill
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/uo05-${run.id}/.agents/skills/note05/SKILL.md", "---\nname: note05\ndescription: Notes for uo05.\n---\nBody\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: skill-written
+        do: files.read
+        with: { root: project, path: "uo05-${run.id}/.agents/skills/note05/SKILL.md" }
+        expect: { equal: { $.type: file }, contains: { $.text: "note05" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: {"path": "dup.txt", "old_text": "dup", "new_text": "one"} } } }
+            - { anthropic: { tool_use: { name: read, input: {"path": "missing.txt"} } } }
+            - { anthropic: { tool_use: { name: search, input: {"pattern": "x", "path": "nofolder"} } } }
+            - { anthropic: { tool_use: { name: shell_output, input: {"id": "bg9"} } } }
+            - { anthropic: { tool_use: { name: skill, input: {"name": "note05", "file": "gone.md"} } } }
+            - { anthropic: { text: "Reasons once uo05 ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in", "s-${run.id}", "80", "50", "uo05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: ["type", "s-${run.id}", "Reasons uo05"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: shown
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Reasons once uo05 ${run.id}.", "\n  ↳ rejected: old_text matched more than once in the file; add nearby lines to", "\n  ↳ rejected: missing.txt does not exist; search with name finds a file by name\n", "\n  ↳ rejected: nofolder does not exist\n", "\n  ↳ rejected: no background shell bg9 in this session; ", "\n  ✗ couldn't load skill note05 gone.md: "] }
+          excludes: { $.stdout_text: ["edit failed", "read refused", "search refused", "shell_output refused", ": skill note05"] }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 6, $.unmatched: 0 }
+          contains: { "$.entries[5].body.messages[2].content[0].content": "edit failed, nothing written: ", "$.entries[5].body.messages[4].content[0].content": "read refused: missing.txt", "$.entries[5].body.messages[6].content[0].content": "search refused: nofolder", "$.entries[5].body.messages[8].content[0].content": "shell_output refused: no background shell bg9" }
+
+  - id: uo-006-cut-output-counts-every-line
+    name: "with ui.verbosity verbose a command whose output was cut counts every line it printed, not only those kept, and names the file that holds the whole output, whole, on rows of its own; at 40 columns too"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/uo06-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nverbosity = \"verbose\"\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/uo06-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[ui]\nverbosity = \"verbose\"\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "seq 1 20000; echo ${run.id} >&2" } } } }
+            - { anthropic: { text: "Counted ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "200", "40", "uo06-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Describe a task or hit / for commands\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Count ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: counted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  ↳ exit 0, output truncated · 20001 lines\n    19995 earlier lines\n    19996\n    19997\n    19998\n    19999\n    20000\n    ${run.id}\n    saved in full in /[^\n]+\n(    [^\n]+\n)*    [^\n]*\.txt\n\n◆ Counted.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal:
+            $.count: 2
+            $.unmatched: 0
+
+  - id: uo-007-timeout-names-the-limit
+    name: "a command stopped at the time limit says after how long and which setting holds the limit, in the terminal UI and with --print"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/uo07-${run.id}/config.toml", "schema_version = 1\n\n[shell]\ntimeout_seconds = 1\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/uo07-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n[shell]\ntimeout_seconds = 1\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 30; echo ${run.id}" } } } }
+            - { anthropic: { text: "Stopped ${run.id}." } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "sleep 30; echo ${run.id}" } } } }
+            - { anthropic: { text: "Stopped again ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "80", "40", "uo07-${run.id}", "--autopilot"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Describe a task or hit / for commands\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Wait ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stopped
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["\n  ↳ timed out after 1 s, the limit in shell.timeout_seconds\n", "◆ Stopped ${run.id}."] }
+      - id: print
+        do: zest.run
+        with: { command: print-home, args: [--autopilot, "Wait again ${run.id}"], env: { ZEST_HOME: "${state}/keys/uo07-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Stopped again ${run.id}.\n" }
+          contains: { $.stderr_text: "  timed out after 1 s, the limit in shell.timeout_seconds\n" }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal:
+            $.count: 4
+            $.unmatched: 0
+
+  - id: uo-030-cut-output-of-few-lines
+    name: "a command or an MCP call whose output was cut counts the lines it printed, not the pieces Zest kept of them: one line of 200000 characters is 1 line, and three with a very long one are 3 lines"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/keys/uo30-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nverbosity = \"verbose\"\n\n[mcp.servers.fake]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\"]\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/uo30-${run.id}/config.toml" }
+        expect:
+          equal: { $.type: file }
+          contains: { $.text: ["schema_version = 1\n"] }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "head -c 200000 /dev/zero | tr '\\0' x; echo; : ${run.id}" } } } }
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: fake__huge, arguments: { bytes: 300000 } } } } }
+            - { anthropic: { text: "Counted ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect:
+          equal: { $.started: true }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: [start-home, "s-${run.id}", "100", "30", "uo30-${run.id}", "--autopilot"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["Describe a task or hit / for commands\n"] }
+      - id: prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "s-${run.id}", "Count ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: send
+        do: zest.run
+        with: { command: tmux, args: [keys, "s-${run.id}", Enter] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: counted
+        do: zest.run
+        with: { command: tmux-screen, args: ["s-${run.id}"] }
+        eventually: { within: 30s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  ↳ exit 0, output truncated · 1 line\n.*\n  ↳ completed · 3 lines, output truncated\n.*◆ Counted.*' }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }

@@ -1,10 +1,10 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"slices"
@@ -15,36 +15,32 @@ import (
 
 	"github.com/bezmoradi/zest/configs"
 	"github.com/bezmoradi/zest/internal/adapters/frontends/tui"
-	"github.com/bezmoradi/zest/internal/adapters/keys/env"
-	"github.com/bezmoradi/zest/internal/adapters/keys/file"
-	"github.com/bezmoradi/zest/internal/adapters/keys/keychain"
+	"github.com/bezmoradi/zest/internal/adapters/providers/responses"
 	agentdomain "github.com/bezmoradi/zest/internal/core/agent/domain"
 	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	keydomain "github.com/bezmoradi/zest/internal/core/keys/domain"
-	keyservices "github.com/bezmoradi/zest/internal/core/keys/services"
+	keyports "github.com/bezmoradi/zest/internal/core/keys/ports"
 )
 
 const (
 	modelKey        = "model.id"
-	costKey         = "agent.max_run_cost_usd"
 	themeKey        = "ui.theme"
+	verbosityKey    = "ui.verbosity"
 	shellKey        = "shell.executable"
 	exploreModelKey = "explore.model"
 	notifyKey       = "ui.notify"
-	providerKey     = "provider.name"
 	webKey          = "web.enabled"
-	setupNoTTY      = "zest acp setup asks its questions on a terminal, and there is none here; run it in a terminal"
 	setupDone       = "Setup is done."
 	setupSettings   = "Change these later with /settings."
 	keyFileName     = "the key file"
 	keychainName    = "the system keychain"
 )
 
-func newSetupCommand(exitCode *int, load configLoader, sources func() configs.Sources) *cobra.Command {
+func newSetupCommand(stderr io.Writer, exitCode *int, load configLoader, sources func() configs.Sources) *cobra.Command {
 	return &cobra.Command{
 		Use:   "setup",
-		Short: "Set up the provider, API key and model for an editor",
-		Long:  "zest acp setup is the sign-in an editor runs in a terminal. It opens Zest's\nwelcome screen, which asks for the provider, its API key (hidden) and the\nmodel, and writes each answer you change. Enter keeps what is set now.\nCtrl+C stops it; what it already wrote stays. /settings in a zest session\nchanges the rest.",
+		Short: "Set up the provider, API key or sign-in, and model for an editor",
+		Long:  "zest acp setup is the sign-in an editor runs in a terminal. It opens Zest's\nwelcome screen, which asks for the provider, its API key (hidden) or, with\nOpenAI and OpenRouter, a sign-in in your browser, and the model, and writes\neach answer you change. Enter keeps what is set now.\nCtrl+C stops it; what it already wrote stays. /settings in a zest session\nchanges the rest.",
 		Args:  exactArgs(0, "zest acp setup takes no arguments: it asks its questions on a terminal"),
 		RunE: func(cmd *cobra.Command, _ []string) (err error) {
 			cfg, err := load()
@@ -52,10 +48,9 @@ func newSetupCommand(exitCode *int, load configLoader, sources func() configs.So
 				*exitCode = agentdomain.ExitUsage
 				return err
 			}
-			tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
+			tty, err := openTerminal("zest acp setup asks its questions on a terminal", "")
 			if err != nil {
-				*exitCode = agentdomain.ExitUsage
-				return usageError{setupNoTTY}
+				return err
 			}
 			defer func() {
 				if cerr := tty.Close(); cerr != nil {
@@ -63,19 +58,23 @@ func newSetupCommand(exitCode *int, load configLoader, sources func() configs.So
 					err = errors.Join(err, fmt.Errorf("closing the terminal: %w", cerr))
 				}
 			}()
-			_, *exitCode, err = runWelcome(cmd.Context(), cfg, sources(), tty, tty, setupDone)
-			return err
+			if _, *exitCode, err = runWelcome(cmd.Context(), cfg, sources(), tty, tty, setupDone); err != nil {
+				return err
+			}
+			return printSavedWarnings(stderr, newSanitizer(), sources(), modelKey)
 		},
 	}
 }
 
-func offerSetup(ctx context.Context, configFile string, cfg configs.Config, in, out *os.File) (configs.Config, *tui.Welcomed, int, error) {
+func offerSetup(ctx context.Context, configFile string, cfg configs.Config, modelMissing bool, in, out *os.File) (configs.Config, *tui.Welcomed, int, error) {
 	sources := newKeySources(cfg)
-	if _, err := keyservices.Writer(sources.configured, sources.writers()); err != nil {
-		return cfg, nil, agentdomain.ExitSuccess, nil
-	}
-	if _, err := sources.selectStore(ctx, cfg); !errors.Is(err, keydomain.ErrKeyMissing) {
-		return cfg, nil, agentdomain.ExitSuccess, nil
+	if !modelMissing {
+		if _, err := sources.writer(); err != nil {
+			return cfg, nil, agentdomain.ExitSuccess, nil
+		}
+		if _, err := sources.selectStore(ctx, cfg); !errors.Is(err, keydomain.ErrKeyMissing) {
+			return cfg, nil, agentdomain.ExitSuccess, nil
+		}
 	}
 	welcomed, code, err := runWelcome(ctx, cfg, configSources(configFile), in, out, setupSettings)
 	if err != nil {
@@ -134,21 +133,37 @@ func welcomeProviders(ctx context.Context, cfg configs.Config, src configs.Sourc
 		pc := cfg
 		if choice.Name != cfg.Provider {
 			other := cfg
-			if !modelOfProvider(choice.Name, other.User.Model) {
+			if !providerWirings[choice.Name].has(other.User.Model) {
 				other.User.Model = ""
 			}
 			var err error
 			if pc, err = other.WithProvider(src, choice.Name); err != nil {
-				return nil, err
+				providers = append(providers, tui.WelcomeProvider{Name: choice.Name, Label: choice.Label, LoadModels: func(context.Context) ([]tui.ModelChoice, error) { return nil, err }})
+				continue
+			}
+		}
+		keyed := withoutPlan(pc)
+		if onPlan(pc) && !wiringOf(keyed).has(keyed.Model) {
+			keyed.Model = responses.OpenAI.DefaultModel
+		}
+		var load func(ctx context.Context) ([]tui.ModelChoice, error)
+		if installed := providerWirings[choice.Name].installed; installed != nil {
+			load = func(ctx context.Context) ([]tui.ModelChoice, error) {
+				if err := installed(ctx, pc); err != nil {
+					return nil, err
+				}
+				return welcomeModels(pc), nil
 			}
 		}
 		providers = append(providers, tui.WelcomeProvider{
-			Name:     choice.Name,
-			Label:    choice.Label,
-			Key:      welcomeKey(ctx, pc),
-			Models:   uiModels(pc),
-			Model:    pc.Model,
-			Defaults: welcomeDefaults(pc),
+			LoadModels: load,
+			Name:       choice.Name,
+			Label:      choice.Label,
+			Key:        welcomeKey(ctx, pc, src),
+			SignIn:     signInWayOf(pc, src),
+			Models:     welcomeModels(keyed),
+			Model:      keyed.Model,
+			Defaults:   welcomeDefaults(pc),
 		})
 	}
 	slices.SortStableFunc(providers, func(a, b tui.WelcomeProvider) int {
@@ -157,33 +172,57 @@ func welcomeProviders(ctx context.Context, cfg configs.Config, src configs.Sourc
 	return providers, nil
 }
 
+func welcomeModels(cfg configs.Config) []tui.ModelChoice {
+	models := uiModels(cfg)
+	if cfg.Model == "" || slices.ContainsFunc(models, func(c tui.ModelChoice) bool { return c.ID == cfg.Model }) {
+		return models
+	}
+	return append([]tui.ModelChoice{{ID: cfg.Model, Name: cfg.Model, About: "Set in the config file"}}, models...)
+}
+
 func saveWelcomeProvider(ctx context.Context, src configs.Sources, name string) error {
-	if _, err := configs.SetValue(ctx, src, providerKey, name); err != nil {
+	before, err := configs.Load(src)
+	if err != nil {
 		return err
+	}
+	if _, err := configs.SetValue(ctx, src, configs.ProviderNameKey, name); err != nil {
+		return err
+	}
+	if before.Provider == name {
+		return nil
 	}
 	cfg, err := configs.Load(src)
 	if err != nil {
 		return err
 	}
-	if cfg.User.Model == "" || modelOfProvider(name, cfg.User.Model) {
+	if cfg.User.Model == "" || wiringOf(cfg).has(cfg.User.Model) {
 		return nil
 	}
 	_, err = configs.UnsetValue(ctx, src, modelKey)
 	return err
 }
 
-func welcomeKey(ctx context.Context, cfg configs.Config) tui.WelcomeKey {
-	sources := newKeySources(cfg)
-	var key tui.WelcomeKey
+func welcomeKey(ctx context.Context, cfg configs.Config, src configs.Sources) tui.ProviderKey {
+	sources := newKeySources(withoutPlan(cfg))
+	if !sources.needed {
+		return tui.ProviderKey{}
+	}
+	var key tui.ProviderKey
 	if store, err := sources.selectStore(ctx, cfg); err == nil {
 		key.From = store.Describe()
 	}
-	writer, err := keyservices.Writer(sources.configured, sources.writers())
+	writer, err := sources.writer()
 	if err != nil {
 		key.Problem = err.Error()
 		return key
 	}
-	key.Where = keyFileName
+	typed := typedProviderKey(writer, src, savedConfig(src, cfg.Provider))
+	typed.From = key.From
+	return typed
+}
+
+func typedProviderKey(writer keyports.KeyWriter, src configs.Sources, config func() (configs.Config, error)) tui.ProviderKey {
+	key := tui.ProviderKey{Where: keyFileName}
 	if writer.Source() == keychainSource {
 		key.Where = keychainName
 	}
@@ -192,24 +231,47 @@ func welcomeKey(ctx context.Context, cfg configs.Config) tui.WelcomeKey {
 		return err
 	}
 	key.Check = func(ctx context.Context, value string) error {
-		return checkTypedKey(ctx, cfg, value)
+		cfg, err := config()
+		if err != nil {
+			return err
+		}
+		return checkTypedKey(ctx, withoutPlan(cfg), value)
 	}
-	key.Save = func(value string) error {
+	key.Save = func(ctx context.Context, value string) error {
+		cfg, err := config()
+		if err != nil {
+			return err
+		}
 		k, err := keydomain.NewKey(value)
 		if err != nil {
 			return err
 		}
-		return writer.Save(ctx, k)
+		writer, err := newKeySources(cfg).writer()
+		if err != nil {
+			return err
+		}
+		if err := writer.Save(ctx, k); err != nil {
+			return err
+		}
+		return leavePlan(ctx, src, cfg)
 	}
 	return key
 }
 
-func checkTypedKey(ctx context.Context, cfg configs.Config, value string) error {
+func checkTypedKey(ctx context.Context, cfg configs.Config, value string) (err error) {
 	k, err := keydomain.NewKey(value)
 	if err != nil {
 		return err
 	}
-	provider, err := buildProvider(cfg, typedKey{key: k}, nil, nil, nil, false)
+	if keysRead.add(value) && agentdomain.ShortKey(value) {
+		stopped := ctx.Err
+		defer func() {
+			if errors.Is(err, tui.ErrKeyRejected) || stopped() != nil {
+				keysRead.forget(value)
+			}
+		}()
+	}
+	provider, err := buildProvider(cfg, typedKey{key: k}, nil, nil, false)
 	if err != nil {
 		return err
 	}
@@ -218,9 +280,12 @@ func checkTypedKey(ctx context.Context, cfg configs.Config, value string) error 
 	err = provider.ChecksKey(ctx)
 	switch {
 	case errors.Is(err, conversation.ErrKeyRejected):
-		return fmt.Errorf("%w: %w", tui.ErrKeyRejected, err)
+		if why, said := strings.CutPrefix(err.Error(), conversation.ErrKeyRejected.Error()+": "); said {
+			return fmt.Errorf("%w: %s", tui.ErrKeyRejected, why)
+		}
+		return tui.ErrKeyRejected
 	case errors.Is(err, context.DeadlineExceeded):
-		return errors.New("the model list request timed out")
+		return errors.New("the provider didn't answer in time")
 	}
 	return err
 }
@@ -234,7 +299,7 @@ func (typedKey) Source() string {
 }
 
 func (typedKey) Describe() string {
-	return "the key typed on the welcome screen"
+	return "the key you typed"
 }
 
 func (t typedKey) Load(context.Context) (keydomain.Key, error) {
@@ -242,25 +307,27 @@ func (t typedKey) Load(context.Context) (keydomain.Key, error) {
 }
 
 func uiModels(cfg configs.Config) []tui.ModelChoice {
-	wiring, ok := providerWirings[cfg.Provider]
-	if !ok || wiring.models == nil {
+	wiring := wiringOf(cfg)
+	if wiring.models == nil {
 		return nil
 	}
 	var models []tui.ModelChoice
 	for _, c := range wiring.models() {
-		models = append(models, tui.ModelChoice{ID: c.id, Name: c.name, About: c.strength, Rates: c.rates})
+		models = append(models, tui.ModelChoice{ID: c.ID, Name: c.Name, About: c.Strength})
 	}
-	slices.SortStableFunc(models, func(a, b tui.ModelChoice) int {
-		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
-	})
+	if wiring.installed == nil {
+		slices.SortStableFunc(models, func(a, b tui.ModelChoice) int {
+			return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+		})
+	}
 	return models
 }
 
 func modelDisplayName(id string) string {
-	for _, w := range providerWirings {
+	for _, w := range append(slices.Collect(maps.Values(providerWirings)), chatGPTWiring) {
 		for _, c := range w.models() {
-			if c.id == id {
-				return strings.TrimPrefix(c.name, tui.VendorPrefix)
+			if c.ID == id {
+				return strings.TrimPrefix(c.Name, tui.VendorPrefix)
 			}
 		}
 	}
@@ -294,12 +361,8 @@ func (s uiSettings) File() string {
 	return s.path
 }
 
-func (s uiSettings) Problem() error {
-	cfg, err := loadConfig(s.src.File)
-	if err != nil {
-		return err
-	}
-	return checkExploreModel(cfg)
+func (s uiSettings) Warnings(key string) (wrong, foreign string) {
+	return savedWarnings(s.src, key)
 }
 
 func (s uiSettings) Limit() (string, error) {
@@ -311,7 +374,7 @@ func (s uiSettings) Limit() (string, error) {
 }
 
 func (s uiSettings) SaveLimit(ctx context.Context, dollars string) error {
-	change, err := configs.SetValue(ctx, s.src, costKey, dollars)
+	change, err := configs.SetValue(ctx, s.src, configs.RunCostKey, dollars)
 	if err != nil {
 		return err
 	}
@@ -352,7 +415,7 @@ func (s uiSettings) SaveTheme(ctx context.Context, name string) error {
 }
 
 func (s uiSettings) SaveVerbosity(ctx context.Context, level string) error {
-	_, err := configs.SetValue(ctx, s.src, "ui.verbosity", level)
+	_, err := configs.SetValue(ctx, s.src, verbosityKey, level)
 	return err
 }
 
@@ -405,16 +468,33 @@ func (s uiSettings) StartReadOnly(on bool) {
 }
 
 func (s uiSettings) ConfigKeys() ([]tui.ConfigKey, error) {
-	keys := configs.SettableKeys(s.src)
-	out := make([]tui.ConfigKey, 0, len(keys))
-	for _, key := range keys {
-		setting, err := configs.GetValue(s.src, key)
-		if err != nil {
+	cfg, err := loadConfig(s.src.File)
+	if err != nil {
+		return nil, err
+	}
+	running := cfg
+	if cfg.Provider != s.provider {
+		if running, err = cfg.WithProvider(s.src, s.provider); err != nil {
 			return nil, err
 		}
-		out = append(out, tui.ConfigKey{Key: key, Value: setting.Value, Note: setting.Note, Edit: editableValue(setting.Value), Choices: configs.KeyChoices(s.src, key)})
 	}
-	return out, nil
+	settable := configs.SettableKeys(s.src)
+	var keys []tui.ConfigKey
+	add := func(from configs.Config, providersOwn bool) {
+		for _, setting := range from.Settings() {
+			if setting.Key != configs.ProviderNameKey && strings.HasPrefix(setting.Key, "provider.") != providersOwn || !slices.Contains(settable, setting.Key) {
+				continue
+			}
+			keys = append(keys, tui.ConfigKey{Key: setting.Key, Value: editableValue(setting.Value), Note: setting.Note})
+		}
+	}
+	add(cfg, false)
+	add(running, true)
+	return append(keys, tui.ConfigKey{Key: configs.TelemetryHeadersKey, Value: strings.Join(cfg.Telemetry.HeaderNames(), ", ")}), nil
+}
+
+func (s uiSettings) KeyChoices(key string) []string {
+	return configs.KeyChoices(s.src, key)
 }
 
 func editableValue(value string) string {
@@ -470,68 +550,154 @@ func (s uiSettings) SaveWeb(ctx context.Context, on bool) error {
 	return nil
 }
 
-func (s uiSettings) SaveProvider(ctx context.Context, name string) (bool, error) {
-	cfg, err := loadConfig(s.src.File)
+func (s uiSettings) withProvider(name string) (now, next configs.Config, err error) {
+	now, err = loadConfig(s.src.File)
 	if err != nil {
-		return false, err
+		return now, next, err
 	}
-	if name == cfg.Provider {
-		if _, err := configs.SetValue(ctx, s.src, providerKey, name); err != nil {
-			return false, err
-		}
-		s.sessions.markProvider(name)
-		return false, nil
+	if _, ok := providerWirings[name]; !ok {
+		return now, next, fmt.Errorf("%q isn't a provider this Zest has", name)
 	}
-	wiring, ok := providerWirings[name]
-	if !ok {
-		return false, fmt.Errorf("%q isn't a provider this Zest has", name)
+	next, err = now.WithProvider(s.src, name)
+	if err != nil || name == now.Provider {
+		return now, next, err
 	}
-	switched := cfg
-	switched.Provider = name
-	if err := cmp.Or(startableAfter(providerKey, true, switched)); err != nil {
-		return false, fmt.Errorf("%w; nothing was written", err)
+	if err := startableAfter(configs.ProviderNameKey, true, next); err != nil {
+		return now, next, fmt.Errorf("%w; nothing was written", err)
 	}
-	facts, err := wiring.decode(cfg.User.Providers[name], os.Getenv)
-	if err != nil {
-		return false, err
-	}
-	sources := keySources{configured: facts.KeySource, file: file.New(cfg.Paths.Config, wiring.keyFile), env: env.New(facts.APIKeyEnv), keychain: keychain.New(name, facts.APIKeyEnv)}
-	if _, err := keyservices.Select(ctx, facts.KeySource, sources.stores()); err != nil {
-		if errors.Is(err, keydomain.ErrKeyMissing) {
-			return false, missingProviderKey(name, cfg.User.Model, facts)
-		}
-		return false, fmt.Errorf("%w; nothing was written", err)
-	}
-	if _, err := configs.SetValue(ctx, s.src, providerKey, name); err != nil {
-		return false, err
-	}
-	s.sessions.markProvider(name)
-	if cfg.User.Model == "" || modelOfProvider(name, cfg.User.Model) {
-		return false, nil
-	}
-	if _, err := configs.UnsetValue(ctx, s.src, modelKey); err != nil {
-		return false, err
-	}
-	return true, nil
+	return now, next, nil
 }
 
-func missingProviderKey(name, model string, facts configs.ProviderFacts) error {
-	label := providerWirings[name].label
-	steps := "run zest config set " + providerKey + " " + name
-	if model != "" && !modelOfProvider(name, model) {
-		steps += ", then zest config unset " + modelKey
+func (s uiSettings) KeyMarks(ctx context.Context) (map[string]string, error) {
+	cfg, err := loadConfig(s.src.File)
+	if err != nil {
+		return nil, err
 	}
-	steps += ", then zest key set"
-	restart := "set $" + facts.APIKeyEnv + " and start Zest again"
-	switch facts.KeySource {
-	case env.New("").Source():
-		return fmt.Errorf("no %s API key: %s; nothing was written", label, restart)
-	case file.New("", "").Source():
-		return fmt.Errorf("no %s API key in its key file: %s; nothing was written", label, steps)
-	case keychainSource:
-		return fmt.Errorf("no %s API key in the system keychain: %s; nothing was written", label, steps)
+	marks := map[string]string{}
+	for name := range providerWirings {
+		next, err := cfg.WithProvider(s.src, name)
+		if err != nil {
+			marks[name] = "not usable"
+			continue
+		}
+		if !providerWirings[name].needsKey() {
+			marks[name] = "needs no key"
+			continue
+		}
+		if next.KeySource == keychainSource {
+			continue
+		}
+		sources := newKeySources(next)
+		_, err = sources.selected(ctx)
+		switch {
+		case onPlan(next) && err == nil:
+			marks[name] = responses.PlanName
+		case onPlan(next):
+			marks[name] = "signed out of ChatGPT"
+		case errors.Is(err, keydomain.ErrKeyMissing):
+			marks[name] = "no API key"
+		case err != nil:
+			marks[name] = "no usable API key"
+		}
 	}
-	return fmt.Errorf("no %s API key: %s, or %s; nothing was written", label, restart, steps)
+	return marks, nil
+}
+
+func (s uiSettings) SaveProvider(ctx context.Context, name string) (tui.ProviderSaved, error) {
+	now, next, err := s.withProvider(name)
+	if err != nil {
+		return tui.ProviderSaved{}, err
+	}
+	asked, err := s.keyToAsk(ctx, name, next)
+	if err != nil {
+		return tui.ProviderSaved{}, err
+	}
+	if asked != nil {
+		return *asked, nil
+	}
+	if installed := wiringOf(next).installed; installed != nil {
+		if err := installed(ctx, next); err != nil {
+			return tui.ProviderSaved{}, fmt.Errorf("%w; nothing was written", err)
+		}
+	}
+	if _, err := configs.SetValue(ctx, s.src, configs.ProviderNameKey, name); err != nil {
+		return tui.ProviderSaved{}, err
+	}
+	s.sessions.markProvider(name)
+	if next.Model == "" || (next.Provider != now.Provider && wiringOf(next).installed != nil && !wiringOf(next).has(next.Model)) {
+		first := firstModel(next)
+		if _, err := configs.SetValue(ctx, s.src, modelKey, first.ID); err != nil {
+			return tui.ProviderSaved{Named: true}, fmt.Errorf("provider.name is now %s, but model.id can't be set to %s: %w", name, first.ID, err)
+		}
+		return tui.ProviderSaved{Named: true, FirstModel: first, Plan: wiringOf(next).plan, WayChanged: s.sessions.wayDiffers(next)}, nil
+	}
+	saved := tui.ProviderSaved{Named: true, Model: next.Model, Plan: wiringOf(next).plan, WayChanged: s.sessions.wayDiffers(next)}
+	if name == now.Provider || now.User.Model == "" || wiringOf(next).has(now.User.Model) {
+		return saved, nil
+	}
+	if _, err := configs.UnsetValue(ctx, s.src, modelKey); err != nil {
+		return saved, fmt.Errorf("provider.name is now %s, but model.id still names a model of %s: %w", name, providerLabel(now.Provider), err)
+	}
+	saved.ModelDropped = true
+	return saved, nil
+}
+
+func (s uiSettings) keyToAsk(ctx context.Context, name string, next configs.Config) (*tui.ProviderSaved, error) {
+	_, err := newKeySources(next).selected(ctx)
+	switch {
+	case err == nil:
+		return nil, nil
+	case signInWayOf(next, s.src) != nil && (onPlan(next) || errors.Is(err, keydomain.ErrKeyMissing)):
+		return &tui.ProviderSaved{Connect: true}, nil
+	}
+	key, err := keyInPlaceOf(err, next, s.src, func() (configs.Config, error) {
+		_, latest, err := s.withProvider(name)
+		return latest, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &tui.ProviderSaved{Key: key}, nil
+}
+
+func keyInPlaceOf(problem error, cfg configs.Config, src configs.Sources, config func() (configs.Config, error)) (*tui.ProviderKey, error) {
+	missing := errors.Is(problem, keydomain.ErrKeyMissing)
+	if !missing && !errors.Is(problem, keydomain.ErrKeyRefused) && !errors.Is(problem, keydomain.ErrKeyInvalid) {
+		return nil, fmt.Errorf("%w; nothing was written", problem)
+	}
+	writer, err := newKeySources(withoutPlan(cfg)).writer()
+	switch {
+	case err != nil && missing:
+		return nil, fmt.Errorf("%s's API key comes only from $%s: set it and start Zest again", providerLabel(cfg.Provider), cfg.APIKeyEnv)
+	case err != nil:
+		return nil, fmt.Errorf("%w: correct it and start Zest again", problem)
+	}
+	key := typedProviderKey(writer, src, config)
+	if !missing {
+		key.Problem = problem.Error()
+	}
+	return &key, nil
+}
+
+func (s uiSettings) Connection(ctx context.Context, name string) (*tui.SignIn, string, error) {
+	_, next, err := s.withProvider(name)
+	if err != nil {
+		return nil, "", err
+	}
+	way := signInWayOf(next, s.src)
+	if way == nil {
+		return nil, "", nil
+	}
+	if store, err := newKeySources(withoutPlan(next)).selected(ctx); err == nil {
+		return way, store.Describe(), nil
+	}
+	return way, "", nil
+}
+
+func firstModel(cfg configs.Config) tui.ModelChoice {
+	models := uiModels(cfg)
+	at := slices.IndexFunc(models, func(c tui.ModelChoice) bool { return onPlan(cfg) && c.ID == planModel(cfg) })
+	return models[max(at, 0)]
 }
 
 func uiProviders() []tui.ProviderChoice {

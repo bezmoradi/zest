@@ -1,11 +1,10 @@
 package anthropic
 
 import (
-	"fmt"
 	"math"
 	"strings"
 
-	"github.com/bezmoradi/zest/internal/core/conversation/domain"
+	"github.com/bezmoradi/zest/internal/adapters/providers/wire"
 )
 
 const microUSD = 1_000_000
@@ -93,62 +92,36 @@ func highestPrice() price {
 	return hi
 }
 
-type ModelChoice struct {
-	ID       string
-	Name     string
-	Strength string
-	Price    string
-	Rates    string
-}
-
-func ModelChoices() []ModelChoice {
-	choices := []ModelChoice{
-		{ID: "claude-fable-5-2", Name: "Claude Fable 5.2", Strength: "The most capable, at twice Opus's price"},
+func ModelChoices() []wire.ModelChoice {
+	return []wire.ModelChoice{
+		{ID: "claude-fable-5-2", Name: "Claude Fable 5.2", Strength: "The most capable"},
 		{ID: "claude-opus-5-6", Name: "Claude Opus 5.6", Strength: "Very capable"},
 		{ID: "claude-opus-5-5", Name: "Claude Opus 5.5", Strength: "The Opus before 5.6"},
 		{ID: "claude-sonnet-5-6", Name: "Claude Sonnet 5.6", Strength: "Balanced"},
 		{ID: "claude-sonnet-5-5", Name: "Claude Sonnet 5.5", Strength: "The Sonnet before 5.6"},
 		{ID: "claude-haiku-5-5", Name: "Claude Haiku 5.5", Strength: "The fastest and cheapest"},
 	}
-	for i, c := range choices {
-		m := priceTable[c.ID]
-		choices[i].Price = fmt.Sprintf("%s per million input tokens, %s per million output tokens", domain.FormatDollars(m.standard.input), domain.FormatDollars(m.standard.output))
-		choices[i].Rates = fmt.Sprintf("%s / %s per million tokens", domain.FormatDollars(m.standard.input), domain.FormatDollars(m.standard.output))
-		if m.longOver > 0 {
-			choices[i].Price += fmt.Sprintf(" (%s and %s for prompts over %s tokens)", domain.FormatDollars(m.longPrompt.input), domain.FormatDollars(m.longPrompt.output), domain.GroupDigits(m.longOver))
-		}
-	}
-	return choices
 }
 
-func priced(model string, u domain.Usage) domain.Usage {
-	m, known := modelPriceFor(model)
-	u.InputTokens = max(u.InputTokens, 0)
-	u.OutputTokens = max(u.OutputTokens, 0)
-	u.CacheReadTokens = max(u.CacheReadTokens, 0)
-	u.CacheWrite5mTokens = max(u.CacheWrite5mTokens, 0)
-	u.CacheWrite1hTokens = max(u.CacheWrite1hTokens, 0)
-	prompt := addSaturated(addSaturated(u.InputTokens, u.CacheReadTokens), addSaturated(u.CacheWrite5mTokens, u.CacheWrite1hTokens))
-	p := m.forPrompt(prompt)
+func (p price) of(u usagePart) int64 {
 	var total int64
 	for _, part := range [][2]int64{
-		{u.InputTokens, p.input},
-		{u.OutputTokens, p.output},
-		{u.CacheReadTokens, p.cacheRead},
-		{u.CacheWrite5mTokens, p.cacheWrite5m},
-		{u.CacheWrite1hTokens, p.cacheWrite1h},
+		{u.input, p.input},
+		{u.output, p.output},
+		{u.cacheRead, p.cacheRead},
+		{u.write5m, p.cacheWrite5m},
+		{u.write1h, p.cacheWrite1h},
 	} {
 		total = addSaturated(total, mulSaturated(part[0], part[1]))
 	}
-	u.CostMicroUSD = total / microUSD
+	return total
+}
+
+func roundUpMicroUSD(total int64) int64 {
 	if total%microUSD != 0 {
-		u.CostMicroUSD++
+		return total/microUSD + 1
 	}
-	u.PriceAssumed = !known
-	if !known {
-		u.UnpricedModel = model
-	}
-	return u
+	return total / microUSD
 }
 
 func mulSaturated(a, b int64) int64 {

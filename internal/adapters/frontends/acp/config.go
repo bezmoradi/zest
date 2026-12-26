@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 
+	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
@@ -27,21 +28,33 @@ func effortValue(choice string) string {
 	return choice
 }
 
-func (s *sess) configOptions() []configOption {
-	s.mu.Lock()
-	model, effort := s.model, s.effort
+func (s *sess) chosen() (model, effort string) {
+	model, effort = s.model, s.effort
 	if s.setModel != "" {
 		model = s.setModel
 	}
 	if s.setEffort != "" {
 		effort = effortValue(s.setEffort)
 	}
+	return model, effort
+}
+
+func (s *sess) effortRefused(model, effort string) error {
+	if problem := conversation.EffortProblem(s.a.cfg.Sanitizer.Reveal(model), effort, s.a.cfg.EffortLevels(model)); problem != "" {
+		return invalidParams("Invalid params: %s", problem)
+	}
+	return nil
+}
+
+func (s *sess) configOptions() []configOption {
+	s.mu.Lock()
+	model, effort := s.chosen()
 	s.mu.Unlock()
 	mode := modeAsk
 	if s.host.Autopilot.Autopilot() {
 		mode = modeAuto
 	}
-	return []configOption{s.modelOption(model), s.effortOption(effort), modeOption(mode), readOnlyOption(s.host.Info.ReadOnly)}
+	return []configOption{s.modelOption(model), s.effortOption(model, effort), modeOption(mode), readOnlyOption(s.host.Info.ReadOnly)}
 }
 
 func (s *sess) modelOption(current string) configOption {
@@ -58,21 +71,13 @@ func (s *sess) modelOption(current string) configOption {
 	return o
 }
 
-func (s *sess) effortChoices(current string) []string {
-	out := append([]string{effortNone}, s.a.cfg.EffortLevels...)
-	if current != "" && !slices.Contains(out, current) {
-		out = append(out, current)
-	}
-	return out
-}
-
-func (s *sess) effortOption(current string) configOption {
+func (s *sess) effortOption(model, current string) configOption {
 	value := current
 	if value == "" {
 		value = effortNone
 	}
 	o := configOption{ConfigID: configEffort, Name: "Effort", Category: "thought_level", Type: "select", CurrentValue: s.a.cfg.Sanitizer.Reveal(value), Description: "The effort level every request asks for; the API rejects a level the model doesn't support."}
-	for _, c := range s.effortChoices(current) {
+	for _, c := range append([]string{effortNone}, s.a.cfg.EffortLevels(model)...) {
 		choice := configChoice{Value: s.a.cfg.Sanitizer.Reveal(c), Name: s.a.cfg.Sanitizer.Reveal(c)}
 		if c == effortNone {
 			choice.Name, choice.Description = "Model default", "The model's own default effort."
@@ -100,7 +105,7 @@ func modeOption(current string) configOption {
 func readOnlyOption(on bool) configOption {
 	current, about := "off", "Zest offers the model every tool: it can run commands and edit files, as your approval rules and autopilot allow."
 	if on {
-		current, about = "on", "Zest offers the model only the tools that can't change anything: no command, edit, command tool, MCP tool or hook runs."
+		current, about = "on", "Zest lets the model run no command and change none of your files: no command, edit, command tool, MCP tool or hook runs."
 	}
 	return configOption{
 		ConfigID:     configReadOnly,
@@ -143,6 +148,14 @@ func (s *sess) setConfig(ctx context.Context, id, value string) error {
 	if idx < 0 {
 		return invalidParams("Invalid params: there is no config option %q; the options are model, effort, mode and read_only", id)
 	}
+	if id == configEffort {
+		s.mu.Lock()
+		model, _ := s.chosen()
+		s.mu.Unlock()
+		if err := s.effortRefused(model, effortValue(value)); err != nil {
+			return err
+		}
+	}
 	if !slices.ContainsFunc(current[idx].Options, func(c configChoice) bool { return c.Value == value }) {
 		return invalidParams("Invalid params: %q isn't one of the values of %q", value, id)
 	}
@@ -167,6 +180,10 @@ func (s *sess) setConfig(ctx context.Context, id, value string) error {
 func (s *sess) switchModel(ctx context.Context, model string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	_, effort := s.chosen()
+	if err := s.effortRefused(model, effort); err != nil {
+		return err
+	}
 	if s.current != nil {
 		s.setModel = model
 		return nil

@@ -15,6 +15,7 @@ import (
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/agent/ports"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
@@ -32,6 +33,7 @@ type Loader struct {
 	lateMu   sync.Mutex
 	late     error
 	slots    chan struct{}
+	declared sync.Map
 	proxy    ProxyFunc
 	named    ProxyNaming
 }
@@ -80,7 +82,11 @@ func (l *Loader) start(ctx context.Context) error {
 }
 
 func (l *Loader) Load(ctx context.Context, name, module, pin string) (_ domain.LoadedExtension, err error) {
-	loaded, compiled, err := l.load(ctx, name, module, pin)
+	file, hash, err := l.readPinned(name, module, pin)
+	if err != nil {
+		return domain.LoadedExtension{}, err
+	}
+	loaded, compiled, err := l.load(ctx, name, file, hash)
 	if compiled != nil {
 		if cerr := compiled.Close(ctx); cerr != nil {
 			err = errors.Join(err, fmt.Errorf("closing the compiled module of %s: %w", name, cerr))
@@ -89,23 +95,27 @@ func (l *Loader) Load(ctx context.Context, name, module, pin string) (_ domain.L
 	return loaded, err
 }
 
-func (l *Loader) load(ctx context.Context, name, module, pin string) (domain.LoadedExtension, wazero.CompiledModule, error) {
+func (l *Loader) readPinned(name, module, pin string) (moduleFile, string, error) {
 	l.lateMu.Lock()
 	late := l.late
 	l.late = nil
 	l.lateMu.Unlock()
 	if late != nil {
-		return domain.LoadedExtension{}, nil, late
+		return moduleFile{}, "", late
 	}
 	file, err := readModule(module)
 	if err != nil {
-		return domain.LoadedExtension{}, nil, refusal(name, err)
+		return moduleFile{}, "", refusal(name, err)
 	}
 	sum := sha256.Sum256(file.data)
 	hash := hex.EncodeToString(sum[:])
 	if pin != "" && pin != hash {
-		return domain.LoadedExtension{}, nil, domain.RefuseExtension(name, "%s changed since it was pinned (pinned %s, now %s, modified %s). If you rebuilt it, run zest extension pin %s; if you didn't, something else changed it", module, pin, hash, file.modTime.Local().Format(modTimeLayout), name)
+		return moduleFile{}, "", domain.RefuseExtension(name, "%s changed since it was pinned (pinned %s, now %s, modified %s). If you rebuilt it, run zest extension pin %s; if you didn't, something else changed it", module, pin, hash, file.modTime.Local().Format(modTimeLayout), name)
 	}
+	return file, hash, nil
+}
+
+func (l *Loader) load(ctx context.Context, name string, file moduleFile, hash string) (domain.LoadedExtension, wazero.CompiledModule, error) {
 	info, err := preparse(file.data)
 	if err != nil {
 		return domain.LoadedExtension{}, nil, refusal(name, err)
@@ -130,11 +140,23 @@ func (l *Loader) load(ctx context.Context, name, module, pin string) (domain.Loa
 	if pages := uint64(description.Resources.MemoryMiB) * pagesPerMiB; err == nil && uint64(info.initialPages) > pages {
 		err = domain.RefuseExtension(name, "its memory starts at %d MiB, more than its memory_mib of %d", uint64(info.initialPages)/pagesPerMiB, description.Resources.MemoryMiB)
 	}
+	if err == nil {
+		l.declared.Store(hash, description.Doors)
+	}
 	return domain.LoadedExtension{Description: description, SHA256: hash, Module: file.data, ModTime: file.modTime}, compiled, err
+}
+
+func (l *Loader) Declared(hash string) ([]permission.Door, bool) {
+	kept, _ := l.declared.Load(hash)
+	doors, known := kept.([]permission.Door)
+	return doors, known
 }
 
 func refusal(name string, err error) error {
 	if shape, ok := errors.AsType[*shapeError](err); ok {
+		if shape.cut {
+			return domain.RefuseExtension(name, "the module is damaged or incomplete: %s; build or download it again", shape.problem)
+		}
 		return domain.RefuseExtension(name, "%s", shape.problem)
 	}
 	return err
@@ -151,9 +173,9 @@ func (l *Loader) compile(ctx context.Context, name string, data []byte) (wazero.
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+	defer func() { <-l.compiles }()
 	done := make(chan compileResult, 1)
 	go func() {
-		defer func() { <-l.compiles }()
 		module, err := l.runtime.CompileModule(context.WithoutCancel(ctx), data)
 		done <- compileResult{module: module, err: err}
 	}()
@@ -162,23 +184,26 @@ func (l *Loader) compile(ctx context.Context, name string, data []byte) (wazero.
 	select {
 	case result := <-done:
 		if result.err != nil {
-			return nil, domain.RefuseExtension(name, "can't be compiled: %v", result.err)
+			return nil, domain.RefuseExtension(name, "can't be compiled: %s", domain.ExtensionShown(result.err.Error()))
 		}
 		return result.module, nil
 	case <-timer.C:
-		go func() {
-			result := <-done
-			if result.err != nil {
-				return
-			}
-			if cerr := result.module.Close(context.WithoutCancel(ctx)); cerr != nil {
-				l.lateMu.Lock()
-				l.late = fmt.Errorf("closing the compiled module of %s after its compile timed out: %w", name, cerr)
-				l.lateMu.Unlock()
-			}
-		}()
+		go l.closeLate(ctx, name, done)
 		return nil, domain.ExtensionDidNotStart(name, "took longer than %s to compile", compileDeadline)
 	case <-ctx.Done():
+		go l.closeLate(ctx, name, done)
 		return nil, ctx.Err()
+	}
+}
+
+func (l *Loader) closeLate(ctx context.Context, name string, done <-chan compileResult) {
+	result := <-done
+	if result.err != nil {
+		return
+	}
+	if err := result.module.Close(context.WithoutCancel(ctx)); err != nil {
+		l.lateMu.Lock()
+		l.late = fmt.Errorf("closing the compiled module of %s after Zest stopped waiting for its compile: %w", name, err)
+		l.lateMu.Unlock()
 	}
 }

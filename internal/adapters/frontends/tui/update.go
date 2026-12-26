@@ -27,6 +27,7 @@ type updateProgressMsg struct {
 type runningUpdate struct {
 	cancel   context.CancelFunc
 	stopping bool
+	use      string
 }
 
 func (m *model) updateCommand(args []string) tea.Cmd {
@@ -47,7 +48,7 @@ func (m *model) updateCommand(args []string) tea.Cmd {
 		return nil
 	}
 	ctx, cancel := context.WithCancel(m.parent)
-	m.updating = &runningUpdate{cancel: cancel}
+	m.updating = &runningUpdate{cancel: cancel, use: m.takeUse()}
 	m.commitInfo([]span{{"looking for a newer Zest release", m.th.muted}})
 	update := m.cfg.Update
 	steps := make(chan string, 1)
@@ -94,7 +95,7 @@ func (m *model) stopsUpdate(k tea.KeyPressMsg) bool {
 }
 
 func (m *model) onUpdateDone(msg updateDoneMsg) {
-	stopped := m.updating.stopping
+	stopped, use := m.updating.stopping, m.updating.use
 	m.updating.cancel()
 	m.updating = nil
 	for _, notice := range msg.notices {
@@ -108,6 +109,7 @@ func (m *model) onUpdateDone(msg updateDoneMsg) {
 		m.commitFailure(msg.err, "")
 		return
 	}
+	m.countUse(use)
 	line := []span{{m.sanitize(msg.done.Text), m.th.plain}}
 	if msg.done.Installed != "" {
 		m.installed = msg.done.Installed

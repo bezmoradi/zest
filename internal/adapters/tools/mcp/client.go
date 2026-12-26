@@ -8,9 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"regexp"
 	"slices"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -20,6 +18,7 @@ import (
 	"github.com/bezmoradi/zest/internal/adapters/hide"
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
 	"github.com/bezmoradi/zest/internal/core/contracts"
+	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
 const (
@@ -33,8 +32,6 @@ const (
 	LongestStop      = 2*exitWait + outputWait + leftoverGrace
 )
 
-var apiToolName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
-
 type Server struct {
 	Name         string
 	Command      string
@@ -44,6 +41,7 @@ type Server struct {
 	URL          string
 	Headers      []Header
 	ClientID     string
+	Issuer       string
 	Tools        []string
 	StartTimeout time.Duration
 	CallTimeout  time.Duration
@@ -61,7 +59,7 @@ type Config struct {
 	Tokens         *TokenFile
 	Sanitizer      contracts.Sanitizer
 	MaxOutputBytes int
-	Secrets        []string
+	Secrets        func() []string
 	Escapes        hide.Escapes
 	Version        string
 	Tracer         contracts.Tracer
@@ -75,7 +73,7 @@ type Watch struct {
 	Gone     func()
 }
 
-func (c Config) hiding(secrets []string) hide.Keys {
+func (c Config) hiding(secrets func() []string) hide.Keys {
 	return hide.Keys{Secrets: secrets, Mark: domain.HiddenKey, Escapes: c.Escapes}
 }
 
@@ -211,7 +209,7 @@ func (c *Client) connect(ctx context.Context, position int, server Server) (*con
 	ctx, sending := withDelivery(asked)
 	start, cancel := context.WithTimeout(ctx, server.StartTimeout)
 	defer cancel()
-	private := &private{keys: c.cfg.hiding(domain.KeysInProse(c.cfg.Secrets))}
+	private := &private{keys: c.cfg.hiding(func() []string { return domain.KeysInProse(c.cfg.Secrets()) })}
 	transport, stderr, cmd, err := c.transport(server, private)
 	if err != nil {
 		state.Err = err
@@ -289,6 +287,9 @@ func startError(ctx context.Context, server Server, private *private, renewing *
 		err = fmt.Errorf("it failed to start: its program %s isn't allowed to run", server.Command)
 	case closed(err):
 		err = errors.New("it closed the connection before it finished starting")
+		if server.Command != "" && stderr.lastLine() == "" {
+			err = fmt.Errorf("%w; run its command yourself to see why", err)
+		}
 	default:
 		err = errors.New("it failed to start: " + plain(err, private))
 	}
@@ -406,11 +407,7 @@ func (l *leftOut) notices() []string {
 			out = append(out, fmt.Sprintf("left out its tool %s: %s", names[0], problem))
 			continue
 		}
-		shown := strings.Join(names[:min(len(names), shownLeftOutNames)], ", ")
-		if more := len(names) - shownLeftOutNames; more > 0 {
-			shown += fmt.Sprintf(" and %d more", more)
-		}
-		out = append(out, fmt.Sprintf("left out %d tools: %s: %s", len(names), problem, shown))
+		out = append(out, fmt.Sprintf("left out %d tools: %s: %s", len(names), problem, domain.FirstNamed(names, shownLeftOutNames)))
 	}
 	return out
 }
@@ -436,7 +433,7 @@ func unoffered(listed []string, offered map[string]bool) []string {
 func ToolName(server, tool string) (string, string) {
 	name := server + Separator + tool
 	switch {
-	case !apiToolName.MatchString(tool):
+	case !permission.ValidToolName(tool):
 		return name, "a tool name may hold only letters, digits, _ and -"
 	case len(name) > MaxToolNameBytes:
 		return name, fmt.Sprintf("%s%s<tool> would be longer than the %d characters a tool name may have", server, Separator, MaxToolNameBytes)

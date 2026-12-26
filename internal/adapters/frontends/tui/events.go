@@ -56,6 +56,7 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		m.promptSaved(ev.Seq)
 		if ev.Skill != "" {
 			m.commitSkillStarted(ev.Skill)
+			m.countUse("/" + ev.Skill)
 		}
 	case agentdomain.EventTextDelta:
 		m.onDelta(ev)
@@ -80,6 +81,7 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 			m.commitDenied(ev.Decision, m.blockedCalls[ev.CallID])
 		}
 		delete(m.blockedCalls, ev.CallID)
+		m.offerDefaults()
 	case agentdomain.EventActionResult:
 		defer m.commitAfterHooks(ev.CallID)
 		if ev.Outcome.Status == agentdomain.StatusNotRun || ev.Outcome.Status == agentdomain.StatusCancelled {
@@ -141,6 +143,9 @@ func (m *model) onEvent(ev agentdomain.Event) tea.Cmd {
 		}
 	case agentdomain.EventHookRun:
 		m.hookEnded(ev.Hook.Hook)
+		if m.hidesHook(ev.Hook) {
+			return nil
+		}
 		if ev.Hook.Hook.Event == agentdomain.HookAfterTool && ev.Hook.CallID != "" {
 			run := ev.Hook
 			m.afterHooks[ev.Hook.CallID] = append(m.afterHooks[ev.Hook.CallID], func() { m.commitHook(run) })
@@ -311,7 +316,7 @@ func (m *model) commitHeader() {
 	version := m.reveal(m.session.Info.ZestVersion)
 	notices := append([]string(nil), m.cfg.Notices...)
 	m.commit(func() string {
-		return spans(span{"zest", m.th.accent}, span{" " + version, m.th.muted})
+		return strings.Join(inMargin([]span{{"zest", m.th.accent}, {" " + version, m.th.muted}}, m.width), "\n")
 	})
 	for _, notice := range notices {
 		m.commitNotice(notice)
@@ -539,6 +544,7 @@ func (m *model) commitDone(lines ...[]span) {
 }
 
 func (m *model) commitRefused(parts ...span) {
+	m.using = ""
 	m.commit(func() string {
 		lines := wrapSpans(parts, m.width-2)
 		return strings.Join(gutter(span{glyphError + " ", m.th.danger.Bold(true)}, "  ", lines, m.th.plain), "\n")

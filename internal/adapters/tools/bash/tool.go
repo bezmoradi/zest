@@ -194,7 +194,7 @@ func (c Config) execute(ctx context.Context, what string, opts execution.RunOpti
 	opts.Dir, opts.Env, opts.Timeout, opts.MaxOutputBytes, opts.CaptureBytes, opts.SaveOutput = c.SessionRoot, env, c.Timeout, c.MaxOutputBytes, hooks.Capture, hooks.SaveOutput
 	res, err := c.Runner.Run(ctx, opts, launched)
 	if hookErr != nil {
-		return domain.Outcome{}, fmt.Errorf("%s: launch hook: %w", what, hookErr)
+		return domain.Outcome{}, hookErr
 	}
 	if errors.Is(err, execution.ErrIsolationBroken) {
 		if !started {
@@ -280,14 +280,17 @@ func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutH
 		out.OutputLines = int(res.Stdout.Lines + res.Stderr.Lines)
 	}
 	var b strings.Builder
-	if res.Signal == "" {
+	switch {
+	case res.StillRuns:
+		b.WriteString("exit code: none, it still runs\n")
+	case res.Signal == "":
 		out.ExitCode = res.ExitCode
 		out.HasExitCode = true
 		fmt.Fprintf(&b, "exit code: %d\n", res.ExitCode)
 		if setsUpShell && res.ExitCode == 0 {
 			b.WriteString(setupIsLost)
 		}
-	} else {
+	default:
 		out.Signal = res.Signal
 		fmt.Fprintf(&b, "exit code: none, ended by signal %s\n", res.Signal)
 	}
@@ -295,11 +298,19 @@ func (c Config) outcome(res execution.RunResult, timeout time.Duration, timeoutH
 	case res.Cancelled:
 		out.Status = domain.StatusCancelled
 		out.IsError = true
+		if res.StillRuns {
+			b.WriteString("cancelled: the run was cancelled, but Zest couldn't stop the command\n")
+			break
+		}
 		b.WriteString("cancelled: the run was cancelled and the command was stopped\n")
 	case res.TimedOut:
 		out.Status = domain.StatusTimedOut
 		out.TimedOutAfter, out.TimeoutSetting = timeout, timeoutSetting
 		out.IsError = true
+		if res.StillRuns {
+			fmt.Fprintf(&b, "timed out after %s, but Zest couldn't stop the command\n", domain.FormatDuration(timeout))
+			break
+		}
 		fmt.Fprintf(&b, "timed out: the command was stopped after %s%s\n", domain.FormatDuration(timeout), timeoutHint)
 	case res.StoppedLeftovers:
 		b.WriteString(leftoversStopped)

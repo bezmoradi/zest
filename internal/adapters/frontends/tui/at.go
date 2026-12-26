@@ -3,7 +3,6 @@ package tui
 import (
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -33,7 +32,9 @@ type filesMsg struct {
 
 type fileCompletion struct {
 	state  fileListState
-	files  []string
+	paths  []projectPath
+	shown  []string
+	typed  string
 	cut    bool
 	token  string
 	sel    int
@@ -51,12 +52,7 @@ func (m *model) atToken() (string, bool) {
 	if m.input.Line() != len(lines)-1 || m.input.Column() != utf8.RuneCountInString(last) {
 		return "", false
 	}
-	start := strings.LastIndexFunc(value, unicode.IsSpace) + 1
-	word := value[start:]
-	if !strings.HasPrefix(word, "@") {
-		return "", false
-	}
-	return word, true
+	return agentdomain.TypedMention(last)
 }
 
 func (m *model) fileListOpen() bool {
@@ -69,25 +65,13 @@ func (m *model) fileItems() []string {
 		return nil
 	}
 	token, _ := m.atToken()
-	typed := strings.ToLower(agentdomain.MentionTyped(token))
-	var first, rest []string
-	for _, f := range m.at.files {
-		lower := strings.ToLower(f)
-		switch {
-		case strings.HasPrefix(lower, typed):
-			first = append(first, f)
-		case strings.Contains(lower, typed):
-			rest = append(rest, f)
-		}
-	}
-	items := append(first, rest...)
-	if len(items) == 1 && agentdomain.Mention(items[0]) == token {
-		return nil
+	if token != m.at.typed {
+		m.at.typed, m.at.shown = token, pathsFor(m.at.paths, token)
 	}
 	if token != m.at.token {
 		m.at.token, m.at.sel, m.at.top = token, 0, 0
 	}
-	return items
+	return m.at.shown
 }
 
 func (m *model) listFiles() tea.Cmd {
@@ -112,11 +96,16 @@ func (m *model) listFiles() tea.Cmd {
 func (m *model) onFiles(msg filesMsg) {
 	if msg.err != nil {
 		m.at.state = filesListed
-		m.at.files, m.at.cut = nil, false
+		m.setPaths(nil, false)
 		m.commitError("couldn't list the project's files for @: " + m.sanitize(msg.err.Error()))
 		return
 	}
-	m.at.state, m.at.files, m.at.cut = filesListed, msg.files, msg.cut
+	m.at.state = filesListed
+	m.setPaths(withFolders(msg.files), msg.cut)
+}
+
+func (m *model) setPaths(paths []projectPath, cut bool) {
+	m.at.paths, m.at.cut, m.at.shown, m.at.typed = paths, cut, nil, ""
 }
 
 func (m *model) fileKey(stroke string, items []string) bool {
@@ -128,7 +117,7 @@ func (m *model) fileKey(stroke string, items []string) bool {
 		m.at.sel = (m.at.sel + 1) % len(items)
 	case "tab":
 		token, _ := m.atToken()
-		m.setInput(strings.TrimSuffix(m.typedText(), token) + agentdomain.Mention(items[m.at.sel]) + " ")
+		m.setInput(strings.TrimSuffix(m.typedText(), token) + completedMention(items[m.at.sel]))
 	case "esc":
 		m.at.closed = m.input.Value()
 	default:
@@ -154,7 +143,7 @@ func (m *model) fileLines(items []string, room int) []string {
 	}
 	var parts []string
 	if more := len(items) - rows; more > 0 {
-		parts = append(parts, agentdomain.CountOf(more, "more file", "more files"))
+		parts = append(parts, conversation.GroupDigits(int64(more))+" more")
 	}
 	if m.at.cut {
 		parts = append(parts, m.cutListText())
@@ -175,7 +164,7 @@ func (m *model) noFileLines() []string {
 		return nil
 	}
 	token, _ := m.atToken()
-	if slices.ContainsFunc(m.at.files, func(f string) bool { return agentdomain.Mention(f) == token }) {
+	if slices.ContainsFunc(m.at.paths, func(p projectPath) bool { return agentdomain.Mention(p.path) == token }) {
 		return nil
 	}
 	return []string{m.th.muted.Render(droppingParts([]string{"  no match", m.cutListText()}, m.width))}

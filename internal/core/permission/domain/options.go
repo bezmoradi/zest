@@ -52,9 +52,18 @@ const (
 	optGlob
 	optHidden
 	optUnrestricted
+	optKeeps
+	optScreen
+	optStoredName
+	optSuffix
+	optUnpacks
+	optRemoves
+	optPasses
+	optRewrites
+	optPair
 )
 
-var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optRecords, optCode, optEach, optAssign, optMethod, optField, optBody, optUnset, optPattern, optPatternFile, optSkipsFolder, optSkipsFile, optOnlyFiles, optGlob}
+var valueOptions = []option{optValue, optSplit, optFolder, optReplace, optScript, optTarget, optRecords, optCode, optEach, optAssign, optMethod, optField, optBody, optUnset, optPattern, optPatternFile, optSkipsFolder, optSkipsFile, optOnlyFiles, optGlob, optSuffix, optRewrites}
 
 type options struct {
 	short map[byte]option
@@ -62,6 +71,8 @@ type options struct {
 	exact bool
 
 	dashed bool
+
+	dashedNames []string
 }
 
 type given struct {
@@ -87,7 +98,7 @@ func table[K comparable](kinds map[option][]K) map[K]option {
 func (o options) read(words []string, i int) ([]given, int) {
 	word := words[i]
 	name, ok := strings.CutPrefix(word, "--")
-	if !ok && o.dashed {
+	if !ok && (o.dashed || slices.Contains(o.dashedNames, strings.TrimPrefix(word, "-"))) {
 		name, ok = strings.CutPrefix(word, "-")
 	}
 	if ok {
@@ -102,6 +113,8 @@ func (o options) read(words []string, i int) ([]given, int) {
 			return []given{{kind, value}}, 1
 		case slices.Contains(valueOptions, kind):
 			return []given{{kind, wordAt(words, i+1)}}, 2
+		case kind == optPair:
+			return []given{{kind: kind}}, 3
 		}
 		return []given{{kind: kind}}, 1
 	}
