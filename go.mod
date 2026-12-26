@@ -4,17 +4,17 @@ go 1.27.5
 
 require (
 	charm.land/bubbles/v2 v2.2.2
-	charm.land/bubbletea/v2 v2.3.0
+	charm.land/bubbletea/v2 v2.4.1
 	charm.land/lipgloss/v2 v2.1.1
-	github.com/alecthomas/chroma/v3 v3.1.0
+	github.com/alecthomas/chroma/v3 v3.1.1
 	github.com/aymanbagabas/go-udiff v0.4.2
-	github.com/charmbracelet/x/ansi v0.12.0
+	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/go-logr/logr v1.4.4
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/spf13/cobra v1.10.2
-	github.com/spf13/pflag v1.0.9
+	github.com/spf13/pflag v1.1.0
 	github.com/tetratelabs/wazero v1.12.1-0.20261207235831-403749ff39e0
 	github.com/zalando/go-keyring v0.2.9
 	go.opentelemetry.io/otel v1.48.0

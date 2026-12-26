@@ -68,6 +68,37 @@ scenarios:
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "listed\n" }
 
+  - id: isg-15-stop-told-when-removal-returns-late
+    name: under --isolate shell_stop tells the model that it stopped the background command, also when the command ends a second before the container runtime says the container is removed
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "echo started-${run.id}; exec sleep 90", background: true } } } }
+            - { anthropic: { tool_use: { name: shell_output, input: { id: bg1, wait_seconds: 3 } } } }
+            - { anthropic: { tool_use: { name: shell_stop, input: { id: bg1 } } } }
+            - { anthropic: { text: "Stopped late for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: print-isolate-late-removal, args: ["Stop a background command for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Stopped late for ${run.id}.\n" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4, $.unmatched: 0 }
+          contains:
+            "$.entries[2].body.messages[4].content[0].content": "started-${run.id}"
+            "$.entries[3].body.messages[6].content[0].content": "Stopped bg1."
+          excludes:
+            "$.entries[3].body.messages[6].content[0].content": "had already ended"
+
   - id: isg-03-background-git-quarantined
     name: under --isolate a .git that a background command makes is moved aside once it ends, the read says so, and no later command runs
     steps:
