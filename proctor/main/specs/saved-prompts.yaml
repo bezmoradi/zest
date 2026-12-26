@@ -893,13 +893,13 @@ scenarios:
       - id: name-0
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: ["type", "s-${run.id}", "../escape"] }
+        with: { command: tmux, args: ["type", "s-${run.id}", "../spr08-outside"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: named-0
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› ../escape\n"] }, excludes: { $.stdout_text: ["✗ "] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› ../spr08-outside\n"] }, excludes: { $.stdout_text: ["✗ "] } }
       - id: enter-0
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
@@ -1008,7 +1008,7 @@ scenarios:
       - id: no-file
         do: zest.run
         with: { command: tree-text, args: ["../zest-home/keys/spr08-${run.id}"] }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["./keep.txt = keep", listed] }, excludes: { $.stdout_text: [escape, Say hello] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["./keep.txt = keep", listed] }, excludes: { $.stdout_text: [spr08-outside, Say hello] } }
       - id: nothing-sent
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
