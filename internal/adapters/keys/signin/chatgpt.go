@@ -223,7 +223,7 @@ func (a *ChatGPT) token(ctx context.Context, form url.Values) (tokens, error) {
 		return tokens{}, &temporaryError{err: err}
 	}
 	if answer.Status != http.StatusOK {
-		return tokens{}, tokenRefusal(answer)
+		return tokens{}, tokenRefusal(answer, form)
 	}
 	var got tokens
 	if err := json.Unmarshal(answer.Body, &got); err != nil || got.Access == "" {
@@ -235,15 +235,16 @@ func (a *ChatGPT) token(ctx context.Context, form url.Values) (tokens, error) {
 	return got, nil
 }
 
-func tokenRefusal(answer Answer) error {
+func tokenRefusal(answer Answer, sent url.Values) error {
 	code := refusalCode(answer.Body)
+	reason := quotable(code, sent.Get("refresh_token"), sent.Get("code"), sent.Get("code_verifier"))
 	switch {
 	case slices.Contains(finalRefusals, code):
 		return &finalError{code: code}
 	case answer.Status >= http.StatusInternalServerError || answer.Status == http.StatusTooManyRequests || answer.Status == http.StatusRequestTimeout:
 		return &temporaryError{err: fmt.Errorf("ChatGPT's sign-in answered with status %d", answer.Status)}
-	case code != "":
-		return fmt.Errorf("ChatGPT refused the sign-in: %s", Short(code))
+	case reason != "":
+		return fmt.Errorf("ChatGPT refused the sign-in: %s", reason)
 	}
 	return fmt.Errorf("ChatGPT refused the sign-in with status %d", answer.Status)
 }
