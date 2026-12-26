@@ -25,6 +25,7 @@ type BuiltIn struct {
 	Name        string
 	Description string
 	Text        func() (string, error)
+	Documents   func() ([]Document, error)
 }
 
 func (s Skills) Block() string {
@@ -175,7 +176,15 @@ func (s Skills) Load(ctx context.Context, src ports.SkillSource, name, file stri
 		return "", fmt.Errorf("only the user can start the skill %s, as /%s", name, name)
 	}
 	if file != "" && builtInSkill(skill) {
-		return "", fmt.Errorf("the skill %s is built into Zest and has no other files; leave file out to load it", name)
+		documents, err := s.builtIn.Documents()
+		if err != nil {
+			return "", err
+		}
+		text, err := readDocument(documents, file)
+		if err != nil {
+			return "", err
+		}
+		return domain.SkillFileText(skill, file, domain.Content{Data: []byte(text)}), nil
 	}
 	if file == "" {
 		return s.instructionsText(ctx, src, skill, false, func(body string) string { return body })

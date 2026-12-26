@@ -59,9 +59,11 @@ When `~/.agents/skills` and the project both hold a skill with the same name, **
 
 ## The built-in skill
 
-`zest` is a guide to Zest itself: the commands of the session, its keys, every setting with its default, and the `zest` command with its flags. The model loads it when you ask about Zest, such as "how do I change the theme?", and you can start it yourself: `/zest which key adds a line?`. Zest writes the guide from its own help when it is loaded, so it always fits the version you run. For what the help doesn't say, the guide names this documentation.
+`zest` is a guide to Zest itself: the commands of the session, its keys, every setting with its default, and the `zest` command with its flags. The model loads it when you ask about Zest, such as "how do I change the theme?", and you can start it yourself: `/zest which key adds a line?`. Zest writes the guide from its own help when it is loaded, so it always fits the version you run.
 
-Only its name and description go with each request, in the `skill` tool's description. It isn't in the `<skills>` block, has no folder and no other files, and `/skills` lists it under "Built into Zest". A skill of yours named `zest` replaces it. A project's skill of that name doesn't: Zest ignores the project's and says so in a notice.
+For how something works, the guide lists this documentation: the guides, the reference pages and the security model of your version, which are part of the program. The model opens one with the `skill` tool, such as `reference/hooks.md`, or only a section of it, such as `reference/commands.md#undo`, without the network and without asking. A document over 64 KiB gives its opening and the list of its sections instead.
+
+Only its name and description go with each request, in the `skill` tool's description. It isn't in the `<skills>` block, has no folder, and `/skills` lists it under "Built into Zest". A skill of yours named `zest` replaces it. A project's skill of that name doesn't: Zest ignores the project's and says so in a notice.
 
 ## What the model sees
 
@@ -72,7 +74,7 @@ The model loads a skill with the `skill` tool:
 - With a skill's `name`, it gets the instructions in `SKILL.md` without the front matter, the skill's folder, and the names of up to 50 other files in the folder, which it doesn't read.
 - With `file` as well, a path relative to the skill's folder such as `references/guide.md`, it gets that file.
 
-The tool only reads, so it runs without asking, and the session shows one line, such as `↳ loaded skill write-docs`, or `↳ loaded skill deploy (yours; the project's is ignored)` when the project has a skill of the same name. It refuses an absolute path, a path whose `..` parts, once resolved, lead outside the skill's folder (`references/../guide.md` is `guide.md` and is read), and a file whose path, symbolic links followed, leads outside it. In a project skill it also refuses a file with a secret-looking name, such as `.env`, and one in Zest's own config and state folders, by its own path or where its symbolic links lead; the model can ask for such a file with the `read` tool, which asks first. It reads at most 64 KiB of a file and only UTF-8 text. A skill's scripts run through `bash`, which asks before each command as usual.
+The tool only reads, so it runs without asking, and the session shows one line, such as `↳ loaded skill write-docs`, or `↳ loaded skill deploy (yours; the project's is ignored)` when the project has a skill of the same name. It refuses an absolute path, a path whose `..` parts, once resolved, lead outside the skill's folder (`references/../guide.md` is `guide.md` and is read), and a file whose path, symbolic links followed, leads outside it. In a project skill it also refuses a file with a secret-looking name, such as `.env`, and one in Zest's own config and state folders, by its own path or where its symbolic links lead; the model can ask for such a file with the `read` tool, which asks first. It reads at most 64 KiB of an installed skill's file and only UTF-8 text. A skill's scripts run through `bash`, which asks before each command as usual.
 
 Once the conversation is compacted, the skills the model loaded are no longer in it; the model is told it can load one again.
 
