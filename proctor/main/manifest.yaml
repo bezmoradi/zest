@@ -235,6 +235,8 @@ specifications:
     path: specs/autopilot-list.yaml
   - id: autopilot-paths
     path: specs/autopilot-paths.yaml
+  - id: autopilot-writes
+    path: specs/autopilot-writes.yaml
   - id: limit-summary
     path: specs/limit-summary.yaml
   - id: clean-start
