@@ -42,16 +42,22 @@ func checkModelSettings(cfg configs.Config) error {
 
 func savedWarnings(src configs.Sources, key string) (wrong, foreign string) {
 	cfg, err := configs.Load(src)
-	if err != nil {
-		return stillWrong + err.Error(), ""
+	judged := err == nil
+	if judged {
+		err = checkModelSettings(cfg)
 	}
-	if err := checkModelSettings(cfg); err != nil {
+	if err != nil {
 		wrong = stillWrong + err.Error()
 	}
-	if key == modelKey || key == configs.ProviderNameKey {
-		foreign = foreignModel(cfg)
+	if key != modelKey && key != configs.ProviderNameKey {
+		return wrong, ""
 	}
-	return wrong, foreign
+	if !judged {
+		if cfg, err = configs.LoadProviderAndModel(src); err != nil {
+			return wrong, ""
+		}
+	}
+	return wrong, foreignModel(cfg)
 }
 
 func foreignModel(cfg configs.Config) string {

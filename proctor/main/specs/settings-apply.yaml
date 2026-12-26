@@ -2890,3 +2890,80 @@ scenarios:
         with: { root: state, path: "keys/set95-${run.id}/config.toml" }
         expect:
           contains: { $.text: ["[\"npm\", \"test\"]", "max_retries = 3", "model = \"gpt-6.2-sol\""] }
+
+  - id: set-96-a-provider-and-a-model-wait-for-a-file-that-loads
+    name: "/provider and /model in the terminal UI, with another key of the config file wrong since Zest started, write neither provider.name nor model.id and name the wrong key; the model holds in the open session"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/set96-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nsettings_scope = \"default\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "set96-${run.id}", "250", "60", "set96-${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["set96-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: break
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/set96-${run.id}/config.toml", "schema_version = 1\n\n[ui]\nsettings_scope = \"default\"\n\n[agent]\nmax_turns = -4\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: broken
+        do: files.read
+        with: { root: state, path: "keys/set96-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: "max_turns = -4" }
+      - id: provider
+        do: zest.run
+        with: { command: tmux, args: ["type", "set96-${run.id}", "/provider openai"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: provider-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "set96-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: refused
+        do: zest.run
+        with: { command: tmux-screen, args: ["set96-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*› /provider openai\\n✗\\s+config\\s+\\S+\\s+agent\\.max_turns\\s+must\\s+be\\s+a\\s+whole\\s+number\\s+of\\s+model\\s+replies\\s+from\\s+0\\s+\\(no\\s+limit\\)\\s+to\\s+10000,\\s+got\\s+\\-4[^✓✗]*" }
+      - id: model
+        do: zest.run
+        with: { command: tmux, args: ["type", "set96-${run.id}", "/model claude-opus-5-5"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: model-enter
+        do: zest.run
+        wait: 600ms
+        with: { command: tmux, args: ["keys", "set96-${run.id}", "Enter"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: held
+        do: zest.run
+        with: { command: tmux-screen, args: ["set96-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: "(?s).*!\\s+model Opus 5\\.5 from the next request,\\s+but\\s+it\\s+couldn't\\s+be\\s+saved:\\s+config\\s+\\S+\\s+agent\\.max_turns\\s+must\\s+be\\s+a\\s+whole\\s+number\\s+of\\s+model\\s+replies\\s+from\\s+0\\s+\\(no\\s+limit\\)\\s+to\\s+10000,\\s+got\\s+\\-4[^✓✗]*" }
+      - id: unwritten
+        do: files.read
+        with: { root: state, path: "keys/set96-${run.id}/config.toml" }
+        expect:
+          equal: { $.text: "schema_version = 1\n\n[ui]\nsettings_scope = \"default\"\n\n[agent]\nmax_turns = -4\n" }

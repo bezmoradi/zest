@@ -176,6 +176,9 @@ func (p *Prompter) Report(_ context.Context, effect domain.Effect) error {
 	if back := effect.TakenBackWith(); back != "" {
 		text += "\n" + back
 	}
+	if effect.Warning != "" {
+		text += "\nwarning: " + p.sanitizer.Sanitize(effect.Warning)
+	}
 	tty, err := os.OpenFile(ttyPath, os.O_WRONLY, 0)
 	if err != nil {
 		return fmt.Errorf("opening the terminal to show %q: %w", text, err)

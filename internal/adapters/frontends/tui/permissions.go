@@ -80,6 +80,9 @@ func (m *model) onEffect(effect permission.Effect) tea.Cmd {
 	case permission.EffectAllowlistAdded, permission.EffectAllowlistUpdated, permission.EffectSessionGranted:
 		m.commitDone([]span{{text, m.th.plain}})
 	}
+	if effect.Warning != "" {
+		m.commitWarning(m.sanitize(effect.Warning))
+	}
 	return nil
 }
 
@@ -167,6 +170,7 @@ func (m *model) answerDefaults(add bool) {
 			return
 		}
 		m.commitDone([]span{{fmt.Sprintf("added %s to the allowlist in %s", agentdomain.CountOf(added, "entry", "entries"), path), m.th.plain}})
+		m.noteSaved("")
 	})
 }
 

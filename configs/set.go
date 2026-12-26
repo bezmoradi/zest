@@ -475,18 +475,52 @@ func holds(src Sources, paths Paths, path string, data []byte, parts []string, w
 }
 
 func alone(src Sources, paths Paths, path string, doc map[string]any, parts []string) (Config, error) {
+	keys := [][]string{parts}
+	provider := strings.Split(ProviderNameKey, ".")
+	if name, ok := lookup(doc, provider); ok {
+		if text, isText := name.(string); isText && src.Providers[text] != nil {
+			keys = append(keys, provider)
+		}
+	}
+	return holding(src, paths, path, doc, keys)
+}
+
+func LoadProviderAndModel(src Sources) (Config, error) {
+	paths, err := Locate(src)
+	if err != nil {
+		return Config{}, err
+	}
+	path := paths.UserConfig()
+	data, err := readUserFile(path)
+	if err != nil {
+		return Config{}, userError(path, "%v", err)
+	}
+	doc, err := decodeDoc(path, data)
+	if err != nil {
+		return Config{}, err
+	}
+	provider := strings.Split(ProviderNameKey, ".")
+	keys := [][]string{provider, {"model", "id"}}
+	if name, ok := lookup(doc, provider); ok {
+		if text, isText := name.(string); isText {
+			keySource := []string{"provider", text, "key_source"}
+			if source, set := lookup(doc, keySource); set && slices.ContainsFunc(src.KeySources(text), func(known string) bool { return known == source }) {
+				keys = append(keys, keySource)
+			}
+		}
+	}
+	return holding(src, paths, path, doc, keys)
+}
+
+func holding(src Sources, paths Paths, path string, doc map[string]any, keys [][]string) (Config, error) {
 	only := map[string]any{}
 	if version, ok := doc[schemaKey]; ok {
 		only[schemaKey] = version
 	}
-	provider := strings.Split(ProviderNameKey, ".")
-	if name, ok := lookup(doc, provider); ok {
-		if text, isText := name.(string); isText && src.Providers[text] != nil {
-			place(only, provider, name)
+	for _, key := range keys {
+		if value, ok := lookup(doc, key); ok {
+			place(only, key, value)
 		}
-	}
-	if value, ok := lookup(doc, parts); ok {
-		place(only, parts, value)
 	}
 	user, err := validateUser(path, only)
 	if err != nil {

@@ -1975,6 +1975,69 @@ scenarios:
           contains: { $.text: "model = \"gpt-6.2-sol\"" }
           excludes: { $.text: "npm test" }
 
+  - id: cs-109-a-model-of-another-provider-beside-a-wrong-key
+    name: "when another key of the config file is wrong, setting or unsetting provider.name and setting model.id still warns that model.id is a model of another provider, beside the warning that names the wrong key, and setting another key doesn't"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs109-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nmax_turns = -4\n\n[model]\nid = \"claude-opus-5-6\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: provider
+        do: zest.run
+        with: { command: config-set, args: ["provider.name", "openai"], env: { ZEST_HOME: "${state}/keys/cs109-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Set provider.name = \"openai\" in ", $.stderr_text: ["zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: ", "agent.max_turns must be a whole number of model replies from 0 (no limit) to 10000, got -4\n", "zest: warning: model.id is \"claude-opus-5-6\", a model of Anthropic, but the provider is OpenAI; run zest config unset model.id to use OpenAI's default model\n"] }
+      - id: other-key
+        do: zest.run
+        with: { command: config-set, args: ["ui.verbosity", "normal"], env: { ZEST_HOME: "${state}/keys/cs109-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Set ui.verbosity = \"normal\" in ", $.stderr_text: ["zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: ", "agent.max_turns must be a whole number of model replies from 0 (no limit) to 10000, got -4"] }
+          excludes: { $.stderr_text: "model.id" }
+      - id: own-model
+        do: zest.run
+        with: { command: config-set, args: ["model.id", "gpt-6.2-sol"], env: { ZEST_HOME: "${state}/keys/cs109-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Set model.id = \"gpt-6.2-sol\" in ", $.stderr_text: ["zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: ", "agent.max_turns must be a whole number of model replies from 0 (no limit) to 10000, got -4"] }
+          excludes: { $.stderr_text: "model.id" }
+      - id: provider-unset
+        do: zest.run
+        with: { command: config-unset, args: ["provider.name"], env: { ZEST_HOME: "${state}/keys/cs109-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Removed provider.name from ", $.stderr_text: ["zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: ", "agent.max_turns must be a whole number of model replies from 0 (no limit) to 10000, got -4", "zest: warning: model.id is \"gpt-6.2-sol\", a model of OpenAI, but the provider is Anthropic; run zest config unset model.id to use Anthropic's default model\n"] }
+      - id: model-of-another
+        do: zest.run
+        with: { command: config-set, args: ["model.id", "gemini-helium"], env: { ZEST_HOME: "${state}/keys/cs109-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "Set model.id = \"gemini-helium\" in ", $.stderr_text: ["zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: ", "agent.max_turns must be a whole number of model replies from 0 (no limit) to 10000, got -4", "zest: warning: model.id is \"gemini-helium\", a model of Google Gemini, but the provider is Anthropic; run zest config unset model.id to use Anthropic's default model\n"] }
+      - id: unknown-provider
+        do: zest.run
+        with: { command: fixture, args: ["write", "zest-home/keys/cs109-${run.id}/config.toml", "schema_version = 1\n\n[provider]\nname = \"nobody\"\n"] }
+        expect:
+          equal: { $.exit_code: 0 }
+      - id: model-without-provider
+        do: zest.run
+        with: { command: config-set, args: ["model.id", "gemini-helium"], env: { ZEST_HOME: "${state}/keys/cs109-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stderr_text: ["zest: warning: something else in the config file is still wrong, and Zest doesn't start until you correct it: ", "provider.name \"nobody\" is not a provider this Zest has"] }
+          excludes: { $.stderr_text: "a model of" }
+      - id: last
+        do: files.read
+        with: { root: state, path: "keys/cs109-${run.id}/config.toml" }
+        expect:
+          contains: { $.text: ["id = \"gemini-helium\"", "name = \"nobody\""] }
+
 tables:
   - id: cs-03-set-refuses-invalid-values
     name: zest config set refuses a value the loader would refuse, or one that isn't of the key's type, with exit 2 and the loader's message, and leaves the file as it was

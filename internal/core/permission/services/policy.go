@@ -707,7 +707,7 @@ func (p *Policy) reportToolAllowed(ctx context.Context, effect domain.Effect, ch
 		effect.Kind = domain.EffectAllowlistFailed
 	}
 	reportErr := p.prompter.Report(ctx, effect)
-	if effect.Kind != domain.EffectAllowlistAdded && effect.Kind != domain.EffectAllowlistUpdated {
+	if !effect.Saved() {
 		return reportErr
 	}
 	change.Trigger, change.Autopilot = domain.TriggerAlwaysAllow, p.Autopilot()
