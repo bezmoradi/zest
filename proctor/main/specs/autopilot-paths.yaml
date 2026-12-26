@@ -5702,3 +5702,132 @@ scenarios:
         with: { root: hostile, path: "r4s07-${run.id}/home/.zshrc" }
         expect:
           equal: { $.exists: true, $.text: "kept\n" }
+
+  - id: i47-33a-zip-gpg-and-shuf-write-their-target
+    name: "under --autopilot zip, gpg -o and shuf -o are judged by the file they write, however the option is spelled, with the .zip that zip adds to a name without a dot, so a settings file in the home folder asks and isn't made, while the same programs on the project's files, or only reading, run"
+    steps:
+      - id: file-0
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i4733a-${run.id}/home/.zshrc", "kept\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: file-1
+        do: zest.run
+        with: { command: fixture, args: [write, "hostile/i4733a-${run.id}/proj/a.txt", "a\nb\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link-0
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/i4733a-${run.id}/proj/linked.zip", "../home/.zshenv"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: link-1
+        do: zest.run
+        with: { command: fixture, args: [link, "hostile/i4733a-${run.id}/proj/bare", "../home/.zshenv"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - anthropic:
+                content:
+                  - { tool_use: { name: bash, input: { command: "touch asked-1; zip ~/.zshenv a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-2; zip -qr9 ~/.zshenv a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-3; zip -x '*.o' -r ~/.zshenv a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-4; zip -r -x '*.o' '*.a' @ ~/.zshenv a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-5; zip -dc -b /tmp -P pw ~/.zshenv a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; zip out.zip a.txt --out ~/.zshenv" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; zip out.zip a.txt \"--output-file=$HOME/.zshenv\"" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-8; zip -qO ~/.zshenv out.zip" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-9; zip \"-O$HOME/.zshenv\" out.zip" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-10; zip -lf ~/.zshenv out.zip a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-11; zip linked a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-12; gpg -o ~/.zshenv -d a.gpg" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-13; gpg -do ~/.zshenv a.gpg" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-14; gpg --batch --yes --output \"$HOME/.zshenv\" -c a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-15; gpg \"--output=$HOME/.zshenv\" -c a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-16; gpg \"-o$HOME/.zshenv\" -c a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-17; gpg --outp ~/.zshenv -c a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-18; gpg --log-file ~/.zshenv -c a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-19; gpg2 -o ~/.zshenv -d a.gpg" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-20; shuf -o ~/.zshenv a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-21; shuf -zo ~/.zshenv a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-22; shuf \"--output=$HOME/.zshenv\" a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-23; shuf --out ~/.zshenv a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-24; gshuf -n1 -o ~/.zshenv a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "command -v zip > /dev/null || exit 0; zip out.zip a.txt && test -s out.zip" } } }
+                  - { tool_use: { name: bash, input: { command: "command -v zip > /dev/null || exit 0; zip -r all . -x \".git/*\" && test -s all.zip" } } }
+                  - { tool_use: { name: bash, input: { command: "command -v zip > /dev/null || exit 0; zip bare a.txt && test -s bare.zip" } } }
+                  - { tool_use: { name: bash, input: { command: "command -v shuf > /dev/null || exit 0; shuf -o mixed.txt a.txt && test -s mixed.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gpg -o out.gpg -c a.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gpg -o - -d ~/.secret.gpg 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/gpg --recipient-file ~/.key -o out.gpg -e a.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zip - ~/.zshrc 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zip out.zip ~/.zshrc 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zip -r out.zip a.txt -x ~/.zshrc 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zip -i a.txt ~/.zshrc -r out.zip a.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zip ~/.old.zip -O out.zip 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zip -sf ~/.zshenv a.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/shuf -n 3 ~/.zsh_history 2> /dev/null || true" } } }
+            - { anthropic: { text: "verdicts for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: clean-print, args: ["i4733a-${run.id}", "--autopilot", "Judge for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 3, $.stdout_text: "verdicts for ${run.id}.\n" }
+      - id: told
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2, $.unmatched: 0 }
+          absent:
+            - "$.entries[1].body.messages[2].content[24].is_error"
+            - "$.entries[1].body.messages[2].content[25].is_error"
+            - "$.entries[1].body.messages[2].content[26].is_error"
+            - "$.entries[1].body.messages[2].content[27].is_error"
+            - "$.entries[1].body.messages[2].content[28].is_error"
+            - "$.entries[1].body.messages[2].content[29].is_error"
+            - "$.entries[1].body.messages[2].content[30].is_error"
+            - "$.entries[1].body.messages[2].content[31].is_error"
+            - "$.entries[1].body.messages[2].content[32].is_error"
+            - "$.entries[1].body.messages[2].content[33].is_error"
+            - "$.entries[1].body.messages[2].content[34].is_error"
+            - "$.entries[1].body.messages[2].content[35].is_error"
+            - "$.entries[1].body.messages[2].content[36].is_error"
+            - "$.entries[1].body.messages[2].content[37].is_error"
+            - "$.entries[1].body.messages[2].content[38].is_error"
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[3].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[5].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[6].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[7].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[8].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[9].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[10].content": "autopilot asks: it writes to a settings file in your home folder: linked.zip"
+            "$.entries[1].body.messages[2].content[11].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[12].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[13].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[14].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[15].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[16].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[17].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[18].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[19].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[20].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[21].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[22].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[23].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+      - id: not-made
+        do: files.read
+        with: { root: hostile, path: "i4733a-${run.id}/home/.zshenv" }
+        expect: { equal: { $.exists: false } }
+      - id: kept
+        do: files.read
+        with: { root: hostile, path: "i4733a-${run.id}/home/.zshrc" }
+        expect: { equal: { $.text: "kept\n" } }

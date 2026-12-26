@@ -188,7 +188,7 @@ A write asks when it goes to a file or folder in your home folder whose name the
 |---|---|
 | Redirections | the file after `>`, `>>`, `&>` or `>&` |
 | Copying and linking | the destination of `cp`, `mv`, `install`, `ln`, `link`, `rsync` and `scp`, when it is on this computer, also given with `-t` or `--target-directory`, and every folder `install -d` makes |
-| Plain writers | the files of `tee`, `truncate`, `touch`, `dd of=`, `sort -o`, `base64 -o`, `openssl -out` and `-keyout`, and `sponge`; the second file of `uniq` and `xxd`; the file `script` records to, also with `-O`, `-I`, `-B` or `-T`; the `-o` file of `strace` and `time` |
+| Plain writers | the files of `tee`, `truncate`, `touch`, `dd of=`, `sort -o`, `shuf -o`, `base64 -o`, `openssl -out` and `-keyout`, and `sponge`; the second file of `uniq` and `xxd`; the file `script` records to, also with `-O`, `-I`, `-B` or `-T`; the `-o` file of `strace` and `time` |
 | Databases | the file `sqlite3` opens, also as a `file:` address, unless `-readonly` or statements that only read come with it, such as `select …` or `.schema`; the file that `.backup`, `.save`, `.clone`, `.output`, `.once`, `.log` or `.excel` names |
 | Editors | the files of `sed -i`, macOS `sed -I`, `perl -i`, `ruby -i`, `gawk -i inplace`, `ed` and `ex`, and of `vim`, `nvim` or `vi` with commands to run (`-c`, `--cmd`, `+cmd`, `-S`, `-s`, `-es`) |
 | Formatters and converters | the files `black`, `shfmt -w` and the like rewrite, the `--output-file` of `ruff`, and the files `dos2unix` converts, with `-n` the second of each pair, not the one it only reads |
@@ -197,6 +197,8 @@ A write asks when it goes to a file or folder in your home folder whose name the
 | Downloads | what `curl` saves with `-o`, `-O`, `--output` or `--output-dir`, and `wget`, also with `-O`, `--output-document` or `-P`; their cookie, header and log files (`curl -c`, `-D`, `--trace`, `--stderr`, `wget -o`, `-a`, `--save-cookies` and the like) |
 | Copying and archiving on macOS | the destination of `ditto` and of `pax -rw`, the folder `ditto -x` unpacks into, the archive `ditto -c` writes, and the folder `cpio -p` copies into |
 | Archives | the folder `tar` or `bsdtar` unpacks into, also with `-C`, `--directory` or `--one-top-level`, and `unzip`, also with `-d`; the folder `pax -r` and `cpio -i` unpack in and the members they name, and the archive `pax -w -f` and `cpio -o -O` write |
+| Zip archives | the archive `zip` makes, or the `-O` or `--output-file` one instead, and its `-lf` log, with the `.zip` or `.log` that `zip` adds to a name without a dot |
+| Encryption | the `-o` or `--output` file of `gpg`, and its `--log-file`, `--logger-file`, `--status-file` and `--attribute-file` |
 | Property lists | the `-o` file of `plutil`, or else the file that `-convert`, `-insert`, `-replace`, `-remove`, `-create` or `-extract` rewrites |
 | Clones | the folder `git clone`, `git worktree add` or `move`, `git submodule add`, `gh repo clone` or `gh gist clone` fills, also with `--separate-git-dir`, `git --work-tree` or `GIT_WORK_TREE`. Without a named folder it is the one git names after the repository |
 | Compressors | [the file they write](#compressors) |
@@ -222,7 +224,7 @@ A write asks when it goes to a file or folder in your home folder whose name the
 - A `cd` to a relative folder counts from each folder before it. A relative write after more folder changes than Zest can follow asks: `it changes folder too many times to follow`.
 - Each file a pattern matches is judged as if it were written out. For the sources of `cp`, `mv`, `install`, `ln`, `link` or `rsync` that happens when the pattern itself would ask: `cp template/.* .` runs when `template` holds no `.git`, and asks when nothing matches or when `-r` could take the folder above along.
 - Copying what a folder holds, as in `cp -r template/. .`, `cp -r template/ .`, `cp -rT template .`, `rsync -a template/ .`, `ditto template .` or `cd template && pax -rw . ..`, is judged by the names at the top of that folder that start with a dot, except those `rsync` is told to exclude. When Zest can't look into the folder, as when the same command makes it, it asks as `template/.*` would. So does `cpio -p` or `pax -rw` with names from its input: `find template | cpio -pdm ~` asks.
-- Listing or checking writes nothing: `pax -f`, `cpio -it`, `plutil -p`, `-lint`, `-extract … raw` and `-o -` run.
+- Listing or checking writes nothing: `pax -f`, `cpio -it`, `plutil -p`, `-lint`, `-extract … raw` and `-o -`, `gpg -o -`, `zip -sf` and `zip -` run.
 
 ### Compressors
 

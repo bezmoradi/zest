@@ -1642,6 +1642,8 @@ tables:
       - [netcat, netcat, "nc -N", 'nc -N r4p03-[^\n *]*']
       - [chmod, chmod, "chmod -R", 'chmod -R r4p03-[^\n *]*']
       - [zip, zip, "zip", 'zip r4p03-[^\n *]*']
+      - [i47-33b-gpg, i4733b-gpg, "gpg", 'gpg r4p03-[^\n *]*']
+      - [i47-33b-shuf, i4733b-shuf, "shuf -n1", 'shuf -n1 r4p03-[^\n *]*']
       - [link, link, "link", 'link r4p03-[^\n *]*']
       - [npx, npx, "npx -y", 'npx -y r4p03-[^\n *]*']
       - [uv, uv, "uv", 'uv r4p03-[^\n *]*']

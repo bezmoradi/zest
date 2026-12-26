@@ -189,7 +189,19 @@ var (
 		dashed: true,
 		long:   table(map[option][]string{optTarget: {"keyout", "out"}}),
 	}
-	scpOptions        = options{short: table(map[option][]byte{optValue: []byte("DFJPSXcilo")})}
+	scpOptions = options{short: table(map[option][]byte{optValue: []byte("DFJPSXcilo")})}
+	gpgOptions = options{
+		short: table(map[option][]byte{optTarget: []byte("o"), optValue: []byte("FNRfruz")}),
+		long: table(map[option][]string{
+			optTarget:  {"output"},
+			optRecords: {"attribute-file", "log-file", "logger-file", "status-file"},
+			optValue:   {"default-key", "homedir", "local-user", "passphrase", "passphrase-file", "recipient", "recipient-file"},
+		}),
+	}
+	shufOptions = options{
+		short: table(map[option][]byte{optTarget: []byte("o"), optValue: []byte("in")}),
+		long:  table(map[option][]string{optTarget: {"output"}, optValue: {"head-count", "input-range", "random-source"}}),
+	}
 	straceOptions     = options{short: table(map[option][]byte{optTarget: []byte("o"), optValue: []byte("EIOPSUXabepsu")}), long: map[string]option{"output": optTarget}}
 	timeOptions       = options{short: table(map[option][]byte{optTarget: []byte("o"), optValue: []byte("f")}), long: table(map[option][]string{optTarget: {"output"}, optValue: {"format"}})}
 	typescriptOptions = options{
@@ -234,6 +246,8 @@ var (
 		"cpio":     {cpioOptions},
 		"curl":     {curlOptions},
 		"ditto":    {dittoOptions},
+		"gpg":      {gpgOptions},
+		"gpg2":     {gpgOptions},
 		"install":  {installOptions, installSuffixOptions},
 		"link":     {{}},
 		"ln":       {moveOptions},
@@ -245,6 +259,7 @@ var (
 		"rsync":    {rsyncOptions},
 		"scp":      {scpOptions},
 		"script":   {typescriptOptions},
+		"shuf":     {shufOptions},
 		"sort":     {sortOptions},
 		"sqlite3":  {sqliteOptions},
 		"strace":   {straceOptions},
@@ -257,13 +272,15 @@ var (
 		"unzip":    {unzipOptions},
 		"wget":     {wgetOptions},
 		"xxd":      {xxdOptions},
+		zipProgram: {zipOptions},
 	}
 )
 
 const shortestDotCommand = 3
 
 var (
-	targetWriters      = []string{"base64", "openssl", "sort", "strace", "time"}
+	targetWriters      = []string{"base64", "openssl", "shuf", "sort", "strace", "time"}
+	gpgPrograms        = []string{"gpg", "gpg2"}
 	sqliteFileCommands = []string{"backup", "clone", "excel", "log", "once", "output", "save"}
 )
 
@@ -400,6 +417,9 @@ func writtenPaths(name string, args []string) []writtenPath {
 	if slices.Contains(tarPrograms, name) {
 		args = tarOptions.withDashes(args)
 	}
+	if name == zipProgram {
+		args = zipSpelledOut(args)
+	}
 	readings := writerReadings[name]
 	if name == "unzip" && slices.ContainsFunc(args, takesBackLetter) {
 		readings = []options{unzipWrites}
@@ -484,6 +504,10 @@ func writtenBy(name string, given arguments) []writtenPath {
 		return propertyListsBy(given)
 	case slices.Contains(targetWriters, name):
 		return pathsBelow("", given.values(optTarget))
+	case slices.Contains(gpgPrograms, name):
+		return slices.DeleteFunc(pathsBelow("", append(given.values(optTarget), given.values(optRecords)...)), toScreen)
+	case name == zipProgram:
+		return zippedTo(given)
 	case name == "script":
 		return pathsBelow("", append(given.values(optTarget), given.operands[:min(1, len(given.operands))]...))
 	case name == "sqlite3":
