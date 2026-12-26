@@ -2754,6 +2754,47 @@ scenarios:
         with: { root: state, path: "mcp173-${run.id}/mcp-tokens.json" }
         expect: { equal: { $.exists: false } }
 
+  - id: i47-35-client-id-alone-and-a-server-that-answers-404
+    name: "with client_id but no issuer, zest mcp login of a server that answers 404 instead of asking for a sign-in exits with 1 and that error, and names no issuer to add, since the server named no sign-in server"
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/i4735-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: server
+        do: zest.start
+        as: http
+        with: { command: mcp-http, args: [--log, "${home}/fake.log", --status, "404"] }
+        expect: { equal: { $.started: true } }
+      - id: listening
+        do: zest.output
+        on: http
+        eventually: { within: 15s, every: 100ms }
+        expect:
+          matches: { $.stdout_text: '(?s)listening on http://127\.0\.0\.1:[0-9]+/mcp\n.*' }
+        save: { url: { from: $.stdout_text, capture: 'listening on (http://[^\n]+)' }, issuer: { from: $.stdout_text, capture: 'listening on (http://[0-9.:]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [format, "zest-home/i4735-${run.id}/config.toml", 'schema_version = 1\n\n[mcp.servers.app]\nurl = "${url}"\nclient_id = "zest-app-${run.id}"\n'] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: login
+        do: zest.run
+        with: { command: mcp-cmd, args: [login, app], stdin: "secret-${run.id}\n", env: { ZEST_HOME: "${home}" } }
+        expect:
+          equal:
+            $.exit_code: 1
+            $.stdout_text: ""
+            $.stderr_text: "zest: signing in to app failed: it answered HTTP 404 Not Found\n"
+      - id: nothing-sent
+        do: files.read
+        with: { root: state, path: "i4735-${run.id}/fake.log" }
+        expect: { equal: { $.text: "started http ${issuer}\nanswered HTTP 404\nanswered HTTP 404\n" } }
+      - id: nothing-saved
+        do: files.read
+        with: { root: state, path: "i4735-${run.id}/mcp-tokens.json" }
+        expect: { equal: { $.exists: false } }
+
   - id: mcp-174-another-issuer
     name: "an MCP server that names another sign-in server than issuer gets neither a sign-in nor the client secret: zest mcp login stops before the browser opens and names both"
     steps:
