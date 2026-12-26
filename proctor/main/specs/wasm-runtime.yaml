@@ -227,7 +227,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✗ couldn't start a new session: the extensions in the reloaded config can't start: extension x:", "run zest extension pin x;"] }
+          contains: { $.stdout_text: ["✗ couldn't start a new session: the extensions in the reloaded config can't start: extension x:", "run zest extension pin x."] }
       - id: one-request
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
