@@ -186,7 +186,20 @@ func newRootCommand(stdin io.Reader, stdout, stderr io.Writer, exitCode *int, ki
 	root.AddCommand(newACPCommand(stdin, stdout, stderr, exitCode, kills, load, sources))
 	root.SetHelpCommand(newHelpCommand())
 	root.SetFlagErrorFunc(flagError)
+	help := root.HelpFunc()
+	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		nameSwitchesAlone(cmd.Flags())
+		help(cmd, args)
+	})
 	return root
+}
+
+func nameSwitchesAlone(flags *pflag.FlagSet) {
+	flags.VisitAll(func(f *pflag.Flag) {
+		if f.Value.Type() == "bool" {
+			f.Value = struct{ pflag.Value }{f.Value}
+		}
+	})
 }
 
 const mistypedCommandRunes = 6

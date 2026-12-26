@@ -97,6 +97,7 @@ func writeGuideCommand(b *strings.Builder, cmd *cobra.Command) {
 		about = cmd.Short
 	}
 	fmt.Fprintf(b, "\n### `%s`\n\n%s\n", cmd.UseLine(), strings.TrimSpace(about))
+	nameSwitchesAlone(cmd.Flags())
 	if flags := strings.TrimRight(cmd.NonInheritedFlags().FlagUsages(), "\n"); flags != "" {
 		b.WriteString("\n" + flags + "\n")
 	}
