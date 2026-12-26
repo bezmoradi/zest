@@ -13,6 +13,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - **Breaking:** At a `--print` approval, the word to type instead of the letter `s` is `same`, not `session`.
 - `--print` no longer writes a line for a hook that passes, as in the session's default view. A hook that fails, couldn't run, or printed a decision Zest doesn't read still shows, and `--output jsonl` still records every hook run ([hooks.md](docs/reference/hooks.md#where-you-see-hook-runs)).
 - A skill you start by name, as in `zest --print "/write-docs"`, tells the model that its instructions are already there, so it doesn't load them a second time; if it does all the same, `--print` still names the skill once ([skills.md](docs/reference/skills.md#starting-a-skill-yourself)).
+- The line a start under `--isolate` shows is less than half as long; [isolation.md](docs/reference/isolation.md) keeps the details.
 
 ## 0.6.0 (2026-12-26)
 

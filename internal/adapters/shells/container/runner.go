@@ -185,10 +185,6 @@ func (r *Runner) Runtime() Runtime {
 	return r.rt
 }
 
-func (r *Runner) Image() string {
-	return r.cfg.Image
-}
-
 func (r *Runner) Describe(context.Context) (domain.ShellInfo, error) {
 	return r.info, nil
 }

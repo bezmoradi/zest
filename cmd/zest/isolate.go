@@ -21,7 +21,7 @@ import (
 
 const (
 	isolateFlagUsage    = "auto-run commands in an offline container of this folder"
-	isolateNoticeFormat = "--isolate is on: each command runs without asking, in a new %s container from %s with no network that sees only this folder; it can read, change or delete any file here, secrets such as .env included, and what it prints goes to the model; /undo takes back only changes to files git doesn't ignore, so commit or stash first."
+	isolateNoticeFormat = "--isolate is on: commands run without asking in a %s container, with no network and only this folder; they can change files here and read .env; /undo can't bring back files git ignores"
 	pullingFormat       = "the image %s isn't on this machine, so %s downloads it now; a large one takes minutes, and Ctrl+C stops it."
 	outsideRepoFormat   = "this folder's git repository is outside it, at %s, which commands under --isolate can't see, so git commands on that repository fail."
 	isolateRefusal      = "can't start isolated: %w; commands never run on this machine instead"
@@ -147,7 +147,7 @@ func (sh shell) isolateNotices(sanitizer contracts.Sanitizer) []string {
 	if sh.container == nil {
 		return nil
 	}
-	notice := fmt.Sprintf(isolateNoticeFormat, sh.container.Runtime().Flavor.String(), sh.container.Image())
+	notice := fmt.Sprintf(isolateNoticeFormat, sh.container.Runtime().Flavor.String())
 	return append([]string{notice}, sh.outsideRepoNotices(sanitizer)...)
 }
 

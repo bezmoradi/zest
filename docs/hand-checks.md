@@ -760,7 +760,7 @@ CI has no Podman, so its paths were built from its documentation only.
 No scenario checks the runtime's name in the terminal UI or in an editor, and CI has no Podman.
 
 - Steps: with an MCP server in the config file, start `zest --isolate` in a scratch project at 80 columns. Then start `zest acp --isolate` from the Proctor client (or an editor) with a fresh `ZEST_HOME`: `session/new` in a scratch project, a second `session/new`, and after a prompt, a new connection that resumes the first session. Do it with Docker, once more on a machine with only Podman, and once with `shell.runner = "container"` in the config and no flag.
-- Expected: the start of the terminal UI, and each `session/new` and `session/resume`, say `--isolate is on: each command runs without asking, in a new Docker container from <image> …` (`Podman` on the second machine, never `Docker or Podman`), word for word as `zest --print --isolate` prints it on stderr. Each also says once that MCP is off under `--isolate`, and no server process starts (`ps`). In the editor only the first session also gets the first-run safety notice, before it.
+- Expected: the start of the terminal UI, and each `session/new` and `session/resume`, say `--isolate is on: commands run without asking in a Docker container, …` (`Podman` on the second machine, never `Docker or Podman`), word for word as `zest --print --isolate` prints it on stderr. Each also says once that MCP is off under `--isolate`, and no server process starts (`ps`). In the editor only the first session also gets the first-run safety notice, before it.
 
 ### HC-93: `zest acp --isolate` with a container
 
