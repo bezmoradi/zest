@@ -18,6 +18,7 @@ This page is for working on Zest itself. [AGENTS.md](../AGENTS.md) holds the rul
 
 ```text
 make build        build ./zest
+make run          run Zest from the source, without building ./zest
 make fix          apply go fix to every Go module
 make proctor      build, then run the main Proctor suite on this machine
 make proctor-container  run the main suite in containers, as CI does
@@ -74,7 +75,7 @@ Each check runs to its end and then names everything that failed. `scripts/verif
 - **The other static checks** run each tool from an image pinned by digest, with no network, apart from zizmor, which gets a read-only token in CI to look up action advisories and runs offline without `GH_TOKEN`, and typos, a single binary `scripts/lint.sh spelling` downloads for this machine and checks against its SHA-256:
   - `scripts/check-files.sh`: no file over 512 KiB, no CRLF line endings, no merge-conflict markers, no two paths differing only by case, and only paths a linter can't misread: letters, digits, dots, hyphens, underscores and slashes, with no hyphen at the start, since a linter can take a file name for an option. `scripts/lint.sh tests` refuses a Go test file or `testdata` folder;
   - actionlint and zizmor on `.github/`;
-  - shellcheck (warnings and errors) on every tracked `*.sh`;
+  - shellcheck (warnings and errors) on every tracked `*.sh` and on the Git hooks in `.githooks/`;
   - markdownlint-cli2 with `.markdownlint-cli2.yaml` on every tracked `*.md`;
   - typos with `.typos.toml` on every tracked file. The config ignores Zest's own spec IDs (`ba-01`, `ba01` and the like), the deliberately broken `tou\\ch` in the allowlist specs, and the proxy name `gost`; add a real word there, never a misspelling;
   - lychee, offline, on every tracked `*.md`, checking that each relative link and `#anchor` resolves;
@@ -275,7 +276,7 @@ That job keeps Docker away from the runner: it boots a throwaway VM on the runne
 - One folder, `$RUNNER_TEMP/vm-share`, is shared with the VM over 9p at the same path, and never Proctor's own `TMPDIR`, which holds the environment scripts Proctor runs. `ci-up.sh` puts the instance's files there when `ZEST_VM_SHARE` is set, and links the instance's folder to it inside the VM, so `${instance.dir}` paths and the bind mounts Zest asks for under `--isolate` resolve in the VM to the same files the runner reads. The fs driver never follows a symbolic link, so a link written into the share can't make Proctor read the runner's files.
 - A step before and after the run checks that the runner's own Docker runs no container and holds no test image.
 
-CI runs nothing on macOS: GitHub often has no free macOS machine and fails a job that waited 15 minutes for one. So the main suite on loopback and the Mac suite run on a Mac by hand before a pull request that changes Zest's code or either suite merges, and for the commit a release tags:
+CI runs nothing on macOS: GitHub often has no free macOS machine and fails a job that waited 15 minutes for one. So the main suite on loopback runs on a Mac by hand before a pull request that changes Zest's code or either suite merges, and for the commit a release tags. The Mac suite runs there too: the `pre-push` hook runs it on every push from a Mac, and without the hook it is a step by hand:
 
 ```sh
 make proctor PROCTOR_FLAGS="--report /tmp/zest-macos.json"
@@ -302,7 +303,7 @@ On a Mac, `make proctor-docker` runs the Docker suite with Docker Desktop, whose
 
 ### Helper programs
 
-The specs use helper programs of their own under `proctor/main/tools/`, each a Go module that `proctor/main/env/programs.sh` lists and builds, using the standard library only except `jsonlcheck`:
+The specs use helper programs of their own under `proctor/main/tools/`, each a Go module that uses the standard library only, except `jsonlcheck`. `proctor/main/env/programs.sh` lists and builds them, except `wasmgen`, which `proctor/main/env/wasm.sh` builds and runs:
 
 - **`loginfake`** (`zest-login-fake`), for the sign-in specs (`proctor/main/specs/sign-in.yaml`): OpenAI's and OpenRouter's sign-in pages, token endpoint, published keys and revocation, each of which `--fail` makes wrong in a named way. It writes the config file that points Zest at it, logs each request to `fake.log` without a secret, refuses what a ChatGPT plan refuses, and passes the other requests on to the Anthropic simulator, which also answers OpenAI's format. Its signing key is made at each start. It stops by itself after 4 minutes.
 - **`mcpfake`** (`zest-mcp-fake`), for the MCP specs (`proctor/main/specs/mcp.yaml` and `mcp-fingerprint.yaml`), which need servers whose misbehavior they control. It serves MCP over stdio and streamable HTTP, with an OAuth flow (dynamic registration or a pre-registered client, PKCE, refresh), and is written by hand, not with the MCP SDK, so it can break the protocol on purpose. It stops by itself after 4 minutes, or sooner with `http --life`, so a run that is cut short leaves none behind.

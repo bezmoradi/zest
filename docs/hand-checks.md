@@ -252,7 +252,7 @@ How long coloring takes depends on the machine, so a step can't make it slow onc
 A step can't tell whether a module was compiled again, only how long that takes, which depends on the machine.
 
 - Steps: add two extensions from copies of a module of about 6 MB, start Zest, and in another terminal run `zest extension off` for the second. In the session, run `/reload`, then `/new`, and time the `/new`. Then change a byte of the first extension's file and run `/reload` and `/new` again.
-- Expected: the first `/new` takes no longer than one without extensions, since the first extension is unchanged. The second one refuses the changed file, with the pinned and the new hash.
+- Expected: the first `/new` takes no longer than one without extensions, since the first extension is unchanged. The second one refuses the changed file and names `zest extension pin` and `zest extension off`.
 
 ### HC-370: An approval in a script that runs Zest under `timeout`
 
@@ -374,8 +374,8 @@ The test terminal never answers Zest's background-color query, so the specs only
 
 `proctor/main/specs/screen.yaml` checks the cursor and resizing in tmux, the screen and the scrollback, including a fast drag one column at a time (`scr-015`). Other terminals rewrap and clear differently, so each needs a look.
 
-- Steps: in Rex, iTerm2, Terminal.app, one Linux terminal (GNOME Terminal or Kitty) and xterm, which cuts lines instead of rewrapping them, start `zest` against the simulator, send a prompt whose answer is wider than the narrowest width you will use, run `/help`, type a few characters, then drag the window narrower and wider several times, slowly and then quickly. Repeat while a run is in progress, and with the window out of focus.
-- Expected: once you stop resizing, `/help` and everything above it are printed once, wrapped at the new width; one blank line stays between `/help`'s last line and the input box's top border, and the cursor stays after `›`. There is one input box, one status line and no stray `─` line, on screen and in the scrollback. Note for each terminal whether it rewraps old lines when the window narrows.
+- Steps: in Rex, iTerm2, Terminal.app, one Linux terminal (GNOME Terminal or Kitty) and xterm, which cuts lines instead of rewrapping them, start `zest` against the simulator, send a prompt whose answer is wider than the narrowest width you will use, run `/status`, type a few characters, then drag the window narrower and wider several times, slowly and then quickly. Repeat while a run is in progress, and with the window out of focus.
+- Expected: once you stop resizing, `/status` and everything above it are printed once, wrapped at the new width; one blank line stays between `/status`'s last line and the input box's top border, and the cursor stays after `›`. There is one input box, one status line and no stray `─` line, on screen and in the scrollback. Note for each terminal whether it rewraps old lines when the window narrows.
 
 ### HC-452: A shortcut for the list of commands in real terminals
 
@@ -683,7 +683,7 @@ Proctor runs every command of a suite as one user, never root: your own on this 
 Whether a glyph is drawn or shown as a box depends on the terminal's font and its fallback, which Proctor's tmux doesn't have.
 
 - Steps: on WSL 2 with Ubuntu, against the simulator, start `zest` in Windows Terminal with its default font (Cascadia Mono), then with the font the Ubuntu profile sets, if it sets one, then in the Ubuntu app's own console window, if it opens one. In each, send a prompt with a slow answer, have the model run a command, read a file, search, start a background shell and ask for a table with `✓`, `✗`, `×` and `⚠`, then open `/settings` and `/help`, and run `/review` in a repository with a change.
-- Expected: the activity line's animation (`•··` to `···`) and every other mark Zest draws (`› ◆ ▶ ↳ ↪ ✓ ✗ ▸ ◇ ◎ ⊙ ⚑ ⚒ ⚙ ✎ ⇄ ┃ ─ │ ┼ · • … ↑ ↓ →`) shows as a glyph, never as an empty box or a question mark; record the terminal, its font and any glyph that shows as a box.
+- Expected: the activity line's animation (`•··` to `···`) and every other mark Zest draws (`› ◆ ▶ ↳ ↪ ✓ ✗ ▸ ◇ ◎ ⊙ ⚑ ⚒ ⚙ ✎ ⇄ ± ┃ ▏ ─ │ ┼ · • … ↑ ↓ →`) shows as a glyph, never as an empty box or a question mark; record the terminal, its font and any glyph that shows as a box.
 
 ### HC-266: WSL without a keyring
 
@@ -736,7 +736,7 @@ CI has no Podman, so its paths were built from its documentation only.
 ### HC-26: The default isolation image starts (ISO-04)
 
 - Steps: with no `isolate.image` in the config file, on Docker Desktop on Apple silicon and on Docker on Linux amd64 and arm64, remove the pinned default image if present (`docker image rm docker.io/library/buildpack-deps:trixie@sha256:9ee2912b56201d736f585ef31f2ded84cd003b072c500d771d754d02c7f66dcc`), start `proctor-sim http --file proctor/main/environments/sims/anthropic.yaml --addr 127.0.0.1:38490`, and in a scratch project run `ANTHROPIC_API_KEY=proctor-dummy-key-not-a-secret ANTHROPIC_BASE_URL=http://127.0.0.1:38490 ZEST_HOME=$(mktemp -d) zest --print --isolate hello`.
-- Expected: the runtime pulls the image for this machine's platform (`docker image inspect --format '{{.Architecture}}'` on it matches `uname -m`, not an emulated one), the startup line names the pinned image, and Zest prints the simulator's reply and exits 0.
+- Expected: the runtime pulls the image for this machine's platform (`docker image inspect --format '{{.Architecture}}'` on it matches `uname -m`, not an emulated one), the notice about the download names the pinned image, the startup line names the runtime, and Zest prints the simulator's reply and exits 0.
 
 ### HC-27: Force quit in the terminal UI with a slow runtime (ISO-02, GO-F9)
 

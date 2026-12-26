@@ -22,7 +22,7 @@ const (
 		"Answer the user's question from it in a few words, with the exact command, key or setting. The user types the commands of the session and presses the keys; you can't. " +
 		"When the guide doesn't answer the question, say so and name the documentation, %s: don't guess.\n"
 	guideSettings = "Each line is a key with its default, and the values it takes when there are only a few. The user's own values can differ: `zest config show` prints them with the config file's path. " +
-		"`zest config set <key> <value>` changes one, `zest config unset <key>` takes it back to the default, and `zest config add <key> <entry>` and `zest config remove <key> <entry>` change a list; in the session, `/settings` changes any setting that has a name here, and so does its name in lowercase with hyphens, as in `/command-timeout 300`.\n\n"
+		"`zest config set <key> <value>` changes one, `zest config unset <key>` takes it back to the default, and `zest config add <key> <entry>` and `zest config remove <key> <entry>` change a list, except `extensions`, which the `zest extension` commands change; in the session, `/settings` changes any setting that has a name here, those of a provider only while it is the one in use, and so does its name in lowercase with hyphens, as in `/command-timeout 300`. The telemetry headers are secret, so they change only in the config file, by hand.\n\n"
 )
 
 func builtInGuide() instructions.BuiltIn {

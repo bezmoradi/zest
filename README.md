@@ -21,7 +21,7 @@ Zest is a small, open-source coding agent for the terminal, written in Go. It wo
 - `edit` changes or creates a file.
 - `read` and `search` look through the project's files, and `explore` hands a question about the project to a read-only helper.
 - `skill` loads a [skill](docs/reference/skills.md), a folder of instructions for one task.
-- The provider's own tools [search the web, except with Google Gemini and Ollama, and, with Anthropic, read a web page](docs/reference/web.md).
+- The provider's own tools [search the web, except with Google Gemini and Ollama, and, with Anthropic, OpenAI and Grok, read a web page](docs/reference/web.md).
 - [MCP servers](docs/reference/mcp.md), [command tools](docs/reference/command-tools.md) and [extensions](docs/reference/extensions.md) add more.
 
 It runs on macOS 13 or later and on Linux, on amd64 and arm64. On Windows it runs only inside WSL 2, with the Linux build; there is no native Windows build.

@@ -51,8 +51,6 @@ ${fence}
 To check \`install.sh\` the same way before running it, download it and run \`gh attestation verify install.sh -R $repo --signer-workflow $workflow --source-ref refs/tags/$tag\`, then \`sh install.sh\`.
 
 The archives, \`install.sh\`, \`SHA256SUMS\` and the notices carry build provenance signed keylessly with Sigstore by this repository's release workflow for $tag, from commit $commit.
-
-SSE chunk handling and the allowlist classifier are checked by hand and by the classifier's corpus, not by automated fuzzing.
 EOF
 
 write_notes() {
