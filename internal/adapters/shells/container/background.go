@@ -12,6 +12,7 @@ import (
 
 type HostShells interface {
 	ports.BackgroundShells
+	Stopping(id, why string) error
 	StopWith(id, why string) (domain.ShellOutput, error)
 	StopAll() error
 	KillAll() error
@@ -110,18 +111,15 @@ func (b *Background) Output(id string) (domain.ShellOutput, error) {
 }
 
 func (b *Background) Stop(id string) (domain.ShellOutput, error) {
-	return b.StopWith(id, "")
+	return b.StopWith(id, domain.StoppedByTool)
 }
 
 func (b *Background) StopWith(id, why string) (domain.ShellOutput, error) {
-	killErr := b.kill(id)
-	var out domain.ShellOutput
-	var err error
-	if why == "" {
-		out, err = b.host.Stop(id)
-	} else {
-		out, err = b.host.StopWith(id, why)
+	if err := b.host.Stopping(id, why); err != nil {
+		return domain.ShellOutput{}, err
 	}
+	killErr := b.kill(id)
+	out, err := b.host.StopWith(id, why)
 	if err != nil {
 		out.Shell.Command = b.line(out.Shell)
 		return out, errors.Join(err, killErr)
@@ -137,9 +135,9 @@ func (b *Background) StopAll() error {
 		ids = append(ids, id)
 	}
 	b.mu.Unlock()
-	errs := make([]error, 0, len(ids)+2)
+	errs := make([]error, 0, 4*len(ids)+1)
 	for _, id := range ids {
-		errs = append(errs, b.kill(id))
+		errs = append(errs, b.host.Stopping(id, domain.StoppedAtEnd), b.kill(id))
 	}
 	errs = append(errs, b.host.StopAll())
 	for _, id := range ids {
