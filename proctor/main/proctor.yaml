@@ -1459,6 +1459,8 @@ drivers:
               i=$((i + 1)); done;;
               files) case $v in '' | *[!0-9]*) echo "fixture: files takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; cd "$p"; seq 1 "$v" | xargs touch;;
+              slow-folders) case $v in '' | *[!0-9]*) echo "fixture: slow-folders takes a count, not $v" >&2; exit 2;; esac;
+              mkdir -p "$p"; cd "$p"; for d in $(seq -f 'd%03.0f' 1 "$v"); do mkdir "$d"; echo x >"$d/main.txt"; done; echo x >main-last.txt; seq -f '*[x]*[y]*%.0f' 1 25000 >.gitignore;;
               decomposed) case $v in '' | *[!0-9]*) echo "fixture: decomposed takes a count, not $v" >&2; exit 2;; esac;
               mkdir -p "$p"; cd "$p"; seq 1 "$v" | sed "s/^/$(printf 'cafe\314\201-')/" | xargs touch;;
               deadline) case $v in '' | *[!0-9]*) echo "fixture: deadline takes seconds, not $v" >&2; exit 2;; esac; mk "$p"; echo $(($(date +%s) + v)) >"$p";;

@@ -290,7 +290,7 @@ Typing `/` at the start of a one-line input, or into one that holds only spaces 
 
 Enter still sends the prompt as typed when what follows the `@` is a file's whole path, such as `look at @go.mod`, or when the selected path holds it only as scattered letters, as a file could for `ask @alice`; the line under the list then says only `Tab completes`. Once you have moved to a row with Up or Down, Enter always takes it. After Esc, Enter sends, and Alt+Enter never completes.
 
-It only fills in text and attaches nothing, except that an image's `@path` attaches [the image](images.md) when you send it. Files `.gitignore` lists, `.git`, Zest's own folders and secret-looking names such as `.env` are left out. Zest lists up to 20,000 files; with more, the list says `first 20,000 files only`.
+It only fills in text and attaches nothing, except that an image's `@path` attaches [the image](images.md) when you send it. Files `.gitignore` lists, `.git`, Zest's own folders and secret-looking names such as `.env` are left out. In a big folder the list shows the first files at once and grows while Zest reads the rest; the selected row stays on its file. Zest lists up to 20,000 files; with more, the list says `first 20,000 files only`.
 
 ### Steering and queueing
 

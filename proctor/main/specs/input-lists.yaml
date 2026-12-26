@@ -636,3 +636,148 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: ["remove", "project/il05-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: il-06-first-files-while-reading
+    name: "in a folder that takes seconds to read, the @ list shows the first files while Zest still reads the rest, and the count under it grows to all of them"
+    steps:
+      - id: files
+        do: zest.run
+        with: { command: fixture, args: ["slow-folders", "project/il06-${run.id}", "200"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: files-made
+        do: files.read
+        with: { root: project, path: "il06-${run.id}/main-last.txt" }
+        expect: { equal: { $.text: "x\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "il06-${run.id}", "100", "30", "il06-${run.id}", "il06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["il06-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: at
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "il06-${run.id}", "@"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first
+        do: zest.run
+        with: { command: tmux-screen, args: ["il06-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› @\n\n?▸ \.gitignore\n  d001/\n  d001/main\.txt\n.*\n  (?:↓ )?(?:[0-9]{1,2}|[12][0-9]{2}) more · [^\n]+\n─{100}\n.*' }
+      - id: all
+        do: zest.run
+        with: { command: tmux-screen, args: ["il06-${run.id}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› @\n\n?▸ \.gitignore\n  d001/\n.*\n  ↓ 394 more · [^\n]+\n─{100}\n.*' }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/il06-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: il-07-selected-file-stays-while-reading
+    name: "the selected row of the @ list stays on its file when files that belong above it are found later, and Tab fills that file in"
+    steps:
+      - id: files
+        do: zest.run
+        with: { command: fixture, args: ["slow-folders", "project/il07-${run.id}", "200"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: files-made
+        do: files.read
+        with: { root: project, path: "il07-${run.id}/main-last.txt" }
+        expect: { equal: { $.text: "x\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "il07-${run.id}", "100", "30", "il07-${run.id}", "il07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["il07-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: at
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "il07-${run.id}", "see @main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first
+        do: zest.run
+        with: { command: tmux-screen, args: ["il07-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▸ d001/main.txt\n"] }
+          excludes: { $.stdout_text: ["main-last.txt"] }
+      - id: down
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "il07-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second
+        do: zest.run
+        with: { command: tmux-screen, args: ["il07-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▸ d002/main.txt\n"] }
+          excludes: { $.stdout_text: ["main-last.txt"] }
+      - id: all
+        do: zest.run
+        with: { command: tmux-screen, args: ["il07-${run.id}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n  d001/main\.txt\n▸ d002/main\.txt\n.*\n  ↑ 1 more · ↓ 192 more · [^\n]+\n─{100}\n.*' }
+      - id: up
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "il07-${run.id}", "2", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: found-later
+        do: zest.run
+        with: { command: tmux-screen, args: ["il07-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n▸ main-last\.txt\n  d001/main\.txt\n  d002/main\.txt\n.*' }
+      - id: down-again
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "il07-${run.id}", "2", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: tab
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "il07-${run.id}", "Tab"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: filled
+        do: zest.run
+        with: { command: tmux-screen, args: ["il07-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› see @d002/main.txt\n"] }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/il07-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

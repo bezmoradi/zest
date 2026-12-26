@@ -280,8 +280,8 @@ func runInteractive(ctx context.Context, opts options, prompt string, release re
 		Web:           cfg.Web,
 		Display:       displayOf(cfg),
 		PromptHistory: cfg.PromptHistory,
-		ProjectFiles: func(ctx context.Context) ([]string, bool, error) {
-			return read.ProjectFiles(ctx, root, zestFolders(cfg.Paths))
+		ProjectFiles: func(ctx context.Context, found func(string)) (bool, error) {
+			return read.ProjectFiles(ctx, root, zestFolders(cfg.Paths), found)
 		},
 		MaxProjectFiles: read.MaxProjectFiles,
 

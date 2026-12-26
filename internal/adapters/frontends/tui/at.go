@@ -1,10 +1,12 @@
 package tui
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -16,6 +18,8 @@ import (
 const (
 	maxFileRows     = 8
 	minFileListRows = 2
+	foundRedraw     = 100 * time.Millisecond
+	foundWaiting    = 256
 )
 
 type fileListState int
@@ -28,6 +32,13 @@ const (
 
 type filesMsg struct {
 	files []string
+	rest  tea.Cmd
+	cut   bool
+	err   error
+}
+
+type fileReading struct {
+	found chan string
 	cut   bool
 	err   error
 }
@@ -35,6 +46,7 @@ type filesMsg struct {
 type fileCompletion struct {
 	state  fileListState
 	paths  []projectPath
+	listed map[string]bool
 	shown  []string
 	typed  string
 	cut    bool
@@ -61,7 +73,7 @@ func (m *model) atToken() (string, bool) {
 
 func (m *model) fileListOpen() bool {
 	_, ok := m.atToken()
-	return ok && m.at.state == filesListed && m.input.Value() != m.at.closed
+	return ok && m.at.state != filesNotListed && m.input.Value() != m.at.closed
 }
 
 func (m *model) fileItems() []string {
@@ -69,14 +81,27 @@ func (m *model) fileItems() []string {
 		return nil
 	}
 	token, _ := m.atToken()
+	before := m.at.shown
 	if token != m.at.typed {
 		m.at.typed, m.at.shown = token, pathsFor(m.at.paths, token)
 	}
-	if token != m.at.token {
+	if token == m.at.token {
+		m.keepSelectedFile(before)
+	} else {
 		m.at.token, m.at.sel, m.at.top, m.at.picked = token, 0, 0, false
 		m.at.whole = m.namesFile(agentdomain.MentionTyped(token))
 	}
 	return m.at.shown
+}
+
+func (m *model) keepSelectedFile(before []string) {
+	if m.at.sel >= len(before) {
+		return
+	}
+	if now := slices.Index(m.at.shown, before[m.at.sel]); now >= 0 {
+		m.at.top += now - m.at.sel
+		m.at.sel = now
+	}
 }
 
 func (m *model) listFiles() tea.Cmd {
@@ -91,26 +116,61 @@ func (m *model) listFiles() tea.Cmd {
 		return nil
 	}
 	m.at.state = filesListing
+	m.forgetPaths()
+	reading := &fileReading{found: make(chan string, foundWaiting)}
 	list, ctx := m.cfg.ProjectFiles, m.parent
-	return func() tea.Msg {
-		files, cut, err := list(ctx)
-		return filesMsg{files: files, cut: cut, err: err}
+	return tea.Batch(func() tea.Msg {
+		reading.read(ctx, list)
+		return nil
+	}, reading.next)
+}
+
+func (r *fileReading) read(ctx context.Context, list func(context.Context, func(string)) (bool, error)) {
+	defer close(r.found)
+	r.cut, r.err = list(ctx, func(path string) {
+		select {
+		case r.found <- path:
+		case <-ctx.Done():
+		}
+	})
+}
+
+func (r *fileReading) next() tea.Msg {
+	redraw := time.NewTicker(foundRedraw)
+	defer redraw.Stop()
+	var files []string
+	for {
+		select {
+		case path, open := <-r.found:
+			if !open {
+				return filesMsg{files: files, cut: r.cut, err: r.err}
+			}
+			files = append(files, path)
+		case <-redraw.C:
+			if len(files) > 0 {
+				return filesMsg{files: files, rest: r.next}
+			}
+		}
 	}
 }
 
-func (m *model) onFiles(msg filesMsg) {
+func (m *model) onFiles(msg filesMsg) tea.Cmd {
 	if msg.err != nil {
 		m.at.state = filesListed
-		m.setPaths(nil, false)
+		m.forgetPaths()
 		m.commitError("couldn't list the project's files for @: " + m.sanitize(msg.err.Error()))
-		return
+		return nil
 	}
-	m.at.state = filesListed
-	m.setPaths(withFolders(msg.files), msg.cut)
+	m.at.paths = append(m.at.paths, withFolders(msg.files, m.at.listed)...)
+	m.at.typed = ""
+	if msg.rest == nil {
+		m.at.state, m.at.cut = filesListed, msg.cut
+	}
+	return msg.rest
 }
 
-func (m *model) setPaths(paths []projectPath, cut bool) {
-	m.at.paths, m.at.cut, m.at.shown, m.at.typed = paths, cut, nil, ""
+func (m *model) forgetPaths() {
+	m.at.paths, m.at.listed, m.at.cut, m.at.shown, m.at.typed = nil, map[string]bool{}, false, nil, ""
 }
 
 func (m *model) fileKey(stroke string, items []string) bool {
@@ -154,7 +214,7 @@ func (m *model) fileLines(items []string, room int) []string {
 		under = 1
 		rows = min(rows, max(room-under, 1))
 	}
-	m.at.top = min(m.at.top, m.at.sel)
+	m.at.top = max(min(m.at.top, m.at.sel, len(items)-rows), 0)
 	if m.at.sel >= m.at.top+rows {
 		m.at.top = m.at.sel - rows + 1
 	}

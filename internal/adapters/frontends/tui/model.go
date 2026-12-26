@@ -641,8 +641,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.onHistory(msg)
 		return nil
 	case filesMsg:
-		m.onFiles(msg)
-		return nil
+		return m.onFiles(msg)
 	case sessionMsg:
 		return m.onSession(msg)
 	case undoPlannedMsg:

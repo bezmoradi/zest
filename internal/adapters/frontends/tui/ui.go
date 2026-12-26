@@ -131,7 +131,7 @@ type Config struct {
 	Providers     []ProviderChoice
 	Permissions   func() PermissionsView
 	Extensions    Extensions
-	ProjectFiles  func(context.Context) (files []string, cut bool, err error)
+	ProjectFiles  func(ctx context.Context, found func(path string)) (cut bool, err error)
 	SymbolWidth   int
 
 	MaxProjectFiles int
