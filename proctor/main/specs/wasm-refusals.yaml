@@ -332,12 +332,12 @@ scenarios:
     steps:
       - id: step-1
         do: zest.run
-        with: { command: wx, args: ["ext-219-${run.id}", "add", "wasm:chatty", "--filter", "bash"] }
+        with: { command: wx, args: ["ext-219-${run.id}", "add", "wasm:chatty", "--output-filter", "bash"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension chatty: answered describe with \"starting up\\n{\\\"abi\\\":1…\", not with one JSON object alone: standard output is only for the answer, so print anything else to standard error\n" }
       - id: step-2
         do: zest.run
-        with: { command: wx, args: ["ext-219-${run.id}", "add", "wasm:browser", "--filter", "bash"] }
+        with: { command: wx, args: ["ext-219-${run.id}", "add", "wasm:browser", "--output-filter", "bash"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: extension browser: imports gojs.runtime.wasmExit: a module imports only from wasi_snapshot_preview1 and zest, so build it for WASI preview 1, not for a browser or another host\n" }
       - id: step-3

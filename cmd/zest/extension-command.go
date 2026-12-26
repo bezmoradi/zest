@@ -51,11 +51,11 @@ written.`
 const (
 	extensionAddLong = `zest extension add checks a .wasm module, asks it what it does, shows the
 doors it asks for and, once you confirm them, adds an [[extensions]] entry
-pinned by the module's SHA-256. Name at least one kind: --filter, which filters
-the output of the tools named, --command-check, which checks the commands of
-the tools named, --edit-check, which checks every edit, or --tool, which offers
-the extension's tools to the model. Without a terminal, --grant confirms the
-doors instead, once for each door the module asks for.`
+pinned by the module's SHA-256. Name at least one kind: --output-filter, which
+filters the output of the tools named, --command-check, which checks the
+commands of the tools named, --edit-check, which checks every edit, or --tool,
+which offers the extension's tools to the model. Without a terminal, --grant
+confirms the doors instead, once for each door the module asks for.`
 	extensionPinLong = `zest extension pin trusts a new build of an extension: it loads the module as
 it is now, or with --copy the file at that path, shows the pinned and the new
 hash and every door it asks for, marking new ones, and asks, even when no door
@@ -163,7 +163,7 @@ func newExtensionCommand(stdin io.Reader, stdout io.Writer, exitCode *int, load 
 	}
 	addCmd.Flags().StringVar(&add.name, "name", "", "the entry's `name` (default: file name minus .wasm)")
 	addCmd.Flags().BoolVar(&add.copy, "copy", false, "use a copy of the module in Zest's config folder")
-	addCmd.Flags().StringSliceVar(&add.filter, "filter", nil, "filter these `tools`' output, such as bash,read")
+	addCmd.Flags().StringSliceVar(&add.filter, "output-filter", nil, "filter these `tools`' output, such as bash,read")
 	addCmd.Flags().StringSliceVar(&add.commandCheck, "command-check", nil, "check the commands of these `tools`, such as bash")
 	addCmd.Flags().BoolVar(&add.editCheck, "edit-check", false, "check every edit")
 	addCmd.Flags().BoolVar(&add.tool, "tool", false, "offer the extension's tools to the model")
@@ -262,7 +262,7 @@ func (m *extensionManager) entry(cfg configs.Config, name string) (configs.Exten
 func (o addOptions) use() (configs.ExtensionUse, error) {
 	use := configs.ExtensionUse{FilterTools: o.filter, CheckTools: o.commandCheck, Filter: len(o.filter) > 0, Check: len(o.commandCheck) > 0, EditCheck: o.editCheck, Tool: o.tool}
 	if len(use.Kinds()) == 0 {
-		return use, usageError{"zest extension add needs what the extension is used for: one or more of --filter <tools>, --command-check <tools>, --edit-check and --tool"}
+		return use, usageError{"zest extension add needs what the extension is used for: one or more of --output-filter <tools>, --command-check <tools>, --edit-check and --tool"}
 	}
 	return use, nil
 }

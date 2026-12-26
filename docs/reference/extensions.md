@@ -13,10 +13,10 @@ Extensions come only from your [config file](config.md) or the file `--config` n
 ## Installing one
 
 ```sh
-zest extension add ./go-tools.wasm --filter bash,read --command-check bash
+zest extension add ./go-tools.wasm --output-filter bash,read --command-check bash
 ```
 
-`zest extension add <path>` loads the module, asks it to describe itself, and checks the answer against what you set it up for: one or more of `--filter <tools>`, `--command-check <tools>`, `--edit-check` and `--tool`, each a kind the module must declare. It then lists the doors the module asks for, in plain words, and asks once for all of them:
+`zest extension add <path>` loads the module, asks it to describe itself, and checks the answer against what you set it up for: one or more of `--output-filter <tools>`, `--command-check <tools>`, `--edit-check` and `--tool`, each a kind the module must declare. It then lists the doors the module asks for, in plain words, and asks once for all of them:
 
 ```text
 go-tools asks for:
