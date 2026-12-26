@@ -103,13 +103,13 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: header-accent
         do: zest.output
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;196mzest.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;196mZest.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -263,7 +263,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: list
         do: zest.stdin
         on: zest
@@ -608,7 +608,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;161;178;195mzest.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;161;178;195mZest.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -693,7 +693,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;180;255;60mzest.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;2;180;255;60mZest.*' }
       - id: prompt
         do: zest.stdin
         on: zest

@@ -25,7 +25,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -131,7 +131,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -208,7 +208,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -286,7 +286,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: prompt
         do: zest.stdin
         on: zest
@@ -365,7 +365,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: help
         do: zest.stdin
         on: zest
@@ -484,7 +484,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: slow-prompt
         do: zest.stdin
         on: zest

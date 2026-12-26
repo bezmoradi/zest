@@ -3300,7 +3300,7 @@ scenarios:
         do: zest.output
         on: zest
         eventually: { within: "20s", every: "100ms" }
-        expect: { contains: { $.stdout_text: "\u001b[?1004h" }, matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' } }
+        expect: { contains: { $.stdout_text: "\u001b[?1004h" }, matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' } }
       - id: ask
         do: zest.stdin
         on: zest
@@ -3421,7 +3421,7 @@ scenarios:
         do: zest.output
         on: zest
         eventually: { within: "20s", every: "100ms" }
-        expect: { contains: { $.stdout_text: "\u001b[?1004h" }, matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' } }
+        expect: { contains: { $.stdout_text: "\u001b[?1004h" }, matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' } }
       - id: ask
         do: zest.stdin
         on: zest
