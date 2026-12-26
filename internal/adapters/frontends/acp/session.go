@@ -109,7 +109,7 @@ func (s *sess) attach(id string, host Session) {
 		case userPrompt(e):
 			s.users++
 			s.titled = true
-		case e.Type == session.RecordAssistantMessage, e.Type == session.RecordCompaction:
+		case countsAsReply(e):
 			s.responses++
 		case e.Type == session.RecordReview, e.Type == session.RecordAgent:
 			s.reviews++

@@ -38,6 +38,9 @@ func (s *sess) runPanel(work func() agentdomain.ReviewEnd) agentdomain.RunEnd {
 	s.review, s.rows = nil, nil
 	s.mu.Unlock()
 	if end.Refused != "" {
+		s.mu.Lock()
+		s.reviews--
+		s.mu.Unlock()
 		s.notice("error", end.Refused)
 		return agentdomain.RunEnd{Reason: agentdomain.EndFinished}
 	}
@@ -57,7 +60,10 @@ func (s *sess) runPanel(work func() agentdomain.ReviewEnd) agentdomain.RunEnd {
 }
 
 func panelMessageID(agent bool, n int) string {
-	return panelName(agent) + "-" + strconv.Itoa(n)
+	if agent {
+		return "agent-run-" + strconv.Itoa(n)
+	}
+	return "review-" + strconv.Itoa(n)
 }
 
 func panelName(agent bool) string {
