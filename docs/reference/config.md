@@ -293,7 +293,7 @@ At a command's approval prompt, `a` (always allow) offers the exact entry for th
 
 - would also cover a [command that always asks](commands.md#commands-that-always-ask), such as `git` (which covers `git push`), also behind such a program, as in `env git *`, or `touch` when `permissions.ask` holds a `touch` entry;
 - ends in a program that runs another, with no command after it, such as `env FOO=1 *`, `nice -n 5 *`, `stdbuf -o0 *` or `watch *`, since the command to run is then open. That holds for every one [the deny list](#the-deny-list) looks through; for `tmux`, `screen`, `parallel`, `gdb` and `lldb`, whose words can hold a command anywhere, `p` offers no prefix at all;
-- leaves open which git setting it changes, or names one that isn't known to be harmless, such as `git config *` or `git config core.hooksPath *`. `git config user.name *` and `git config --get *` are offered;
+- leaves open which git setting it changes, or names one outside the sections `advice`, `branch`, `color`, `column`, `commit`, `fetch`, `pull`, `push`, `rerere`, `status` and `user`, such as `git config *`, `git config core.hooksPath *` or `git config gc.auto *`. `git config user.name *` and `git config --get *` are offered;
 - reaches a shell, `eval`, `find` or a git command that can be given a command to run (`git submodule foreach`, `git bisect run`, `git rebase`), such as `bash *`, `sh -c *` or `git rebase *`. So `bash -c pwd` offers only its exact entry;
 - names only one of the programs [below](#programs-p-never-leaves-alone), which could then delete, write or send any file, with or without options and also behind a wrapper such as `env`, such as `rm *`, `rm -rf *`, `cp *`, `sed -i *` or `curl -s *`.
 
@@ -446,8 +446,9 @@ The harmless keys, from git's documentation (`git help config`). Each holds data
 | `branch.<name>.remote` | which remote a branch pulls from |
 | `branch.<name>.merge` | which remote branch a branch pulls |
 | `user.name`, `user.email` | the name and email written into commits |
+| `gc.auto` | a number: how many loose objects git lets pile up before it tidies up by itself, `0` for never. The hook git runs before that, `pre-auto-gc`, is off like every other. No other `gc` key is on the list |
 
-`git init` and `git clone` write the `core` keys, a clone also writes the `remote` and `branch` keys, and `user.email` is often set per repository. Everything else asks, `include.path` and `includeIf` too, though the keys an included file sets are checked as well.
+`git init` and `git clone` write the `core` keys, a clone also writes the `remote` and `branch` keys, `user.email` is often set per repository, and GitHub's `actions/checkout` sets `gc.auto` to 0. Everything else asks, `include.path` and `includeIf` too, though the keys an included file sets are checked as well.
 
 ## Compaction
 
