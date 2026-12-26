@@ -59,7 +59,7 @@ A call that a resumed or continued session (`--resume` or `--continue`) found un
 | Field | Type | Meaning |
 |---|---|---|
 | `action_id` | string | the call, as the earlier run's `action_id` named it |
-| `parent_action_id` | string, optional | for a `/review` reviewer's command, the `/review` call it belongs to; for a [builder](builder.md)'s call, the `build` call it ran for; for an `extension_run` or `extension_io` record of an `explore` helper's call, the `explore` call |
+| `parent_action_id` | string, optional | for a command of a `/review` reviewer or adjudicator, `review-<n>`, its row in the review's panel, where 1 is the reviewer; for a [builder](builder.md)'s call, the `build` call it ran for; for an `extension_run` or `extension_io` record of an `explore` helper's call, the `explore` call |
 | `status` | string | `completed` (an edit Zest found written), `not_run`, `outcome_unknown` (it may have run completely, partly or not at all; check its effects) or `still_running` |
 | `not_run_reason` | string, optional | with status `not_run`, why it didn't run, such as `interrupted` |
 | `process_group` | integer, optional | with status `still_running`, the process group the command may still be running in |
@@ -339,7 +339,7 @@ These are the values version 1 writes. Expect new ones.
 | `no-approval-channel` | nobody could be asked (no terminal, or Zest in the terminal's background, and no `--autopilot` or one autopilot still asks for), so the action was denied; `detail` says why it needed asking |
 | `cancelled` | the approval prompt was cancelled, for example with Ctrl+C |
 | `isolated` | the command ran without a prompt in a container under `--isolate` ([isolation.md](isolation.md)) |
-| `read-only` | a `skill` call, which only reads files inside a skill's folder, or an `explore` call, whose helper only reads and searches inside the project, so neither asks ([skills.md](skills.md), [explore.md](explore.md)) |
+| `read-only` | a call that changes nothing, so it never asks: a `skill` call, which only reads files inside a skill's folder, an `explore` call, whose helper only reads and searches inside the project, a `toolbox` lookup, or the builder's `build_diff` and `build_report` ([skills.md](skills.md), [explore.md](explore.md), [mcp.md](mcp.md), [builder.md](builder.md)) |
 | `inside-project` | a `read` or `search` inside the project that doesn't look like a secret, which never asks ([read.md](read.md), [search.md](search.md)) |
 | `saved-output` | a `read` of a file where this session saved the full output of a cut result, which never asks ([read.md](read.md#saved-full-output)) |
 | `own-shell` | a `shell_output`, `shell_stop` or `shell_watch` call on a background shell this session started, which never asks ([background-shells.md](background-shells.md)) |
@@ -347,7 +347,7 @@ These are the values version 1 writes. Expect new ones.
 | `builder` | a `build` call, which never asks itself: the builder asks for each of its own calls ([builder.md](builder.md)) |
 | `hook` | a [`before_tool` hook](hooks.md) failed or couldn't run, so the call was blocked without asking; `detail` names the hook and how it ended |
 | `extension` | an extension's [`command_check` or `edit_check`](extensions.md#command_check-and-edit_check) blocked the call or failed; `detail` names the extension and its reason |
-| `extension-tool` | a call of an extension's tool, whose extension holds no door, so it never asks |
+| `extension-tool` | a call of an extension's tool, whose extension holds [no door that asks](extensions.md#tool) and no `files` grant that reaches outside the project, so it never asks |
 | `deny-rule` | an entry in [`permissions.deny`](config.md#the-deny-list) matched a command in the call, so it was refused without asking; `detail` names the entry, or is `more than 4 nested shell strings` for a call nesting shell strings deeper than the list checks, or `a command too long or too nested to check` |
 
 A `decision` for a call that asked (`user`, `no-approval-channel` or `cancelled`) also has `reason`, the line its prompt showed saying why Zest asked, such as `asks: not on your allowlist` or `autopilot asks: git push always asks`.

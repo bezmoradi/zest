@@ -169,7 +169,7 @@ A model or effort chosen during a run applies when the run ends. They also retur
 | Version 1 | Not in this release. |
 | `audio` prompts, `session.systemPrompt`, `session.additionalDirectories` | Zest has no audio input, and no way yet to add to its system prompt or widen what a session may write. |
 | `session/set_title` | Zest stores no title; the first prompt is the title. |
-| `tool_call/cancel`, `terminal/cancel`, display terminals, background work | Zest runs one call at a time in the foreground and shows its output when it ends; `session/cancel` stops it. During `/review`, `session/cancel` stops the whole review: one adjudicator can't be stopped by itself. |
+| `tool_call/cancel`, `terminal/cancel`, display terminals, background work | Zest shows a call's output when the call ends, and `session/cancel` stops the whole run, not one call. A [background shell](background-shells.md) goes on after its call ends, but isn't reported as ACP background work. During `/review`, `session/cancel` stops the whole review: one adjudicator can't be stopped by itself. |
 | Plans, agent thoughts, subagents, elicitation, session-directed messages | Zest produces none of them. |
 | *Reject always* | Zest keeps no list of refused commands. |
 | The context window `size` in `usage_update` | Zest doesn't know it for every model. |

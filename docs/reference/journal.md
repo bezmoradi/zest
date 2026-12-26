@@ -26,7 +26,7 @@ The first line is the header:
 
 | Field | Meaning |
 |---|---|
-| `schema_version` | `6` ([Versions](#versions)) |
+| `schema_version` | `7` ([Versions](#versions)) |
 | `type` | `header` |
 | `session_id`, `created` | ID and creation time (RFC 3339, UTC) |
 | `root` | canonical session root |
@@ -198,7 +198,7 @@ For `read` and `search`, `location` is `inside`, `outside`, or `protected` for a
 | `builder` | A `build` call, which hands the task to the [builder](builder.md) |
 | `hook` | A call a [`before_tool` hook](hooks.md) blocked, with the hook and how it ended in `detail` |
 | `extension` | A call an extension's [check](extensions.md#command_check-and-edit_check) blocked or that a failed check blocked, with the extension and its reason in `detail` |
-| `extension-tool` | A call of the tool of an extension that holds no door that asks |
+| `extension-tool` | A call of the tool of an extension that holds no door that asks and no `files` grant that reaches outside the project |
 | `extension-exec` | A program an extension runs that didn't need to ask; on the `decision` of an [`extension_io`](#door-uses) record |
 | `deny-rule` | A command [`permissions.deny`](config.md#the-deny-list) refused, with the matching entry, `more than 4 nested shell strings` or `a command too long or too nested to check` in `detail` |
 
@@ -283,7 +283,7 @@ A block is `kind` (`text`, `tool_call`, `tool_result`, `opaque`), its typed fiel
 
 Resuming or continuing a session with a different runner (`--isolate`, `--isolate=false` or `shell.runner`) is refused with exit code 2 before anything is recovered, sent or run, and the file is left as it was. A `--model` other than the session's current model (the last `model_changed` record's, or the header's) isn't refused: after recovery and the resume's `policy_changed` record, Zest switches the session to it as `/model` would and writes a `model_changed` record.
 
-Zest reads a journal only under its lock, and strictly: unknown fields, repeated keys, invalid UTF-8, an unknown record type or a record without its required fields make a line corrupt.
+Zest opens a session only under its lock, and reads its journal strictly: unknown fields, repeated keys, invalid UTF-8, an unknown record type or a record without its required fields make a line corrupt.
 
 - An incomplete last line (no line feed after it) is left out, reported on stderr, and cut from the file just before Zest appends the session's next record, so a resume refused for any reason leaves it in place. It is a record whose write a crash or a failed write (such as on a full disk) cut off, and a synced record is complete before Zest goes on, so no command ran on its strength.
 - A corrupt line anywhere else, a `seq` that isn't the previous one plus 1, or a `parent_id` that doesn't name the previous record is refused with the line number. Zest changes nothing and exits 1.
@@ -354,13 +354,13 @@ Zest doesn't merge sessions. When a file-sync tool copies the state folder betwe
 `zest sessions list`, `--continue`, `/sessions` and retention don't read every line. For each journal they read:
 
 - the header;
-- the lines from the top up to the first `user_message`: the first prompt, an ACP session's title;
+- the lines from the top up to the first `user_message` or `review` record: the first prompt, or `/review` with its focus, which is also an ACP session's title;
 - from the end, the lines back to the last record of a run, one with a `run_id`. Its `time` is the session's last activity, or the header's `created` when there is none, so opening a session without running anything, which can write a `policy_changed` record, doesn't make it more recent.
 
-A corrupt line between those shows only when the session is opened. The prompt history (Up in the terminal UI) reads every line of this folder's journals, but decodes in full only the `user_message` records; of the others it checks the JSON, `seq`, `id`, `parent_id`, `time` and `type`. Both read up to 8 journals at a time. A journal they can't read shows the reason after its other columns, such as `(damaged: line 1: ...)` or `(written by a newer version of Zest (journal schema version 7; this Zest reads version 6))`, and retention keeps it.
+A corrupt line between those shows only when the session is opened. The prompt history (Up in the terminal UI) reads every line of this folder's journals, but decodes in full only the `user_message` records; of the others it checks the JSON, `seq`, `id`, `parent_id`, `time` and `type`. Both read up to 8 journals at a time. A journal they can't read shows the reason in place of its first prompt, such as `(damaged: line 1: ...)` or `(written by a newer version of Zest (journal schema version 8; this Zest reads version 7); run zest update to open it)`, and retention keeps it.
 
 ## Retention
 
-With `sessions.retention_days` set to a whole number of days in the [config file](config.md), Zest deletes old sessions at startup, after it opens its own: every session whose last run, its last record with a `run_id`, is older than that, with its folder of [saved full outputs](read.md#saved-full-output) and its [undo](commands.md#undo) snapshots. It keeps the session it opened, one whose lock is held and one it can't read. Before it deletes one, it takes the session's lock and reads the whole journal again, and deletes it only if it reads cleanly and its last run is still older than the limit, so a session that another Zest process ran in the meantime is kept. It logs each ID it deletes.
+With `sessions.retention_days` set to a whole number of days in the [config file](config.md), Zest deletes old sessions at startup, after it opens its own: every session whose last run, its last record with a `run_id`, is older than that, with everything saved for it: its [saved full outputs](read.md#saved-full-output), its [saved reviews](review.md), the unfiltered results an [`output_filter`](extensions.md#output_filter) replaced, its notes and the builder's, its unsent text and its [undo](commands.md#undo) snapshots. It keeps the session it opened, one whose lock is held and one it can't read. Before it deletes one, it takes the session's lock and reads the whole journal again, and deletes it only if it reads cleanly and its last run is still older than the limit, so a session that another Zest process ran in the meantime is kept. It logs each ID it deletes.
 
 Every start, with or without `sessions.retention_days`, also deletes the lock file and undo snapshots of each session ID that has no journal, once it can take that lock, and logs each one: a session that ended before its first prompt deletes its own, so these are left only by a crash.

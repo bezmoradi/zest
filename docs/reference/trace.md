@@ -11,9 +11,9 @@ The file is `logs/trace-<session-id>.jsonl` in Zest's state folder ([Where Zest 
 
 **The file holds file contents and command output, as the journal does, and the full text of every request**, so treat it like the session itself before attaching it to a bug report. It never holds the API key or any request header.
 
-## What a line holds
+When Zest ends, it names the trace file on stderr and says that the file holds your prompts and the contents of the files the model read: read it before you attach it to an issue.
 
-When Zest ends, its last line names the trace file and says that it holds your prompts and the contents of the files the model read: read it before you attach it to an issue.
+## What a line holds
 
 Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind` and `session_id`, then the fields of its kind. A record from inside a run has `run_id`; one from inside the [explore helper](explore.md) also has `parent_call_id`, the ID of the `explore` call it answers (a follow-up's own call), so the helper's work sits under that call. A record from inside a [`/review`](review.md) has `parent_call_id` too, though no call has that ID: `review-<n>` for row `<n>` of the review's panel: 1 is the reviewer, and the adjudicators follow. A message several of them send, such as the adjudicators' instructions, is written once, under the first that sent it.
 
@@ -25,9 +25,9 @@ Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind
 | `response` | when an attempt's answer is complete | `attempt`, `request_id` (not with Google Gemini, here and in the next two rows), `status`, `first_byte_ms` (until the answer's headers), `first_event_ms` (until its first streamed event), `duration_ms`, `stop`, `input_tokens`, `output_tokens` |
 | `retry` | when an attempt failed and Zest sends the request again | `attempt`, `status`, `request_id`, `wait_ms`, `error` |
 | `request_failed` | when an attempt failed and Zest doesn't send it again | `attempt`, `status`, `request_id`, `first_byte_ms`, `duration_ms`, `error` |
-| `resend` | when a stream broke after it started and Zest sends the request once more | `error`, `wait_ms` |
-| `decision` | when the provider decides something about the next request, such as compacting before it | `decision`, and its reason, such as `context_tokens` and `trigger_tokens` |
-| `compaction` | when a compaction starts | `reason`, and `focus` for `/compact <focus>` |
+| `resend` | when a stream broke after it started and Zest sends the request once more, or when the API refused the earlier replies' thinking and Zest sends the request without it | `error`, and `wait_ms` after a broken stream or `drop_thinking` (`true`) after refused thinking |
+| `decision` | when the API refused a feature of a request and Zest sends the request again without it | `decision`, such as `send again without compaction`, `reason`, `status` |
+| `compaction` | when Zest starts a compaction, and again for each try that compacts only the older messages because the whole conversation didn't fit | `reason`; for `/compact`, `focus`, empty when none was given; for an automatic one, `estimated_tokens` and `image_bytes` (the size of the next request) and `trigger_tokens`; for a try on the older messages, `left_out`, the number of messages left out |
 | `approval` | after each call's decision | `call_id`, `tool`, `allowed`, `denied` (true when the call was refused, by you, the approval policy or a `permissions.deny` rule, rather than cancelled, left without anyone to approve it or failed to get a decision; such a call gets no `tool` record), `source` and `detail` as the journal records them (such as the allowlist or deny entry that matched), `waited_ms` (how long the decision took, including waiting for your answer) |
 | `tool_start` | just before each approved call runs | `call_id`, `tool` |
 | `tool` | after each call ran, or was refused or not run without running, except a `denied` one (status `rejected` or `not_run`, `duration_ms` 0) | `call_id`, `tool` (`(unknown)` for a tool Zest doesn't have; the name the model sent is in the `message` record of its reply, written when the next request sends that reply back), `status`, `duration_ms` |
@@ -42,7 +42,7 @@ Each line is one JSON object with `time` (UTC, RFC 3339 with nanoseconds), `kind
 | `repeat_stop` | when a run stops at a repeated call | `call_id`, `tool`, `reason` |
 | `mcp` | for each message to or from an [MCP server](mcp.md) | `server`, `direction` (`send` or `receive`), `message` (the JSON-RPC message, with `…` for each [key of a sign-in](mcp.md#keys-a-remote-server-repeats)) |
 | `mcp_stderr` | for each line a local MCP server writes to stderr, a last one without a line feed included, up to 1 MiB per server; then one line, `[Zest traces no more of this server's standard error: it wrote more than 1 MiB]` | `server`, `line` |
-| `mcp_error` | when reading from or writing to a server fails | `server`, `direction`, `error` |
+| `mcp_error` | when connecting to a server, reading from it or writing to it fails | `server`, `direction` (not when connecting failed), `error` |
 | `trace_error` | when a request body can't be split into messages, or a record can't be written | `error`; after a body that can't be split, the `request` record that follows keeps the whole body, messages included |
 
 The same records feed [telemetry](telemetry.md) when it is on, with or without `--trace`.
