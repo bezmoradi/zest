@@ -292,3 +292,72 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: ["remove", "project/il03-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: il-04-arrows-under-the-file-list
+    name: "the line under the @ list counts the rows above and below the ones shown with ↑ and ↓, so it changes while you scroll: only ↓ at the top, both in the middle and only ↑ at the end"
+    steps:
+      - id: files
+        do: zest.run
+        with: { command: fixture, args: ["files", "project/il04-${run.id}", "12"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: files-made
+        do: files.tree
+        with: { root: project, path: "il04-${run.id}", depth: 1 }
+        expect: { length: { $.entries: 12 } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "il04-${run.id}", "100", "30", "il04-${run.id}", "il04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["il04-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: at
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "il04-${run.id}", "@"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: top
+        do: zest.run
+        with: { command: tmux-screen, args: ["il04-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› @\n\n?▸ 1\n.*\n  ↓ 4 more · Tab [^\n]+\n─{100}\n.*' }
+          excludes: { $.stdout_text: ["↑"] }
+      - id: down
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "il04-${run.id}", "9", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: middle
+        do: zest.run
+        with: { command: tmux-screen, args: ["il04-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n▸ 7\n  ↑ 2 more · ↓ 2 more · Tab [^\n]+\n─{100}\n.*' }
+      - id: on
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "il04-${run.id}", "2", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: end
+        do: zest.run
+        with: { command: tmux-screen, args: ["il04-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n▸ 9\n  ↑ 4 more · Tab [^\n]+\n─{100}\n.*' }
+          excludes: { $.stdout_text: ["↓"] }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/il04-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }

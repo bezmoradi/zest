@@ -149,10 +149,7 @@ func (m *model) fileLines(items []string, room int) []string {
 		}
 		lines = append(lines, fit(spans(lead, span{m.reveal(items[i]), style}), m.width))
 	}
-	var parts []string
-	if more := len(items) - rows; more > 0 {
-		parts = append(parts, conversation.GroupDigits(int64(more))+" more")
-	}
+	parts := hiddenRows{above: m.at.top, below: len(items) - rows - m.at.top}.marks()
 	if m.at.cut {
 		parts = append(parts, m.cutListText())
 	}

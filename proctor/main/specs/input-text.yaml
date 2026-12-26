@@ -2379,7 +2379,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› look at @many/1\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\\n)?)  [0-9,]+ more · Tab completes · Esc closes(?s:\\n.*)"}, "excludes": {"$.stdout_text": ["files only"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› look at @many/1\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\\n)?)  ↓ [0-9,]+ more · Tab completes · Esc closes(?s:\\n.*)"}, "excludes": {"$.stdout_text": ["files only"]}}
       - id: clear-whole
         do: zest.run
         wait: 300ms
@@ -2412,7 +2412,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› look at @many/1\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)  [0-9,]+ more · first 20,000 files only · Tab completes · Esc closes(?s:\n.*)"}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["cursor-row=› look at @many/1\n"]}, "matches": {"$.stdout_text": "(?s:(?:.*\n)?)  ↓ [0-9,]+ more · first 20,000 files only · Tab completes · Esc closes(?s:\n.*)"}}
       - id: none
         do: zest.run
         with: {"command": "tmux", "args": ["type", "s-${run.id}", "zz"]}

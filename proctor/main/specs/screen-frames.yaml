@@ -1101,7 +1101,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s)cursor=35,5\ncursor-row=  word081 word082 word083 word084 @\n.*\nscreen:\n\n─{80}\n(  word0[^\n]*\n){3}  word081 word082 word083 word084 @\n▸ alpha\.txt\n  2 more · Tab completes · Esc closes\n─{80}\n[^\n]+\n' }
+          matches: { $.stdout_text: '(?s)cursor=35,5\ncursor-row=  word081 word082 word083 word084 @\n.*\nscreen:\n\n─{80}\n(  word0[^\n]*\n){3}  word081 word082 word083 word084 @\n▸ alpha\.txt\n  ↓ 2 more · Tab completes · Esc closes\n─{80}\n[^\n]+\n' }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
