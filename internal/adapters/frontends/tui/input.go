@@ -295,6 +295,7 @@ func (m *model) setRecalled(text string, paths []string, named []pastedText) {
 	m.setInput(text)
 	m.loaded = nil
 	m.recalled, m.recalledPaths, m.recalledNamed = m.input.Value(), paths, named
+	m.at.closed = m.recalled
 }
 
 func (m *model) inputDrafts() []draft {
