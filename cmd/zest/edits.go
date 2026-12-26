@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,17 +17,13 @@ import (
 )
 
 const (
-	autopilotUsage         = "run commands and edits without asking (risky ones ask)"
-	readOnlyUsage          = "let the model run no command and edit none of your files"
-	readOnlyWhat           = ": the model can only read, search, explore and call extension tools without their exec, files.write, http and net doors; no command, edit, command tool, MCP tool or hook runs."
-	readOnlyFlagNotice     = "read-only mode is on, as --read-only says" + readOnlyWhat
-	readOnlyConfigNotice   = "read-only mode is on, as agent.read_only in the config file says" + readOnlyWhat
-	readOnlyLeftNotice     = "read-only mode is on, as the session was left" + readOnlyWhat
-	autopilotUnderReadOnly = ", but read-only mode wins, so autopilot has nothing to let through while it is on."
-	autopilotFlagNotice    = "--" + permission.AutopilotOnNotice
-	autopilotConfigNotice  = permission.AutopilotOnNotice + " (config file)"
-	autopilotHomeNotice    = "agent.autopilot is true in the config file, but autopilot stays off: " + permission.HomeRootReason
-	homeFolderNotice       = "this folder is your home folder or holds it: reads and searches ask here, autopilot stays off and /undo has no snapshots. Start Zest in a project folder"
+	autopilotUsage        = "run commands and edits without asking (risky ones ask)"
+	readOnlyUsage         = "let the model run no command and edit none of your files"
+	readOnlyFormat        = "read-only mode is on (%s): no commands, no file changes"
+	autopilotFlagNotice   = "--" + permission.AutopilotOnNotice
+	autopilotConfigNotice = permission.AutopilotOnNotice + " (config file)"
+	autopilotHomeNotice   = "agent.autopilot is true in the config file, but autopilot stays off: " + permission.HomeRootReason
+	homeFolderNotice      = "this folder is your home folder or holds it: reads and searches ask here, autopilot stays off and /undo has no snapshots. Start Zest in a project folder"
 )
 
 func flagOrConfig(flag, set, configured bool) bool {
@@ -51,26 +48,22 @@ func configuredAutopilot(on, home bool) (bool, string) {
 	return on, ""
 }
 
-func autopilotNotice(set, readOnly bool) string {
-	switch {
-	case readOnly && set:
-		return "--autopilot is on" + autopilotUnderReadOnly
-	case readOnly:
-		return "autopilot is on, as agent.autopilot in the config file says" + autopilotUnderReadOnly
-	case set:
+func autopilotNotice(set bool) string {
+	if set {
 		return autopilotFlagNotice
 	}
 	return autopilotConfigNotice
 }
 
 func readOnlyNotice(set, configured bool) string {
+	from := "as the session was left"
 	switch {
 	case set:
-		return readOnlyFlagNotice
+		from = "--read-only"
 	case configured:
-		return readOnlyConfigNotice
+		from = "config file"
 	}
-	return readOnlyLeftNotice
+	return fmt.Sprintf(readOnlyFormat, from)
 }
 
 func newFileEditor() executionports.FileEditor {

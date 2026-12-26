@@ -7,6 +7,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - Under `--isolate`, stopping a background command says that Zest stopped it. Before, it could say that the command `had already ended: exit code 137`, when its container was gone before the stop was noted.
 - A page that the model opens with OpenAI's web search shows as `web fetch <url>`, in the session, with `--print`, in an editor and as a `web` record of kind `fetch` in `--output jsonl`; before, only the searches showed. The same goes for Grok, OpenRouter and Vercel AI Gateway when they report such a page ([web.md](docs/reference/web.md#what-you-see)).
 - A session in which OpenAI reported a web search without its query opens again; before, Zest couldn't read its journal.
+- The line a read-only start shows with `--print` and in an editor is short, such as `read-only mode is on (--read-only): no commands, no file changes`, and nothing is said about autopilot while read-only mode is on, in the session too ([commands.md](docs/reference/commands.md#read-only-mode)).
 
 ## 0.6.0 (2026-12-26)
 
