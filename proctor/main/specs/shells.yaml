@@ -1859,7 +1859,7 @@ scenarios:
               [[hooks]]
               event = "turn_end"
               timeout_seconds = 1
-              command = "[ -e checked ] && exit 0; touch checked; sleep 30"
+              command = "[ -e checked ] && touch checked-again && exit 0; touch checked; sleep 30"
         expect: { equal: { $.exit_code: 0 } }
       - id: config-written
         do: files.read
@@ -1882,8 +1882,12 @@ scenarios:
         with: { command: ext-print, args: ["bg47-${run.id}", "--autopilot", "Build for ${run.id}"], env: { ZEST_HOME: "${state}/bg47-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Waiting bg47 for ${run.id}.\nBuilt bg47 for ${run.id}.\n" }
-          contains: { $.stderr_text: ["  couldn't run: timed out after 1 s, the limit in its timeout_seconds\n", "  passed\n"] }
-          excludes: { $.stderr_text: "run ended" }
+          contains: { $.stderr_text: "  couldn't run: timed out after 1 s, the limit in its timeout_seconds\n" }
+          excludes: { $.stderr_text: ["run ended", "  passed\n"] }
+      - id: hook-ran-after-the-news
+        do: files.read
+        with: { root: hostile, path: "bg47-${run.id}/checked-again" }
+        expect: { equal: { $.exists: true, $.type: file } }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
