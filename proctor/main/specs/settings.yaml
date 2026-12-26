@@ -8140,6 +8140,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: ["\n  › Retries                   2                          How often Zest sends a failed request again\n\n  Saved in "] }
+          excludes: { $.stdout_text: ["Now: "] }
       - id: narrower
         do: zest.run
         with: { command: tmux, args: [resize, "r6n04-${run.id}", "114", "90"] }
