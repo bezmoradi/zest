@@ -1,0 +1,37 @@
+version: 1
+seeds: [1]
+budget: { cases: 60, wall: 60m, shrink: 60 }
+cases:
+  - table: uq-01-undo-each-task
+    domains:
+      begin: { enum: { values: [":", "git init -q .", "git init -q .; git add -A; git -c user.name=t -c user.email=t@example.com commit -qm start"] } }
+      path1: { enum: { values: ["missing.txt", "a.txt", "b.txt", "dir/c.txt", "new.txt", "ignored.txt"] } }
+      old1: { enum: { values: ["start", ""] } }
+      command1: { enum: { values: [":", "printf 'more\\n' >> b.txt", "printf 'new\\n' > new.txt", "mkdir -p made/deep; printf 'deep\\n' > made/deep/n.txt", "rm -f b.txt", "rm -rf dir", "mv dir/c.txt moved.txt", "mv dir other", "chmod 755 b.txt", "chmod 700 dir", "chmod 500 dir", "printf 'half\\n' > b.txt; rm -f dir/c.txt; exit 3", "printf 'more\\n' >> ignored.txt", "rm -rf b.txt; mkdir b.txt; printf 'in\\n' > b.txt/in.txt", "rm -rf dir; printf 'file\\n' > dir", "rm -rf b.txt; ln -s a.txt b.txt", "printf 'a.txt\\n' >> .gitignore", "git stash -q -u; echo stashed1 >> log.txt"] } }
+      path2: { enum: { values: ["missing.txt", "a.txt", "b.txt", "dir/c.txt", "new.txt", "ignored.txt"] } }
+      old2: { enum: { values: ["start", ""] } }
+      command2: { enum: { values: [":", "printf 'more\\n' >> b.txt", "printf 'new\\n' > new.txt", "mkdir -p made/deep; printf 'deep\\n' > made/deep/n.txt", "rm -f b.txt", "rm -rf dir", "mv dir/c.txt moved.txt", "mv dir other", "chmod 755 b.txt", "chmod 700 dir", "chmod 500 dir", "printf 'half\\n' > b.txt; rm -f dir/c.txt; exit 3", "printf 'more\\n' >> ignored.txt", "rm -rf b.txt; mkdir b.txt; printf 'in\\n' > b.txt/in.txt", "rm -rf dir; printf 'file\\n' > dir", "rm -rf b.txt; ln -s a.txt b.txt", "printf 'a.txt\\n' >> .gitignore", "git stash -q -u; echo stashed2 >> log.txt"] } }
+      path3: { enum: { values: ["missing.txt", "a.txt", "b.txt", "dir/c.txt", "new.txt", "ignored.txt"] } }
+      old3: { enum: { values: ["start", ""] } }
+      command3: { enum: { values: [":", "printf 'more\\n' >> b.txt", "printf 'new\\n' > new.txt", "mkdir -p made/deep; printf 'deep\\n' > made/deep/n.txt", "rm -f b.txt", "rm -rf dir", "mv dir/c.txt moved.txt", "mv dir other", "chmod 755 b.txt", "chmod 700 dir", "chmod 500 dir", "chmod 000 b.txt", "printf 'half\\n' > b.txt; rm -f dir/c.txt; exit 3", "printf 'more\\n' >> ignored.txt", "rm -rf b.txt; mkdir b.txt; printf 'in\\n' > b.txt/in.txt", "rm -rf dir; printf 'file\\n' > dir", "rm -rf b.txt; ln -s a.txt b.txt", "printf 'a.txt\\n' >> .gitignore", "git stash -q -u; echo stashed3 >> log.txt"] } }
+    required: [begin.each, path1.each, old1.each, command1.each, path2.each, old2.each, command2.each, path3.each, old3.each, command3.each]
+    max_discard: 0
+  - table: uq-02-undo-around-your-changes
+    domains:
+      begin: { enum: { values: [":", "git init -q .", "git init -q .; git add -A; git -c user.name=t -c user.email=t@example.com commit -qm start"] } }
+      path1: { enum: { values: ["missing.txt", "a.txt", "b.txt", "dir/c.txt", "new.txt", "ignored.txt"] } }
+      old1: { enum: { values: ["start", ""] } }
+      command1: { enum: { values: [":", "printf 'more\\n' >> b.txt", "printf 'new\\n' > new.txt", "mkdir -p made/deep; printf 'deep\\n' > made/deep/n.txt", "rm -f b.txt", "rm -rf dir", "mv dir/c.txt moved.txt", "mv dir other", "chmod 755 b.txt", "chmod 700 dir", "chmod 500 dir", "chmod 000 b.txt", "printf 'half\\n' > b.txt; rm -f dir/c.txt; exit 3", "printf 'more\\n' >> ignored.txt", "rm -rf b.txt; mkdir b.txt; printf 'in\\n' > b.txt/in.txt", "rm -rf dir; printf 'file\\n' > dir", "rm -rf b.txt; ln -s a.txt b.txt", "printf 'a.txt\\n' >> .gitignore", "printf 'other.txt\\n' > .gitignore", "git stash -q -u"] } }
+      yours1: { enum: { values: [":", "printf 'mine\\n' >> a.txt", "printf 'mine\\n' > b.txt", "printf 'mine\\n' > new.txt", "mkdir -p dir; printf 'mine\\n' > dir/extra.txt", "rm -rf dir", "rm -f a.txt", "mv a.txt moved.txt", "chmod 640 b.txt", "chmod 700 dir", "git add -A"] } }
+      path2: { enum: { values: ["missing.txt", "a.txt", "b.txt", "dir/c.txt", "new.txt", "ignored.txt"] } }
+      old2: { enum: { values: ["start", ""] } }
+      command2: { enum: { values: [":", "printf 'more\\n' >> b.txt", "printf 'new\\n' > new.txt", "mkdir -p made/deep; printf 'deep\\n' > made/deep/n.txt", "rm -f b.txt", "rm -rf dir", "mv dir/c.txt moved.txt", "mv dir other", "chmod 755 b.txt", "chmod 700 dir", "chmod 500 dir", "chmod 000 b.txt", "printf 'half\\n' > b.txt; rm -f dir/c.txt; exit 3", "printf 'more\\n' >> ignored.txt", "rm -rf b.txt; mkdir b.txt; printf 'in\\n' > b.txt/in.txt", "rm -rf dir; printf 'file\\n' > dir", "rm -rf b.txt; ln -s a.txt b.txt", "printf 'a.txt\\n' >> .gitignore", "printf 'other.txt\\n' > .gitignore", "git stash -q -u"] } }
+      yours2: { enum: { values: [":", "printf 'mine\\n' >> a.txt", "printf 'mine\\n' > b.txt", "printf 'mine\\n' > new.txt", "mkdir -p dir; printf 'mine\\n' > dir/extra.txt", "rm -rf dir", "rm -f a.txt", "mv a.txt moved.txt", "chmod 640 b.txt", "chmod 700 dir", "git add -A"] } }
+      path3: { enum: { values: ["missing.txt", "a.txt", "b.txt", "dir/c.txt", "new.txt", "ignored.txt"] } }
+      old3: { enum: { values: ["start", ""] } }
+      command3: { enum: { values: [":", "printf 'more\\n' >> b.txt", "printf 'new\\n' > new.txt", "mkdir -p made/deep; printf 'deep\\n' > made/deep/n.txt", "rm -f b.txt", "rm -rf dir", "mv dir/c.txt moved.txt", "mv dir other", "chmod 755 b.txt", "chmod 700 dir", "chmod 500 dir", "chmod 000 b.txt", "printf 'half\\n' > b.txt; rm -f dir/c.txt; exit 3", "printf 'more\\n' >> ignored.txt", "rm -rf b.txt; mkdir b.txt; printf 'in\\n' > b.txt/in.txt", "rm -rf dir; printf 'file\\n' > dir", "rm -rf b.txt; ln -s a.txt b.txt", "printf 'a.txt\\n' >> .gitignore", "printf 'other.txt\\n' > .gitignore", "git stash -q -u"] } }
+      last: { enum: { values: ["a.txt", "b.txt", "new.txt", "dir/c.txt", "made/deep/n.txt"] } }
+      word2: { enum: { values: ["yes", "overwrite"] } }
+      word3: { enum: { values: ["yes", "overwrite"] } }
+    required: [begin.each, path1.each, old1.each, command1.each, yours1.each, path2.each, old2.each, command2.each, yours2.each, path3.each, old3.each, command3.each, last.each, word2.each, word3.each]
+    max_discard: 0
