@@ -164,7 +164,7 @@ Approvals in `--print`:
 
 When anything ran without asking, the run ends with a line that counts it by kind and reason, such as `zest: ran without asking: 3 commands (allowlist), 2 edits (autopilot)`, on stderr in `--print` and at the end of the run in the session. With `--output jsonl` the line is left out, and each such call has a `decision` record with its `source` instead. The reasons are the allowlist, autopilot and `--isolate`; reads that never ask, such as loading a skill or reading a file inside the project, aren't counted, while a read outside the project that autopilot ran is.
 
-`--output jsonl` writes the run as JSON Lines on stdout, a stable format for scripts, described in [JSONL output](../reference/jsonl.md). `--resume <id>` and `--continue` work with `--print` too. The exit code says how the run ended; [Commands](../reference/commands.md#exit-codes) lists them.
+`--output jsonl` writes the run as JSON Lines on stdout, a stable format for scripts, described in [JSONL output](../reference/jsonl.md). `--resume <id>` and `--continue` work with `--print` too. [Zest in a pipeline](pipeline.md) covers CI. The exit code says how the run ended; [Commands](../reference/commands.md#exit-codes) lists them.
 
 ## Isolated commands
 

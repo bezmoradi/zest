@@ -83,6 +83,7 @@ zest --print "summarize what this project does"
 - [The security model](docs/security.md): what Zest can do as you, and what counts as a security bug.
 - [Installation](docs/guides/install.md): install or build Zest, check a release, store the key, update.
 - [Getting started](docs/guides/getting-started.md): a first session, approvals, the allowlist and resuming.
+- [Zest in a pipeline](docs/guides/pipeline.md): run Zest in CI, with a script to copy.
 - [Commands](docs/reference/commands.md): every command, flag, slash command, exit code and variable.
 - [The config file](docs/reference/config.md): every key in `config.toml`, and the allowlist's caveats.
 - [Where Zest keeps its files](docs/reference/files.md): its folders, their modes, and what a session holds.

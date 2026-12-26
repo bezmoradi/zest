@@ -85,6 +85,8 @@ The exit code says how it ended ([all exit codes](commands.md#exit-codes)); the 
 
 ### In a pipeline
 
+[Zest in a pipeline](../guides/pipeline.md#review-a-pull-request) has a script to put it in. Two things matter most:
+
 - **Fetch main and the history.** A pipeline often checks out one commit and no main branch. With GitHub's `actions/checkout`, set `fetch-depth: 0`. Elsewhere, run `git fetch --unshallow origin main:refs/remotes/origin/main` first; leave `--unshallow` out when the clone isn't shallow. A detached HEAD is fine.
 - **Review before you build.** Uncommitted work comes first here too: a new file that an earlier step left and git doesn't ignore makes `/review` review only that file, not the branch. The report's first line and stderr say what was reviewed.
 

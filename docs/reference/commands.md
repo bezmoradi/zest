@@ -71,6 +71,8 @@ A wrong value for `--effort`, `--image` or `--model`, an empty one included, is 
 
 ### Approvals with `--print`
 
+[Zest in a pipeline](../guides/pipeline.md) has a script to start from for CI.
+
 Approval prompts go to the controlling terminal. Without one, or when Zest runs in the terminal's background, as with `&` or in a script under `timeout` without `--foreground`, calls that need approval are denied. While a prompt, or an [extension](extensions.md)'s question, waits for your answer and stderr isn't a terminal, such as a log file, stderr gets the line `zest: waiting for your answer on the terminal`.
 
 ### Resuming from the command line

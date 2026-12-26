@@ -69,7 +69,7 @@ run="$root/run"
 programs=$("$here/programs.sh" names)
 mkdir -p "$root/ca" "$root/github-ca" "$root/bin" "$run/home" "$run/zest-home" "$run/project" "$run/hostile" "$run/schemas" "$run/docs" "$run/bin"
 cp "$here/../schemas/jsonl-v1.strict.schema.json" "$run/schemas/"
-cp "$checkout/docs/guides/install.md" "$run/docs/"
+cp "$checkout/docs/guides/install.md" "$checkout/docs/guides/pipeline.md" "$run/docs/"
 cp "$here/zest-tty.sh" "$run/bin/zest-tty"
 cp "$here/zest-tmux.sh" "$run/bin/zest-tmux"
 for program in $programs; do
