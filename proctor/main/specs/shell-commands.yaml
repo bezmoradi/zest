@@ -95,6 +95,38 @@ scenarios:
         with: { root: state, path: "keys/sc15-${run.id}/sessions/20260101-000001-00000a15.jsonl" }
         expect: { equal: { $.type: file }, contains: { $.text: "Fix the   basket total with proctor-dummy-key-not-a-secret in it" } }
 
+  - id: sc-31-sessions-list-with-a-line-break-in-a-folder
+    name: zest sessions list keeps one row per session when the name of a session's folder holds a line break, shown as \u000a, and lists every other session
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, "zest-home/keys/sc31-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: home
+        do: zest.run
+        with: { command: fixture, args: [path, home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { home: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: odd-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sc31-${run.id}/sessions/20260101-000001-00000a31.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260101-000001-00000a31\",\"created\":\"2026-01-01T00:00:01Z\",\"root\":\"${home}/apps/a\\nb\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Fix the shop\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-01T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: plain-folder
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/sc31-${run.id}/sessions/20260102-000001-00000a32.jsonl", "{\"schema_version\":7,\"type\":\"header\",\"web_access\":true,\"session_id\":\"20260102-000001-00000a32\",\"created\":\"2026-01-02T00:00:01Z\",\"root\":\"${home}/apps/shop\",\"model\":\"claude-opus-5-5\",\"provider\":\"anthropic\"}\n{\"seq\":1,\"id\":\"e1\",\"parent_id\":\"\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"user_message\",\"run_id\":\"r1\",\"text\":\"Sweep the shop\"}\n{\"seq\":2,\"id\":\"e2\",\"parent_id\":\"e1\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"assistant_message\",\"run_id\":\"r1\",\"blocks\":[{\"kind\":\"text\",\"text\":\"Done.\"}],\"stop\":{\"kind\":\"finished\",\"raw\":\"end_turn\"},\"usage\":{\"input_tokens\":10,\"output_tokens\":5},\"disposition\":\"kept\"}\n{\"seq\":3,\"id\":\"e3\",\"parent_id\":\"e2\",\"time\":\"2026-01-02T00:00:01Z\",\"type\":\"run_completed\",\"run_id\":\"r1\",\"reason\":\"finished\",\"exit_code\":0}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        with: { command: sessions-list-home, env: { ZEST_HOME: "${state}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stderr_text: "" }
+          matches: { $.stdout_text: '\AID +LAST ACTIVITY +MODEL +SIZE +ROOT +FIRST PROMPT\n20260102-000001-00000a32 [^\n]* ~/apps/shop +Sweep the shop\n20260101-000001-00000a31 [^\n]* ~/apps/a\\u000ab +Fix the shop\n\z' }
+      - id: journal-kept
+        do: files.read
+        with: { root: state, path: "keys/sc31-${run.id}/sessions/20260101-000001-00000a31.jsonl" }
+        expect: { equal: { $.type: file }, contains: { $.text: "apps/a\\nb" } }
+
   - id: sc-18-flag-in-a-prompt-that-means-it
     name: a flag's name is sent as text when -- stands before the prompt, when it is part of one quoted argument, and when a word only looks like a flag
     steps:

@@ -84,7 +84,7 @@ func listSessions(ctx context.Context, stdout, stderr io.Writer, exitCode *int, 
 		if !s.LastActivity.IsZero() {
 			when = s.LastActivity.UTC().Format(session.ListTime)
 		}
-		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t\n", sanitizer.Reveal(s.ID), when, sanitizer.Reveal(modelDisplayName(s.Model)), sizes[i].shown(), sanitizer.Reveal(permission.Tilde(s.Root, home))); err != nil {
+		if _, err := fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t\n", sanitizer.Reveal(s.ID), when, sanitizer.Reveal(modelDisplayName(s.Model)), sizes[i].shown(), sanitizer.RevealLine(permission.Tilde(s.Root, home))); err != nil {
 			*exitCode = agentdomain.ExitError
 			return err
 		}
