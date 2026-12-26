@@ -85,23 +85,23 @@ func (m *model) fileItems() []string {
 	if token != m.at.typed {
 		m.at.typed, m.at.shown = token, pathsFor(m.at.paths, token)
 	}
-	if token == m.at.token {
-		m.keepSelectedFile(before)
-	} else {
-		m.at.token, m.at.sel, m.at.top, m.at.picked = token, 0, 0, false
+	if token != m.at.token {
+		m.at.token, m.at.picked = token, false
 		m.at.whole = m.namesFile(agentdomain.MentionTyped(token))
 	}
+	m.selectFile(before)
 	return m.at.shown
 }
 
-func (m *model) keepSelectedFile(before []string) {
-	if m.at.sel >= len(before) {
-		return
+func (m *model) selectFile(before []string) {
+	if m.at.picked && m.at.sel < len(before) {
+		if now := slices.Index(m.at.shown, before[m.at.sel]); now >= 0 {
+			m.at.top += now - m.at.sel
+			m.at.sel = now
+			return
+		}
 	}
-	if now := slices.Index(m.at.shown, before[m.at.sel]); now >= 0 {
-		m.at.top += now - m.at.sel
-		m.at.sel = now
-	}
+	m.at.sel, m.at.top, m.at.picked = 0, 0, false
 }
 
 func (m *model) listFiles() tea.Cmd {

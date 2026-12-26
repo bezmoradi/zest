@@ -690,7 +690,7 @@ scenarios:
         expect: { equal: { $.exit_code: 0 } }
 
   - id: il-07-selected-file-stays-while-reading
-    name: "the selected row of the @ list stays on its file when files that belong above it are found later, and Tab fills that file in"
+    name: "a row selected with Down in the @ list stays on its file when files that belong above it are found later, and Tab fills that file in"
     steps:
       - id: files
         do: zest.run
@@ -944,4 +944,69 @@ scenarios:
       - id: folder-removed
         do: zest.run
         with: { command: fixture, args: ["remove", "project/il08-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+
+  - id: il-09-best-match-selected-while-reading
+    name: "until Up or Down is pressed, the best match found so far is the selected first row of the @ list, also when it is found last, and Enter fills it in"
+    steps:
+      - id: files
+        do: zest.run
+        with: { command: fixture, args: ["slow-folders", "project/il09-${run.id}", "200"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: files-made
+        do: files.read
+        with: { root: project, path: "il09-${run.id}/main-last.txt" }
+        expect: { equal: { $.text: "x\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "il09-${run.id}", "100", "30", "il09-${run.id}", "il09-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["il09-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: at
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "il09-${run.id}", "see @main"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: first
+        do: zest.run
+        with: { command: tmux-screen, args: ["il09-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["▸ d001/main.txt\n"] }
+          excludes: { $.stdout_text: ["main-last.txt"] }
+      - id: best
+        do: zest.run
+        with: { command: tmux-screen, args: ["il09-${run.id}"] }
+        eventually: { within: 60s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› see @main\n\n▸ main-last\.txt\n  d001/main\.txt\n  d002/main\.txt\n.*\n  ↓ 193 more · [^\n]+\n─{100}\n.*' }
+      - id: enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "il09-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: filled
+        do: zest.run
+        with: { command: tmux-screen, args: ["il09-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› see @main-last.txt\n"] }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/il09-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
