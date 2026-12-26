@@ -254,23 +254,29 @@ func Moves(reached Reached, words []string) []Move {
 
 func (c Call) movesInto() (into string, from []string) {
 	name, args := ProgramKey(c.Words[0]), c.Words[1:]
-	switch {
-	case name == "mv":
+	switch name {
+	case "mv":
 		return moveOptions.joinedArguments(args).destination()
-	case name == "rsync":
+	case "rsync":
 		if given := rsyncOptions.joinedArguments(args); given.has(optSources) {
 			return given.destination()
 		}
-	case slices.Contains(tarPrograms, name):
-		if given := tarOptions.joinedArguments(tarOptions.withDashes(args)); given.has(optSources) {
-			return given.last(optTarget), given.operands
-		}
-	case name == "git":
+	case "git":
 		if _, at := gitOwnOptions(args); wordAt(args, at) == "mv" {
 			return arguments{operands: operands(args[at+1:])}.destination()
 		}
 	}
+	if given, removes := archivedAway(name, args); removes {
+		return archiveOf(name, given), packedFiles(name, given)
+	}
 	return "", nil
+}
+
+func archiveOf(name string, given arguments) string {
+	if name == zipProgram && !given.has(optTarget) {
+		return wordAt(given.operands, 0)
+	}
+	return given.last(optTarget)
 }
 
 func Copies(reached Reached) []Move {

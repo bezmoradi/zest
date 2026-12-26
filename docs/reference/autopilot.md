@@ -47,7 +47,7 @@ The variable must stand in double quotes. After a folder from `mktemp -d` a plai
 
 It still asks when:
 
-- the command moved something into the file or folder from outside it, with `mv`, `git mv`, `rsync --remove-source-files` or `tar --remove-files`, since what was moved would be gone for good: `trap 'rm -rf "$tmp"' EXIT; mv .env "$tmp/"; npm test`. The place of the move in the command doesn't matter, nor does a function, a loop, a shell string or a `cd` that hides the name. Copying in or moving out changes nothing, except that a delete deeper in a copied folder asks when a copied link could lead it elsewhere;
+- the command moved something into the file or folder from outside it, with `mv`, `git mv`, `rsync --remove-source-files`, `tar --remove-files` or `zip -m`, since what was moved would be gone for good: `trap 'rm -rf "$tmp"' EXIT; mv .env "$tmp/"; npm test`. The place of the move in the command doesn't matter, nor does a function, a loop, a shell string or a `cd` that hides the name. Copying in or moving out changes nothing, except that a delete deeper in a copied folder asks when a copied link could lead it elsewhere;
 - something else in the command can set the variable: another assignment, `read`, a loop, `eval`, a sourced file, a `local -n` whose target Zest can't read, or the shell itself, as for `PWD`, `OPTARG` or `_`;
 - the assignment may not have run, as after `test -e a &&`, or the `trap` is set before the `mktemp`;
 - an option comes with the declaration, as in `local -r tmp=$(mktemp)`, or `local` stands outside a function;
