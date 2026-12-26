@@ -1,10 +1,3 @@
----
-paths:
-  - "internal/**/*.go"
-  - "cmd/**/*.go"
-  - "configs/**/*.go"
----
-
 # Security and secrets
 
 - **The API key** comes only from the key port. It never goes into the journal, logs, errors, diagnostics, config output or a child process's environment. Errors never include request headers. The tokens of the ChatGPT sign-in are keys under this rule, and go only to the issuer their file names and its API.

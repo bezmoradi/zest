@@ -1,10 +1,3 @@
----
-paths:
-  - "internal/**/*.go"
-  - "cmd/**/*.go"
-  - ".go-arch-lint.yml"
----
-
 # The dependency rule
 
 Dependencies point inward: `cmd → adapters → services → ports ← domain`.

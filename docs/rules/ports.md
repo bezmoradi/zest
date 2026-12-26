@@ -1,10 +1,3 @@
----
-paths:
-  - "internal/core/*/ports/**"
-  - "internal/core/contracts/**"
-  - "internal/adapters/**/*.go"
----
-
 # Ports
 
 - **A port promises only what every implementation can keep.** The provider port must fit other AI labs' APIs too, so it offers one streaming call that returns a complete response or nothing, plain message blocks, and opaque provider data the core stores and returns unchanged but never reads. A vendor-only feature stays inside its adapter.

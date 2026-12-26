@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 Zest is a minimalist terminal coding agent in Go: one binary, `zest`, that sends a request to a model and runs the model's `bash` and `edit` calls only after the user approves them. This file holds only what applies everywhere; the rest is scoped (see the index below).
 
@@ -32,12 +32,12 @@ Before every commit, run `scripts/lint.sh` for `comments` and `go`, `scripts/che
 
 | File | Covers |
 |---|---|
-| [`internal/core/CLAUDE.md`](internal/core/CLAUDE.md) | The aggregates, their layers, the hub, what the core may import |
-| [`internal/adapters/CLAUDE.md`](internal/adapters/CLAUDE.md) | Adapter categories, wire formats, how an adapter plugs into a port |
-| [`.claude/rules/dependency-rule.md`](.claude/rules/dependency-rule.md) | Import rules and fixing a violation |
-| [`.claude/rules/ports.md`](.claude/rules/ports.md) | Naming, filing and sizing ports |
-| [`.claude/rules/shell-and-screens.md`](.claude/rules/shell-and-screens.md) | Shell commands and screens share one logic |
-| [`.claude/rules/security-and-secrets.md`](.claude/rules/security-and-secrets.md) | The API key, untrusted project content, strict decoding, terminal output |
-| [`.claude/rules/proctor.md`](.claude/rules/proctor.md) | Writing and running specs |
-| [`.claude/rules/build-gates.md`](.claude/rules/build-gates.md) | The checks in `scripts/`, the linter configs and CI |
+| [`internal/core/AGENTS.md`](internal/core/AGENTS.md) | The aggregates, their layers, the hub, what the core may import |
+| [`internal/adapters/AGENTS.md`](internal/adapters/AGENTS.md) | Adapter categories, wire formats, how an adapter plugs into a port |
+| [`docs/rules/dependency-rule.md`](docs/rules/dependency-rule.md) | Import rules and fixing a violation |
+| [`docs/rules/ports.md`](docs/rules/ports.md) | Naming, filing and sizing ports |
+| [`docs/rules/shell-and-screens.md`](docs/rules/shell-and-screens.md) | Shell commands and screens share one logic |
+| [`docs/rules/security-and-secrets.md`](docs/rules/security-and-secrets.md) | The API key, untrusted project content, strict decoding, terminal output |
+| [`docs/rules/proctor.md`](docs/rules/proctor.md) | Writing and running specs |
+| [`docs/rules/build-gates.md`](docs/rules/build-gates.md) | The checks in `scripts/`, the linter configs and CI |
 | [`docs/development.md`](docs/development.md) | Setup, tool versions and the reasons for the build |

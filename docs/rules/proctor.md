@@ -1,9 +1,3 @@
----
-paths:
-  - "proctor/**"
-  - ".github/workflows/proctor.yml"
----
-
 # Proctor specifications
 
 Proctor is Zest's only automated test. Specs are an agreement: when one fails, fix Zest, never the spec, unless the requirement itself changed. Never loosen an assertion, a timeout or a route to make a run pass.
