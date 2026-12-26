@@ -1588,7 +1588,7 @@ scenarios:
         with: { command: ext-print, args: ["hk21-${run.id}", --autopilot, "Edit it for ${run.id}"], env: { ZEST_HOME: "${state}/hk21-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Printed with a hook ${run.id}.\n" }
-          matches: { $.stderr_text: "(?s).*✎ [^\\n]*hk21\\.txt\\n  completed\\n⚑ hook after_tool: sh -c 'exit 1'\\n  failed: exit code 1\\n.*" }
+          matches: { $.stderr_text: "(?s).*✎ hk21\\.txt\\n  created · 1 line\\n⚑ hook after_tool: sh -c 'exit 1'\\n  failed: exit code 1\\n.*" }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }

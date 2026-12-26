@@ -467,7 +467,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           contains: { $.stdout_text: ["Allow? [y]es once", "p20-${run.id}\\u000aline.txt\r\n"] }
-          matches: { $.stdout_text: '(?s).*\n✎ /[^\r\n]*/p20-${run.id}\\u000aline\.txt\r\n.*\n  file: +/[^\r\n]*/p20-${run.id}\\u000aline\.txt\r\n.*\n +--- /[^\r\n]*/p20-${run.id}\\u000aline\.txt\r\n +\+\+\+ /[^\r\n]*/p20-${run.id}\\u000aline\.txt\r\n.*' }
+          matches: { $.stdout_text: '(?s).*\n✎ p20-${run.id}\\u000aline\.txt\r\n.*\n  file: +/[^\r\n]*/p20-${run.id}\\u000aline\.txt\r\n.*\n +--- /[^\r\n]*/p20-${run.id}\\u000aline\.txt\r\n +\+\+\+ /[^\r\n]*/p20-${run.id}\\u000aline\.txt\r\n.*' }
           excludes: { $.stdout_text: "\nline.txt" }
       - id: deny
         do: zest.stdin
@@ -664,7 +664,7 @@ scenarios:
         with: { command: mcp-print, args: ["prt10-${run.id}", "Refuse five ${run.id}"] }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Five refused for ${run.id}.\n" }
-          matches: { $.stderr_text: '(?s)(?:.*\n)?✎ /[^\n]*/dup\.txt\n  rejected: [^\n]*\n» read missing\.txt\n  rejected: [^\n]*\n» search "x" under nofolder\n  rejected: [^\n]*\n» read\n  rejected: invalid input for read, [^\n]*\n» nosuch\n  rejected: unknown tool "nosuch", [^\n]*\n.*' }
+          matches: { $.stderr_text: '(?s)(?:.*\n)?✎ dup\.txt\n  rejected: [^\n]*\n» read missing\.txt\n  rejected: [^\n]*\n» search "x" under nofolder\n  rejected: [^\n]*\n» read\n  rejected: invalid input for read, [^\n]*\n» nosuch\n  rejected: unknown tool "nosuch", [^\n]*\n.*' }
       - id: requests
         do: anthropic.received
         with: { after: "${mark}", where: { $.route: messages } }
@@ -709,7 +709,7 @@ scenarios:
         with: { command: mcp-print, args: ["prt11-${run.id}", "Reasons ${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stderr_text: ["\n  rejected: old_text matched more than once in /", "\n  rejected: missing.txt does not exist; search with name finds a file by name\n", "\n  rejected: nofolder does not exist\n", "\n  rejected: no background shell bg9 in this session; ", "\n» skill note05 gone.md\n  failed: "] }
+          contains: { $.stderr_text: ["\n  rejected: old_text matched more than once in the file; add nearby lines to old_text so it matches once\n", "\n  rejected: missing.txt does not exist; search with name finds a file by name\n", "\n  rejected: nofolder does not exist\n", "\n  rejected: no background shell bg9 in this session; ", "\n» skill note05 gone.md\n  failed: "] }
           excludes: { $.stderr_text: ["edit failed", "read refused", "search refused", "shell_output refused", "failed: skill note05"] }
       - id: requests
         do: anthropic.received
@@ -1450,6 +1450,54 @@ scenarios:
         with: { after: "${mark}", where: { $.route: messages } }
         expect:
           equal: { $.count: 4, $.unmatched: 0 }
+
+  - id: prt-51-edit-lines-say-what-changed
+    name: "with --print an edit's line gives the path from the folder Zest runs in, and the line under it says created or edited and how many lines; a file outside the folder keeps its full path, also when a link in the folder leads there"
+    steps:
+      - id: state
+        do: zest.run
+        with: {"command": "fixture", "args": ["path", "zest-home", "-"]}
+        expect: {"equal": {"$.exit_code": 0}}
+        save: {"state": {"from": "$.stdout_text", "capture": "^(/[^\\n]+)"}}
+      - id: outside
+        do: zest.run
+        with: {"command": "fixture", "args": ["write", "hostile/p51-${run.id}-out/far.txt", "far\n"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: link
+        do: zest.run
+        with: {"command": "fixture", "args": ["link", "hostile/p51-${run.id}/near", "../p51-${run.id}-out"]}
+        expect: {"equal": {"$.exit_code": 0}}
+      - id: linked
+        do: files.read
+        with: {"root": "hostile", "path": "p51-${run.id}-out/far.txt"}
+        expect: {"equal": {"$.text": "far\n"}}
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "sub/new.txt", "old_text": "", "new_text": "one\ntwo\n"}}}}
+            - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "sub/new.txt", "old_text": "two\n", "new_text": "2\nthree\nfour\n"}}}}
+            - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "sub/new.txt", "old_text": "four\n", "new_text": ""}}}}
+            - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "sub/new.txt", "old_text": "three\n", "new_text": "three\n--- four\n"}}}}
+            - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "../p51-${run.id}-out/other.txt", "old_text": "", "new_text": "x\n"}}}}
+            - {"anthropic": {"tool_use": {"name": "edit", "input": {"path": "near/far.txt", "old_text": "far\n", "new_text": "near\n"}}}}
+            - {"anthropic": {"text": "Edited ${run.id}."}}
+        expect: {"equal": {"$.active": true}}
+        save: {"mark": "$.last_seq"}
+      - id: run
+        do: zest.run
+        with: {"command": "ext-print", "args": ["p51-${run.id}", "--autopilot", "Edit ${run.id}"], "env": {"ZEST_HOME": "${state}/p51-${run.id}"}}
+        expect: {"equal": {"$.exit_code": 0, "$.stdout_text": "Edited ${run.id}.\n"}, "contains": {"$.stderr_text": "✎ sub/new.txt\n  created · 2 lines\n✎ sub/new.txt\n  edited · 3 lines added, 1 removed\n✎ sub/new.txt\n  edited · 1 line removed\n✎ sub/new.txt\n  edited · 1 line added\n"}, "matches": {"$.stderr_text": "(?s).*\\n✎ /[^\\n]*/p51-${run.id}-out/other\\.txt\\n  created · 1 line\\n✎ /[^\\n]*/p51-${run.id}/near/far\\.txt \\(leads to /[^\\n]*/p51-${run.id}-out/far\\.txt\\)\\n  edited · 1 line added, 1 removed\\n.*"}}
+      - id: text
+        do: files.read
+        with: {"root": "hostile", "path": "p51-${run.id}/sub/new.txt"}
+        expect: {"equal": {"$.text": "one\n2\nthree\n--- four\n"}}
+      - id: requests
+        do: anthropic.received
+        with: {"after": "${mark}", "where": {"$.route": "messages"}}
+        expect: {"equal": {"$.count": 7, "$.unmatched": 0}}
 
 tables:
   - id: prt-04-piped-input-refused

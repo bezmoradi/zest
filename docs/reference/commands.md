@@ -48,7 +48,7 @@ A single word that is a slip in the name of `config`, `update`, `version`, `sess
 
 | Flag | What it does |
 |---|---|
-| `-p`, `--print` | Run once, without the full-screen UI. The final answer goes to stdout, actions and their results to stderr. [Who approves](#approvals-with---print) |
+| `-p`, `--print` | Run once, without the full-screen UI. The final answer goes to stdout, actions and their results to stderr: an edit shows as `✎ src/main.go` with `edited · 3 lines added, 1 removed` or `created · 12 lines` under it, and a file outside the folder Zest runs in with its full path. [Who approves](#approvals-with---print) |
 | `--output text\|jsonl` | With `--print` only. `text` (the default) prints the final answer; `jsonl` writes the run as JSON Lines on stdout ([JSONL output](jsonl.md)). |
 | `--autopilot` | Start with [autopilot](#autopilot) on. **The model can then run most commands as you: never use it on input you don't control.** Refused with exit code 2 when the session root is your home folder or holds it. `agent.autopilot = true` in the [config file](config.md) does the same for every start; `--autopilot=false` overrides it. |
 | `--read-only` | Start in [read-only mode](#read-only-mode), also with `--print` and `zest acp`. `agent.read_only = true` in the [config file](config.md) does the same for every start; `--read-only=false` overrides it. |

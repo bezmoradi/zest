@@ -130,7 +130,7 @@ scenarios:
         with: { command: ext-print, args: ["bm04-${run.id}", --autopilot, "Make the file for ${run.id}"], env: { ZEST_HOME: "${state}/bm04-${run.id}" } }
         expect:
           equal: { $.exit_code: 0, $.stdout_text: "Done for ${run.id}.\n" }
-          matches: { $.stderr_text: "(?s).*\\n⚒ build Create made.txt holding made for bm04\\n  ✎ /[^\\n]*/bm04-${run.id}/made\\.txt\\n    completed\\n  » build_report\\n    completed: recorded\\n  completed: the builder finished after 1 tool call\\n  report complete\\n    \\[1\\] done: made\\.txt holds made\\n.*" }
+          matches: { $.stderr_text: "(?s).*\\n⚒ build Create made.txt holding made for bm04\\n  ✎ made\\.txt\\n    created · 1 line\\n  » build_report\\n    completed: recorded\\n  completed: the builder finished after 1 tool call\\n  report complete\\n    \\[1\\] done: made\\.txt holds made\\n.*" }
           contains: { $.stderr_text: "1 edit (autopilot)" }
           excludes: { $.stdout_text: "Built made.txt" }
       - id: made

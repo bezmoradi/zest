@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -22,7 +23,9 @@ type Config struct {
 
 type Sink struct {
 	cfg        Config
+	root       string
 	final      string
+	edits      map[string]permission.EditChange
 	afterHooks map[string][]string
 	deniedIDs  map[string]bool
 	blocked    map[string]bool
@@ -31,7 +34,7 @@ type Sink struct {
 var _ ports.EventSink = (*Sink)(nil)
 
 func New(cfg Config) *Sink {
-	return &Sink{cfg: cfg, afterHooks: map[string][]string{}, deniedIDs: map[string]bool{}, blocked: map[string]bool{}}
+	return &Sink{cfg: cfg, edits: map[string]permission.EditChange{}, afterHooks: map[string][]string{}, deniedIDs: map[string]bool{}, blocked: map[string]bool{}}
 }
 
 func (s *Sink) Emit(ev domain.Event) error {
@@ -53,6 +56,8 @@ func (s *Sink) builderEvent(ev domain.Event) error {
 
 func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 	switch ev.Kind {
+	case domain.EventSessionStarted:
+		s.root = ev.Session.Root
 	case domain.EventUserMessage:
 		if ev.Skill != "" {
 			return progress("» loaded skill " + s.exact(ev.Skill))
@@ -60,6 +65,9 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 	case domain.EventAssistantText:
 		s.final = ev.Text
 	case domain.EventActionRequested, domain.EventActionRefused:
+		if ev.Action.Kind == permission.ActionEdit {
+			s.edits[ev.CallID] = ev.Action.Edit
+		}
 		return progress(s.requested(ev.Action))
 	case domain.EventDecision:
 		if !ev.Decision.Allowed && ev.Decision.Source != permission.SourceCancelled {
@@ -73,7 +81,12 @@ func (s *Sink) event(ev domain.Event, progress func(string) error) error {
 			delete(s.deniedIDs, ev.CallID)
 			return s.flushAfterHooks(ev.CallID, progress)
 		}
-		if err := progress("  " + s.result(ev.Outcome)); err != nil {
+		line := s.result(ev.Outcome)
+		if change, ok := s.edits[ev.CallID]; ok {
+			line = s.editResult(ev.Outcome, change)
+			delete(s.edits, ev.CallID)
+		}
+		if err := progress("  " + line); err != nil {
 			return err
 		}
 		if r := ev.Outcome.Report; r != nil {
@@ -137,7 +150,7 @@ func (s *Sink) flushAfterHooks(callID string, progress func(string) error) error
 func (s *Sink) requested(a permission.Action) string {
 	switch a.Kind {
 	case permission.ActionEdit:
-		return "✎ " + s.line(a.Edit.Path)
+		return "✎ " + s.editPath(a.Edit)
 	case permission.ActionSkill:
 		return "» skill " + strings.TrimSpace(s.exact(a.Skill.Name)+" "+s.exact(a.Skill.File))
 	case permission.ActionMCP:
@@ -170,6 +183,42 @@ func (s *Sink) requested(a permission.Action) string {
 		return line
 	}
 	return "» " + s.line(a.Tool)
+}
+
+func (s *Sink) editPath(change permission.EditChange) string {
+	if change.Location == permission.LocationOutside {
+		if change.Target != "" {
+			return s.line(change.Path) + " (leads to " + s.line(change.Target) + ")"
+		}
+		return s.line(change.Path)
+	}
+	rel, inside := strings.CutPrefix(change.Path, filepath.Clean(s.root)+string(filepath.Separator))
+	if s.root == "" || !inside {
+		return s.line(change.Path)
+	}
+	return s.line(rel)
+}
+
+func (s *Sink) editResult(o domain.Outcome, change permission.EditChange) string {
+	if o.Status != domain.StatusCompleted || o.IsError {
+		return strings.Replace(s.result(o), s.cfg.Sanitizer.Sanitize(change.Path), "the file", 1)
+	}
+	added, removed := change.LinesChanged()
+	switch {
+	case change.Create && added == 0:
+		return "created · empty"
+	case change.Create:
+		return "created · " + countedLines(added)
+	case removed == 0:
+		return "edited · " + countedLines(added) + " added"
+	case added == 0:
+		return "edited · " + countedLines(removed) + " removed"
+	}
+	return fmt.Sprintf("edited · %s added, %d removed", countedLines(added), removed)
+}
+
+func countedLines(n int) string {
+	return fmt.Sprintf("%d %s", n, domain.Plural(n, "line", "lines"))
 }
 
 func (s *Sink) end(end domain.RunEnd) error {
