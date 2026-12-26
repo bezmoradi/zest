@@ -11,6 +11,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - With `--print`, a notice about an MCP server that is off says `off for this run`, and one about a server that changed its tools says that the run keeps the list it started with. Before, they told you to start Zest again, which means nothing in a run that ends by itself.
 - Without a terminal, the message that no API key was found names the variable to set first, and no longer the welcome screen, which can't open there.
 - The message about an extension whose file changed since it was pinned is shorter: it names the file, `zest extension pin <name>` and `zest extension off <name>`. The two hashes and the modification time are in `zest extension pin`, which shows them before it asks.
+- A mistyped key in the config file, such as `[models]` or `max_turn`, is refused with the key it almost spells, `did you mean "model"?`, instead of the whole list of keys.
 
 ## 0.6.0 (2026-12-26)
 

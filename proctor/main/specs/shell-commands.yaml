@@ -342,3 +342,32 @@ tables:
       - [sc-18-value, [--print, hi, "--resume=20260101-000001-00000a15"], --resume]
       - [sc-18-config, [--print, hi, --config, x.toml], --config]
       - [sc-18-session, [fix it, --print], --print]
+
+  - id: sc-26-mistyped-config-key
+    name: a mistyped table or key in the config file is refused with the one it almost spells, and one that is close to none with the names it could be
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sc26-${row.key}-${run.id}/config.toml", "schema_version = 1\n\n${row.text}\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: show
+        do: zest.run
+        with: { command: config-home, args: [show], env: { ZEST_HOME: "${state}/sc26-${row.key}-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: config ${state}/sc26-${row.key}-${run.id}/config.toml: ${row.says}\n" }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "sc26-${row.key}-${run.id}/config.toml" }
+        expect: { equal: { $.type: file, $.text: "schema_version = 1\n\n${row.text}\n" } }
+    columns: [case, key, text, says]
+    rows:
+      - [sc-26-table, table, "[models]\nid = \"claude-opus-5-6\"", "unknown key \"models\"; did you mean \"model\"?"]
+      - [sc-26-key, key, "[agent]\nmax_turn = 5", "unknown key \"max_turn\" in [agent]; did you mean \"max_turns\"?"]
+      - [sc-26-provider-key, provider-key, "[provider.anthropic]\nefforts = \"high\"", "unknown key \"efforts\" in [provider.anthropic]; did you mean \"effort\"?"]
+      - [sc-26-entry, entry, "[[hooks]]\nevent = \"turn_end\"\ncommands = [\"make\"]", "hooks entry 1: unknown key \"commands\"; did you mean \"command\"?"]
+      - [sc-26-far, far, "[explore]\ncolour = \"red\"", "unknown key \"colour\" in [explore]; it takes model"]
