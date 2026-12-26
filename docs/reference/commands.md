@@ -820,7 +820,7 @@ What you change while Zest waits for your answer to a task's first action doesn'
 
 | No snapshots, so no `/undo` | What you can do |
 |---|---|
-| The project's files that git doesn't ignore are over 200 MiB. Zest says so when the session opens, and names the largest file or folder. When a task makes the project grow past the limit, Zest says so after the task, and `/undo` is off from that task on | Add what undo needn't cover to `.gitignore` and start a new session |
+| The project's files that git doesn't ignore are over 200 MiB. Zest says so before the first task that would change files. When a task makes the project grow past the limit, Zest says so after the task, and `/undo` is off from that task on | Add what undo needn't cover to `.gitignore` and start a new session |
 | git isn't installed; on a Mac without Apple's developer tools, the `git` it comes with counts as none | Install git |
 | `PATH` finds `git` inside the project or its repository, or has an empty or relative entry ahead of it, since that `git` would be the project's | Correct `PATH` |
 | The session root is your home folder or holds it, or lies in Zest's own folders, since snapshots would copy keys and sessions | Start Zest in a project folder |

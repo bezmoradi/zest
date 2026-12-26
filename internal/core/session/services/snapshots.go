@@ -73,10 +73,6 @@ func (s snapshotsOff) Repository(context.Context) (string, error) {
 	return "", s.reason
 }
 
-func (s snapshotsOff) Largest(context.Context) (domain.Largest, error) {
-	return domain.Largest{}, s.reason
-}
-
 func (snapshotsOff) LeftOut() []string {
 	return nil
 }

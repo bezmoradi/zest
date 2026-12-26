@@ -645,11 +645,6 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return nil
 	case sessionMsg:
 		return m.onSession(msg)
-	case openedMsg:
-		if msg.notice != "" && msg.undoer == m.session.Undoer {
-			m.commitWarning(m.sanitize(msg.notice))
-		}
-		return nil
 	case undoPlannedMsg:
 		return m.onUndoPlanned(msg)
 	case signInEventMsg:

@@ -199,9 +199,6 @@ type Runner struct {
 	unchanged        map[string]bool
 	asBefore         bool
 	edited           []string
-	opened           <-chan *session.TooBigError
-	warmCtx          context.Context
-	measuring        sync.Mutex
 	parent           *Runner
 	changedTools     *changedTools
 	effort           conversation.Effort

@@ -538,8 +538,8 @@ scenarios:
         with: { command: fixture, args: ["remove", "project/sg06-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
 
-  - id: sgit-07-print-doesnt-look-for-the-largest
-    name: "in a project too big for undo, zest --print lists the project's files once, to measure them, and not a second time to find the largest, which only the terminal UI names"
+  - id: sgit-07-too-big-is-measured-once
+    name: "in a project too big for undo, zest --print lists the project's files once, to measure them, and not a second time"
     steps:
       - id: big
         do: zest.run

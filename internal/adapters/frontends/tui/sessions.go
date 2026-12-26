@@ -178,7 +178,7 @@ func (m *model) onSession(msg sessionMsg) tea.Cmd {
 	if off := m.hooksOffNote(); m.readOnly && off != "" && (o.purpose == openFirst || msg.session.Resumed) {
 		m.commitNotice("read-only mode is on: " + off)
 	}
-	listen := tea.Batch(opened, m.listenWatch(), m.waitOpened())
+	listen := tea.Batch(opened, m.listenWatch())
 	if o.purpose == openFirst {
 		listen = tea.Batch(listen, m.scanLeftovers())
 	}

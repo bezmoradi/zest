@@ -368,65 +368,21 @@ func (r *Runner) warmSnapshots(ctx context.Context) {
 	}
 	done := make(chan struct{})
 	ctx, stop := context.WithCancel(ctx)
-	opened := make(chan *session.TooBigError, 1)
-	r.warm, r.stopWarm, r.opened = done, stop, opened
-	r.warmCtx = ctx
+	r.warm, r.stopWarm = done, stop
 	go func() {
-		defer close(opened)
+		defer close(done)
 		started := time.Now()
 		_, err := r.deps.Snapshots.Take(ctx)
 		if r.deps.Tracer != nil {
 			r.deps.Tracer.Trace("snapshot", "of", "the project as the session opened", "ok", err == nil, "duration_ms", since(started))
 		}
-		close(done)
-		if tooBig, ok := errors.AsType[*session.TooBigError](err); ok {
-			opened <- tooBig
-		}
 	}()
-}
-
-func undoOffNotice(tooBig *session.TooBigError, largest session.Largest, err error) string {
-	named := fmt.Sprintf("The largest is %s, %d MiB.", largest.Path, largest.Size>>20)
-	if err != nil {
-		named = fmt.Sprintf("Zest couldn't find the largest (%v).", err)
-	}
-	return fmt.Sprintf("/undo is off in this session: the project's files that git doesn't ignore are over %d MiB. %s To have /undo, add what it needn't cover to .gitignore, then start a new session with /new.", tooBig.Limit>>20, named)
-}
-
-func (r *Runner) Opened(ctx context.Context) string {
-	if r.opened == nil {
-		return ""
-	}
-	select {
-	case tooBig := <-r.opened:
-		return r.undoOff(ctx, tooBig)
-	case <-ctx.Done():
-		return ""
-	}
-}
-
-func (r *Runner) undoOff(ctx context.Context, tooBig *session.TooBigError) string {
-	r.measuring.Lock()
-	defer r.measuring.Unlock()
-	if tooBig == nil || r.warmCtx.Err() != nil {
-		return ""
-	}
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
-	defer context.AfterFunc(r.warmCtx, stop)()
-	largest, err := r.deps.Snapshots.Largest(ctx)
-	if ctx.Err() != nil {
-		return ""
-	}
-	return domain.HideKeysInProse(undoOffNotice(tooBig, largest, err), r.cfg.HiddenKeys())
 }
 
 func (r *Runner) Close() error {
 	if r.warm != nil {
 		r.stopWarm()
 		<-r.warm
-		r.measuring.Lock()
-		defer r.measuring.Unlock()
 	}
 	return r.deps.Journal.Close()
 }

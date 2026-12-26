@@ -1311,8 +1311,8 @@ scenarios:
         with: { command: fixture, args: [remove, "project/up10-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
 
-  - id: up-11-too-big-said-at-start
-    name: "in a project over the 200 MiB limit, Zest says before any prompt that /undo is off in this session, names the largest folder with its size and says to add it to .gitignore"
+  - id: up-11-too-big-said-with-the-first-change
+    name: "in a project over the 200 MiB limit, a session with autopilot on opens without a word about undo, and Zest says that /undo can't take a task back, and why, as the first task that changes files begins"
     steps:
       - id: write-notestxt
         do: zest.run
@@ -1330,6 +1330,16 @@ scenarios:
         do: files.read
         with: { root: project, path: "up11-${run.id}/assets/small.txt" }
         expect: { equal: { $.type: file, $.text: "s\n" } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: edit, input: { path: notes.txt, old_text: "one", new_text: "two" } } } }
+            - { anthropic: { text: "Edited for up11-${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
       - id: server
         do: zest.start
         as: tmux
@@ -1339,13 +1349,44 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: ["start-in-home", "up11-${run.id}", "80", "50", "up11-${run.id}", "up11-${run.id}", "--autopilot"] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["up11-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+      - id: quiet
+        do: zest.run
+        with: { command: tmux-screen, args: ["up11-${run.id}"] }
+        consistently: { for: 3s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: "cursor-row=› Describe a task or hit / for commands\n" }
+          excludes: { $.stdout_text: ["/undo is off", "MiB", ".gitignore"] }
+      - id: type-prompt
+        do: zest.run
+        with: { command: tmux, args: [type, "up11-${run.id}", "Edit for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: enter-prompt
+        do: zest.run
+        with: { command: tmux, args: [keys, "up11-${run.id}", Enter] }
+        expect: { equal: { $.exit_code: 0 } }
       - id: said
         do: zest.run
         with: { command: tmux-screen, args: ["up11-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*cursor-row=› Describe a task or hit / for commands\n.*/undo\s+is\s+off\s+in\s+this\s+session:\s+the\s+project.s\s+files\s+that\s+git\s+doesn.t\s+ignore\s+are\s+over\s+200\s+MiB\.\s+The\s+largest\s+is\s+assets/video\.bin,\s+219\s+MiB\.\s+To\s+have\s+/undo,\s+add\s+what\s+it\s+needn.t\s+cover\s+to\s+\.gitignore,\s+then\s+start\s+a\s+new\s+session\s+with\s+/new\.\n.*' }
+          matches: { $.stdout_text: '(?s).*\nbusy=no\n.*couldn.t\s+take\s+a\s+snapshot\s+of\s+the\s+project\s+before\s+this\s+task\s+\(the\s+project.s\s+files\s+that\s+git\s+doesn.t\s+ignore\s+are\s+over\s+200\s+MiB,\s+so\s+Zest\s+takes\s+no\s+snapshots\s+in\s+this\s+session\),\s+so\s+/undo\s+can.t\s+take\s+this\s+task\s+back\n.*Edited for up11-${run.id}\..*' }
+      - id: edited
+        do: files.read
+        with: { root: project, path: "up11-${run.id}/notes.txt" }
+        expect: { equal: { $.type: file, $.text: "two\n" } }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 2, $.unmatched: 0 } }
     cleanup:
       - id: remove-big
         do: zest.run
