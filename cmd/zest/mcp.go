@@ -60,12 +60,15 @@ func mcpConfig(ctx context.Context, cfg configs.Config, servers []mcp.Server, sa
 }
 
 func tellToolsChanged(config mcp.Config, tell func(text string) error, logger contracts.Logger) mcp.Config {
-	next := "restart Zest"
-	if config.PerSession {
-		next = "start a new session"
+	next := "restart Zest to use them"
+	switch config.Life {
+	case mcp.LifeOfSession:
+		next = "start a new session to use them"
+	case mcp.LifeOfRun:
+		next = "this run keeps the list it started with"
 	}
 	config.Changed = func(server string) {
-		if err := tell(fmt.Sprintf("%s changed its tools; %s to use them", server, next)); err != nil {
+		if err := tell(fmt.Sprintf("%s changed its tools; %s", server, next)); err != nil {
 			logger.Warn(context.Background(), "a notice that an MCP server changed its tools wasn't shown", "server", server, "error", err.Error())
 		}
 	}

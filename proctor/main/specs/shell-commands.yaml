@@ -131,6 +131,46 @@ scenarios:
             "$.entries[1].body.messages[0].content[-1].text": "explain what --model does ${run.id}"
             "$.entries[2].body.messages[0].content[-1].text": "explain --modelling ${run.id}"
 
+  - id: sc-19-mcp-words-for-one-run
+    name: --print says that an MCP server that didn't start is off for this run, and that a server which changed its tools keeps its old list in this run, never to start Zest again, and still exits 0
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/sc19-${run.id}/config.toml", "schema_version = 1\n\n[agent]\nautopilot = true\n\n[mcp.servers.broken]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--start\", \"exit\"]\n\n[mcp.servers.github]\ncommand = \"zest-mcp-fake\"\nargs = [\"stdio\", \"--changes\", \"1\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: toolbox, input: { action: call, tool: github__echo, arguments: { text: "sc19 ${run.id}" } } } } }
+            - { anthropic: { text: "Went on for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: mcp-print, args: [".", "Go on for ${run.id}"], env: { ZEST_HOME: "${state}/sc19-${run.id}" } }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Went on for ${run.id}.\n" }
+          contains: { $.stderr_text: ["MCP server broken is off for this run: ", "zest: github changed its tools; this run keeps the list it started with\n"] }
+          excludes: { $.stderr_text: ["start Zest again", "restart Zest"] }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 2 }
+          contains: { "$.entries[1].body.messages[2].content[0].content": "sc19 ${run.id}" }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "sc19-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "[mcp.servers.broken]" } }
+
 tables:
   - id: sc-18-flag-after-the-prompt
     name: a word after the prompt that is exactly one of Zest's own flags, with or without a value, is refused with exit code 2 before anything is sent, with and without --print, saying to put it before the prompt, or -- before a prompt that means it
