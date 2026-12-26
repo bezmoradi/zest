@@ -186,7 +186,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  This deletes everything in x's state folder.\n  The extension, its pin and whether it is on stay.\n  Clear x's data? · ", "› no, change nothing\n  yes, delete its data\n"] }
+          contains: { $.stdout_text: ["\n  This deletes everything in x's state folder.\n  The extension, its pin and whether it is on stay.\n  Clear x's data? · ", "› Cancel\n  Delete\n"] }
       - id: clear-yes
         do: zest.run
         wait: 300ms
@@ -239,7 +239,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  This deletes x's entry, its state folder and Zest's copy of its module,\n  if it has one; never your own file.\n  Remove x? · ", "› no, change nothing\n  yes, remove it\n"] }
+          contains: { $.stdout_text: ["\n  This deletes x's entry, its state folder and Zest's copy of its module,\n  if it has one; never your own file.\n  Remove x? · ", "› Cancel\n  Remove\n"] }
       - id: remove-yes
         do: zest.run
         wait: 300ms
@@ -1195,7 +1195,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "› no, change nothing\n  yes, delete its data\n" }
+          contains: { $.stdout_text: "› Cancel\n  Delete\n" }
       - id: clear-yes
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Enter"] }

@@ -504,7 +504,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Remove touch * from permissions.allow? · ↑↓ to move · Enter to choose · Esc to go back\n› keep it\n  remove it\n"] }
+          contains: { $.stdout_text: ["Remove touch * from permissions.allow? · ↑↓ to move · Enter to choose · Esc to go back\n› Cancel\n  Remove\n"] }
       - id: keep
         do: zest.run
         with: { command: tmux, args: [keys, "pm6-${run.id}", Enter] }

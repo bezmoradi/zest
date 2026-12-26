@@ -2348,7 +2348,7 @@ scenarios:
           equal: { $.count: 2 }
 
   - id: hk-32-ui-add-and-remove-a-hook
-    name: /hooks opens a panel under its list whose first row, Add a hook, takes a TOML inline table; a bad one shows the loader's error and writes nothing, a good one is saved in config.toml and reloaded, waiting for /new as hooks do; Enter on the hook asks before removing it and remove it takes it out of the file
+    name: /hooks opens a panel under its list whose first row, Add a hook, takes a TOML inline table; a bad one shows the loader's error and writes nothing, a good one is saved in config.toml and reloaded, waiting for /new as hooks do; Enter on the hook asks before removing it and Remove takes it out of the file
     steps:
       - id: server
         do: zest.start
@@ -2456,6 +2456,13 @@ scenarios:
         do: zest.run
         with: { command: tmux, args: [keys, "h32-${run.id}", Down, Enter] }
         expect: { equal: { $.exit_code: 0 } }
+      - id: asks
+        do: zest.run
+        with: { command: tmux-screen, args: ["h32-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["from hooks? · ↑↓ to move · Enter to choose", "› Cancel\n  Remove\n"] }
       - id: remove
         do: zest.run
         with: { command: tmux, args: [keys, "h32-${run.id}", Down, Enter] }

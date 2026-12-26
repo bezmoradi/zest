@@ -102,7 +102,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - `/settings` no longer takes a model ID its Model list doesn't show; `zest config set model.id <id>` does. In the home folder, `/settings` refuses to turn autopilot on, as Shift+Tab does; before, the `Advanced` list saved it.
 - Every setting can be typed by its name after `/`, in lowercase with hyphens: `/command-timeout` opens its screen, `/command-timeout 300` saves the value as `zest config set` does, and `/command-timeout unset` takes back the default. The `/` list suggests a setting while you type a word of its name, such as `/settings > Command timeout` for `/timeout`. A skill with such a name, for example `shell`, keeps it, and the setting stands beside it.
 - A themes folder that can't be read is reported while you type only when the `/` list suggests Theme; before, a bare `/` reported it too ([themes.md](docs/reference/themes.md)).
-- A session that starts with autopilot on says so in one line, `autopilot is on (config file): most commands and edits run without asking`, instead of a paragraph; so do `--print` and an editor.
+- A session that starts with autopilot on says so in a few words, `autopilot is on (config file)`, instead of a paragraph; so do `--print` and an editor.
 - The notice of the first run is one sentence, `Zest isn't a sandbox: commands can reach anything your account can. Review each one, or use zest --isolate`, in the terminal, with `--print` and in an editor; the whole text is in [the security model](docs/security.md).
 - The offer of `/allowlist-defaults` no longer stands at the top of the first session: it shows once, after you answer the first approval prompt for a command that one of its entries would cover, or, when a reply asks for several commands, after the last of those answers ([commands.md](docs/reference/commands.md#in-the-session)).
 - The empty input says `Describe a task or hit / for commands`, and the line under it no longer repeats `/ for commands`, which leaves it more room.
@@ -114,7 +114,8 @@ What changed for Zest's users in each release, newest first. Each release starts
 - The line under the input shows the effort in parentheses after the model, such as `Opus 5.6 (max)`, instead of after a dot, and `Opus 5.6 (default)` while it is the model's own; before, it showed nothing then.
 - Under OpenAI, `/model`, `/settings` and the welcome screen also offer GPT-6.1 Terra and GPT-6 Luna, which is meant for small tasks ([openai.md](docs/reference/openai.md#models-and-prices)).
 - The `@` list also finds folders, and paths that hold the letters you typed with others between them, so `@gopp` finds `gopamin/proctor/`; Tab on a folder goes on inside it.
-- Turning autopilot on in a session says it in one line, `autopilot is on: most commands and edits run without asking`, as the start of a session does.
+- A question before a saved prompt, a permission rule, a hook or an extension is removed offers `Cancel`, which is selected, and `Remove`, or `Delete` for an extension's data; before, the words differed from screen to screen.
+- Turning autopilot on in a session says only `autopilot is on`, as the start of a session does.
 - `/help` names Option+Return, the Mac's Alt+Enter, for queueing a prompt.
 - On a narrow window the line under the input no longer shows a cut piece of the folder, such as `…jects`: it leaves out leading folders, and the whole folder when its last name doesn't fit.
 - The `/` list has the headings `Commands` and `Skills`, with an empty line between them, and a skill's description no longer starts with `Skill:`. It is shortened to what the skill does, so that it fits its row; `/skills` shows the whole text.

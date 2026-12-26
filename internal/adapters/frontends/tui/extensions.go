@@ -66,6 +66,7 @@ type ExtensionPlan struct {
 	Prompt   string
 	Question string
 	Yes      string
+	No       string
 	Done     string
 	Declined string
 	Apply    func(context.Context) (string, error)
@@ -559,7 +560,8 @@ func (m *model) extensionChosen(value string) tea.Cmd {
 			m.extensionPlanned(ExtensionPlan{
 				Prompt:   "This deletes everything in " + name + "'s state folder.\nThe extension, its pin and whether it is on stay.",
 				Question: "Clear " + name + "'s data?",
-				Yes:      "yes, delete its data",
+				Yes:      "Delete",
+				No:       cancelLabel,
 				Declined: "nothing was deleted",
 				Apply:    func(ctx context.Context) (string, error) { return ext.Clear(ctx, name) },
 			}, nil)
@@ -567,7 +569,8 @@ func (m *model) extensionChosen(value string) tea.Cmd {
 			m.extensionPlanned(ExtensionPlan{
 				Prompt:   "This deletes " + name + "'s entry, its state folder and Zest's copy of its module,\nif it has one; never your own file.",
 				Question: "Remove " + name + "?",
-				Yes:      "yes, remove it",
+				Yes:      removeLabel,
+				No:       cancelLabel,
 				Declined: "nothing was removed",
 				Apply:    func(ctx context.Context) (string, error) { return ext.Remove(ctx, name) },
 			}, nil)
@@ -675,7 +678,7 @@ func (m *model) extensionPlanned(plan ExtensionPlan, err error) {
 	p.ext.leadTop, p.ext.leadSeen, p.ext.leadEnd = 0, 0, false
 	p.ext.lead = strings.Split(strings.TrimSuffix(m.reveal(plan.Prompt), "\n"), "\n")
 	p.kind, p.title, p.text, p.pick, p.top, p.note = settingExtensionConfirm, plan.Question, false, 0, 0, ""
-	p.choices = []settingChoice{{value: extensionNo, cols: []string{"no, change nothing"}}, {value: extensionYes, cols: []string{plan.Yes}}}
+	p.choices = []settingChoice{{value: extensionNo, cols: []string{plan.No}}, {value: extensionYes, cols: []string{plan.Yes}}}
 }
 
 func (m *model) extensionTyped(text string) tea.Cmd {

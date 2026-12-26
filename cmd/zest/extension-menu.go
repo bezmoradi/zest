@@ -13,6 +13,8 @@ import (
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
 )
 
+const extensionMenuNo = "no, change nothing"
+
 type extensionMenu struct {
 	load    configLoader
 	sources func() configs.Sources
@@ -136,6 +138,7 @@ func (e extensionMenu) PlanAdd(ctx context.Context, add tui.ExtensionAdd) (tui.E
 		Prompt:   m.doorList(plan.entry.Name+" asks for:", plan.loaded.Description.Doors, nil),
 		Question: words.question,
 		Yes:      words.yes,
+		No:       extensionMenuNo,
 		Declined: words.declined,
 		Apply: func(context.Context) (string, error) {
 			if err := m.finishAdd(plan); err != nil {
@@ -168,6 +171,7 @@ func (e extensionMenu) PlanPin(ctx context.Context, name, path string) (tui.Exte
 		Prompt:   m.doorList(plan.heading, plan.loaded.Description.Doors, plan.entry.Grants),
 		Question: words.question,
 		Yes:      words.yes,
+		No:       extensionMenuNo,
 		Declined: words.declined,
 		Apply: func(context.Context) (string, error) {
 			if err := m.finishPin(plan); err != nil {

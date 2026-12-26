@@ -548,7 +548,7 @@ scenarios:
         expect: { equal: { $.count: 1, $.unmatched: 0, "$.entries[0].body.messages[0].content[0].text": "Greet ${run.id}" } }
 
   - id: spr-06-remove
-    name: "Remove a prompt asks before it deletes the file: Enter on the first answer and Esc keep it, and yes deletes that file alone"
+    name: "Remove a prompt asks before it deletes the file: Enter on Cancel and Esc keep it, and Remove deletes that file alone"
     steps:
       - id: one
         do: zest.run
@@ -630,7 +630,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Remove two?", "\n› keep it\n  remove it\n", "prompts/two.md"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Remove two?", "\n› Cancel\n  Remove\n", "prompts/two.md"] } }
       - id: keep
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
@@ -701,7 +701,7 @@ scenarios:
         do: zest.run
         with: { command: tmux-screen, args: ["s-${run.id}"] }
         eventually: { within: 20s, every: 200ms }
-        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n› remove it\n"] } }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Cancel\n› Remove\n"] } }
       - id: yes
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }

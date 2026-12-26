@@ -306,7 +306,7 @@ func (m *model) promptPicked(row promptRow) {
 		p.problem = row.name + " is a folder; delete it by hand"
 	case s.step == promptPickRemove:
 		s.step, s.chosen = promptRemove, row.saved
-		m.askAboutPrompt("Remove "+row.name+"?", "keep it", "remove it", "this deletes "+shortPath(m.revealLine(row.saved.file), m.home))
+		m.askAboutPrompt("Remove "+row.name+"?", cancelLabel, removeLabel, "this deletes "+shortPath(m.revealLine(row.saved.file), m.home))
 	case row.saved.problem != "":
 		p.problem = row.name + " " + row.about
 	case s.step == promptPickEdit:
