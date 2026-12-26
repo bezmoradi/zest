@@ -10,6 +10,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - **Breaking:** one of Zest's own flags after the prompt, as in `zest --print "fix it" --effort high`, is refused with exit code 2 before anything is sent. Before, it was sent to the model as text and had no effect. Put the flag before the prompt; a prompt about a flag is quoted as one argument, or has `--` before it.
 - With `--print`, a notice about an MCP server that is off says `off for this run`, and one about a server that changed its tools says that the run keeps the list it started with. Before, they told you to start Zest again, which means nothing in a run that ends by itself.
 - Without a terminal, the message that no API key was found names the variable to set first, and no longer the welcome screen, which can't open there.
+- The message about an extension whose file changed since it was pinned is shorter: it names the file, `zest extension pin <name>` and `zest extension off <name>`. The two hashes and the modification time are in `zest extension pin`, which shows them before it asks.
 
 ## 0.6.0 (2026-12-26)
 

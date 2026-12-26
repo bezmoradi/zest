@@ -202,7 +202,7 @@ tables:
     columns: [case, key, module, sum, use, stderr]
     rows:
       - [ext-08-check-exit1, exit1, exit1, pin, "output_filter = { tools = [\"bash\"] }", "(?s).*zest: extension broken can't start: it didn't answer describe: it exited with code 1; it printed: describer exits 1 on purpose\n"]
-      - [ext-08-check-changed, changed, filter, "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "(?s).*zest: extension broken: /[^ ]*/wasm/filter\\.wasm changed since it was pinned \\(pinned 0{64}, now [0-9a-f]{64}, .*"]
+      - [ext-08-check-changed, changed, filter, "0000000000000000000000000000000000000000000000000000000000000000", "output_filter = { tools = [\"bash\"] }", "(?s).*zest: extension broken: /[^ ]*/wasm/filter\\.wasm changed since it was pinned; if you rebuilt it, run zest extension pin broken\\. .*"]
       - [ext-08-check-undeclared, undeclared, filter, pin, "edit_check = {}", "(?s).*zest: extension broken: is set up for edit_check, which it doesn't declare; it declares output_filter\\. To start without it, run zest extension off broken, or start once with --clean\n"]
   - id: ext-10
     name: Each wrong [[extensions]] entry refuses the start with one message, before anything is sent
@@ -391,7 +391,7 @@ scenarios:
         with: { root: state, path: "wx/ext-07-${run.id}/config.toml" }
         expect: { equal: { $.exists: false } }
   - id: ext-09
-    name: At start, a module whose hash differs from its pin is refused with both hashes, its modification time and what to do, and a FIFO path is refused at once
+    name: At start, a module whose hash differs from its pin is refused with what to do, and a FIFO path is refused at once
     steps:
       - id: mark
         do: anthropic.received
@@ -407,7 +407,7 @@ scenarios:
         with: { command: wx-print, args: ["ext-09-${run.id}", project, "Say hello for ${run.id}"] }
         expect:
           equal: { $.exit_code: 2, $.stdout_text: "" }
-          matches: { $.stderr_text: '(?s).*zest: extension changed: /[^ ]*/wasm/filter\.wasm changed since it was pinned \(pinned 0{64}, now [0-9a-f]{64}, modified [0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}\)\. If you rebuilt it, run zest extension pin changed; if you didn.t, something else changed it\. To start without it, run zest extension off changed, or start once with --clean\n' }
+          matches: { $.stderr_text: '(?s).*zest: extension changed: /[^ ]*/wasm/filter\.wasm changed since it was pinned; if you rebuilt it, run zest extension pin changed\. To start without it, run zest extension off changed, or start once with --clean\n' }
       - id: fifo
         do: zest.run
         with: { command: fixture, args: [fifo, "project/ext-09-${run.id}.wasm", "-"] }

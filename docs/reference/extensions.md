@@ -245,10 +245,10 @@ Zest loads every extension that is on, in this order, each step only after the o
 4. `describe`, in the closed environment, with 512 MiB of memory, 10 seconds and an answer of at most 4 MiB.
 5. The answer's checks: revisions, resources, kinds, tools and doors; every `zest` import belongs to a declared door; every declared door is granted; the module's starting memory fits its `memory_mib`; the folders and variables of the declared doors.
 
-A wrong entry or module refuses the start with exit code 2, naming the extension and the problem, before anything is sent. The message ends with how to go on without it: `zest extension off <name>`, or `--clean` for one start (`zest acp` has no `--clean`, so there it names only the first). When the entry is in the file `--config` names, it also says to add that `--config` to the `zest extension` command. A module whose bytes changed says so with both hashes and its modification time:
+A wrong entry or module refuses the start with exit code 2, naming the extension and the problem, before anything is sent. The message ends with how to go on without it: `zest extension off <name>`, or `--clean` for one start (`zest acp` has no `--clean`, so there it names only the first). When the entry is in the file `--config` names, it also says to add that `--config` to the `zest extension` command. A module whose bytes changed says so, and `zest extension pin <name>` shows both hashes and its modification time before it asks:
 
 ```text
-zest: extension go-tools: /home/me/src/go-tools/go-tools.wasm changed since it was pinned (pinned 9f2c…, now 41ab…, modified 2026-12-19 10:14). If you rebuilt it, run zest extension pin go-tools; if you didn't, something else changed it. To start without it, run zest extension off go-tools, or start once with --clean
+zest: extension go-tools: /home/me/src/go-tools/go-tools.wasm changed since it was pinned; if you rebuilt it, run zest extension pin go-tools. To start without it, run zest extension off go-tools, or start once with --clean
 ```
 
 A module that takes longer than 10 seconds to compile, or whose `describe` traps, runs out of memory, exits with another code than 0 or doesn't finish in time, doesn't stop Zest: the session starts with a warning that the extension is unavailable and why. An unavailable extension is still respected: its filters withhold every result they cover and its checks block every call they cover, with the reason `not_started`, and its tools aren't offered, until you fix it and start a new session.
