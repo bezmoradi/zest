@@ -325,6 +325,11 @@ scenarios:
         expect:
           matches: { $.stdout_text: '(?s).*/settings(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Change any setting, or type its name, as in /model.*' }
           excludes: { $.stdout_text: choose the model for the next /new }
+      - id: help-closed
+        do: zest.stdin
+        on: zest
+        with: { text: "\x1b" }
+        expect: { equal: { $.closed: false } }
       - id: second-prompt
         do: zest.stdin
         on: zest
@@ -718,6 +723,11 @@ scenarios:
         expect:
           matches: { $.stdout_text: '(?s).*/settings(?:\x1b\[[0-9;:]*[A-Za-z]|\s)+Change any setting, or type its name, as in /model.*' }
           excludes: { $.stdout_text: /model save }
+      - id: help-closed
+        do: zest.stdin
+        on: zest
+        with: { text: "\x1b" }
+        expect: { equal: { $.closed: false } }
       - id: exit
         do: zest.stdin
         on: zest

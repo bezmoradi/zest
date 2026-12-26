@@ -306,7 +306,12 @@ scenarios:
         on: zest
         eventually: { within: 10s, every: 100ms }
         expect:
-          matches: { $.stdout_text: '(?s).*/notes(?:\x1b\[[0-9;:]*[A-Za-z]|[ ])+The notes the model keeps for this session, resent after each compaction.*' }
+          matches: { $.stdout_text: '(?s).*/notes(?:\x1b\[[0-9;:]*[A-Za-z]|[ \t])+The notes the model keeps for this session, resent after each compaction.*' }
+      - id: help-closed
+        do: zest.stdin
+        on: zest
+        with: { text: "\x1b" }
+        expect: { equal: { $.closed: false } }
       - id: exit
         do: zest.stdin
         on: zest

@@ -99,6 +99,8 @@ type wireEntry struct {
 	Outcome     string         `json:"outcome,omitzero"`
 	Path        string         `json:"path,omitzero"`
 	Focus       string         `json:"focus,omitzero"`
+	Name        string         `json:"name,omitzero"`
+	Task        string         `json:"task,omitzero"`
 	Snapshot    string         `json:"snapshot,omitzero"`
 	Changed     []string       `json:"changed,omitzero"`
 	Repository  string         `json:"repository,omitzero"`

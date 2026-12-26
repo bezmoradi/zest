@@ -36,6 +36,7 @@ type Resumed struct {
 	ContextFrom                  int
 	Effort                       conversation.Effort
 	PendingReview                string
+	PendingAgents                []AgentAnswer
 	PendingUndo                  string
 	Undoable                     []Undoable
 	Unfinished                   []string
@@ -58,6 +59,12 @@ const (
 	contextLimitReason = "context_limit"
 	finishedReason     = "finished"
 )
+
+type AgentAnswer struct {
+	Name string
+	Task string
+	Text string
+}
 
 type ZestMessage struct {
 	Type  RecordType
@@ -196,7 +203,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if err := nested.apply(e); err != nil {
 				return Resumed{}, err
 			}
-			r.ReviewRan = r.ReviewRan || e.Type == RecordToolLaunched
+			r.ReviewRan = r.ReviewRan || e.Type == RecordToolLaunched && !OfAgentRun(e.ParentCallID)
 			continue
 		}
 		undo.apply(e)
@@ -228,7 +235,7 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if e.ShellEnded {
 				r.Worked = true
 			}
-			r.PendingReview = ""
+			r.PendingReview, r.PendingAgents = "", nil
 			r.PendingUndo = ""
 			r.LastEnd = ""
 			r.NoUserMessageSinceCompaction = false
@@ -296,12 +303,16 @@ func Rebuild(entries []Entry) (Resumed, error) {
 			if e.Text != "" {
 				r.PendingReview = e.Text
 			}
+		case RecordAgent:
+			if e.Text != "" {
+				r.PendingAgents = append(r.PendingAgents, AgentAnswer{Name: e.AgentRun.Name, Task: e.AgentRun.Task, Text: e.Text})
+			}
 		case RecordPolicyChanged:
 			policy := e.Policy
 			r.Policy = &policy
 		case RecordForked:
 			undo = newTaskLog()
-			r.Usage, r.Context, r.PendingReview, r.PendingUndo = conversation.Usage{}, 0, "", e.Text
+			r.Usage, r.Context, r.PendingReview, r.PendingAgents, r.PendingUndo = conversation.Usage{}, 0, "", nil, e.Text
 		case RecordUndo:
 			r.PendingUndo = JoinNotices(r.PendingUndo, e.Text)
 			if len(builder) > 0 {

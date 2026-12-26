@@ -87,7 +87,7 @@ func settlesKeys(msg tea.Msg) bool {
 	switch msg.(type) {
 	case tea.PasteMsg, clipboardMsg, letterMsg, sessionMsg, suspendMsg, leftoversMsg,
 		approvalMsg, questionMsg, choiceMsg, approvalGoneMsg, questionGoneMsg, choiceGoneMsg,
-		runDoneMsg, compactDoneMsg, reviewDoneMsg:
+		runDoneMsg, compactDoneMsg, reviewDoneMsg, agentDoneMsg:
 		return true
 	}
 	return false

@@ -59,6 +59,7 @@ var recordTypes = map[domain.RecordType]bool{
 	domain.RecordUsage:           true,
 	domain.RecordHookStarted:     true,
 	domain.RecordReview:          true,
+	domain.RecordAgent:           true,
 	domain.RecordReadOnlyChanged: true,
 	domain.RecordBuilderChanged:  true,
 	domain.RecordUndo:            true,
@@ -465,6 +466,12 @@ func encodeEntry(e domain.Entry) ([]byte, error) {
 		}
 		text := e.Text
 		w.Text, w.Outcome, w.Path, w.Focus = &text, e.Review.Outcome, e.Review.Path, e.Review.Focus
+	case domain.RecordAgent:
+		if !reviewOutcomes[e.AgentRun.Outcome] || e.AgentRun.Name == "" || e.AgentRun.Task == "" {
+			return nil, fmt.Errorf("an agent record without a name, a task or a known outcome (%q)", e.AgentRun.Outcome)
+		}
+		text := e.Text
+		w.Text, w.Outcome, w.Name, w.Task = &text, e.AgentRun.Outcome, e.AgentRun.Name, e.AgentRun.Task
 	default:
 		return nil, fmt.Errorf("unknown record type %q", e.Type)
 	}
@@ -1066,6 +1073,11 @@ func decodeEntry(line []byte) (domain.Entry, error) {
 			return domain.Entry{}, errors.New("a review record without its text or a known outcome, or that names a tool call")
 		}
 		e.Text, e.Review = *w.Text, domain.Review{Outcome: w.Outcome, Path: w.Path, Focus: w.Focus}
+	case domain.RecordAgent:
+		if w.Text == nil || !reviewOutcomes[w.Outcome] || w.Name == "" || w.Task == "" || w.CallID != "" {
+			return domain.Entry{}, errors.New("an agent record without its text, a name, a task or a known outcome, or that names a tool call")
+		}
+		e.Text, e.AgentRun = *w.Text, domain.AgentRun{Name: w.Name, Task: w.Task, Outcome: w.Outcome}
 	}
 	return e, nil
 }

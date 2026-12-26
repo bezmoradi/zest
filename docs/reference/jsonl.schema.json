@@ -880,6 +880,36 @@
           "const": 1
         },
         "type": {
+          "const": "agent"
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "answer": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "outcome",
+        "name",
+        "summary"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
           "const": "review"
         },
         "outcome": {
@@ -965,6 +995,7 @@
               "output_limit_continue",
               "recovery",
               "web",
+              "agent",
               "review",
               "run_end"
             ]

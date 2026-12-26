@@ -24,7 +24,10 @@ type Source struct {
 	keys Keys
 }
 
-var _ ports.SkillSource = Source{}
+var (
+	_ ports.SkillSource = Source{}
+	_ ports.AgentSource = Source{}
+)
 
 var errChanged = errors.New("it changed while it was read")
 
@@ -45,28 +48,67 @@ type scan struct {
 }
 
 func (Source) Scan(ctx context.Context, dir, confineTo string) (domain.SkillScan, error) {
-	real, err := filepath.EvalSymlinks(dir)
-	if errors.Is(err, fs.ErrNotExist) {
-		return domain.SkillScan{}, nil
-	}
-	if err != nil {
-		return domain.SkillScan{}, err
-	}
-	s := &scan{ctx: ctx, visited: map[string]bool{real: true}}
-	if confineTo != "" {
-		within, err := filepath.EvalSymlinks(confineTo)
-		if err != nil {
-			return domain.SkillScan{}, err
-		}
-		if !domain.Inside(real, within) {
-			return domain.SkillScan{Skipped: []domain.SkippedFolder{{Path: dir, Err: domain.ErrOutsideProject}}}, nil
-		}
-		s.within = within
+	s, real, err := begin(ctx, dir, confineTo)
+	if err != nil || real == "" {
+		return s.out, err
 	}
 	if err := s.walk(dir, real, 1); err != nil {
 		return domain.SkillScan{}, err
 	}
 	return s.out, nil
+}
+
+func (Source) ScanAgents(ctx context.Context, dir, confineTo string) (domain.AgentScan, error) {
+	s, real, err := begin(ctx, dir, confineTo)
+	if err != nil || real == "" {
+		return domain.AgentScan{Skipped: s.out.Skipped}, err
+	}
+	entries, err := os.ReadDir(real)
+	if err != nil {
+		return domain.AgentScan{}, err
+	}
+	var out domain.AgentScan
+	for _, e := range entries {
+		if err := ctx.Err(); err != nil {
+			return domain.AgentScan{}, err
+		}
+		if strings.HasPrefix(e.Name(), ".") || !strings.HasSuffix(e.Name(), domain.AgentFileEnd) {
+			continue
+		}
+		if len(out.Files) == domain.MaxAgents {
+			out.Stopped = true
+			break
+		}
+		found := filepath.Join(dir, e.Name())
+		if file, ok := s.target(found, filepath.Join(real, e.Name()), e, fs.FileMode.IsRegular); ok {
+			out.Files = append(out.Files, domain.AgentFile{Found: found, Real: file})
+		}
+	}
+	out.Skipped = s.out.Skipped
+	return out, nil
+}
+
+func begin(ctx context.Context, dir, confineTo string) (*scan, string, error) {
+	s := &scan{ctx: ctx}
+	real, err := filepath.EvalSymlinks(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return s, "", nil
+	}
+	if err != nil {
+		return s, "", err
+	}
+	s.visited = map[string]bool{real: true}
+	if confineTo == "" {
+		return s, real, nil
+	}
+	if s.within, err = filepath.EvalSymlinks(confineTo); err != nil {
+		return s, "", err
+	}
+	if !domain.Inside(real, s.within) {
+		s.out.Skipped = []domain.SkippedFolder{{Path: dir, Err: domain.ErrOutsideProject}}
+		return s, "", nil
+	}
+	return s, real, nil
 }
 
 func (s *scan) walk(shown, real string, depth int) error {
@@ -86,7 +128,7 @@ func (s *scan) walk(shown, real string, depth int) error {
 			continue
 		}
 		found := filepath.Join(shown, e.Name())
-		folder, ok := s.folder(found, filepath.Join(real, e.Name()), e)
+		folder, ok := s.target(found, filepath.Join(real, e.Name()), e, fs.FileMode.IsDir)
 		if !ok || s.visited[folder] {
 			continue
 		}
@@ -131,9 +173,9 @@ func skillFile(folder string) (string, error) {
 	return other, nil
 }
 
-func (s *scan) folder(found, full string, e fs.DirEntry) (string, bool) {
+func (s *scan) target(found, full string, e fs.DirEntry, wanted func(fs.FileMode) bool) (string, bool) {
 	if e.Type()&fs.ModeSymlink == 0 {
-		return full, e.IsDir()
+		return full, wanted(e.Type())
 	}
 	target, err := filepath.EvalSymlinks(full)
 	if err != nil {
@@ -144,7 +186,7 @@ func (s *scan) folder(found, full string, e fs.DirEntry) (string, bool) {
 		return "", false
 	}
 	info, err := os.Stat(target)
-	if err != nil || !info.IsDir() {
+	if err != nil || !wanted(info.Mode()) {
 		return "", false
 	}
 	if s.within != "" && !domain.Inside(target, s.within) {

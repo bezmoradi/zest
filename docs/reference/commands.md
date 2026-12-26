@@ -43,7 +43,7 @@ With `--print`, it runs one request and exits. Where the request comes from:
 - **Standard input only:** all of it, up to 1 MiB. Zest waits for it without a limit.
 - **Both,** as in `git diff | zest --print "write a commit message"`: the arguments, a blank line, then standard input to its end (up to 1 MiB, UTF-8 text). Zest says how much on stderr (`zest: added 45 bytes from stdin to the prompt`). Input that holds only blank lines adds nothing. When no byte arrives within 3 seconds, Zest says `zest: no input arrived on stdin within 3 s; sending the prompt alone` and sends the arguments alone. Once input starts, it waits for its end, however slowly it comes.
 
-A prompt that starts with one of Zest's own commands is refused with exit code 2, except [`/review`](review.md#with---print), which runs a review: `zest --print "/review"`.
+A prompt that starts with one of Zest's own commands is refused with exit code 2, except [`/review`](review.md#with---print), which runs a review: `zest --print "/review"`, and [`/agent <name> <task>`](agent.md#with---print), which runs one of your agents.
 
 Flags count only before the first prompt word; everything from it on is prompt text. A word there that is exactly the long form of one of these flags, alone or as `--flag=value`, is refused with exit code 2 before anything is sent, as in `zest --print "fix it" --effort high`: put the flag before the prompt. The short `-p` and `-h` are sent as text. To write about a flag, quote the prompt, as in `zest -p "explain what --model does"`, or put `--` before it, as in `zest -p -- explain --model`. `zest version`, `zest config` and the other commands below take their flags anywhere.
 
@@ -56,7 +56,7 @@ A single word that is a slip in the name of `config`, `update`, `version`, `sess
 | `--autopilot` | Start with [autopilot](#autopilot) on. **The model can then run most commands as you: never use it on input you don't control.** Refused with exit code 2 when the session root is your home folder or holds it. `agent.autopilot = true` in the [config file](config.md) does the same for every start; `--autopilot=false` overrides it. |
 | `--read-only` | Start in [read-only mode](#read-only-mode), also with `--print` and `zest acp`. `agent.read_only = true` in the [config file](config.md) does the same for every start; `--read-only=false` overrides it. |
 | `--isolate` | Run each `bash` command without asking, in a new Docker or Podman container that sees only this folder and has no network ([Container isolation](isolation.md)). `shell.runner = "container"` in the config file does the same; `--isolate=false` overrides it. |
-| `--clean` | Start without skills, hooks, MCP servers, command tools and extensions, to find out whether [one of them causes a problem](#starting-with---clean). |
+| `--clean` | Start without skills, agents, hooks, MCP servers, command tools and extensions, to find out whether [one of them causes a problem](#starting-with---clean). |
 | `--trace` | Write a debugging trace of each session to `logs/trace-<session-id>.jsonl` in Zest's state folder. It holds file contents and command output like the session journal, never the API key ([The trace file](trace.md)). |
 | `--effort <level>` | The effort level every request asks for: `low`, `medium`, `high`, `xhigh` or `max`; with Google Gemini `minimal`, `low`, `medium`, `high` or `xhigh`, and with Grok `low`, `medium`, `high` or `xhigh`. It overrides the provider's `effort` in the config file. A level the model doesn't have is refused before anything is sent where Zest knows the model's levels, else by the API. |
 | `--image <file>` | With `--print` only; repeat it for more. Attach this PNG, JPEG, GIF or WebP image to the prompt ([Images](images.md)). |
@@ -83,7 +83,7 @@ Approval prompts go to the controlling terminal. Without one, or when Zest runs 
 
 ### Starting with `--clean`
 
-`--clean` leaves out [skills](skills.md), [hooks](hooks.md), [MCP servers](mcp.md), [command tools](command-tools.md) and [extensions](extensions.md), and Zest says so at start. It keeps everything else: your `AGENTS.md` files, the config file, the allowlist, `--autopilot`, the `read` tool and your theme.
+`--clean` leaves out [skills](skills.md), [agents](agent.md), [hooks](hooks.md), [MCP servers](mcp.md), [command tools](command-tools.md) and [extensions](extensions.md), and Zest says so at start. It keeps everything else: your `AGENTS.md` files, the config file, the allowlist, `--autopilot`, the `read` tool and your theme.
 
 It applies to this run only, `/reload` and `/new` included, and isn't saved with the session. A session resumed with `--clean` keeps the tool list it started with, so when the model calls one of its MCP or command tools, Zest refuses the call and nothing runs. Subcommands such as `zest sessions` don't take it: they exit with code 2.
 
@@ -181,6 +181,14 @@ Zest reads the API key from the provider's [own key file](keys.md) in the config
 
 `zest key` alone prints its help.
 
+## `zest agents`
+
+| Command | What it does |
+|---|---|
+| `zest agents list` | List your [agents](agent.md) and this project's: name, whose it is and its description. Every file it skipped is named on stderr, with why. In the session, `/agent` alone shows the same. |
+
+`zest --print "/agent <name> <task>"` runs one.
+
 ## `zest sessions`
 
 | Command | What it does |
@@ -241,6 +249,8 @@ A line is a command only when it starts with `/` and a name with no other `/`, s
 | `/retry` | Send the request whose answer was discarded again: after the output limit, a broken stream, or an API that stayed overloaded, rate-limited, unreachable or in conflict (HTTP 409) through every retry. It is a run of its own. When there is nothing to resend, it says why. |
 | `/review` | Have a reviewer try to break your uncommitted work or, when everything is committed, your branch, and show one numbered report. The next prompt you send carries the report to the model. Zest fixes nothing by itself. It works [with `--print`](review.md#with---print) too ([`/review`](review.md)). |
 | `/review <focus>` | The same, with the reviewer asked to start where the text says. The focus doesn't limit what is reviewed. At most 10,000 characters. |
+| `/agent <name> <task>` | Run one of your [agents](agent.md) on a task, in a conversation of its own, and show its answer. The next prompt you send carries the answer to the model. It works [with `--print`](agent.md#with---print) too. |
+| `/agent` | List your agents and this project's, and every problem found with them. Typing `/agent` and a space lists them above the input. |
 | `/export [<file>]` | Write the conversation as Markdown. See [Exporting the conversation](#exporting-the-conversation). |
 | `/allowlist-defaults` | Offer `ls *`, `pwd` and `git status --porcelain` for the allowlist, those it lacks, and ask before adding them. Once per state folder, a notice names it after your answer to the first prompt for a command that one of the missing ones covers. |
 | `/settings` | Open the list of [every setting](#settings), to read or change one. |
@@ -939,13 +949,13 @@ The first message of a session that starts read-only, and the first prompt after
 |---|---|
 | 0 | Success, and quitting the interactive UI however you quit. For a run it means that the run ended normally, not that the task succeeded: the model may have said that it failed, or a [deny entry](config.md#the-deny-list), a [hook](hooks.md) or an [extension](extensions.md) may have blocked a call. In [JSON Lines](jsonl.md) such a call has a `decision` with `allowed: false` and `source` `deny-rule`, `hook` or `extension`, and an `action_result` with `not_run_reason: "denied"`. |
 | 1 | A runtime or provider error, a broken response, a failed write to stdout, a [`turn_end` hook](hooks.md#what-a-hooks-result-does) that still fails after Zest sent the model back 3 times or, with `--print`, that couldn't run or finish, a third reply cut off at the output limit in one run, or a `--print` [`/review`](review.md#with---print) that isn't complete for another reason than those of codes 4 and 5. |
-| 2 | A usage or config error, such as an unknown flag, an invalid config file, no API key, a bad `OTEL_*` or `ZEST_RELEASES_URL` variable, no session to resume, a folder `--isolate` refuses ([Isolation](isolation.md)), a `--print` prompt too large for the model's context window ([Compaction](config.md#compaction)), or a `--print` [`/review`](review.md#with---print) that can't start, such as with nothing to review. |
+| 2 | A usage or config error, such as an unknown flag, an invalid config file, no API key, a bad `OTEL_*` or `ZEST_RELEASES_URL` variable, no session to resume, a folder `--isolate` refuses ([Isolation](isolation.md)), a `--print` prompt too large for the model's context window ([Compaction](config.md#compaction)), or a `--print` [`/review`](review.md#with---print) that can't start, such as with nothing to review, or [`/agent`](agent.md#with---print), such as with an unknown name. |
 | 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal or in the terminal's background), also when a [watched background shell](background-shells.md) started another turn after it. |
 | 4 | The run stopped at a limit: turns, tool calls or cost (`agent.*` in the config file), or [the same call again and again](#when-a-run-stops-at-a-limit). |
 | 5 | The model refused, or the conversation can't continue (the context limit, or a failed compaction). |
 | 6 | A [`/review`](review.md#with---print) with `--print` finished, and at least one Critical or High finding wasn't refuted. |
 | 130 | Interrupted, with Ctrl+C or a signal: a `--print` run, also while it waits for a [watched background shell](background-shells.md), Zest while it starts, or the welcome screen or a session still opening. In the terminal UI, one signal while no run is in progress quits with code 0. |
-| 141 | A command that only shows something stopped because the reader of its output had gone, as in `zest sessions list \| head -1`. It says nothing, as `git`, `grep` and `cat` don't; a shell shows the same code for them. These are `--help`, `zest help`, a command that prints its help, such as `zest config` alone, `zest version`, `zest config show`, `path`, `get` and `check`, `zest key status`, `zest sessions list`, `zest mcp list`, `zest extension list` and `zest permissions list`. Every other command, `--print` included, reports the lost output and exits 1. |
+| 141 | A command that only shows something stopped because the reader of its output had gone, as in `zest sessions list \| head -1`. It says nothing, as `git`, `grep` and `cat` don't; a shell shows the same code for them. These are `--help`, `zest help`, a command that prints its help, such as `zest config` alone, `zest version`, `zest config show`, `path`, `get` and `check`, `zest key status`, `zest sessions list`, `zest agents list`, `zest mcp list`, `zest extension list` and `zest permissions list`. Every other command, `--print` included, reports the lost output and exits 1. |
 
 When several apply, the first in this order wins: 130, 2, 1, 5, 4, 6, 3, 0.
 

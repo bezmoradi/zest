@@ -453,8 +453,9 @@ func (m *model) commitResult(o agentdomain.Outcome) {
 }
 
 func (m *model) shortFolders(text string) string {
-	known := agentdomain.Skills{UserFolder: instructions.SkillsFolder(m.home), ProjectFolder: instructions.SkillsFolder(m.cfg.Root)}
-	return skillFolders(known, m.home).Replace(text)
+	skills := foldersShortened(instructions.SkillsFolder(m.home), instructions.SkillsFolder(m.cfg.Root), instructions.SkillsFolder(""), m.home)
+	agents := foldersShortened(instructions.AgentsFolder(m.home), instructions.AgentsFolder(m.cfg.Root), instructions.AgentsFolder(""), m.home)
+	return agents.Replace(skills.Replace(text))
 }
 
 func (m *model) commitNotice(text string) {

@@ -59,7 +59,7 @@ A call that a resumed or continued session (`--resume` or `--continue`) found un
 | Field | Type | Meaning |
 |---|---|---|
 | `action_id` | string | the call, as the earlier run's `action_id` named it |
-| `parent_action_id` | string, optional | for a command of a `/review` reviewer or adjudicator, `review-<n>`, its row in the review's panel, where 1 is the reviewer; for a [builder](builder.md)'s call, the `build` call it ran for; for an `extension_run` or `extension_io` record of an `explore` helper's call, the `explore` call |
+| `parent_action_id` | string, optional | for a command of a `/review` reviewer or adjudicator, `review-<n>`, its row in the review's panel, where 1 is the reviewer; for one of an [agent](agent.md), `agent-1`; for a [builder](builder.md)'s call, the `build` call it ran for; for an `extension_run` or `extension_io` record of an `explore` helper's call, the `explore` call |
 | `status` | string | `completed` (an edit Zest found written), `not_run`, `outcome_unknown` (it may have run completely, partly or not at all; check its effects) or `still_running` |
 | `not_run_reason` | string, optional | with status `not_run`, why it didn't run, such as `interrupted` |
 | `process_group` | integer, optional | with status `still_running`, the process group the command may still be running in |
@@ -290,6 +290,21 @@ Costs are Zest's estimate from list prices, not the bill.
 {"schema_version":1,"type":"usage","input_tokens":1200,"output_tokens":40,"cache_read_tokens":0,"cache_write_5m_tokens":0,"cache_write_1h_tokens":0,"cost_usd":0.0056,"run_cost_usd":0.0056,"estimated":false,"price_assumed":false}
 ```
 
+### `agent`
+
+How an [`/agent`](agent.md#with---print) run ended, right before `run_end`. Each of its replies has a `usage` record; their texts aren't written.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `outcome` | string | `finished`, also when it stopped at its limit of replies or tool calls and answered from what it had; `limit` (it stopped at the spending limit), `stopped` (interrupted) or `failed` |
+| `name` | string | the agent's name |
+| `summary` | string | the closing line, with the time and the cost, or why there is no answer |
+| `answer` | string, optional | the answer, as Markdown; left out unless the outcome is `finished` |
+
+```json
+{"schema_version":1,"type":"agent","outcome":"finished","name":"log-check","summary":"log-check answered in 42s, $0.08","answer":"Two errors:\n…"}
+```
+
 ### `review`
 
 How a [`/review`](review.md#with---print) ended, right before `run_end`. The reviewer's and the adjudicators' replies each have a `usage` record; their texts and tool calls aren't written.
@@ -389,14 +404,14 @@ A `decision` for a call that asked (`user`, `no-approval-channel` or `cancelled`
 
 | Value | Exit code | Meaning |
 |---|---|---|
-| `finished` | 0, or 3 if an action was denied because nobody could approve it, or 6 if a [`/review`](review.md#with---print) has a serious finding that wasn't refuted | the model gave its final answer, or the review is complete |
+| `finished` | 0, or 3 if an action was denied because nobody could approve it, or 6 if a [`/review`](review.md#with---print) has a serious finding that wasn't refuted | the model or the [agent](agent.md) gave its final answer, or the review is complete |
 | `limit` | 4 | a limit stopped the run; `limit` names it. At `max_turns`, `max_tool_calls` or `max_run_cost_usd`, Zest first asks the model for a short summary, with no tool allowed, which is the last `assistant_text`; that request can take the run past `max_run_cost_usd`, and `message` counts its cost. Zest says on stderr when it asks, and when no summary came and why |
 | `output_limit` | 1 | a reply hit the output token limit for the third time in the run; it was discarded and none of its actions ran. The first two times, Zest discards the reply and asks the model to continue in smaller steps (`output_limit_continue`), so the run usually goes on |
 | `refused` | 5 | the model refused |
 | `context_limit` | 5 | the conversation no longer fits the model's context window: the API refused the request as too long or too large (`message` holds its error and points at `/compact`), or the reply filled the window and was discarded, and none of its actions ran; `message` says which |
 | `response_interrupted` | 1 | the reply broke off while streaming and couldn't be completed |
 | `unexpected_stop` | 1 | the model stopped for a reason Zest doesn't handle |
-| `error` | 1, or 2 if a `/review` can't start | any other failure, or a `/review` that isn't complete; `message` says what |
+| `error` | 1, or 2 if a `/review` or an agent can't start | any other failure, or a `/review` that isn't complete; `message` says what |
 | `cancelled` | 130 | the run was interrupted, for example with Ctrl+C |
 | `compaction_failed` | 5 | compaction asked for on demand came back without a summary; `message` says why. Only the interactive session's `/compact` asks for it today, so `--print` doesn't write it yet |
 

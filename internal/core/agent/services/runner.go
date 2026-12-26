@@ -57,6 +57,8 @@ type Deps struct {
 	ReviewPrompts      domain.ReviewPrompts
 	ReviewInstructions ports.ProjectInstructions
 	Reviews            sessionports.ReviewStore
+	AgentTools         ports.ToolRegistry
+	AgentFiles         ports.AgentFiles
 	Notes              ports.SessionNotes
 	Watch              ports.ShellWatch
 	Snapshots          sessionports.Snapshots
@@ -111,6 +113,7 @@ type Config struct {
 	ParentRunID           string
 	NeverAsks             string
 	PendingReview         string
+	PendingAgents         []domain.AgentAnswer
 	PendingUndo           string
 	Undoable              []session.Undoable
 	Undone                bool
@@ -132,6 +135,7 @@ type Config struct {
 	AnswerBegun           func()
 	Brief                 bool
 	ChangesClosed         bool
+	BeforeChange          func() error
 }
 
 type Runner struct {
@@ -171,6 +175,7 @@ type Runner struct {
 	compacted        bool
 	review           *reviewRun
 	pendingReview    string
+	pendingAgents    []domain.AgentAnswer
 	typed            []string
 	helpers          exploreHelpers
 	pendingUndo      string
@@ -217,6 +222,7 @@ var (
 	_ ports.LimitsSwitch             = (*Runner)(nil)
 	_ ports.ContextView              = (*Runner)(nil)
 	_ ports.Reviewer                 = (*Runner)(nil)
+	_ ports.AgentRunner              = (*Runner)(nil)
 )
 
 func NewRunner(deps Deps, cfg Config) *Runner {
@@ -256,6 +262,7 @@ func NewRunner(deps Deps, cfg Config) *Runner {
 		contextUsed:      cfg.ContextUsed,
 		compacted:        cfg.ContextFrom > 0,
 		pendingReview:    cfg.PendingReview,
+		pendingAgents:    slices.Clone(cfg.PendingAgents),
 		pendingUndo:      cfg.PendingUndo,
 		undoable:         slices.Clone(cfg.Undoable),
 		undone:           cfg.Undone,
@@ -408,7 +415,7 @@ func (rn *run) loop(prompt domain.Prompt) domain.RunEnd {
 	update := rn.dueUpdate(now)
 	dated := rn.datedNote(update, now)
 	var notes []string
-	for _, note := range []string{dated, rn.undoNotice(), update.text, rn.reviewNote()} {
+	for _, note := range []string{dated, rn.undoNotice(), update.text, rn.reviewNote(), rn.agentsNote()} {
 		if note != "" {
 			notes = append(notes, note)
 		}
@@ -467,7 +474,7 @@ func (rn *run) notesSaved() {
 	rn.mu.Lock()
 	defer rn.mu.Unlock()
 	rn.pendingUndo = ""
-	rn.pendingReview = ""
+	rn.pendingReview, rn.pendingAgents = "", nil
 }
 
 func (rn *run) turns() domain.RunEnd {

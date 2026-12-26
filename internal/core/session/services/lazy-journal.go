@@ -80,7 +80,7 @@ func (j *lazyJournal) Append(e domain.Entry) (int64, error) {
 }
 
 func (j *lazyJournal) noteFirstAction(e domain.Entry) {
-	if (e.Type == domain.RecordUserMessage || e.Type == domain.RecordReview) && e.ParentCallID == "" {
+	if (e.Type == domain.RecordUserMessage || e.Type == domain.RecordReview || e.Type == domain.RecordAgent) && e.ParentCallID == "" {
 		j.acted = true
 	}
 }
@@ -120,7 +120,7 @@ func (j *lazyJournal) Close() error {
 		return nil
 	}
 	if err := j.store.Remove(j.header.SessionID); err != nil {
-		return fmt.Errorf("deleting session %s, which got no prompt or review: %w", j.header.SessionID, err)
+		return fmt.Errorf("deleting session %s, which got no prompt, review or agent: %w", j.header.SessionID, err)
 	}
 	j.dropped(j.header.SessionID)
 	return nil

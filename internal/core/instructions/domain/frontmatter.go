@@ -20,6 +20,7 @@ type Frontmatter struct {
 	Name                   string
 	Description            string
 	DisableModelInvocation string
+	Keys                   []string
 }
 
 type yamlLine struct {
@@ -27,7 +28,7 @@ type yamlLine struct {
 	text   string
 }
 
-func ParseSkill(text string) (Frontmatter, string, error) {
+func ParseFrontmatter(text string) (Frontmatter, string, error) {
 	lines := strings.SplitAfter(strings.TrimPrefix(text, byteOrderMark), "\n")
 	if !fence(lines[0]) {
 		return Frontmatter{}, "", errNoFrontmatter
@@ -74,6 +75,7 @@ func parseFrontmatter(lines []yamlLine) (Frontmatter, error) {
 			return Frontmatter{}, yamlError(l, "the key %s appears twice", key)
 		}
 		seen[key] = true
+		fm.Keys = append(fm.Keys, key)
 		j := i + 1
 		for j < len(lines) && (blank(lines[j].text) || indented(lines[j].text)) {
 			j++

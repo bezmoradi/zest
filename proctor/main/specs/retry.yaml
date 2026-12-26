@@ -377,6 +377,11 @@ scenarios:
         eventually: { within: 10s, every: 100ms }
         expect:
           contains: { $.stdout_text: [/compact, /retry, /new, /exit] }
+      - id: help-closed
+        do: zest.stdin
+        on: zest
+        with: { text: "\x1b" }
+        expect: { equal: { $.closed: false } }
       - id: retry-empty
         do: zest.stdin
         on: zest

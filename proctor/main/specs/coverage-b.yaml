@@ -5737,7 +5737,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› /agents", "✗ unknown command /agents; /help lists commands\n"] }
+          contains: { $.stdout_text: ["\n› /agents", "✗ unknown command /agents; did you mean /agent?\n"] }
       - id: press-c-u-7
         do: zest.run
         wait: 300ms

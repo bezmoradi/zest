@@ -32,9 +32,11 @@ type Session struct {
 	ExploreModel  string
 	Skills        agentdomain.Skills
 	SkillCommands agentports.SkillCommands
+	Agents        agentdomain.Agents
 	Hooks         []agentdomain.Hook
 	Runner        agentports.Runner
 	Reviewer      agentports.Reviewer
+	AgentRunner   agentports.AgentRunner
 	Autopilot     permissionports.AutopilotSwitch
 	ReadOnly      agentports.ReadOnlySwitch
 	Builder       agentports.BuilderSwitch

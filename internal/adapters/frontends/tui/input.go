@@ -58,7 +58,13 @@ func (m *model) menuItems() []slashCommand {
 		return nil
 	}
 	typed := m.input.Value()
-	if !strings.HasPrefix(typed, "/") || strings.ContainsFunc(typed, unicode.IsSpace) || typed == m.menuClosed {
+	if !strings.HasPrefix(typed, "/") || typed == m.menuClosed {
+		return nil
+	}
+	if name, ok := strings.CutPrefix(typed, agentPrefix); ok && !strings.ContainsFunc(name, unicode.IsSpace) {
+		return m.agentsNamed(typed)
+	}
+	if strings.ContainsFunc(typed, unicode.IsSpace) {
 		return nil
 	}
 	var items []slashCommand
@@ -130,7 +136,7 @@ func (m *model) menuKey(stroke string, items []slashCommand) (tea.Cmd, bool) {
 		}
 		m.menuClosed = m.input.Value()
 	case "enter":
-		if m.aside != nil && items[m.menuSel].needsArgument() {
+		if items[m.menuSel].agent || m.aside != nil && items[m.menuSel].needsArgument() {
 			m.setInput(items[m.menuSel].tabFill())
 			break
 		}
@@ -156,7 +162,7 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 		}
 	}
 	for _, c := range items {
-		if w := cellWidth(c.shown()); c.setting != nil && w <= m.width/2 {
+		if w := cellWidth(c.shown()); (c.setting != nil || c.agent) && w <= m.width/2 {
 			keyWidth = max(keyWidth, w)
 		}
 	}
@@ -172,7 +178,7 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 				lead, keyStyle, aboutStyle = span{indent + glyphSelected + " ", th.accentRegular}, th.accentRegular, th.plain
 			}
 			about := c.about
-			if c.skill {
+			if c.skill || c.agent {
 				about = skillAbout(about, m.width-cellWidth(lead.text)-max(keyWidth, cellWidth(c.shown()))-reportGap)
 			}
 			line := m.menuItemLine(lead, span{c.shown(), keyStyle}, span{about, aboutStyle}, keyWidth)
@@ -799,13 +805,13 @@ func (m *model) inputView() string {
 	if word == "" {
 		return view
 	}
-	view = m.withArgumentHint(view, word)
+	view = m.withArgumentHint(view)
 	return strings.Replace(view, word, m.th.accentRegular.Render(word), 1)
 }
 
 func (m *model) argumentHint() string {
 	value := m.input.Value()
-	for _, c := range m.slashItems() {
+	for _, c := range append(m.slashItems(), m.agentItems()...) {
 		if value != c.name()+" " {
 			continue
 		}
@@ -818,13 +824,14 @@ func (m *model) argumentHint() string {
 	return ""
 }
 
-func (m *model) withArgumentHint(view, word string) string {
+func (m *model) withArgumentHint(view string) string {
 	hint := m.argumentHint()
-	at := strings.Index(view, word+" ")
+	typed := m.input.Value()
+	at := strings.Index(view, typed)
 	if hint == "" || at < 0 {
 		return view
 	}
-	at += len(word) + 1
+	at += len(typed)
 	rest := view[at:]
 	room := len(rest) - len(strings.TrimLeft(rest, " "))
 	if room < 2 {

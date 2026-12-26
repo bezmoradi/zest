@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"slices"
 	"time"
 )
@@ -16,7 +17,15 @@ type ReviewRowKind int
 const (
 	ReviewerRow ReviewRowKind = iota + 1
 	AdjudicatorRow
+	AgentRow
 )
+
+func (k ReviewRowKind) Writes() string {
+	if k == AgentRow {
+		return "answer"
+	}
+	return "report"
+}
 
 type ReviewRowState int
 
@@ -54,6 +63,7 @@ const (
 )
 
 type ReviewProgress struct {
+	Agent   string
 	What    string
 	Base    string
 	Started time.Time
@@ -100,7 +110,7 @@ func (p ReviewProgress) SavedSummary() string {
 
 func (r ReviewRow) step(was ReviewRow, now time.Time) string {
 	if r.Finished() {
-		if was.Finished() {
+		if was.Finished() || r.Kind == AgentRow {
 			return ""
 		}
 		return r.Result()
@@ -148,6 +158,9 @@ func (r ReviewRow) Result() string {
 	case RowFailed:
 		return "failed: " + OneLine(r.Why)
 	case RowDone:
+		if r.Kind == AgentRow {
+			return cmp.Or(r.Why, "answered")
+		}
 		if r.Kind == AdjudicatorRow {
 			if r.Verdict == "" {
 				return "not checked: its verdict couldn't be read"

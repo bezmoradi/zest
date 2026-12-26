@@ -32,7 +32,7 @@ These hold for the reviewer and for each [adjudicator](#the-findings):
 
 ### Another reviewer
 
-Zest carries no other reviewer and has no setting to add one to `/review`. To review with other instructions, such as for security or your team's own checklist, write them as a [skill](skills.md) and start it with `/<name>`: the model then follows them in your conversation, with the session's own tools and approvals. A skill gets none of what `/review` adds: no conversation of its own, panel, adjudicators or saved report.
+Zest carries no other reviewer and has no setting to add one to `/review`. To review with other instructions, such as for security or your team's own checklist, write them as an [agent](agent.md) and start it with `/agent <name> <task>`: it works in a conversation of its own, under the session's own approval rules. An agent gets no diff, so its instructions or your task must say what to look at, and it has none of `/review`'s adjudicators, numbered findings or saved report.
 
 ## The findings
 

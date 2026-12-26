@@ -18,7 +18,7 @@ With Google Gemini and Ollama, `web.enabled` has no effect, and the Web search r
 
 Zest offers the basic versions of Anthropic's tools, not the later ones whose dynamic filtering runs code on Anthropic's side. Anthropic's fetch tool reads only a URL that already appeared in the conversation: in your messages or in an earlier search or fetch result. Zest also tells it not to take URLs from the results of Zest's own tools (`bash`, `read` and the others), so a command that prints a URL the model wrote, with data in it, can't make that URL readable. Anthropic refuses private addresses and URLs that look like they carry a credential.
 
-Only the session's own conversation gets them, read-only mode included: not an [explore](explore.md) helper or a [`/review`](review.md) reviewer, which keep their fixed tools. The summary request at a run limit and a compaction request send them too, with the same tools as every other request, so the provider's cached prefix still matches.
+Only the session's own conversation gets them, read-only mode included: not an [explore](explore.md) helper a [`/review`](review.md) reviewer or an [agent](agent.md), which keep their fixed tools. The summary request at a run limit and a compaction request send them too, with the same tools as every other request, so the provider's cached prefix still matches.
 
 ## Turning them off
 

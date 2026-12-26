@@ -2,6 +2,8 @@
 
 A skill is a folder of instructions, and sometimes scripts and other files, that teaches the model one task, in the [Agent Skills](https://agentskills.io/specification) format other coding agents read too. Zest tells the model each installed skill's name and description; the model loads a skill's instructions only when a task calls for it.
 
+To run instructions in a conversation of their own instead, write an [agent](agent.md).
+
 ## Where Zest looks
 
 Zest brings one skill of its own, [`zest`](#the-built-in-skill). It looks for others in two folders, and nowhere else:
@@ -87,7 +89,7 @@ The session shows the line you typed and `loaded skill <name>`; `--print` writes
 
 Typing `/` lists the skill commands under the heading Skills, after Zest's own commands, and those you use often [at the top](commands.md#the-list-of-commands) too, each with a short form of its description: the first sentence, without when to use the skill, up to 80 characters. A longer one ends at a comma, or between words with `…`. `/skills` shows the whole text. During a run, a skill command waits in the queue like a prompt.
 
-A skill whose `name` is one of Zest's own commands, such as `help`, can't be started this way: `/help` stays Zest's, `--print "/help"` exits 2 and sends nothing, `/skills` says why, and the model can still load the skill. The same holds for `/autopilot`, `/effort`, `/model`, `/read-only`, `/theme` and `/verbosity`. Any other [setting](commands.md#settings), such as Shell, gives way to a skill of its name: `/shell` starts the skill, also in `--print` and in an editor, and the `/` list shows the setting beside it as `/settings > Shell`, which you can choose there or type. A skill whose name breaks the naming rule can't be started this way either. A word after `/` that names no skill is sent as typed with `--print`, and is an unknown command in the session.
+A skill whose `name` is one of Zest's own commands, such as `help` or `agent`, can't be started this way: `/help` stays Zest's, `--print "/help"` exits 2 and sends nothing, `/skills` says why, and the model can still load the skill. The same holds for `/autopilot`, `/effort`, `/model`, `/read-only`, `/theme` and `/verbosity`. Any other [setting](commands.md#settings), such as Shell, gives way to a skill of its name: `/shell` starts the skill, also in `--print` and in an editor, and the `/` list shows the setting beside it as `/settings > Shell`, which you can choose there or type. A skill whose name breaks the naming rule can't be started this way either. A word after `/` that names no skill is sent as typed with `--print`, and is an unknown command in the session.
 
 A skill with `disable-model-invocation: true` is a command only: Zest leaves it out of the list the model sees and of the skill tool, so only you can start it, and its instructions tell the model to read its files and run its scripts with `bash`, which asks as usual. `/skills` marks it `command only`.
 

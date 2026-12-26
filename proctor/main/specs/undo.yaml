@@ -539,7 +539,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start-home, "u4-${run.id}", "200", "50", "un04-${run.id}"] }
+        with: { command: tmux, args: [start-home, "u4-${run.id}", "200", "60", "un04-${run.id}"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run

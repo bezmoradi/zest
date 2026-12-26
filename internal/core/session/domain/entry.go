@@ -38,6 +38,7 @@ const (
 	RecordUsage               RecordType = "usage"
 	RecordHookStarted         RecordType = "hook_started"
 	RecordReview              RecordType = "review"
+	RecordAgent               RecordType = "agent"
 	RecordReadOnlyChanged     RecordType = "read_only_changed"
 	RecordBuilderChanged      RecordType = "builder_changed"
 	RecordUndo                RecordType = "undo"
@@ -110,6 +111,7 @@ type Entry struct {
 	Hook         HookRecord
 	Usage        conversation.Usage
 	Review       Review
+	AgentRun     AgentRun
 	Snapshot     string
 	Repository   string
 	Undo         UndoRecord
@@ -184,6 +186,21 @@ type Review struct {
 	Outcome string
 	Path    string
 	Focus   string
+}
+
+type AgentRun struct {
+	Name    string
+	Task    string
+	Outcome string
+}
+
+const (
+	ReviewCalls = "review-"
+	AgentCalls  = "agent-"
+)
+
+func OfAgentRun(parentCallID string) bool {
+	return strings.HasPrefix(parentCallID, AgentCalls)
 }
 
 type EditHashes struct {
