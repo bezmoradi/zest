@@ -519,7 +519,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Spending limit            $3 per run\n"] }
+          contains: { $.stdout_text: ["  › Spending limit      $3 per run\n"] }
       - id: limit-open
         do: zest.run
         wait: 300ms
@@ -714,7 +714,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Spending limit            "] }
+          contains: { $.stdout_text: ["  › Spending limit      "] }
       - id: limit-open
         do: zest.run
         wait: 300ms

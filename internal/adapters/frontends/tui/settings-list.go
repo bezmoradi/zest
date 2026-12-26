@@ -14,11 +14,8 @@ const (
 	panelFilterKeys  = "↑↓ to move · Enter to change · Esc to clear"
 	panelNoMatch     = "nothing matches"
 	filterMax        = 32
-	settingLabel     = 26
-	settingLabelSlim = 22
-	settingValue     = 27
+	settingValueMost = 23
 	describedWindow  = 115
-	slimWindow       = 60
 	shortWindow      = 20
 	roomyRows        = 8
 	spacedRows       = 16
@@ -141,18 +138,40 @@ func (m *model) settingValue(s setting) (string, bool) {
 	return errUnknownSetting.Error(), true
 }
 
-func (m *model) settingRows() []settingRow {
-	text := m.panel.filter.text()
+func (m *model) allSettingRows() []settingRow {
 	var rows []settingRow
 	for _, s := range settingsTable {
-		if text != "" && s.match(strings.TrimRight(text, " ")) == matchNone {
-			continue
-		}
 		if value, ok := m.settingValue(s); ok {
 			rows = append(rows, settingRow{setting: s, value: value})
 		}
 	}
 	return rows
+}
+
+func (m *model) settingRows() []settingRow {
+	return m.panel.filtered(m.allSettingRows())
+}
+
+func (p *settingsPanel) filtered(rows []settingRow) []settingRow {
+	text := p.filter.text()
+	if text == "" {
+		return rows
+	}
+	text = strings.TrimRight(text, " ")
+	return slices.DeleteFunc(slices.Clone(rows), func(r settingRow) bool { return r.match(text) == matchNone })
+}
+
+type settingColumns struct {
+	name, value int
+}
+
+func columnsOf(rows []settingRow) settingColumns {
+	var c settingColumns
+	for _, r := range rows {
+		c.name = max(c.name, cellWidth(r.name))
+		c.value = max(c.value, min(cellWidth(r.value), settingValueMost))
+	}
+	return settingColumns{name: c.name + choiceGap, value: c.value + choiceGap}
 }
 
 func (p *settingsPanel) row(rows []settingRow) int {
@@ -226,12 +245,13 @@ func (m *model) settingsLines() []string {
 			problems = append(problems, problemRows(th, problem, m.width)...)
 		}
 	}
-	rows := m.settingRows()
+	all := m.allSettingRows()
+	rows, columns := p.filtered(all), columnsOf(all)
 	if len(rows) == 0 {
 		return append(append(head, fit(spans(span{groupIndent + noSettingFound(p.filter.text()), th.muted}), m.width)), problems...)
 	}
 	at := p.row(rows)
-	about := m.settingAbout(rows, at)
+	about := m.settingAbout(rows, at, columns)
 	closing := wrapSpans([]span{{"Saved in " + shortPath(m.reveal(m.cfg.Settings.File()), m.home), th.muted}}, m.width-len(groupIndent))
 	room := m.settingsRoom() - len(head) - len(problems)
 	roomy := room-len(about)-len(closing)-2 >= min(roomyRows, len(rows)+1)
@@ -244,7 +264,7 @@ func (m *model) settingsLines() []string {
 	default:
 		about = nil
 	}
-	list := newRowList(len(rows), m.settingDraw(rows, at, room))
+	list := newRowList(len(rows), m.settingDraw(rows, at, room, columns))
 	shown, hidden, top := list.marked(at, p.top, room)
 	p.top = top
 	marks := hidden.lines(th, m.width)
@@ -281,7 +301,7 @@ func (m *model) settingsRoom() int {
 	return whole - lastNotice
 }
 
-func (m *model) settingDraw(rows []settingRow, at, room int) func(int) []string {
+func (m *model) settingDraw(rows []settingRow, at, room int, columns settingColumns) func(int) []string {
 	th := m.th
 	return func(i int) []string {
 		r := rows[i]
@@ -289,10 +309,10 @@ func (m *model) settingDraw(rows []settingRow, at, room int) func(int) []string 
 		if i == at {
 			lead, style = span{groupIndent + glyphUser + " ", th.accentRegular}, th.accentRegular
 		}
-		cells := []span{lead, {r.name + strings.Repeat(" ", m.settingLabel()-cellWidth(r.name)), style}, {r.value, th.plain}}
+		cells := []span{lead, {r.name + strings.Repeat(" ", columns.name-cellWidth(r.name)), style}, {r.value, th.plain}}
 		if m.describesRows() {
-			value := cellTruncate(r.value, settingValue-reportGap, ellipsis)
-			cells[2].text = value + strings.Repeat(" ", settingValue-cellWidth(value))
+			value := cellTruncate(r.value, settingValueMost, ellipsis)
+			cells[2].text = value + strings.Repeat(" ", columns.value-cellWidth(value))
 			cells = append(cells, span{r.about, th.muted})
 		}
 		line := fit(spans(cells...), m.width)
@@ -318,19 +338,12 @@ func (m *model) describesRows() bool {
 	return m.width >= describedWindow
 }
 
-func (m *model) settingLabel() int {
-	if m.width < slimWindow {
-		return settingLabelSlim
-	}
-	return settingLabel
-}
-
-func (m *model) settingAbout(rows []settingRow, at int) []string {
+func (m *model) settingAbout(rows []settingRow, at int, columns settingColumns) []string {
 	r := rows[at]
 	width := max(m.width-len(groupIndent), 1)
-	text, room := r.about, m.width-len(groupIndent)*2-m.settingLabel()
+	text, room := r.about, m.width-len(groupIndent)*2-columns.name
 	if m.describesRows() {
-		text, room = "", settingValue-reportGap
+		text, room = "", settingValueMost
 		if !slices.ContainsFunc(rows, func(r settingRow) bool { return cellWidth(r.value) > room }) {
 			return nil
 		}

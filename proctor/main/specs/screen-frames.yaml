@@ -294,7 +294,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  Settings · type to filter · ↑↓ to move · Enter to change · Esc to close\n", "  › Update check              on\n"] }
+          contains: { $.stdout_text: ["\n  Settings · type to filter · ↑↓ to move · Enter to change · Esc to close\n", "  › Update check        on\n"] }
           excludes: { $.stdout_text: ["› API address"] }
       - id: close
         do: zest.run

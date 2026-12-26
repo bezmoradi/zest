@@ -125,7 +125,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Command list key          not set\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Command list key    not set\n"]}}
 
   - id: ck-02-set-by-pressing
     name: "the shortcut is set by pressing it, stands in the config file, opens the list at once and after a restart, and Esc closes the list again"
@@ -282,7 +282,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Command list key          not set\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Command list key    not set\n"]}}
       - id: row-enter
         do: zest.run
         wait: 300ms
@@ -359,7 +359,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["s-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Command list key          not set\n"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Command list key    not set\n"]}}
 
   - id: ck-04-change-and-remove
     name: "a set shortcut can be changed by pressing another or removed with Backspace, and a removed one opens nothing"

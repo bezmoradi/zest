@@ -276,7 +276,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /re\n▸ /reload {27}Read config\.toml and the theme again\n  /resume {27}Switch to a saved session, or pick one from a list\n  /retry {28}Send the request whose answer was discarded again\n  /review {27}One adversarial reviewer[^\n]+\n  /settings > Read-only +[A-Z][^\n]+\n  /settings > Replies per run +[A-Z][^\n]+\n  /settings > Resumed messages +[A-Z][^\n]+\n  /settings > Retries +[A-Z][^\n]+\n  /settings > Lines per read +[A-Z][^\n]+\n  /settings > Quiet shell reminder +[A-Z][^\n]+\n─+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /re\n▸ /reload {23}Read config\.toml and the theme again\n  /resume {23}Switch to a saved session, or pick one from a list\n  /retry {24}Send the request whose answer was discarded again\n  /review {23}One adversarial reviewer[^\n]+\n  /settings > Read-only +[A-Z][^\n]+\n  /settings > Reply limit +[A-Z][^\n]+\n  /settings > Resumed messages +[A-Z][^\n]+\n  /settings > Retries +[A-Z][^\n]+\n  /settings > Lines per read +[A-Z][^\n]+\n  /settings > Shell reminder +[A-Z][^\n]+\n─+\n.*' }
           excludes: { $.stdout_text: [Show this list, Start a new session] }
       - id: down
         do: zest.run

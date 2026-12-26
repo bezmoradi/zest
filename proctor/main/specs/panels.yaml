@@ -369,6 +369,114 @@ scenarios:
         with: { command: tmux-screen, args: ["pan06-${run.id}"] }
         expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["    Anthropic\n    Google Gemini\n"] }, excludes: { $.stdout_text: [" more\n"] } }
 
+  - id: pan-07-settings-columns-and-names
+    name: "the columns of /settings have the same gap after the longest name and after the longest value, and the shorter names work after a slash while the old ones don't"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "pan07-${run.id}", "130", "100", "pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: settings-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan07-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /settings\n"] } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan07-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n    Keep sessions for   until you delete them ", "\n    Reply limit         no limit ", "\n    Tool call limit     no limit ", "\n    Output limit        64 KiB ", "\n    Shell notice        2 minutes ", "\n    Shell reminder      10 minutes ", "\n    Line length         2,000 ", "\n    Auto compaction     auto ", "\n    Paste characters    800 ", "\n    Paste lines         3 "] }, excludes: { $.stdout_text: ["Quiet shell", "Paste chip", "Replies per run", "Tool calls per run", "Auto compaction     ", "Characters per line", "Command output limit"] } }
+      - id: filter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan07-${run.id}", "source"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widest-value
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*\\n  › API key source      key file, else variable {3,5}Where the key comes from: .*" } }
+      - id: clear
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan07-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["type to filter"] } }
+      - id: close
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan07-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: new-name-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan07-${run.id}", "/paste-lines 5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-name-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /paste-lines 5\n"] } }
+      - id: new-name-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan07-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\nbusy=no\n", "ui.paste_chip_lines = 5, saved in the config file"] }, excludes: { $.stdout_text: ["unknown command"] }, matches: { $.stdout_text: "(?s).*\\n› Describe a task.*" } }
+      - id: old-name-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan07-${run.id}", "/paste-chip-lines 5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: old-name-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /paste-chip-lines 5\n"] } }
+      - id: old-name-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan07-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["unknown command /paste-chip-lines"] } }
+
   - id: pan-08-a-refused-prompt-hides-one-row
     name: "in a low window, the line that says why a saved prompt can't be used takes the place of one row of the /prompts list, not of two"
     steps:

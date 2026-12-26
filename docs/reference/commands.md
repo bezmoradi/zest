@@ -413,10 +413,10 @@ A window narrower than 20 columns shows only `too narrow: widen the window`, and
 Settings · type to filter · ↑↓ to move · Enter to change · Esc to close
 
   Model and provider
-    Effort                    Low                        How much work the model puts into each answer
-  › Model                     GPT-6.2 Sol                The model Zest uses for this session and new ones
-    Provider                  OpenAI                     Whose models Zest uses
-    Retries                   2                          How often Zest sends a failed request again
+    Effort              Low                       How much work the model puts into each answer
+  › Model               GPT-6.2 Sol               The model Zest uses for this session and new ones
+    Provider            OpenAI                    Whose models Zest uses
+    Retries             2                         How often Zest sends a failed request again
 ```
 
 - Up and Down move from setting to setting, past the headings, and scroll a list longer than the window, with a line such as `↑ 3 more · ↓ 25 more` under it that counts the settings out of sight. An empty line stands above each heading but the first, unless the window is short. Left and Right do nothing here.
@@ -444,27 +444,27 @@ A value is checked and saved exactly as `zest config set` does it: one the confi
 | Working | Builder | `agent.builder` |
 | Working | Read-only | `agent.read_only` |
 | Working | Web search | `web.enabled` |
-| Limits | Replies per run | `agent.max_turns` |
+| Limits | Reply limit | `agent.max_turns` |
 | Limits | Spending limit | `agent.max_run_cost_usd` |
-| Limits | Tool calls per run | `agent.max_tool_calls` |
-| Running commands | Command output limit | `shell.max_output_bytes` |
+| Limits | Tool call limit | `agent.max_tool_calls` |
 | Running commands | Command timeout | `shell.timeout_seconds` |
 | Running commands | Container image | `isolate.image` |
-| Running commands | Quiet shell notice | `shell.watch_notice_seconds` |
-| Running commands | Quiet shell reminder | `shell.watch_repeat_seconds` |
+| Running commands | Output limit | `shell.max_output_bytes` |
 | Running commands | Run commands in | `shell.runner` |
 | Running commands | Shell | `shell.executable` |
-| Reading files | Characters per line | `read.max_line_chars` |
+| Running commands | Shell notice | `shell.watch_notice_seconds` |
+| Running commands | Shell reminder | `shell.watch_repeat_seconds` |
+| Reading files | Line length | `read.max_line_chars` |
 | Reading files | Lines per read | `read.max_lines` |
-| Context and sessions | Automatic compaction | `context.compaction` |
+| Context and sessions | Auto compaction | `context.compaction` |
 | Context and sessions | Compact at | `context.compact_at_tokens` |
 | Context and sessions | Keep sessions for | `sessions.retention_days` |
 | Screen | Code colors | `ui.highlight_code` |
 | Screen | Command list key | `ui.commands_key` |
 | Screen | Context meter | `ui.context_usage` |
 | Screen | Notifications | `ui.notify` |
-| Screen | Paste chip characters | `ui.paste_chip_chars` |
-| Screen | Paste chip lines | `ui.paste_chip_lines` |
+| Screen | Paste characters | `ui.paste_chip_chars` |
+| Screen | Paste lines | `ui.paste_chip_lines` |
 | Screen | Prompt history | `ui.prompt_history` |
 | Screen | Resumed messages | `ui.resumed_messages` |
 | Screen | Save changes | `ui.settings_scope` |

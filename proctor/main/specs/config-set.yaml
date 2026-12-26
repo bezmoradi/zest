@@ -799,7 +799,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Shell                     bash\n"] }
+          contains: { $.stdout_text: ["  › Shell               bash\n"] }
       - id: open-shell
         do: zest.run
         with: { command: tmux, args: ["keys", "cs40-${run.id}", "Enter"] }
@@ -952,7 +952,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Shell                     bash\n"] }
+          contains: { $.stdout_text: ["  › Shell               bash\n"] }
       - id: open-shell
         do: zest.run
         with: { command: tmux, args: ["keys", "cs41-${run.id}", "Enter"] }
@@ -1369,7 +1369,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Provider                  Anthropic\n"] }
+          contains: { $.stdout_text: ["  › Provider            Anthropic\n"] }
       - id: open-provider
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
@@ -1406,7 +1406,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Provider                  Anthropic\n"] }
+          contains: { $.stdout_text: ["  › Provider            Anthropic\n"] }
       - id: close
         do: zest.run
         wait: 300ms

@@ -4742,7 +4742,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Spending limit            $0.055 per run\n"] }
+          contains: { $.stdout_text: ["  › Spending limit      $0.055 per run\n"] }
       - id: limit-row-opened
         do: zest.run
         wait: 300ms

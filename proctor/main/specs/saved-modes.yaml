@@ -285,7 +285,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Working\n    Autopilot                 on                         Run most commands and edits without asking\n    Builder                   off                        The model plans and reviews; a builder makes the changes\n    Read-only                 on                         Run no command and change none of your files\n"] }
+          contains: { $.stdout_text: ["  Working\n    Autopilot           on                        Run most commands and edits without asking\n    Builder             off                       The model plans and reviews; a builder makes the changes\n    Read-only           on                        Run no command and change none of your files\n"] }
   - id: sm-06-settings-saves-modes
     name: the Autopilot and Read-only rows of /settings say this session only just when the session's mode differs from the saved one; a choice that differs from the saved value asks the scope question with this session preselected, saving writes agent.autopilot or agent.read_only, and a choice equal to the saved value asks nothing and writes nothing; turning read-only off still asks Leave read-only mode? first, then the scope question
     steps:
@@ -324,7 +324,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Working\n    Autopilot                 off                        Run most commands and edits without asking\n    Builder                   off                        The model plans and reviews; a builder makes the changes\n    Read-only                 off                        Run no command and change none of your files\n"] }
+          contains: { $.stdout_text: ["  Working\n    Autopilot           off                       Run most commands and edits without asking\n    Builder             off                       The model plans and reviews; a builder makes the changes\n    Read-only           off                       Run no command and change none of your files\n"] }
       - id: to-autopilot
         do: zest.run
         wait: 300ms
@@ -336,7 +336,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Autopilot                 off                        Run most commands and edits without asking\n"] }
+          contains: { $.stdout_text: ["  › Autopilot           off                       Run most commands and edits without asking\n"] }
       - id: autopilot-on
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter, Down, Enter] }
@@ -358,7 +358,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["autopilot: on, and saved for new sessions\n", "  › Autopilot                 on                         Run most commands and edits without asking\n"] }
+          contains: { $.stdout_text: ["autopilot: on, and saved for new sessions\n", "  › Autopilot           on                        Run most commands and edits without asking\n"] }
       - id: autopilot-file
         do: files.read
         with: { root: state, path: "keys/sm06-${run.id}/config.toml" }
@@ -384,7 +384,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["autopilot: off, this session only\n", "  › Autopilot                 off, this session only     Run most commands and edits without asking\n"] }
+          contains: { $.stdout_text: ["autopilot: off, this session only\n", "  › Autopilot           off, this session only    Run most commands and edits without asking\n"] }
       - id: autopilot-off-file
         do: files.read
         with: { root: state, path: "keys/sm06-${run.id}/config.toml" }
@@ -399,7 +399,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["autopilot: on, as saved for new sessions\n", "  › Autopilot                 on                         Run most commands and edits without asking\n"] }
+          contains: { $.stdout_text: ["autopilot: on, as saved for new sessions\n", "  › Autopilot           on                        Run most commands and edits without asking\n"] }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
@@ -452,7 +452,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "  › Read-only                 on, this session only      Run no command and change none of your files\n" }
+          contains: { $.stdout_text: "  › Read-only           on, this session only     Run no command and change none of your files\n" }
       - id: leave
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Enter, Up, Enter] }
@@ -522,7 +522,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ read-only: on, and saved for new sessions\n", "  › Read-only                 on                         Run no command and change none of your files\n"] }
+          contains: { $.stdout_text: ["✓ read-only: on, and saved for new sessions\n", "  › Read-only           on                        Run no command and change none of your files\n"] }
       - id: saved-file
         do: files.read
         with: { root: state, path: "keys/sm06-${run.id}/config.toml" }
@@ -803,7 +803,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Builder                   off\n"] }
+          contains: { $.stdout_text: ["  › Builder             off\n"] }
       - id: builder
         do: zest.run
         wait: 300ms

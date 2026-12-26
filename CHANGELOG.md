@@ -4,10 +4,12 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 ## Unreleased
 
+- **Breaking:** nine [settings](docs/reference/commands.md#settings) have shorter names in `/settings`, and the names you type after `/` change with them: `/reply-limit` (was `/replies-per-run`), `/tool-call-limit` (`/tool-calls-per-run`), `/output-limit` (`/command-output-limit`), `/shell-notice` (`/quiet-shell-notice`), `/shell-reminder` (`/quiet-shell-reminder`), `/line-length` (`/characters-per-line`), `/auto-compaction` (`/automatic-compaction`), `/paste-characters` (`/paste-chip-characters`) and `/paste-lines` (`/paste-chip-lines`). The old ones no longer work. The keys in the config file stay the same.
 - Under `--isolate`, stopping a background command says that Zest stopped it. Before, it could say that the command `had already ended: exit code 137`, when its container was gone before the stop was noted.
 - [`/settings`](docs/reference/commands.md#settings), the lists of `/model`, `/provider`, `/effort`, `/theme`, `/resume`, `/fork`, `/permissions` and `/hooks`, and those of the [welcome screen](docs/reference/commands.md#the-welcome-screen) say how many rows are above and below the ones shown, such as `↑ 3 more · ↓ 25 more`. Before, a list that didn't fit the window looked complete.
 - In a low window, the line that says why a [saved prompt](docs/reference/commands.md#your-saved-prompts) can't be used takes the place of one row of the `/prompts` list. Before, it hid two.
 - The line under [`/settings`](docs/reference/commands.md#settings) says only which file it saves in, and a search there that finds no setting names the command to use, such as `nothing matches · hooks are in /hooks`.
+- The columns of [`/settings`](docs/reference/commands.md#settings) stand three spaces after the longest name and the longest value, instead of at fixed places with uneven gaps.
 
 ## 0.6.0 (2026-12-26)
 

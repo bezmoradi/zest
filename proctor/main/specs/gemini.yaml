@@ -2954,7 +2954,7 @@ scenarios:
         do: zest.run
         with: {"command": "tmux-screen", "args": ["g37-${run.id}"]}
         eventually: { within: 20s, every: 200ms }
-        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Web search                not with Google Gemini"]}}
+        expect: {"equal": {"$.exit_code": 0}, "contains": {"$.stdout_text": ["› Web search          not with Google Gemini"]}}
       - id: nothing-sent
         do: anthropic.received
         with: {"after": "${mark}"}

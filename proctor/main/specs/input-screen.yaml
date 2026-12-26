@@ -3440,13 +3440,13 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Autopilot                 off                        Run most commands and edits without asking\n"] }
+          contains: { $.stdout_text: ["  › Autopilot           off                       Run most commands and edits without asking\n"] }
       - id: panel-colors
         do: zest.run
         with: { command: tmux-colors, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m  › (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*Autopilot(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)* {17}(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*off.*' }
+          matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m  › (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*Autopilot(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)* {11}(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*off.*' }
       - id: clear
         do: zest.run
         wait: 300ms
@@ -3463,7 +3463,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Model                     "] }
+          contains: { $.stdout_text: ["  › Model               "] }
       - id: list
         do: zest.run
         wait: 300ms
