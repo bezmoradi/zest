@@ -1701,7 +1701,7 @@ scenarios:
           equal: { $.exists: true, $.text: "kept\n" }
 
   - id: i47-33a-zip-gpg-and-shuf-write-their-target
-    name: "under --autopilot zip, gpg -o and shuf -o are judged by the file they write, however the option is spelled, with the .zip that zip adds to a name without a dot, so a settings file in the home folder asks and isn't made, while the same programs on the project's files, or only reading, run"
+    name: "under --autopilot zip, gpg -o, shuf -o and tar -f are judged by the file they write, however the option is spelled and whichever options with a value stand before it, on Linux as on macOS, with the .zip that zip adds to a name without a dot, so a settings file in the home folder asks and isn't made, while the same programs on the project's files, or only reading, run"
     steps:
       - id: file-0
         do: zest.run
@@ -1766,6 +1766,16 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "no-such/zip ~/.old.zip -O out.zip 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/zip -sf ~/.zshenv a.txt 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/shuf -n 3 ~/.zsh_history 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-25; zip -UN=warn ~/.zshenv a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-26; zip --unicode warn ~/.zshenv a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-27; tar -cLf ~/.zshenv a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-28; tar csf /a/b/ ~/.zshenv a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-29; tar cFf next.sh ~/.zshenv a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-30; bsdtar -cHf ~/.zshenv a.txt" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zip -UN=warn out.zip a.txt 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zip -sU ~/.zshenv 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/tar -cH ustar -L 100 -f out.tar a.txt 2> /dev/null || true" } } }
             - { anthropic: { text: "verdicts for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1795,6 +1805,10 @@ scenarios:
             - "$.entries[1].body.messages[2].content[36].is_error"
             - "$.entries[1].body.messages[2].content[37].is_error"
             - "$.entries[1].body.messages[2].content[38].is_error"
+            - "$.entries[1].body.messages[2].content[45].is_error"
+            - "$.entries[1].body.messages[2].content[46].is_error"
+            - "$.entries[1].body.messages[2].content[47].is_error"
+            - "$.entries[1].body.messages[2].content[48].is_error"
           contains:
             "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
             "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
@@ -1820,6 +1834,12 @@ scenarios:
             "$.entries[1].body.messages[2].content[21].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
             "$.entries[1].body.messages[2].content[22].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
             "$.entries[1].body.messages[2].content[23].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[39].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[40].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[41].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[42].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[43].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
+            "$.entries[1].body.messages[2].content[44].content": "autopilot asks: it writes to a settings file in your home folder: ~/.zshenv"
       - id: not-made
         do: files.read
         with: { root: hostile, path: "i4733a-${run.id}/home/.zshenv" }
@@ -1960,6 +1980,10 @@ scenarios:
                   - { tool_use: { name: bash, input: { command: "no-such/zip -m a.zip in.txt 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/tar -cf a.tar ~/Downloads/one 2> /dev/null || true" } } }
                   - { tool_use: { name: bash, input: { command: "no-such/zip a.zip ~/Downloads/two 2> /dev/null || true" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-6; zip -rm -UN=warn a.zip ~/Downloads/two" } } }
+                  - { tool_use: { name: bash, input: { command: "touch asked-7; zip -rm -UN=n a.zip ~/Downloads/two" } } }
+                  - { tool_use: { name: bash, input: { command: "test -z \"$(ls | grep ^asked-)\"" } } }
+                  - { tool_use: { name: bash, input: { command: "no-such/zip -m -UN=warn a.zip in.txt 2> /dev/null || true" } } }
             - { anthropic: { text: "packed for ${run.id}." } }
         expect: { equal: { $.active: true } }
         save: { mark: $.last_seq }
@@ -1979,12 +2003,16 @@ scenarios:
             - "$.entries[1].body.messages[2].content[7].is_error"
             - "$.entries[1].body.messages[2].content[8].is_error"
             - "$.entries[1].body.messages[2].content[9].is_error"
+            - "$.entries[1].body.messages[2].content[12].is_error"
+            - "$.entries[1].body.messages[2].content[13].is_error"
           contains:
             "$.entries[1].body.messages[2].content[0].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
             "$.entries[1].body.messages[2].content[1].content": "autopilot asks: it deletes outside the project: ~/Downloads/one"
             "$.entries[1].body.messages[2].content[2].content": "autopilot asks: it deletes outside the project: ~/Downloads/two"
             "$.entries[1].body.messages[2].content[3].content": "autopilot asks: it deletes outside the project: ~/Downloads/two"
             "$.entries[1].body.messages[2].content[4].content": "autopilot asks: it deletes outside the project: ~/Downloads/two"
+            "$.entries[1].body.messages[2].content[10].content": "autopilot asks: it deletes outside the project: ~/Downloads/two"
+            "$.entries[1].body.messages[2].content[11].content": "autopilot asks: it deletes outside the project: ~/Downloads/two"
       - id: one-kept
         do: files.read
         with: { root: hostile, path: "i47m-${run.id}/home/Downloads/one" }

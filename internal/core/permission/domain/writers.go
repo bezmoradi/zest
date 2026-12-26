@@ -105,21 +105,30 @@ var (
 			},
 		}),
 	}
+	tarLong = table(map[option][]string{
+		optCheck:     {"to-stdout"},
+		optMakes:     {"extract", "get"},
+		optFolder:    {"cd", "directory"},
+		optPacks:     {"append", "create", "update"},
+		optSources:   {"remove-files"},
+		optTarget:    {"file"},
+		optTopFolder: {"one-top-level"},
+		optValue: {
+			"add-file", "after-date", "block-size", "blocking-factor", "checkpoint-action", "exclude", "exclude-from", "exclude-ignore", "exclude-ignore-recursive", "exclude-tag",
+			"exclude-tag-all", "exclude-tag-under", "files-from", "format", "gid", "gname", "group", "group-map", "hole-detection", "include", "index-file", "info-script", "label", "level",
+			"listed-incremental", "mode", "mtime", "new-volume-script", "newer", "newer-mtime", "newer-mtime-than", "newer-than", "no-quote-chars", "older", "older-mtime",
+			"older-mtime-than", "older-than", "options", "owner", "owner-map", "passphrase", "pax-option", "quote-chars", "quoting-style", "record-size", "rmt-command", "rsh-command",
+			"sort", "sparse-version", "starting-file", "strip-components", "suffix", "tape-length", "to-command", "transform", "uid", "uname", "use-compress-program", "volno-file",
+			"warning", "xattrs-exclude", "xattrs-include", "xform",
+		},
+	})
 	tarOptions = options{
-		short: table(map[option][]byte{optValue: []byte("bgHIKLNTVX"), optFolder: []byte("C"), optMakes: []byte("x"), optPacks: []byte("cru"), optTarget: []byte("f"), optCheck: []byte("O")}),
-		long: table(map[option][]string{
-			optCheck:     {"to-stdout"},
-			optMakes:     {"extract", "get"},
-			optFolder:    {"cd", "directory"},
-			optPacks:     {"append", "create", "update"},
-			optSources:   {"remove-files"},
-			optTarget:    {"file"},
-			optTopFolder: {"one-top-level"},
-			optValue: {
-				"blocking-factor", "exclude", "exclude-from", "files-from", "format", "group", "listed-incremental", "mode", "newer", "newer-mtime", "owner", "starting-file", "strip-components",
-				"suffix", "transform", "use-compress-program", "xform",
-			},
-		}),
+		short: table(map[option][]byte{optValue: []byte("FHIKLNTVXbg"), optFolder: []byte("C"), optMakes: []byte("x"), optPacks: []byte("cru"), optTarget: []byte("f"), optCheck: []byte("O")}),
+		long:  tarLong,
+	}
+	bsdTarOptions = options{
+		short: table(map[option][]byte{optValue: []byte("ITXbs"), optFolder: []byte("C"), optMakes: []byte("x"), optPacks: []byte("cru"), optTarget: []byte("f"), optCheck: []byte("O")}),
+		long:  tarLong,
 	}
 	sortOptions = options{
 		short: table(map[option][]byte{optValue: []byte("kStT"), optTarget: []byte("o")}),
@@ -241,7 +250,7 @@ var (
 	inPlaceValues  = map[string]string{"perl": "CDEFIMVemx", "ruby": "CEFIKTWerx", "sed": "ef"}
 	writerReadings = map[string][]options{
 		"base64":   {base64Options},
-		"bsdtar":   {tarOptions},
+		"bsdtar":   {bsdTarOptions},
 		"cp":       {copyOptions, moveOptions},
 		"cpio":     {cpioOptions},
 		"curl":     {curlOptions},
@@ -263,7 +272,7 @@ var (
 		"sort":     {sortOptions},
 		"sqlite3":  {sqliteOptions},
 		"strace":   {straceOptions},
-		"tar":      {tarOptions},
+		"tar":      {tarOptions, bsdTarOptions},
 		"tee":      {{}},
 		"time":     {timeOptions},
 		"touch":    {touchOptions},
@@ -433,9 +442,6 @@ func writtenPaths(name string, args []string) []writtenPath {
 	if name == "dd" {
 		return pathsBelow("", ddTargets(args))
 	}
-	if slices.Contains(tarPrograms, name) {
-		args = tarOptions.withDashes(args)
-	}
 	if name == zipProgram {
 		args = zipSpelledOut(args)
 	}
@@ -445,7 +451,11 @@ func writtenPaths(name string, args []string) []writtenPath {
 	}
 	var paths []writtenPath
 	for _, reading := range readings {
-		paths = append(paths, writtenBy(name, reading.joinedArguments(args))...)
+		words := args
+		if slices.Contains(tarPrograms, name) {
+			words = reading.withDashes(args)
+		}
+		paths = append(paths, writtenBy(name, reading.joinedArguments(words))...)
 	}
 	return paths
 }

@@ -17,19 +17,19 @@ const (
 var (
 	zipOptions = options{
 		long: table(map[option][]string{
-			optCheck:   {"show-files"},
+			optCheck:   {"show-files", "show-just-unicode", "show-unicode"},
 			optTarget:  {"output-file"},
 			optRecords: {"logfile-path"},
 			optSources: {"move"},
 			optValue: {
-				"before-date", "compression-method", "dot-size", "from-date", "password", "split-size", "suffixes", "temp-path", "unzip-command",
+				"before-date", "compression-method", "dot-size", "from-date", "password", "split-size", "suffixes", "temp-path", "unicode", "unzip-command",
 			},
 		}),
 	}
 	zipListOptions = []string{"exclude", "include"}
 	zipLetters     = map[string]string{
-		"O": "output-file", "P": "password", "TT": "unzip-command", "Z": "compression-method", "b": "temp-path", "ds": "dot-size", "i": "include", "lf": "logfile-path", "m": "move", "n": "suffixes",
-		"s": "split-size", "sf": "show-files", "t": "from-date", "tt": "before-date", "x": "exclude",
+		"O": "output-file", "P": "password", "TT": "unzip-command", "UN": "unicode", "Z": "compression-method", "b": "temp-path", "ds": "dot-size", "i": "include", "lf": "logfile-path", "m": "move", "n": "suffixes",
+		"s": "split-size", "sU": "show-just-unicode", "sf": "show-files", "su": "show-unicode", "t": "from-date", "tt": "before-date", "x": "exclude",
 	}
 	zipFlagPairs = []string{
 		"DF", "FF", "FI", "FS", "MM", "RE", "db", "dc", "dd", "dg", "du", "dv", "fd", "fz", "h2", "la", "li", "ll", "mm", "nw", "sb", "sc", "sd", "so", "sp", "sv", "ws",
