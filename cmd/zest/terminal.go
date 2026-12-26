@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/charmbracelet/x/term"
@@ -46,6 +47,10 @@ func (r *failureRecorder) Write(p []byte) (int, error) {
 func failedWrite(err error) bool {
 	pathErr, ok := errors.AsType[*fs.PathError](err)
 	return ok && pathErr.Op == "write"
+}
+
+func readerGone(err error) bool {
+	return failedWrite(err) && errors.Is(err, syscall.EPIPE)
 }
 
 func endEchoedKeyLine(stderr, out io.Writer) error {

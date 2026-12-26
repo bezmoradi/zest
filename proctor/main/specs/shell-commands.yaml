@@ -1,0 +1,37 @@
+scenarios:
+  - id: sc-14-reader-gone-is-quiet
+    name: a command that only shows something ends without a message and with exit code 141, as git, grep and cat do, when the reader of the pipe has gone, while one that changes something still says that its output was lost and exits 1
+    steps:
+      - id: state
+        do: zest.run
+        with: { command: fixture, args: [path, zest-home, "-"] }
+        expect: { equal: { $.exit_code: 0 } }
+        save: { state: { from: $.stdout_text, capture: '^(/[^\n]+)' } }
+      - id: get
+        do: zest.run
+        with: { command: closed-stdout, args: [config, get, model.id] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest exited 141\n" } }
+      - id: extensions
+        do: zest.run
+        with: { command: closed-stdout, args: [extension, list] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest exited 141\n" } }
+      - id: servers
+        do: zest.run
+        with: { command: closed-stdout, args: [mcp, list] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest exited 141\n" } }
+      - id: topic
+        do: zest.run
+        with: { command: closed-stdout, args: [help, sessions] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest exited 141\n" } }
+      - id: group
+        do: zest.run
+        with: { command: closed-stdout, args: [sessions] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest exited 141\n" } }
+      - id: set
+        do: zest.run
+        with: { command: closed-stdout, args: [--config, "${state}/sc14-${run.id}.toml", config, set, model.id, claude-opus-5-6] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "", $.stderr_text: "zest: write /dev/stdout: broken pipe\nzest exited 1\n" } }
+      - id: was-set
+        do: files.read
+        with: { root: state, path: "sc14-${run.id}.toml" }
+        expect: { contains: { $.text: "id = \"claude-opus-5-6\"" } }

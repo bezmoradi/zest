@@ -928,9 +928,10 @@ The first message of a session that starts read-only, and the first prompt after
 | 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal or in the terminal's background), also when a [watched background shell](background-shells.md) started another turn after it. |
 | 4 | The run stopped at a limit: turns, tool calls or cost (`agent.*` in the config file), or [the same call again and again](#when-a-run-stops-at-a-limit). |
 | 5 | The model refused, or the conversation can't continue (the context limit, or a failed compaction). |
+| 141 | A command that only shows something stopped because the reader of its output had gone, as in `zest sessions list \| head -1`. It says nothing, as `git`, `grep` and `cat` don't; a shell shows the same code for them. These are `--help`, `zest version`, `zest config show`, `path`, `get` and `check`, `zest key status`, `zest sessions list`, `zest mcp list` and `zest extension list`. Every other command, `--print` included, reports the lost output and exits 1. |
 | 130 | Interrupted, with Ctrl+C or a signal: a `--print` run, also while it waits for a [watched background shell](background-shells.md), Zest while it starts, or the welcome screen or a session still opening. In the terminal UI, one signal while no run is in progress quits with code 0. |
 
-When several apply, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
+When several apply to a run, the first in this order wins: 130, 2, 1, 5, 4, 3, 0.
 
 ### When a run stops at a limit
 

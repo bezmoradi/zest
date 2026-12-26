@@ -129,7 +129,7 @@ drivers:
           args: [-c, '{ sleep 1; zest "$@" 2>&3; echo "zest exited $?" >&3; } 3>&2 | true', closed-stdout]
           kind: act
           targets: [model]
-          extra_args: 2
+          extra_args: 6
           dir: "${instance.dir}/run/project"
           timeout: 30s
           fixed_env:
