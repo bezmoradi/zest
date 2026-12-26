@@ -223,7 +223,7 @@ Workflow actions are pinned by commit SHA:
 | `bezmoradi/proctor/actions/setup-proctor` | `04afc9f21ca41a309cf5d33cd7f053d1df6138c6` | v0.22.0 (the commit the `v0.22.0` tag points to) |
 | `actions/attest` | `1e69f48acb82d1966a394da916b4c1698aa569d6` | v4.2.2 |
 | `actions/cache` | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` | v6.1.0 (and its `actions/cache/restore`) |
-| `anthropics/claude-code-action` | `d305b0f28abc435c6c13fb5a49abec683fbfc74f` | v1.0.296 |
+| `anthropics/claude-code-action` | `bbf0250c9672175517039bce8e01e0ec1dfc7b23` | v1.0.298 |
 
 Update a SHA and its row here together.
 
