@@ -2,6 +2,10 @@
 
 What changed for Zest's users in each release, newest first. Each release starts with a heading `## <version> (<date>)`, and an entry that breaks something users rely on, such as a flag, a config key, an exit code, the JSON Lines output or the journal format, starts with **Breaking:** and says what users need to do. A change merged after the last release goes under `## Unreleased` at the top; the pull request that raises `VERSION` renames that heading to the new release. The release notes take the release's section from this file, and `sh scripts/lint.sh changelog` fails when the newest release isn't the `VERSION` in `cmd/zest/version.go`.
 
+## Unreleased
+
+- Under `--isolate`, stopping a background command says that Zest stopped it. Before, it could say that the command `had already ended: exit code 137`, when its container was gone before the stop was noted.
+
 ## 0.6.0 (2026-12-26)
 
 - **Breaking:** `zest update`, `zest key rm`, `zest sessions rm`, `zest mcp login` and `zest mcp logout` ask under autopilot too, like `zest config set`, also behind `env` or `bash -c`, by a full path or with `--config`; each prompt says what the command does, such as `autopilot asks: it replaces the zest program`, and offers only yes once or no. Before, autopilot ran them, so the model could replace Zest or delete your key without a question. With `--print` and no terminal such a call doesn't run; to let one run, write an allowlist entry for it yourself. The help of a `zest` command, such as `zest config set --help`, no longer counts as one that always asks; when a help flag is given twice, the last one decides, so `--help --help=false` asks ([commands.md](docs/reference/commands.md#zest-commands-that-change-zests-rules)).

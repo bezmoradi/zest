@@ -10,6 +10,11 @@ const (
 	BackgroundReadBytes   = 32 << 10
 )
 
+const (
+	StoppedByTool = "stopped by shell_stop"
+	StoppedAtEnd  = "stopped when the session ended"
+)
+
 type BackgroundShell struct {
 	ID         string
 	Command    string

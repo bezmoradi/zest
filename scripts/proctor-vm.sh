@@ -120,12 +120,27 @@ boot() {
 	echo "the VM answered SSH after $(( $(date +%s) - start )) s: $(ssh -F "$vm/ssh_config" vm 'uname -sr')"
 }
 
+clock_gap() {
+	before=$(date +%s%3N)
+	theirs=$(ssh -F "$vm/ssh_config" vm 'date +%s%3N')
+	after=$(date +%s%3N)
+	echo "$1, the VM's clock is between $((theirs - after)) and $((theirs - before)) ms ahead of the runner's"
+}
+
+set_clock() {
+	clock_gap "After the boot"
+	{ sleep 3; date +%s.%N; } | ssh -F "$vm/ssh_config" vm "sudo sh -c 'read -r now && date -u -s \"@\$now\"' >/dev/null"
+	clock_gap "Once set"
+	[ "$theirs" -ge "$before" ] && [ "$theirs" -le "$after" ] || { echo "::error::The VM's clock doesn't follow the runner's, which gives the files in the shared folder their times."; exit 1; }
+}
+
 require_same() {
 	[ "$2" = "$3" ] || { echo "::error::$1 is '$2', not '$3'."; exit 1; }
 }
 
 start_docker() {
 	cd "$vm"
+	set_clock
 	ssh -F "$vm/ssh_config" vm "sudo mkdir -p '$share' && sudo mount -t 9p -o trans=virtio,version=9p2000.L,msize=524288,cache=none zestshare '$share'"
 	probe="probe-$GITHUB_RUN_ID"
 	echo "$probe" > "$share/probe"

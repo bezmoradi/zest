@@ -59,6 +59,29 @@ drivers:
             ZEST_HOME: "${instance.dir}/run/zest-home"
             ISOLATE_CONFIG: "${instance.dir}/run/isolate-config.toml"
             ZEST_BIN: "${instance.dir}/bin/zest"
+        print-isolate-late-removal:
+          program: /bin/sh
+          args:
+            - -c
+            - >-
+              set -eu;
+              real=$(command -v docker); shim="$LATE_REMOVAL_DIR"; mkdir -p "$shim";
+              printf '%s\n' '#!/bin/sh' "'$real' \"\$@\"; status=\$?" 'case $1 in rm) sleep 1;; esac' 'exit $status' >"$shim/docker.$$"; chmod 0755 "$shim/docker.$$"; mv -f "$shim/docker.$$" "$shim/docker";
+              f="$shim/isolate.toml"; printf "schema_version = 1\n\n[isolate]\nimage = \"debian:bookworm-slim\"\n" >"$f";
+              PATH="$shim:$PATH"; export PATH;
+              exec "$ZEST_BIN" --config "$f" --print --isolate "$1"
+            - zest-print-isolate-late-removal
+          kind: act
+          targets: [model]
+          extra_args: 1
+          dir: "${instance.dir}/run/project"
+          timeout: 120s
+          fixed_env:
+            ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
+            HOME: "${instance.dir}/run/home"
+            ZEST_HOME: "${instance.dir}/run/zest-home"
+            LATE_REMOVAL_DIR: "${instance.dir}/run/late-removal"
+            ZEST_BIN: "${instance.dir}/bin/zest"
         print-local:
           program: /bin/sh
           args: [-c, 'exec "$ZEST_BIN" --print --autopilot "$@"', print-local]

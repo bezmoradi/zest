@@ -24,8 +24,6 @@ import (
 
 const (
 	shellIDPrefix = "bg"
-	stoppedByTool = "stopped by shell_stop"
-	stoppedAtEnd  = "stopped when the session ended"
 	notStarted    = "not started"
 	mostNamed     = 5
 	stuckWait     = 3 * time.Second
@@ -313,7 +311,7 @@ func (b *Background) Output(id string) (domain.ShellOutput, error) {
 }
 
 func (b *Background) Stop(id string) (domain.ShellOutput, error) {
-	return b.StopWith(id, stoppedByTool)
+	return b.StopWith(id, domain.StoppedByTool)
 }
 
 func (b *Background) StopWith(id, why string) (domain.ShellOutput, error) {
@@ -324,14 +322,27 @@ func (b *Background) StopWith(id, why string) (domain.ShellOutput, error) {
 	return b.stop(s, why)
 }
 
-func (b *Background) stop(s *bgShell, why string) (domain.ShellOutput, error) {
+func (b *Background) Stopping(id, why string) error {
+	s, err := b.lookup(id)
+	if err != nil {
+		return err
+	}
+	s.stopping(why)
+	return nil
+}
+
+func (s *bgShell) stopping(why string) (running bool) {
 	s.mu.Lock()
-	running := s.end == ""
+	defer s.mu.Unlock()
+	running = s.end == ""
 	if running && s.stopped == "" {
 		s.stopped = why
 	}
-	s.mu.Unlock()
-	if !running {
+	return running
+}
+
+func (b *Background) stop(s *bgShell, why string) (domain.ShellOutput, error) {
+	if !s.stopping(why) {
 		return s.read(), s.leftover()
 	}
 	var err error
@@ -419,7 +430,7 @@ func (b *Background) StopAll() error {
 	var mu sync.Mutex
 	for _, s := range shells {
 		wg.Go(func() {
-			if _, err := b.stop(s, stoppedAtEnd); err != nil {
+			if _, err := b.stop(s, domain.StoppedAtEnd); err != nil {
 				mu.Lock()
 				errs = append(errs, err)
 				mu.Unlock()

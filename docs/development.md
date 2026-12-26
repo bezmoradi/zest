@@ -223,7 +223,7 @@ Workflow actions are pinned by commit SHA:
 | `bezmoradi/proctor/actions/setup-proctor` | `04afc9f21ca41a309cf5d33cd7f053d1df6138c6` | v0.22.0 (the commit the `v0.22.0` tag points to) |
 | `actions/attest` | `1e69f48acb82d1966a394da916b4c1698aa569d6` | v4.2.2 |
 | `actions/cache` | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` | v6.1.0 (and its `actions/cache/restore`) |
-| `anthropics/claude-code-action` | `d305b0f28abc435c6c13fb5a49abec683fbfc74f` | v1.0.296 |
+| `anthropics/claude-code-action` | `bbf0250c9672175517039bce8e01e0ec1dfc7b23` | v1.0.298 |
 
 Update a SHA and its row here together.
 
@@ -261,7 +261,7 @@ Zest has three Proctor suites:
 
 Why the Docker suite is apart: whoever controls Docker is root on the machine Docker runs on, so a program that can reach a Docker socket could rewrite the files and simulators Proctor reads its results from. Proctor therefore refuses an authoritative run whose cli container mounts a Docker socket (MODE-06), and an authoritative run runs every listed spec. The main suite stays authoritative and tamper-proof; the Docker suite runs in its own CI job, `Proctor Docker suite (VM, not authoritative)`, which is a required check but not part of the verdict: it shows the isolation specs pass, not that the pull request's code couldn't change the result.
 
-That job keeps Docker away from the runner: it boots a throwaway VM on the runner (QEMU with KVM, an Ubuntu cloud image and a static Docker, each pinned by SHA-256 in `scripts/proctor-vm.sh`, which holds the set-up), and every container of the run, the zest container and the simulators included, runs in the VM's Docker. The job has only read access to the repository and no token that can write.
+That job keeps Docker away from the runner: it boots a throwaway VM on the runner (QEMU with KVM, an Ubuntu cloud image and a static Docker, each pinned by SHA-256 in `scripts/proctor-vm.sh`, which holds the set-up), and every container of the run, the zest container and the simulators included, runs in the VM's Docker. The VM has no network, so its clock is set from the runner's: Zest compares its own time with that of files in the shared folder, which the runner writes. The job has only read access to the repository and no token that can write.
 
 - The VM has no network of its own (QEMU's `restrict=on`); only its SSH port and the Anthropic simulator's port are forwarded from the runner. The images it needs are pulled on the runner before any of the tested commit's code runs and loaded into it, the simulators' base image under a local tag, since `docker load` drops the digest a pinned reference looks for.
 - One folder, `$RUNNER_TEMP/vm-share`, is shared with the VM over 9p at the same path, and never Proctor's own `TMPDIR`, which holds the environment scripts Proctor runs. `ci-up.sh` puts the instance's files there when `ZEST_VM_SHARE` is set, and links the instance's folder to it inside the VM, so `${instance.dir}` paths and the bind mounts Zest asks for under `--isolate` resolve in the VM to the same files the runner reads. The fs driver never follows a symbolic link, so a link written into the share can't make Proctor read the runner's files.
