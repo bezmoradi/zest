@@ -94,3 +94,65 @@ scenarios:
         do: files.read
         with: { root: state, path: "keys/sc15-${run.id}/sessions/20260101-000001-00000a15.jsonl" }
         expect: { equal: { $.type: file }, contains: { $.text: "Fix the   basket total with proctor-dummy-key-not-a-secret in it" } }
+
+  - id: sc-18-flag-in-a-prompt-that-means-it
+    name: a flag's name is sent as text when -- stands before the prompt, when it is part of one quoted argument, and when a word only looks like a flag
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { text: "One ${run.id}." } }
+            - { anthropic: { text: "Two ${run.id}." } }
+            - { anthropic: { text: "Three ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: after-dashes
+        do: zest.run
+        with: { command: print, args: [--, explain, "${run.id}", --model] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "One ${run.id}.\n" } }
+      - id: quoted
+        do: zest.run
+        with: { command: print, args: ["explain what --model does ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Two ${run.id}.\n" } }
+      - id: not-a-flag
+        do: zest.run
+        with: { command: print, args: [explain, --modelling, "${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Three ${run.id}.\n" } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 3, $.unmatched: 0 }
+          contains:
+            "$.entries[0].body.messages[0].content[-1].text": "explain ${run.id} --model"
+            "$.entries[1].body.messages[0].content[-1].text": "explain what --model does ${run.id}"
+            "$.entries[2].body.messages[0].content[-1].text": "explain --modelling ${run.id}"
+
+tables:
+  - id: sc-18-flag-after-the-prompt
+    name: a word after the prompt that is exactly one of Zest's own flags, with or without a value, is refused with exit code 2 before anything is sent, with and without --print, saying to put it before the prompt, or -- before a prompt that means it
+    steps:
+      - id: mark
+        do: anthropic.received
+        with: { where: { $.route: messages } }
+        expect: { present: [$.last_seq] }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: interactive, args: "${row.args}" }
+        expect:
+          equal: { $.exit_code: 2, $.stdout_text: "", $.stderr_text: "zest: ${row.flag} comes after the prompt, so it would be sent as text: put it before the prompt, or put -- before a prompt that means it\n" }
+      - id: nothing-sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect: { equal: { $.count: 0 } }
+    columns: [case, args, flag]
+    rows:
+      - [sc-18-effort, [--print, hi, --effort, huge], --effort]
+      - [sc-18-image, [--print, hi, --image, a.png], --image]
+      - [sc-18-value, [--print, hi, "--resume=20260101-000001-00000a15"], --resume]
+      - [sc-18-config, [--print, hi, --config, x.toml], --config]
+      - [sc-18-session, [fix it, --print], --print]
