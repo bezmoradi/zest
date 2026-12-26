@@ -208,7 +208,7 @@ A line is a command only when it starts with `/` and a name with no other `/`, s
 
 | Command | What it does |
 |---|---|
-| `/help` | Show the commands and keys. To see what a command takes, type it and a space. |
+| `/help` | Show the commands and keys. When they don't fit the window, they open in a view that starts at the first command: Up, Down, Page Up, Page Down, Home and End scroll, and Esc closes it. To see what a command takes, type it and a space. |
 | `/new` | Start a new session in the same folder. It is saved with its first prompt; until then `/sessions` doesn't list it. |
 | `/clear` | Clear the screen and the terminal's scrollback. The session goes on with the same conversation. |
 | `/sessions` | List this folder's saved sessions, newest first, with why Zest can't read or continue one. `→` marks the current session. A session Zest can't open at all shows in every folder. |
@@ -256,7 +256,7 @@ However you quit, Zest prints `Continue: zest --resume <id>` as its last line wh
 | Tab | On an empty input that suggests a prompt, such as `continue` after a run you stopped, put it in the input; `ui.suggestions = false` turns suggestions off. With a list open, complete the selected entry. During the last part of a `/review`, move into [its panel](review.md#while-it-runs). |
 | Shift+Tab | Turn autopilot on or off, also during a run. It does nothing while the command list, a picker or an approval prompt is open. |
 | Ctrl+V | Attach the image on the system clipboard ([Images](images.md)). |
-| Esc | Close a list, a picker, a panel or the Ctrl+O view, go back in `/settings`, or answer an approval prompt with "don't run". It never stops a run and never quits. |
+| Esc | Close a list, a picker, a panel, the Ctrl+O view or a long `/help`, go back in `/settings`, or answer an approval prompt with "don't run". It never stops a run and never quits. |
 | Ctrl+C | Stop the run. With no run, clear the input, which Up brings back; on an empty input, press it twice to quit. In `/settings`, a picker and a question it does what Esc does there. |
 | Ctrl+D | Quit when the input is empty. While a session opens, Zest quits once it has, except for `/fork`. |
 | Ctrl+Z | Suspend Zest; `fg` brings it back with your draft. A run in progress pauses, while a command it started keeps running. Without a shell that does job control, Zest says it can't be suspended. |

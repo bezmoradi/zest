@@ -10,6 +10,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 - In a low window, the line that says why a [saved prompt](docs/reference/commands.md#your-saved-prompts) can't be used takes the place of one row of the `/prompts` list. Before, it hid two.
 - The line under [`/settings`](docs/reference/commands.md#settings) says only which file it saves in, and a search there that finds no setting names the command to use, such as `nothing matches · hooks are in /hooks`.
 - The columns of [`/settings`](docs/reference/commands.md#settings) stand three spaces after the longest name and the longest value, instead of at fixed places with uneven gaps.
+- [`/help`](docs/reference/commands.md#in-the-session) starts at its first command: in a window too low for the whole list it opens in the scrolling view that Ctrl+O uses, and Esc closes it. Before, the terminal showed only the end of the list.
 
 ## 0.6.0 (2026-12-26)
 

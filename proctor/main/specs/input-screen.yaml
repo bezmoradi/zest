@@ -1519,7 +1519,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "60"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -4260,4 +4260,4 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  Keys\n    Enter  .*\n› Describe a task or hit / for commands\n─{120}\n  read-only · autopilot on.*' }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n› /help\n  Help · lines 1-36 of [0-9]+\n  Commands\n    /help  .*\n  ↑↓ PgUp PgDn Home End to scroll · Esc or Ctrl\+O to close\n*' }

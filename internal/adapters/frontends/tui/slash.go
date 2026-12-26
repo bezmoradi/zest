@@ -40,7 +40,7 @@ func (m *model) runCommand(line, expanded, name string, args []string) tea.Cmd {
 	}
 	switch name {
 	case "/help":
-		m.commitHelp()
+		m.showHelp()
 	case "/exit", "/quit", exitWord, quitWord:
 		return m.quit(agentdomain.ExitSuccess)
 	case "/new":
@@ -295,19 +295,21 @@ func (m *model) settingUsage(kind settingKind, rest string) string {
 	return "usage: " + m.commandKey(m.settingItem(settingOfKind(kind))) + rest
 }
 
-func (m *model) commitHelp() {
-	commands := make([]reportRow, 0, len(slashCommands))
-	for _, c := range slashCommands {
-		commands = append(commands, m.helpRow(c.name(), c.about))
-	}
-	keys := make([]reportRow, 0, len(m.keyRows()))
-	for _, k := range m.keyRows() {
-		keys = append(keys, m.helpRow(k[0], k[1]))
-	}
-	m.commitReport(
-		report{heading: "Commands", groups: [][]reportRow{commands}, alignTo: keys},
-		report{heading: "Keys", groups: [][]reportRow{keys}, alignTo: commands},
-	)
+func (m *model) showHelp() {
+	m.showLongReport("Help", func() []report {
+		commands := make([]reportRow, 0, len(slashCommands))
+		for _, c := range slashCommands {
+			commands = append(commands, m.helpRow(c.name(), c.about))
+		}
+		keys := make([]reportRow, 0, len(m.keyRows()))
+		for _, k := range m.keyRows() {
+			keys = append(keys, m.helpRow(k[0], k[1]))
+		}
+		return []report{
+			{heading: "Commands", groups: [][]reportRow{commands}, alignTo: keys},
+			{heading: "Keys", groups: [][]reportRow{keys}, alignTo: commands},
+		}
+	})
 }
 
 func (m *model) helpRow(key, about string) reportRow {
