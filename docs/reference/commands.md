@@ -922,7 +922,7 @@ The first message of a session that starts read-only, and the first prompt after
 
 | Code | Meaning |
 |---|---|
-| 0 | Success, and quitting the interactive UI however you quit. For a run it means that the run ended normally, not that the task succeeded: the model may have said that it failed. |
+| 0 | Success, and quitting the interactive UI however you quit. For a run it means that the run ended normally, not that the task succeeded: the model may have said that it failed, or a [deny entry](config.md#the-deny-list), a [hook](hooks.md) or an [extension](extensions.md) may have blocked a call. In [JSON Lines](jsonl.md) such a call has a `decision` with `allowed: false` and `source` `deny-rule`, `hook` or `extension`, and an `action_result` with `not_run_reason: "denied"`. |
 | 1 | A runtime or provider error, a broken response, a failed write to stdout, a [`turn_end` hook](hooks.md#what-a-hooks-result-does) that still fails after Zest sent the model back 3 times or, with `--print`, that couldn't run or finish, or a third reply cut off at the output limit in one run. |
 | 2 | A usage or config error, such as an unknown flag, an invalid config file, no API key, a bad `OTEL_*` or `ZEST_RELEASES_URL` variable, no session to resume, a folder `--isolate` refuses ([Isolation](isolation.md)), or a `--print` prompt too large for the model's context window ([Compaction](config.md#compaction)). |
 | 3 | The run finished, but at least one action didn't run because nobody could approve it (`--print` without a terminal or in the terminal's background), also when a [watched background shell](background-shells.md) started another turn after it. |

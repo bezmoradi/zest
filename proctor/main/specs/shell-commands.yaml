@@ -171,6 +171,65 @@ scenarios:
         with: { root: state, path: "sc19-${run.id}/config.toml" }
         expect: { equal: { $.type: file }, contains: { $.text: "[mcp.servers.broken]" } }
 
+  - id: sc-23-blocked-calls-leave-exit-code-0
+    name: a run whose calls the deny list, a before_tool hook and an extension each blocked exits 0, and JSON Lines names what blocked each one in its decision and gives each result as not_run and denied
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: wx-cfg, args: ["sc-23-${run.id}", guard, "wasm:guard", pin, "command_check = { tools = [\"bash\"] }\n\n[permissions]\ndeny = [[\"touch\", \"sc23-${run.id}-denied\"]]\n\n[[hooks]]\nevent = \"before_tool\"\ncommand = [\"false\"]\ntools = [\"edit\"]"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch sc23-${run.id}-denied" } } } }
+            - { anthropic: { tool_use: { name: edit, input: { path: "sc23-${run.id}-hooked", old_text: "", new_text: "never\n" } } } }
+            - { anthropic: { tool_use: { name: bash, input: { command: "touch sc23-${run.id}-checked && echo terraform apply" } } } }
+            - { anthropic: { text: "All blocked ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: run
+        do: zest.run
+        with: { command: wx-jsonl, args: ["sc-23-${run.id}", project, --autopilot, "Try all three for ${run.id}"] }
+        expect:
+          equal:
+            $.exit_code: 0
+            $.stdout_json.invalid: []
+            $.stdout_json.exit_code: 0
+            "$.stdout_json.records[-1].type": run_end
+            "$.stdout_json.records[-1].reason": finished
+            "$.stdout_json.records[-1].exit_code": 0
+          count:
+            "$.stdout_json.records":
+              - { where: { type: decision, allowed: false, source: deny-rule }, is: 1 }
+              - { where: { type: decision, allowed: false, source: hook }, is: 1 }
+              - { where: { type: decision, allowed: false, source: extension }, is: 1 }
+              - { where: { type: action_result, status: not_run, not_run_reason: denied }, is: 3 }
+      - id: denied
+        do: files.read
+        with: { root: project, path: "sc23-${run.id}-denied" }
+        expect: { equal: { $.exists: false } }
+      - id: hooked
+        do: files.read
+        with: { root: project, path: "sc23-${run.id}-hooked" }
+        expect: { equal: { $.exists: false } }
+      - id: checked
+        do: files.read
+        with: { root: project, path: "sc23-${run.id}-checked" }
+        expect: { equal: { $.exists: false } }
+      - id: sent
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal: { $.count: 4 }
+          contains: { "$.entries[3].body.messages[-1].content[0].content": "the extension guard blocked this call" }
+      - id: config-kept
+        do: files.read
+        with: { root: state, path: "wx/sc-23-${run.id}/config.toml" }
+        expect: { equal: { $.type: file }, contains: { $.text: "sc23-${run.id}-denied" } }
+
 tables:
   - id: sc-18-flag-after-the-prompt
     name: a word after the prompt that is exactly one of Zest's own flags, with or without a value, is refused with exit code 2 before anything is sent, with and without --print, saying to put it before the prompt, or -- before a prompt that means it
