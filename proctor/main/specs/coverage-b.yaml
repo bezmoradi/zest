@@ -2061,7 +2061,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  Settings · type to filter · ↑↓ to move\n  · Enter to change · Esc to close\n\n  Model and provider\n  › API address           http", "\n    API key source        key file, els…\n", "\n  Working\n    Autopilot             off\n"] }
+          contains: { $.stdout_text: ["\n  Settings · type to filter · ↑↓ to move\n  · Enter to change · Esc to close\n\n  Model and provider\n  › API address         http", "\n    API key source      key file, else …\n", "\n  Working\n    Autopilot           off\n"] }
       - id: press-escape
         do: zest.run
         wait: 300ms
@@ -3214,7 +3214,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Web search                on\n"] }
+          contains: { $.stdout_text: ["  › Web search          on\n"] }
       - id: narrow
         do: zest.run
         with: { command: "tmux", args: ["resize", "tb29-${run.id}", "50", "30"] }

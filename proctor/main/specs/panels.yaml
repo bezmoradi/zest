@@ -1,0 +1,780 @@
+scenarios:
+  - id: pan-01-long-help-opens-at-its-top
+    name: "in a window lower than the list, /help opens in the scrolling view at its first command, keeps its place when the window changes, scrolls to the last key, and Esc closes it; in a window that holds the whole list, /help prints it into the conversation"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: low
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "pan01-${run.id}", "100", "30", "pan01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: low-ready
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: help-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan01-${run.id}", "/help"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /help\n"] } }
+      - id: help-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan01-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: top
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Help · lines 1-27 of ", "\n  Commands\n    /help                Show this list\n    /new ", "PgDn Home End to scroll · Esc or Ctrl+O to close"] }, excludes: { $.stdout_text: ["Shift+Tab", "Describe a task"] } }
+      - id: page
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan01-${run.id}", "NPage"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: second-page
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Help · lines ", "\n  Keys\n    Enter "] }, excludes: { $.stdout_text: ["    /new "] } }
+      - id: end
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan01-${run.id}", "End"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bottom
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n    Shift+Tab            Turn autopilot on or off\n  ↑↓ PgUp PgDn"] }, excludes: { $.stdout_text: ["    /new "] } }
+      - id: home
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan01-${run.id}", "Home"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: top-again
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Commands\n    /help                Show this list\n"] }, excludes: { $.stdout_text: ["Shift+Tab"] } }
+      - id: narrower
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["resize", "pan01-${run.id}", "40", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: stacked
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Commands\n    /help\n      Show this list\n", "\n  ↑↓ to scroll · Esc to close"] } }
+      - id: down
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["repeat", "pan01-${run.id}", "5", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: moved
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*\\n  Help · lines 4-[0-9]+ of [0-9]+\\n    /clear\\n.*" } }
+      - id: wider
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["resize", "pan01-${run.id}", "100", "30"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: same-place
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*\\n  Help · lines 4-[0-9]+ of [0-9]+\\n    /clear +Clear the screen.*" } }
+      - id: esc
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan01-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "› /help\n"] }, excludes: { $.stdout_text: ["to scroll", "Show this list"] } }
+      - id: high
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "pan01-${run.id}", "100", "60", "pan01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: high-ready
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: whole-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan01-${run.id}", "/help"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: whole-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /help\n"] } }
+      - id: whole-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan01-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: printed
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan01-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› /help\n", "\n  Commands\n    /help                Show this list\n", "\n    Shift+Tab            Turn autopilot on or off\n", "cursor-row=› Describe a task or hit / for commands\n"] }, excludes: { $.stdout_text: ["to scroll"] } }
+
+  - id: pan-02-help-says-what-commands-do
+    name: "/help and the / list say that /hooks and /permissions also change what they show; /help names the commands that start a skill, but not under --clean, which has none, and says that quitting with Ctrl+C takes two presses"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "pan02-${run.id}", "120", "60", "pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: help-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan02-${run.id}", "/help"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: help-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /help\n"] } }
+      - id: help-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan02-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: helped
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n    /hooks               The hooks your config file sets; add or remove one\n", "\n    /permissions         Why Zest asks; add or remove a rule\n", "\n    /<skill>             Start a skill, such as /zest to ask about Zest itself\n", "\n    Ctrl+C               Stop the run, clear the input, or, pressed twice, quit\n"] } }
+      - id: hooks
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan02-${run.id}", "/hoo"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: listed
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["/hooks               The hooks your config file sets; add or remove one\n", "cursor-row=› /hoo\n"] } }
+      - id: clean
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "pan02-${run.id}", "120", "60", "pan02-${run.id}", "--clean"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clean-ready
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: clean-help-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan02-${run.id}", "/help"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: clean-help-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /help\n"] } }
+      - id: clean-help-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan02-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: without-skills
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan02-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n    /hooks ", "\n    Shift+Tab "] }, excludes: { $.stdout_text: ["/<skill>"] } }
+
+  - id: pan-03-settings-name-the-file-only
+    name: "the line under /settings names only the file it saves in, and a search that finds no setting names the command that has what you typed, if there is one"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "pan03-${run.id}", "100", "100", "pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: settings-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan03-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /settings\n"] } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan03-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n  Settings · type to filter"] }, excludes: { $.stdout_text: ["hold the rest", "/permissions", "/hooks"] }, matches: { $.stdout_text: "(?s).*\\n  Saved in .*/config\\.toml\\n.*" } }
+      - id: hook
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan03-${run.id}", "hook"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook-found
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Settings · filter: hook ", "\n  nothing matches · hooks are in /hooks\n"] } }
+      - id: hook-cleared
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan03-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hook-gone
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["type to filter", "  Working\n"] }, excludes: { $.stdout_text: ["nothing matches"] } }
+      - id: deny
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan03-${run.id}", "deny"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: deny-found
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Settings · filter: deny ", "\n  nothing matches · permission rules are in /permissions\n"] } }
+      - id: deny-cleared
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan03-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: deny-gone
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["type to filter", "  Working\n"] }, excludes: { $.stdout_text: ["nothing matches"] } }
+      - id: wasm
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan03-${run.id}", "wasm"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wasm-found
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Settings · filter: wasm ", "\n  nothing matches · extensions are in /extensions\n"] } }
+      - id: wasm-cleared
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan03-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: wasm-gone
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["type to filter", "  Working\n"] }, excludes: { $.stdout_text: ["nothing matches"] } }
+      - id: zzz
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan03-${run.id}", "zzz"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: zzz-found
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Settings · filter: zzz ", "\n  nothing matches\n"] } }
+      - id: zzz-cleared
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan03-${run.id}", "C-u"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: zzz-gone
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["type to filter", "  Working\n"] }, excludes: { $.stdout_text: ["nothing matches"] } }
+
+  - id: pan-04-settings-say-what-is-hidden
+    name: "when /settings doesn't fit the window, a line under the list says how many settings are above and below the ones shown, and there is none when all fit"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "pan04-${run.id}", "100", "30", "pan04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: settings-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan04-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /settings\n"] } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan04-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: top
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› API address ", "  Model and provider\n"] }, excludes: { $.stdout_text: ["↑ "] }, matches: { $.stdout_text: "(?s).*\\n  ↓ [1-9][0-9]* more\\n.*" } }
+      - id: down
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["repeat", "pan04-${run.id}", "20", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: middle
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› "] }, matches: { $.stdout_text: "(?s).*\\n  ↑ [1-9][0-9]* more · ↓ [1-9][0-9]* more\\n.*" } }
+      - id: up
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["repeat", "pan04-${run.id}", "21", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bottom
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› Update check "] }, excludes: { $.stdout_text: ["\n  ↓ ", "more · ↓"] }, matches: { $.stdout_text: "(?s).*\\n  ↑ [1-9][0-9]* more\\n.*" } }
+      - id: grow
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["resize", "pan04-${run.id}", "100", "100"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: whole
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› Update check ", "  Model and provider\n"] }, excludes: { $.stdout_text: [" more\n"] } }
+      - id: low
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["resize", "pan04-${run.id}", "100", "12"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: still-marked
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan04-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› Update check "] }, matches: { $.stdout_text: "(?s).*\\n  ↑ [1-9][0-9]* more\\n.*" } }
+
+  - id: pan-05-panels-say-what-is-hidden
+    name: "in a window too low for them, the lists of /model, /hooks and /permissions say how many rows are above and below the ones shown"
+    steps:
+      - id: config
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan05-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\ndeny = [{ prefix = [\"tool-01\"] }, { prefix = [\"tool-02\"] }, { prefix = [\"tool-03\"] }, { prefix = [\"tool-04\"] }, { prefix = [\"tool-05\"] }, { prefix = [\"tool-06\"] }, { prefix = [\"tool-07\"] }, { prefix = [\"tool-08\"] }, { prefix = [\"tool-09\"] }, { prefix = [\"tool-10\"] }, { prefix = [\"tool-11\"] }, { prefix = [\"tool-12\"] }, { prefix = [\"tool-13\"] }, { prefix = [\"tool-14\"] }, { prefix = [\"tool-15\"] }, { prefix = [\"tool-16\"] }, { prefix = [\"tool-17\"] }, { prefix = [\"tool-18\"] }, { prefix = [\"tool-19\"] }, { prefix = [\"tool-20\"] }]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-01\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-02\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-03\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-04\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-05\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-06\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-07\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-08\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-09\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-10\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-11\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-12\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-13\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-14\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-15\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-16\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-17\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-18\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-19\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-20\"]\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: config-written
+        do: files.read
+        with: { root: state, path: "keys/pan05-${run.id}/config.toml" }
+        expect: { equal: { $.text: "schema_version = 1\n\n[permissions]\ndeny = [{ prefix = [\"tool-01\"] }, { prefix = [\"tool-02\"] }, { prefix = [\"tool-03\"] }, { prefix = [\"tool-04\"] }, { prefix = [\"tool-05\"] }, { prefix = [\"tool-06\"] }, { prefix = [\"tool-07\"] }, { prefix = [\"tool-08\"] }, { prefix = [\"tool-09\"] }, { prefix = [\"tool-10\"] }, { prefix = [\"tool-11\"] }, { prefix = [\"tool-12\"] }, { prefix = [\"tool-13\"] }, { prefix = [\"tool-14\"] }, { prefix = [\"tool-15\"] }, { prefix = [\"tool-16\"] }, { prefix = [\"tool-17\"] }, { prefix = [\"tool-18\"] }, { prefix = [\"tool-19\"] }, { prefix = [\"tool-20\"] }]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-01\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-02\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-03\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-04\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-05\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-06\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-07\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-08\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-09\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-10\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-11\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-12\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-13\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-14\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-15\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-16\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-17\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-18\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-19\"]\n\n[[hooks]]\nevent = \"turn_end\"\ncommand = [\"check-20\"]\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "pan05-${run.id}", "100", "10", "pan05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: model-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan05-${run.id}", "/model"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /model\n"] } }
+      - id: model-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan05-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: models
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["Model · "] }, matches: { $.stdout_text: "(?s).*\\n  (↑|↓) [1-9][0-9]* more[^\\n]*\\n.*" } }
+      - id: model-closed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan05-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: model-gone
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] } }
+      - id: hooks-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan05-${run.id}", "/hooks"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hooks-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /hooks\n"] } }
+      - id: hooks-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan05-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hooks-top
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["to move"] }, excludes: { $.stdout_text: ["↑ "] }, matches: { $.stdout_text: "(?s).*\\n  ↓ [1-9][0-9]* more\\n.*" } }
+      - id: hooks-down
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["repeat", "pan05-${run.id}", "10", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hooks-middle
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["to move"] }, matches: { $.stdout_text: "(?s).*\\n  ↑ [1-9][0-9]* more · ↓ [1-9][0-9]* more\\n.*" } }
+      - id: hooks-closed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan05-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: hooks-gone
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] } }
+      - id: permissions-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan05-${run.id}", "/permissions"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: permissions-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /permissions\n"] } }
+      - id: permissions-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan05-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: permissions-top
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["to move"] }, excludes: { $.stdout_text: ["↑ "] }, matches: { $.stdout_text: "(?s).*\\n  ↓ [1-9][0-9]* more\\n.*" } }
+      - id: permissions-down
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["repeat", "pan05-${run.id}", "10", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: permissions-middle
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["to move"] }, matches: { $.stdout_text: "(?s).*\\n  ↑ [1-9][0-9]* more · ↓ [1-9][0-9]* more\\n.*" } }
+      - id: permissions-closed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan05-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: permissions-gone
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan05-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n"] } }
+
+  - id: pan-06-welcome-says-what-is-hidden
+    name: "in a window too low for its list, the welcome screen says how many providers are above and below the ones shown, and shows them all without that line when they fit"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-nokey", "pan06-${run.id}", "60", "8", "pan06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: top
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["  › Anthropic\n    Google Gemini\n    Grok (xAI)\n    ↓ 4 more"] }, excludes: { $.stdout_text: ["↑ ", "Ollama"] } }
+      - id: up
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan06-${run.id}", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: bottom
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["  › Vercel AI Gateway\n    ↑ 4 more\n"] }, excludes: { $.stdout_text: ["more · ↓", "Anthropic"] } }
+      - id: grow
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["resize", "pan06-${run.id}", "60", "20"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: whole
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan06-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["    Anthropic\n    Google Gemini\n"] }, excludes: { $.stdout_text: [" more\n"] } }
+
+  - id: pan-07-settings-columns-and-names
+    name: "the columns of /settings have the same gap after the longest name and after the longest value, and the shorter names work after a slash while the old ones don't"
+    steps:
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "pan07-${run.id}", "130", "100", "pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: settings-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan07-${run.id}", "/settings"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: settings-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /settings\n"] } }
+      - id: settings-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan07-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\n    Keep sessions for   until you delete them ", "\n    Reply limit         no limit ", "\n    Tool call limit     no limit ", "\n    Output limit        64 KiB ", "\n    Shell notice        2 minutes ", "\n    Shell reminder      10 minutes ", "\n    Line length         2,000 ", "\n    Auto compaction     auto ", "\n    Paste characters    800 ", "\n    Paste lines         3 "] }, excludes: { $.stdout_text: ["Quiet shell", "Paste chip", "Replies per run", "Tool calls per run", "Automatic compaction  ", "Characters per line", "Command output limit"] } }
+      - id: filter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan07-${run.id}", "source"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: widest-value
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, matches: { $.stdout_text: "(?s).*\\n  › API key source      key file, else variable {3,5}Where the key comes from: .*" } }
+      - id: clear
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan07-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: cleared
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["type to filter"] } }
+      - id: close
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan07-${run.id}", "Escape"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: closed
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: new-name-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan07-${run.id}", "/paste-lines 5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: new-name-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /paste-lines 5\n"] } }
+      - id: new-name-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan07-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: saved
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["\nbusy=no\n", "ui.paste_chip_lines = 5, saved in the config file"] }, excludes: { $.stdout_text: ["unknown command"] }, matches: { $.stdout_text: "(?s).*\\n› Describe a task.*" } }
+      - id: old-name-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan07-${run.id}", "/paste-chip-lines 5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: old-name-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /paste-chip-lines 5\n"] } }
+      - id: old-name-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan07-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: unknown
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan07-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["unknown command /paste-chip-lines"] } }
+
+  - id: pan-08-a-refused-prompt-hides-one-row
+    name: "in a low window, the line that says why a saved prompt can't be used takes the place of one row of the /prompts list, not of two"
+    steps:
+      - id: prompt-1
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p1.md", " "] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-2
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p2.md", "Text 2"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-3
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p3.md", "Text 3"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-4
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p4.md", "Text 4"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-5
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p5.md", "Text 5"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-6
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p6.md", "Text 6"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-7
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p7.md", "Text 7"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-8
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p8.md", "Text 8"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompt-9
+        do: zest.run
+        with: { command: fixture, args: [write, "zest-home/keys/pan08-${run.id}/prompts/p9.md", "Text 9"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompts-written
+        do: files.read
+        with: { root: state, path: "keys/pan08-${run.id}/prompts/p9.md" }
+        expect: { equal: { $.text: "Text 9" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-home", "pan08-${run.id}", "100", "12", "pan08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: start-ready
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] } }
+      - id: prompts-typed
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "pan08-${run.id}", "/prompts"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: prompts-in-the-input
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["cursor-row=› /prompts\n"] } }
+      - id: prompts-enter
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan08-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: list
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["› p1 "] }, matches: { $.stdout_text: "(?s).*\\n  p6 [^\\n]*\\n  ↓ 6 more\\n.*" } }
+      - id: refused
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "pan08-${run.id}", "Enter"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: one-row-less
+        do: zest.run
+        eventually: { within: 20s, every: 200ms }
+        with: { command: tmux-screen, args: ["pan08-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 }, contains: { $.stdout_text: ["✗ p1 can't be used"] }, matches: { $.stdout_text: "(?s).*\\n  p5 [^\\n]*\\n  ↓ 7 more\\n.*" } }

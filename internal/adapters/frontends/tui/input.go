@@ -192,18 +192,11 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 		lines = append(lines, "")
 		room--
 	}
-	marked := room > 1 && !list.endsWithin(room, 0)
-	if marked {
-		room--
-	}
-	shown, top := list.steady(m.menuSel, m.menuTop, room)
+	shown, hidden, top := list.marked(m.menuSel, m.menuTop, room)
 	m.menuTop = top
-	lines = append(lines, shown...)
-	if marked {
-		marks := sideMargin + strings.Join(list.hidden(top, room).marks(), separator)
-		lines = append(lines, th.muted.Render(fit(marks, m.width)))
-	}
-	return lines
+	marks := hidden.lines(th, m.width)
+	lines = append(lines, list.settled(shown, room-len(marks))...)
+	return append(lines, marks...)
 }
 
 func (m *model) menuItemLine(lead, key, about span, keyWidth int) string {

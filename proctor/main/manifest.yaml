@@ -303,3 +303,5 @@ specifications:
     path: specs/most-used.yaml
   - id: commands-key
     path: specs/commands-key.yaml
+  - id: panels
+    path: specs/panels.yaml

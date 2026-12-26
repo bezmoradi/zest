@@ -41,7 +41,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter · ↑↓ to move · Enter to change · Esc to close\n\n  Model and provider\n  › API address ", "    Effort                    The model's default\n", "    Model                     Claude Opus 5.6\n    Provider                  Anthropic\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter · ↑↓ to move · Enter to change · Esc to close\n\n  Model and provider\n  › API address ", "    Effort              The model's default\n", "    Model               Claude Opus 5.6\n    Provider            Anthropic\n"] }
           matches: { $.stdout_text: '(?s).*\n  Saved in /[^\n]+\n.*' }
       - id: to-model
         do: zest.run
@@ -54,7 +54,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Model                     Claude Opus 5.6\n"] }
+          contains: { $.stdout_text: ["  › Model               Claude Opus 5.6\n"] }
       - id: model-open
         do: zest.run
         wait: 300ms
@@ -77,7 +77,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["model Sonnet 5.5 from the next request, and saved for new sessions", "  › Model                     Claude Sonnet 5.5\n", " Sonnet 5.5 (default) · "] }
+          contains: { $.stdout_text: ["model Sonnet 5.5 from the next request, and saved for new sessions", "  › Model               Claude Sonnet 5.5\n", " Sonnet 5.5 (default) · "] }
       - id: to-effort
         do: zest.run
         wait: 300ms
@@ -89,7 +89,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Effort                    The model's default\n"] }
+          contains: { $.stdout_text: ["  › Effort              The model's default\n"] }
       - id: effort-open
         do: zest.run
         wait: 300ms
@@ -112,7 +112,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Effort                    Low\n"] }
+          contains: { $.stdout_text: ["  › Effort              Low\n"] }
           matches: { $.stdout_text: '(?s).*\n✓ effort low from the next request, and saved for new sessions\n.*' }
       - id: to-limit
         do: zest.run
@@ -125,7 +125,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Spending limit            no limit\n"] }
+          contains: { $.stdout_text: ["  › Spending limit      no limit\n"] }
       - id: limit-open
         do: zest.run
         wait: 300ms
@@ -211,7 +211,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["spending limit $5 per run from the next request, and saved for new sessions", "  › Spending limit            $5 per run\n"] }
+          contains: { $.stdout_text: ["spending limit $5 per run from the next request, and saved for new sessions", "  › Spending limit      $5 per run\n"] }
       - id: to-edits
         do: zest.run
         wait: 300ms
@@ -223,7 +223,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Autopilot                 off\n"] }
+          contains: { $.stdout_text: ["  › Autopilot           off\n"] }
       - id: edits-open
         do: zest.run
         wait: 300ms
@@ -257,7 +257,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Autopilot                 on, this session only\n", "autopilot on"] }
+          contains: { $.stdout_text: ["  › Autopilot           on, this session only\n", "autopilot on"] }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "st1-${run.id}", Escape] }
@@ -373,7 +373,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Theme                     default\n"] }
+          contains: { $.stdout_text: ["  › Theme               default\n"] }
       - id: theme-enter
         do: zest.run
         with: { command: tmux, args: [keys, "st2-${run.id}", Enter] }
@@ -395,7 +395,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["theme st02 now, and saved for new sessions", "  › Theme                     st02\n"] }
+          contains: { $.stdout_text: ["theme st02 now, and saved for new sessions", "  › Theme               st02\n"] }
       - id: config
         do: files.read
         with: { root: state, path: "keys/st02-${run.id}/config.toml" }
@@ -926,7 +926,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Notifications             auto\n"] }
+          contains: { $.stdout_text: ["  › Notifications       auto\n"] }
       - id: list-open
         do: zest.run
         with: { command: tmux, args: [keys, "st5-${run.id}", Enter] }
@@ -953,7 +953,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Notifications             off\n"] }
+          contains: { $.stdout_text: ["  › Notifications       off\n"] }
           matches: { $.stdout_text: '(?s).*\n✓ notifications off now, and saved for new sessions\n.*' }
       - id: saved
         do: files.read
@@ -969,7 +969,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Notifications             off\n"] }
+          contains: { $.stdout_text: ["  › Notifications       off\n"] }
           matches: { $.stdout_text: '(?s).*\n  notifications off is already in use, and is saved for new sessions\n.*' }
       - id: close
         do: zest.run
@@ -1035,7 +1035,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Notifications             bell\n"] }
+          contains: { $.stdout_text: ["  › Notifications       bell\n"] }
       - id: reclose
         do: zest.run
         wait: 300ms
@@ -1107,7 +1107,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter", "    Model                     Claude Opus 5.6\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "    Model               Claude Opus 5.6\n"] }
       - id: to-model
         do: zest.run
         wait: 300ms
@@ -1119,7 +1119,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Model                     "] }
+          contains: { $.stdout_text: ["  › Model               "] }
       - id: model-pick
         do: zest.run
         wait: 300ms
@@ -1146,7 +1146,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ model Sonnet 5.5 from the next request, this session only\n", "  › Model                     Claude Sonnet 5.5\n"] }
+          contains: { $.stdout_text: ["✓ model Sonnet 5.5 from the next request, this session only\n", "  › Model               Claude Sonnet 5.5\n"] }
           excludes: { $.stdout_text: "save as the default" }
       - id: model-not-saved
         do: files.read
@@ -1163,7 +1163,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Effort                    "] }
+          contains: { $.stdout_text: ["  › Effort              "] }
       - id: effort-pick
         do: zest.run
         wait: 300ms
@@ -1186,7 +1186,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ effort low from the next request, and saved for new sessions\n", "  › Effort                    Low\n"] }
+          contains: { $.stdout_text: ["✓ effort low from the next request, and saved for new sessions\n", "  › Effort              Low\n"] }
       - id: effort-saved
         do: files.read
         with: { root: state, path: "keys/st06-${run.id}/config.toml" }
@@ -1202,7 +1202,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Spending limit            "] }
+          contains: { $.stdout_text: ["  › Spending limit      "] }
       - id: limit-open
         do: zest.run
         wait: 300ms
@@ -1260,7 +1260,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ spending limit $7 per run from the next request, this session only\n", "  › Spending limit            $7 per run\n"] }
+          contains: { $.stdout_text: ["✓ spending limit $7 per run from the next request, this session only\n", "  › Spending limit      $7 per run\n"] }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "st6-${run.id}", Escape] }
@@ -1495,7 +1495,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter", "    Model                     Claude Opus 5.6\n", "    Autopilot                 on, this session only\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "    Model               Claude Opus 5.6\n", "    Autopilot           on, this session only\n"] }
       - id: to-model
         do: zest.run
         wait: 300ms
@@ -1507,7 +1507,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Model                     "] }
+          contains: { $.stdout_text: ["  › Model               "] }
       - id: model-pick
         do: zest.run
         wait: 300ms
@@ -1546,7 +1546,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Spending limit            "] }
+          contains: { $.stdout_text: ["  › Spending limit      "] }
       - id: limit-open
         do: zest.run
         wait: 300ms
@@ -1719,7 +1719,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter", "    Model                     Claude Sonnet 5.5          The model Zest uses for this session and new ones\n    Provider                  Anthropic                  Whose models Zest uses\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "    Model               Claude Sonnet 5.5         The model Zest uses for this session and new ones\n    Provider            Anthropic                 Whose models Zest uses\n"] }
       - id: list-open
         do: zest.run
         wait: 300ms
@@ -1789,7 +1789,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ provider OpenAI from the next /new, and saved for new sessions; model.id is removed, so OpenAI's default model is used\n", "  › Provider                  OpenAI, from the next /n…  Whose models Zest uses\n"] }
+          contains: { $.stdout_text: ["✓ provider OpenAI from the next /new, and saved for new sessions; model.id is removed, so OpenAI's default model is used\n", "  › Provider            OpenAI, from the next …   Whose models Zest uses\n"] }
           excludes: { $.stdout_text: "· ↑↓ and Enter ·" }
       - id: saved
         do: files.read
@@ -1954,7 +1954,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter", "    Provider                  Anthropic                  Whose models Zest uses\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "    Provider            Anthropic                 Whose models Zest uses\n"] }
       - id: list-open
         do: zest.run
         wait: 300ms
@@ -2078,7 +2078,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter", "    Provider                  Anthropic                  Whose models Zest uses\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "    Provider            Anthropic                 Whose models Zest uses\n"] }
       - id: list-open
         do: zest.run
         wait: 300ms
@@ -2193,7 +2193,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter", "    Provider                  OpenAI, from the next /n…  Whose models Zest uses\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "    Provider            OpenAI, from the next …   Whose models Zest uses\n"] }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "st11-${run.id}", Escape] }
@@ -2258,7 +2258,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter", "    Provider              Anthropic\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "    Provider            Anthropic\n"] }
       - id: list-open
         do: zest.run
         wait: 300ms
@@ -2354,7 +2354,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Web search                on\n"] }
+          contains: { $.stdout_text: ["  › Web search          on\n"] }
       - id: list-open
         do: zest.run
         with: { command: tmux, args: [keys, "st13-${run.id}", Enter] }
@@ -2376,7 +2376,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ web search off from the next prompt, and saved for new sessions\n", "  › Web search                off\n"] }
+          contains: { $.stdout_text: ["✓ web search off from the next prompt, and saved for new sessions\n", "  › Web search          off\n"] }
       - id: saved
         do: files.read
         with: { root: state, path: "keys/st13-${run.id}/config.toml" }
@@ -2401,7 +2401,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ web search on from the next prompt, and saved for new sessions\n", "  › Web search                on\n"] }
+          contains: { $.stdout_text: ["✓ web search on from the next prompt, and saved for new sessions\n", "  › Web search          on\n"] }
       - id: saved-on
         do: files.read
         with: { root: state, path: "keys/st13-${run.id}/config.toml" }
@@ -2480,7 +2480,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Verbosity                 minimal\n"] }
+          contains: { $.stdout_text: ["  › Verbosity           minimal\n"] }
       - id: list-open
         do: zest.run
         with: { command: tmux, args: [keys, "st15-${run.id}", Enter] }
@@ -2514,7 +2514,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Verbosity                 normal\n"] }
+          contains: { $.stdout_text: ["  › Verbosity           normal\n"] }
           matches: { $.stdout_text: '(?s).*\n✓ verbosity normal now, and saved for new sessions\n.*' }
       - id: saved
         do: files.read
@@ -2584,7 +2584,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter", "    Effort                    The model's default        How much work the model puts into each answer\n", "    Model                     GPT-6.2 Sol                The model Zest uses for this session and new ones\n    Provider                  OpenAI                     Whose models Zest uses\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "    Effort              The model's default       How much work the model puts into each answer\n", "    Model               GPT-6.2 Sol               The model Zest uses for this session and new ones\n    Provider            OpenAI                    Whose models Zest uses\n"] }
       - id: left-on-top
         do: zest.run
         wait: 300ms
@@ -2596,7 +2596,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["    API key variable          ANTHROPIC_API_KEY          The environment variable that can hold the API key\n  › Effort                    The model's default        How much work the model puts into each answer\n", "Enter to change · Esc to close\n"] }
+          contains: { $.stdout_text: ["    API key variable    ANTHROPIC_API_KEY         The environment variable that can hold the API key\n  › Effort              The model's default       How much work the model puts into each answer\n", "Enter to change · Esc to close\n"] }
       - id: effort-open
         do: zest.run
         with: { command: tmux, args: [keys, "st14-${run.id}", Enter] }
@@ -2644,7 +2644,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Provider                  OpenAI                     Whose models Zest uses\n"] }
+          contains: { $.stdout_text: ["  › Provider            OpenAI                    Whose models Zest uses\n"] }
       - id: to-theme
         do: zest.run
         wait: 300ms
@@ -2656,7 +2656,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Theme                     default                    The colors Zest draws with\n"] }
+          contains: { $.stdout_text: ["  › Theme               default                   The colors Zest draws with\n"] }
       - id: themes-open
         do: zest.run
         wait: 300ms
@@ -2679,7 +2679,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Theme                     default                    The colors Zest draws with\n", "Enter to change · Esc to close"] }
+          contains: { $.stdout_text: ["  › Theme               default                   The colors Zest draws with\n", "Enter to change · Esc to close"] }
           excludes: { $.stdout_text: "Esc to go back" }
       - id: to-limit
         do: zest.run
@@ -2692,7 +2692,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Spending limit            no limit                   Stop a run that has cost this many US dollars\n"] }
+          contains: { $.stdout_text: ["  › Spending limit      no limit                  Stop a run that has cost this many US dollars\n"] }
       - id: limit-open
         do: zest.run
         wait: 300ms
@@ -2727,7 +2727,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Spending limit            no limit                   Stop a run that has cost this many US dollars\n", "Enter to change · Esc to close"] }
+          contains: { $.stdout_text: ["  › Spending limit      no limit                  Stop a run that has cost this many US dollars\n", "Enter to change · Esc to close"] }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "st14-${run.id}", Escape] }
@@ -2849,7 +2849,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["shell.timeout_seconds = 45, saved in the config file", "waits for /new: shell.timeout_seconds", "  › Command timeout           45 seconds\n"] }
+          contains: { $.stdout_text: ["shell.timeout_seconds = 45, saved in the config file", "waits for /new: shell.timeout_seconds", "  › Command timeout     45 seconds\n"] }
       - id: timeout-written
         do: files.read
         with: { root: state, path: "keys/st16-${run.id}/config.toml" }
@@ -2874,7 +2874,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["shell.timeout_seconds removed from the config file, so its default applies", "  › Command timeout           2 minutes\n"] }
+          contains: { $.stdout_text: ["shell.timeout_seconds removed from the config file, so its default applies", "  › Command timeout     2 minutes\n"] }
       - id: timeout-removed
         do: files.read
         with: { root: state, path: "keys/st16-${run.id}/config.toml" }
@@ -2909,7 +2909,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["updates.check = false, saved in the config file", "waits for a restart of Zest: updates.check", "  › Update check              off\n"] }
+          contains: { $.stdout_text: ["updates.check = false, saved in the config file", "waits for a restart of Zest: updates.check", "  › Update check        off\n"] }
       - id: updates-written
         do: files.read
         with: { root: state, path: "keys/st16-${run.id}/config.toml" }
@@ -3026,7 +3026,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n✓ spending limit $100 per run from the next request, and saved for new sessions\n", "\n  › Spending limit            $100 per run\n"] }
+          contains: { $.stdout_text: ["\n✓ spending limit $100 per run from the next request, and saved for new sessions\n", "\n  › Spending limit      $100 per run\n"] }
       - id: hundred-file
         do: files.read
         with: { root: state, path: "keys/st17-${run.id}/config.toml" }
@@ -3072,7 +3072,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n✓ spending limit $2.50 per run from the next request, and saved for new sessions\n", "\n  › Spending limit            $2.50 per run\n"] }
+          contains: { $.stdout_text: ["\n✓ spending limit $2.50 per run from the next request, and saved for new sessions\n", "\n  › Spending limit      $2.50 per run\n"] }
       - id: cents-file
         do: files.read
         with: { root: state, path: "keys/st17-${run.id}/config.toml" }
@@ -3116,7 +3116,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Spending limit            $2.50 per run\n"] }
+          contains: { $.stdout_text: ["  › Spending limit      $2.50 per run\n"] }
   - id: st-18-no-spending-limit-wording
     name: in /settings an emptied spending limit field means no limit, as 0 does, and choosing no limit says no spending limit, in the question and in the line after it
     steps:
@@ -3203,7 +3203,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n✓ no spending limit from the next request, and saved for new sessions\n", "\n  › Spending limit            no limit\n"] }
+          contains: { $.stdout_text: ["\n✓ no spending limit from the next request, and saved for new sessions\n", "\n  › Spending limit      no limit\n"] }
       - id: file
         do: files.read
         with: { root: state, path: "keys/st18-${run.id}/config.toml" }
@@ -3354,7 +3354,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Spending limit            no limit\n"] }
+          contains: { $.stdout_text: ["  › Spending limit      no limit\n"] }
       - id: limit-open
         do: zest.run
         wait: 300ms
@@ -3620,7 +3620,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Save changes              ask\n"] }
+          contains: { $.stdout_text: ["  › Save changes        ask\n"] }
       - id: scope-open
         do: zest.run
         wait: 300ms
@@ -3798,7 +3798,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter", "    Provider                  Anthropic\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter", "    Provider            Anthropic\n"] }
       - id: to-provider
         do: zest.run
         wait: 300ms
@@ -3810,7 +3810,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  › Provider                  Anthropic\n" }
+          contains: { $.stdout_text: "\n  › Provider            Anthropic\n" }
       - id: open-provider
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Enter"] }
@@ -4257,7 +4257,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ OpenAI key saved; OpenAI starts with the next /new; model.id is removed, so OpenAI's default model is used\n", "  › Provider                  OpenAI, from the next /n…  Whose models Zest uses\n"] }
+          contains: { $.stdout_text: ["✓ OpenAI key saved; OpenAI starts with the next /new; model.id is removed, so OpenAI's default model is used\n", "  › Provider            OpenAI, from the next …   Whose models Zest uses\n"] }
           excludes: { $.stdout_text: ["proctor-new-openai", "couldn't check"] }
       - id: key-file
         do: files.read
@@ -5533,7 +5533,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter · ↑↓ to move · Enter to change · Esc to close\n\n  Model and provider\n", "  Working\n    Autopilot                 off\n    Builder                   off\n    Read-only                 off\n    Web search                on\n\n  Limits\n    Replies per run           no limit\n    Spending limit            no limit\n    Tool calls per run        no limit\n\n  Running commands\n    Command output limit      64 KiB\n    Command timeout           2 minutes\n", "    Quiet shell notice        2 minutes\n    Quiet shell reminder      10 minutes\n    Run commands in           local\n    Shell                     bash\n\n  Reading files\n    Characters per line       2,000\n    Lines per read            2,000\n\n  Context and sessions\n    Automatic compaction      auto\n    Compact at                300,000 tokens\n    Keep sessions for         until you delete them\n\n  Screen\n    Code colors               on\n    Command list key          not set\n    Context meter             auto\n    Notifications             auto\n    Paste chip characters     800\n    Paste chip lines          3\n    Prompt history            1,000\n    Resumed messages          6\n    Save changes              ask\n    Suggestions               on\n    Theme                     default\n    Verbosity                 minimal\n\n  Updates and telemetry\n    Telemetry address         not set\n    Telemetry content         off\n    Telemetry headers         not set\n    Update check              on\n\n  Where Zest reaches the provider's API\n"] }
+          contains: { $.stdout_text: ["Settings · type to filter · ↑↓ to move · Enter to change · Esc to close\n\n  Model and provider\n", "  Working\n    Autopilot           off\n    Builder             off\n    Read-only           off\n    Web search          on\n\n  Limits\n    Reply limit         no limit\n    Spending limit      no limit\n    Tool call limit     no limit\n\n  Running commands\n    Command timeout     2 minutes\n", "    Output limit        64 KiB\n    Run commands in     local\n    Shell               bash\n    Shell notice        2 minutes\n    Shell reminder      10 minutes\n\n  Reading files\n    Line length         2,000\n    Lines per read      2,000\n\n  Context and sessions\n    Auto compaction     auto\n    Compact at          300,000 tokens\n    Keep sessions for   until you delete them\n\n  Screen\n    Code colors         on\n    Command list key    not set\n    Context meter       auto\n    Notifications       auto\n    Paste characters    800\n    Paste lines         3\n    Prompt history      1,000\n    Resumed messages    6\n    Save changes        ask\n    Suggestions         on\n    Theme               default\n    Verbosity           minimal\n\n  Updates and telemetry\n    Telemetry address   not set\n    Telemetry content   off\n    Telemetry headers   not set\n    Update check        on\n\n  Where Zest reaches the provider's API\n"] }
           excludes: { $.stdout_text: ["Advanced", "shell.timeout_seconds"] }
           matches: { $.stdout_text: '(?s).*\n  Model and provider\n  › API address +http[^\n]+\n    API key source +[^\n]+\n    API key variable +ANTHROPIC_API_KEY\n    Effort +The model''s default\n    Explore model +the session''s model\n    Longest answer +64,000 tokens\n    Model +Claude Opus 5\.6\n    Provider +Anthropic\n    Retries +[0-9]+\n\n  Working\n.*' }
       - id: up
@@ -5547,7 +5547,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Update check              on\n\n  Look for a newer release of Zest\n"] }
+          contains: { $.stdout_text: ["  › Update check        on\n\n  Look for a newer release of Zest\n"] }
           excludes: { $.stdout_text: ["› API address"] }
       - id: down
         do: zest.run
@@ -5572,7 +5572,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Autopilot                 off\n    Builder ", "\n  Run most commands and edits without asking\n"] }
+          contains: { $.stdout_text: ["  › Autopilot           off\n    Builder ", "\n  Run most commands and edits without asking\n"] }
 
   - id: r5n-02-filter-the-settings
     name: "in /settings typing filters the rows by the words of their names or their keys and leaves out headings without rows; a digit and a space are part of the filter, Esc clears it first and closes the list only then"
@@ -5620,7 +5620,7 @@ scenarios:
       - id: shell
         do: zest.run
         wait: 300ms
-        with: { command: tmux, args: ["type", "r5n02-${run.id}", "quiet shell"] }
+        with: { command: tmux, args: ["type", "r5n02-${run.id}", "api key"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: filtered
         do: zest.run
@@ -5628,7 +5628,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · filter: quiet shell", "Esc to clear\n\n  Running commands\n  › Quiet shell notice ", "    Quiet shell reminder "] }
+          contains: { $.stdout_text: ["Settings · filter: api key", "Esc to clear\n\n  Model and provider\n  › API key source ", "    API key variable "] }
           excludes: { $.stdout_text: ["  Working\n", "  Screen\n", "Autopilot", "Command timeout"] }
       - id: down
         do: zest.run
@@ -5641,7 +5641,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Quiet shell reminder "] }
+          contains: { $.stdout_text: ["  › API key variable "] }
       - id: down-again
         do: zest.run
         wait: 300ms
@@ -5653,7 +5653,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Quiet shell notice "] }
+          contains: { $.stdout_text: ["  › API key source "] }
       - id: digit
         do: zest.run
         wait: 300ms
@@ -5665,8 +5665,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · filter: quiet shell9", "nothing matches\n"] }
-          excludes: { $.stdout_text: ["Quiet shell notice", "Running commands\n"] }
+          contains: { $.stdout_text: ["Settings · filter: api key9", "nothing matches\n"] }
+          excludes: { $.stdout_text: ["API key source", "Model and provider\n"] }
       - id: enter
         do: zest.run
         wait: 300ms
@@ -5703,8 +5703,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Running commands\n  › Command timeout           2 minutes\n"] }
-          excludes: { $.stdout_text: ["Quiet shell"] }
+          contains: { $.stdout_text: ["  Running commands\n  › Command timeout     2 minutes\n"] }
+          excludes: { $.stdout_text: ["Shell notice"] }
       - id: esc
         do: zest.run
         wait: 300ms
@@ -5794,7 +5794,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Command timeout           2 minutes\n", "\n  Stop a command that runs longer than this\n"] }
+          contains: { $.stdout_text: ["  › Command timeout     2 minutes\n", "\n  Stop a command that runs longer than this\n"] }
       - id: open
         do: zest.run
         wait: 300ms
@@ -5850,7 +5850,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ shell.timeout_seconds = 300, saved in the config file\n", "  › Command timeout           5 minutes\n"] }
+          contains: { $.stdout_text: ["✓ shell.timeout_seconds = 300, saved in the config file\n", "  › Command timeout     5 minutes\n"] }
       - id: written
         do: files.read
         with: { root: state, path: "keys/r5n03-${run.id}/config.toml" }
@@ -5879,7 +5879,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["shell.timeout_seconds removed from the config file, so its default applies", "  › Command timeout           2 minutes\n"] }
+          contains: { $.stdout_text: ["shell.timeout_seconds removed from the config file, so its default applies", "  › Command timeout     2 minutes\n"] }
       - id: update
         do: zest.run
         wait: 300ms
@@ -5891,7 +5891,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Update check              on\n"] }
+          contains: { $.stdout_text: ["  › Update check        on\n"] }
       - id: update-open
         do: zest.run
         wait: 300ms
@@ -5915,7 +5915,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ updates.check = false, saved in the config file\n", "  › Update check              off\n"] }
+          contains: { $.stdout_text: ["✓ updates.check = false, saved in the config file\n", "  › Update check        off\n"] }
 
   - id: r5n-04-settings-in-a-small-window
     name: "in a window of 40 columns and 10 rows /settings scrolls with its headings and always shows the selected row, long values are cut, and the row comes back into view after the window grows"
@@ -6034,7 +6034,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Theme                     default\n", "  Limits\n", "Settings · type to filter · ↑↓ to move · Enter to change · Esc to close\n"] }
+          contains: { $.stdout_text: ["  › Theme               default\n", "  Limits\n", "Settings · type to filter · ↑↓ to move · Enter to change · Esc to close\n"] }
 
   - id: r5n-05-only-the-provider-in-use
     name: "/settings shows the settings of the provider in use only, and the setting's screen names that provider's key"
@@ -6086,8 +6086,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["    Model                     GPT-6.2 Sol\n    Provider                  OpenAI\n    Retries                   4\n"] }
-          excludes: { $.stdout_text: ["Retries                   7"] }
+          contains: { $.stdout_text: ["    Model               GPT-6.2 Sol\n    Provider            OpenAI\n    Retries             4\n"] }
+          excludes: { $.stdout_text: ["Retries             7"] }
       - id: find
         do: zest.run
         wait: 300ms
@@ -6099,7 +6099,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Retries                   4\n"] }
+          contains: { $.stdout_text: ["  › Retries             4\n"] }
       - id: open
         do: zest.run
         wait: 300ms
@@ -6232,8 +6232,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["▸ /compact ", "/settings > Automatic compaction "] }
-          matches: { $.stdout_text: '(?s).*/compact .*/settings > Compact at .*/settings > Automatic compaction .*' }
+          contains: { $.stdout_text: ["▸ /compact ", "/settings > Auto compaction "] }
+          matches: { $.stdout_text: '(?s).*/compact .*/settings > Compact at .*/settings > Auto compaction .*' }
       - id: comp-clear
         do: zest.run
         wait: 300ms
@@ -6884,7 +6884,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Telemetry headers         x-secret\n", "only their names show here"] }
+          contains: { $.stdout_text: ["  › Telemetry headers   x-secret\n", "only their names show here"] }
           excludes: { $.stdout_text: ["proctor-header"] }
       - id: open
         do: zest.run
@@ -6910,7 +6910,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Settings · type to filter · ↑↓ to move · Enter to change · Esc to close\n", "  › Telemetry headers         x-secret\n", "Telemetry address"] }
+          contains: { $.stdout_text: ["Settings · type to filter · ↑↓ to move · Enter to change · Esc to close\n", "  › Telemetry headers   x-secret\n", "Telemetry address"] }
       - id: esc-2
         do: zest.run
         wait: 300ms
@@ -7590,7 +7590,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Model                     Claude Sonnet 5.5\n", "Effort                    Low\n", "Spending limit            $5 per run\n", "Verbosity                 verbose\n", "Notifications             off\n", "Builder                   on\n"] }
+          contains: { $.stdout_text: ["Model               Claude Sonnet 5.5\n", "Effort              Low\n", "Spending limit      $5 per run\n", "Verbosity           verbose\n", "Notifications       off\n", "Builder             on\n"] }
       - id: closed
         do: zest.run
         wait: 300ms
@@ -7770,7 +7770,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["Model                     Claude Opus 5.6\n", "Effort                    The model's default\n", "Spending limit            no limit\n", "Verbosity                 minimal\n", "Notifications             auto\n", "Builder                   off\n"] }
+          contains: { $.stdout_text: ["Model               Claude Opus 5.6\n", "Effort              The model's default\n", "Spending limit      no limit\n", "Verbosity           minimal\n", "Notifications       auto\n", "Builder             off\n"] }
       - id: file-untouched
         do: files.read
         with: { root: state, path: "keys/r5n16-${run.id}/config.toml" }
@@ -7837,7 +7837,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Paste chip characters"] }
+          contains: { $.stdout_text: ["  › Paste characters"] }
       - id: down
         do: zest.run
         wait: 300ms
@@ -7849,7 +7849,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Paste chip lines"] }
+          contains: { $.stdout_text: ["  › Paste lines"] }
       - id: others
         do: zest.run
         wait: 300ms
@@ -7861,7 +7861,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Paste chip lines"] }
+          contains: { $.stdout_text: ["  › Paste lines"] }
       - id: open
         do: zest.run
         wait: 300ms
@@ -7897,7 +7897,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Paste chip characters"] }
+          contains: { $.stdout_text: ["  › Paste characters"] }
   - id: r6n-01-short-skill-descriptions
     name: "the / list shows a skill's description short enough for its row: the first sentence, without when to use the skill, ended at a comma when it is still too long, and cut between words only when it has no such place; /skills shows the whole text"
     steps:
@@ -8102,8 +8102,8 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n    Retries                   2                          How often Zest sends a failed request again\n", "\n    Explore model             the session's model        The model of the helpers that search the project\n", "\n    Quiet shell reminder      10 minutes                 Tell it again each time the shell stays silent this long\n", "\n    Container image           registry.example.com/tea…  The image commands run in when they run in a container\n"] }
-          matches: { $.stdout_text: '(?s).*\n  › API address               https?://[^ \n]+ +Where Zest reaches the provider.s API\n.*' }
+          contains: { $.stdout_text: ["\n    Retries             2                         How often Zest sends a failed request again\n", "\n    Explore model       the session's model       The model of the helpers that search the project\n", "\n    Shell reminder      10 minutes                Tell it again each time the shell stays silent this long\n", "\n    Container image     registry.example.com/t…   The image commands run in when they run in a container\n"] }
+          matches: { $.stdout_text: '(?s).*\n  › API address         https?://[^ \n]+ +Where Zest reaches the provider.s API\n.*' }
       - id: image
         do: zest.run
         wait: 300ms
@@ -8115,7 +8115,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  › Container image           registry.example.com/tea…  The image commands run in when they run in a container\n\n  Now: registry.example.com/team/development-tools:2026-12\n"] }
+          contains: { $.stdout_text: ["\n  › Container image     registry.example.com/t…   The image commands run in when they run in a container\n\n  Now: registry.example.com/team/development-tools:2026-12\n"] }
       - id: cleared
         do: zest.run
         wait: 300ms
@@ -8127,7 +8127,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n    Retries                   2                          How often Zest sends a failed request again\n"] }
+          contains: { $.stdout_text: ["\n    Retries             2                         How often Zest sends a failed request again\n"] }
       - id: retries
         do: zest.run
         wait: 300ms
@@ -8139,7 +8139,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  › Retries                   2                          How often Zest sends a failed request again\n\n  Saved in "] }
+          contains: { $.stdout_text: ["\n  › Retries             2                         How often Zest sends a failed request again\n\n  Saved in "] }
           excludes: { $.stdout_text: ["Now: "] }
       - id: narrower
         do: zest.run
@@ -8151,7 +8151,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n  › Retries                   2\n\n  How often Zest sends a failed request again\n"] }
+          contains: { $.stdout_text: ["\n  › Retries             2\n\n  How often Zest sends a failed request again\n"] }
 
   - id: st-53-web-search-on-in-a-session-without-it
     name: "turning web search on in a session that started without it says that the setting is saved and that this session goes on without the web tools, never that it applies from the next prompt, and the next request still has no web tool"

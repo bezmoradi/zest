@@ -778,7 +778,7 @@ func (m *model) extensionLines() []string {
 			keys = keysExtensionChecks
 		}
 		lines = append(lines, inMargin([]span{{p.title, th.strong}, {separator + keys, th.muted}}, m.width)...)
-		lines = append(lines, m.markedChoices(choiceRows(th, p.choices, p.pick, m.width), len(lines))...)
+		lines = append(lines, m.visibleChoices(choiceRows(th, p.choices, p.pick, m.width), len(lines))...)
 		if p.note != "" {
 			lines = append(lines, inMargin([]span{{p.note, th.muted}}, m.width)...)
 		}
@@ -790,25 +790,4 @@ func (m *model) extensionLines() []string {
 		lines = append(lines, problemRows(th, p.problem, m.width)...)
 	}
 	return lines
-}
-
-func (m *model) markedChoices(rows rowList, head int) []string {
-	shown := m.visibleChoices(rows, head)
-	if len(shown) == len(rows.all()) {
-		return shown
-	}
-	shown = m.visibleChoices(rows, head+1)
-	above := m.panel.top
-	below := len(rows.drawn) - above
-	for lines := 0; lines < len(shown); below-- {
-		lines += len(rows.row(len(rows.drawn) - below))
-	}
-	var marks []string
-	if above > 0 {
-		marks = append(marks, fmt.Sprintf("↑ %d more", above))
-	}
-	if below > 0 {
-		marks = append(marks, fmt.Sprintf("↓ %d more", below))
-	}
-	return append(shown, inMargin([]span{{strings.Join(marks, separator), m.th.muted}}, m.width)...)
 }

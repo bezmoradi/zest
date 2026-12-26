@@ -1233,4 +1233,4 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "cursor-row=› Describe a task\n" }
-          matches: { $.stdout_text: '(?s).*\nscreen:\n  zest[^\n]*\n(?:  [^\s][^\n]*\n)*! .*' }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n  Zest[^\n]*\n(?:  [^\s][^\n]*\n)*! .*' }

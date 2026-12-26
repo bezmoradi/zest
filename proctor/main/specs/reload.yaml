@@ -41,7 +41,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: reload-same
         do: zest.stdin
         on: zest
@@ -202,7 +202,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: config-bad
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/rl02-${run.id}/config.toml", "schema_version = 1\nbogus = 1\n\n[permissions]\nallow = [[\"true\", \"rl02-${run.id}\"], [\"touch\", \"rl02-${run.id}-marker\"]]\n"] }
@@ -351,7 +351,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: config-changed
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/rl03-${run.id}/config.toml", "schema_version = 1\n\n[permissions]\nallow = [[\"true\", \"rl03-${run.id}\"]]\n\n[ui]\ntheme = \"probe\"\n"] }
@@ -463,7 +463,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
+          matches: { $.stdout_text: '(?s).*Zest(?:\x1b\[[0-9;:]*m|[ ])+v[0-9]+\.[0-9]+\.[0-9]+.*' }
       - id: config-changed
         do: zest.run
         with: { command: fixture, args: [write, "zest-home/rl04-${run.id}/config.toml", "schema_version = 1\n\n[context]\ncompact_at_tokens = 60000\n\n[permissions]\nallow = [[\"true\", \"rl04-${run.id}\"]]\n"] }
@@ -551,7 +551,7 @@ scenarios:
         eventually: { within: 20s, every: 100ms }
         expect:
           equal: { $.exited: false }
-          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;196mzest.*' }
+          matches: { $.stdout_text: '(?s).*\x1b\[1;38;5;196mZest.*' }
       - id: reload-same
         do: zest.stdin
         on: zest

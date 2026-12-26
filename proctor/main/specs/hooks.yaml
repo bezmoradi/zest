@@ -978,7 +978,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n    /skills {14}[^\n]+\n    /hooks {15}The hooks your config file sets\n.*' }
+          matches: { $.stdout_text: '(?s).*\n    /skills {14}[^\n]+\n    /hooks {15}The hooks your config file sets; add or remove one\n.*' }
 
   - id: hk-14-ui-hooks-none
     name: /hooks with no hook set names the config file and says to add a [[hooks]] entry there; after /reload, the next session's /hooks lists the hook added

@@ -213,7 +213,7 @@ A line is a command only when it starts with `/` and a name with no other `/`, s
 
 | Command | What it does |
 |---|---|
-| `/help` | Show the commands and keys. To see what a command takes, type it and a space. |
+| `/help` | Show the commands and keys. When they don't fit the window, they open in a view that starts at the first command: Up, Down, Page Up, Page Down, Home and End scroll, and Esc closes it. To see what a command takes, type it and a space. |
 | `/new` | Start a new session in the same folder. It is saved with its first prompt; until then `/sessions` doesn't list it. |
 | `/clear` | Clear the screen and the terminal's scrollback. The session goes on with the same conversation. |
 | `/sessions` | List this folder's saved sessions, newest first, with why Zest can't read or continue one. `→` marks the current session. A session Zest can't open at all shows in every folder. |
@@ -261,11 +261,12 @@ However you quit, Zest prints `Continue: zest --resume <id>` as its last line wh
 | Tab | On an empty input that suggests a prompt, such as `continue` after a run you stopped, put it in the input; `ui.suggestions = false` turns suggestions off. With a list open, complete the selected entry. During the last part of a `/review`, move into [its panel](review.md#while-it-runs). |
 | Shift+Tab | Turn autopilot on or off, also during a run. It does nothing while the command list, a picker or an approval prompt is open. |
 | Ctrl+V | Attach the image on the system clipboard ([Images](images.md)). |
-| Esc | Close a list, a picker, a panel or the Ctrl+O view, go back in `/settings`, or answer an approval prompt with "don't run". It never stops a run and never quits. |
+| Esc | Close a list, a picker, a panel, the Ctrl+O view or a long `/help`, go back in `/settings`, or answer an approval prompt with "don't run". It never stops a run and never quits. |
 | Ctrl+C | Stop the run. With no run, clear the input, which Up brings back; on an empty input, press it twice to quit. In `/settings`, a picker and a question it does what Esc does there. |
 | Ctrl+D | Quit when the input is empty. While a session opens, Zest quits once it has, except for `/fork`. |
 | Ctrl+Z | Suspend Zest; `fg` brings it back with your draft. A run in progress pauses, while a command it started keeps running. Without a shell that does job control, Zest says it can't be suspended. |
 | Left | In the input, move the cursor. In a list of choices in `/settings`, go back. |
+| Ctrl+K | In the input, delete everything after the cursor on its line, or, at the end of a line, the line break. |
 | Right, Home, End, Delete, Ctrl+U, Ctrl+W | In the input and every one-line field: move the cursor, delete the character under it, everything before it, or the word before it. The key field takes only Ctrl+U and Ctrl+W. |
 
 ### The list of commands
@@ -420,14 +421,14 @@ A window narrower than 20 columns shows only `too narrow: widen the window`, and
 Settings · type to filter · ↑↓ to move · Enter to change · Esc to close
 
   Model and provider
-    Effort                    Low                        How much work the model puts into each answer
-  › Model                     GPT-6.2 Sol                The model Zest uses for this session and new ones
-    Provider                  OpenAI                     Whose models Zest uses
-    Retries                   2                          How often Zest sends a failed request again
+    Effort              Low                       How much work the model puts into each answer
+  › Model               GPT-6.2 Sol               The model Zest uses for this session and new ones
+    Provider            OpenAI                    Whose models Zest uses
+    Retries             2                         How often Zest sends a failed request again
 ```
 
-- Up and Down move from setting to setting, past the headings, and scroll a list longer than the window. An empty line stands above each heading but the first, unless the window is short. Left and Right do nothing here.
-- Typing filters the list: a setting stays when its name or its key holds what you typed, digits and spaces included, and a heading without settings goes. Backspace takes back a character, Ctrl+U all of them, and so does Esc, which closes the list only when there is no filter.
+- Up and Down move from setting to setting, past the headings, and scroll a list longer than the window, with a line such as `↑ 3 more · ↓ 25 more` under it that counts the settings out of sight. An empty line stands above each heading but the first, unless the window is short. Left and Right do nothing here.
+- Typing filters the list: a setting stays when its name or its key holds what you typed, digits and spaces included, and a heading without settings goes. Backspace takes back a character, Ctrl+U all of them, and so does Esc, which closes the list only when there is no filter. When nothing matches, Zest names the command that has what you typed, such as `nothing matches · hooks are in /hooks`.
 - Each row shows the setting's name, its value and what it does. A window under 115 columns has no room for all three, so there what the selected setting does stands under the list. So does a value the selected row had to cut, whole. A very small window leaves this out before it leaves out rows.
 - Only the provider in use shows its settings, such as Effort and Retries.
 - Enter opens the setting's own screen, a list of choices or a field, which names the setting's key for when you edit the config file by hand. Enter there applies the choice, and Esc or, in a list of choices, Left goes back.
@@ -451,27 +452,27 @@ A value is checked and saved exactly as `zest config set` does it: one the confi
 | Working | Builder | `agent.builder` |
 | Working | Read-only | `agent.read_only` |
 | Working | Web search | `web.enabled` |
-| Limits | Replies per run | `agent.max_turns` |
+| Limits | Reply limit | `agent.max_turns` |
 | Limits | Spending limit | `agent.max_run_cost_usd` |
-| Limits | Tool calls per run | `agent.max_tool_calls` |
-| Running commands | Command output limit | `shell.max_output_bytes` |
+| Limits | Tool call limit | `agent.max_tool_calls` |
 | Running commands | Command timeout | `shell.timeout_seconds` |
 | Running commands | Container image | `isolate.image` |
-| Running commands | Quiet shell notice | `shell.watch_notice_seconds` |
-| Running commands | Quiet shell reminder | `shell.watch_repeat_seconds` |
+| Running commands | Output limit | `shell.max_output_bytes` |
 | Running commands | Run commands in | `shell.runner` |
 | Running commands | Shell | `shell.executable` |
-| Reading files | Characters per line | `read.max_line_chars` |
+| Running commands | Shell notice | `shell.watch_notice_seconds` |
+| Running commands | Shell reminder | `shell.watch_repeat_seconds` |
+| Reading files | Line length | `read.max_line_chars` |
 | Reading files | Lines per read | `read.max_lines` |
-| Context and sessions | Automatic compaction | `context.compaction` |
+| Context and sessions | Auto compaction | `context.compaction` |
 | Context and sessions | Compact at | `context.compact_at_tokens` |
 | Context and sessions | Keep sessions for | `sessions.retention_days` |
 | Screen | Code colors | `ui.highlight_code` |
 | Screen | Command list key | `ui.commands_key` |
 | Screen | Context meter | `ui.context_usage` |
 | Screen | Notifications | `ui.notify` |
-| Screen | Paste chip characters | `ui.paste_chip_chars` |
-| Screen | Paste chip lines | `ui.paste_chip_lines` |
+| Screen | Paste characters | `ui.paste_chip_chars` |
+| Screen | Paste lines | `ui.paste_chip_lines` |
 | Screen | Prompt history | `ui.prompt_history` |
 | Screen | Resumed messages | `ui.resumed_messages` |
 | Screen | Save changes | `ui.settings_scope` |

@@ -869,7 +869,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Builder                   off                        The model plans and reviews; a builder makes the changes\n"] }
+          contains: { $.stdout_text: ["  › Builder             off                       The model plans and reviews; a builder makes the changes\n"] }
       - id: list-open
         do: zest.run
         with: { command: tmux, args: [keys, "bm03-${run.id}", Enter] }
@@ -902,7 +902,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ builder on from the next prompt, and saved for new sessions\n", "  › Builder                   on                         The model plans and reviews; a builder makes the changes\n"] }
+          contains: { $.stdout_text: ["✓ builder on from the next prompt, and saved for new sessions\n", "  › Builder             on                        The model plans and reviews; a builder makes the changes\n"] }
       - id: saved
         do: files.read
         with: { root: state, path: "keys/bm03-${run.id}/config.toml" }
@@ -967,7 +967,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Builder                   on                         The model plans and reviews; a builder makes the changes\n"] }
+          contains: { $.stdout_text: ["  › Builder             on                        The model plans and reviews; a builder makes the changes\n"] }
       - id: off-pick
         do: zest.run
         wait: 300ms
@@ -1052,7 +1052,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Builder                   off                        The model plans and reviews; a builder makes the changes\n"] }
+          contains: { $.stdout_text: ["  › Builder             off                       The model plans and reviews; a builder makes the changes\n"] }
       - id: on-pick
         do: zest.run
         wait: 300ms

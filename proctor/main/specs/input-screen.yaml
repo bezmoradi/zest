@@ -1764,7 +1764,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "200", "40"] }
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "60"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -3685,13 +3685,13 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Autopilot                 off                        Run most commands and edits without asking\n"] }
+          contains: { $.stdout_text: ["  › Autopilot           off                       Run most commands and edits without asking\n"] }
       - id: panel-colors
         do: zest.run
         with: { command: tmux-colors, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m  › (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*Autopilot(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)* {17}(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*off.*' }
+          matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m  › (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*Autopilot(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)* {11}(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*off.*' }
       - id: clear
         do: zest.run
         wait: 300ms
@@ -3708,7 +3708,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Model                     "] }
+          contains: { $.stdout_text: ["  › Model               "] }
       - id: list
         do: zest.run
         wait: 300ms
@@ -4505,4 +4505,4 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n  Keys\n    Enter  .*\n› Describe a task or hit / for commands\n─{120}\n  read-only · autopilot on.*' }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n› /help\n  Help · lines 1-36 of [0-9]+\n  Commands\n    /help  .*\n  ↑↓ PgUp PgDn Home End to scroll · Esc or Ctrl\+O to close\n*' }

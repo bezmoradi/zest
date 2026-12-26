@@ -588,7 +588,7 @@ func (m *model) promptListLines() []string {
 	if p.problem != "" {
 		problem = problemRows(th, p.problem, m.width)
 	}
-	lines = append(lines, m.markedChoices(choiceRows(th, choices, p.pick, m.width), len(lines)+len(foot)+len(problem))...)
+	lines = append(lines, m.visibleChoices(choiceRows(th, choices, p.pick, m.width), len(lines)+len(foot))...)
 	return append(append(lines, foot...), problem...)
 }
 

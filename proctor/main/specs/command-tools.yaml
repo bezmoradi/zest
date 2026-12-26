@@ -944,7 +944,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Builder                   off\n"] }
+          contains: { $.stdout_text: ["  › Builder             off\n"] }
       - id: builder-open
         do: zest.run
         wait: 300ms
@@ -983,7 +983,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ builder on from the next prompt", "  › Builder                   on\n"] }
+          contains: { $.stdout_text: ["✓ builder on from the next prompt", "  › Builder             on\n"] }
       - id: settings-closed
         do: zest.run
         wait: 300ms
@@ -1352,7 +1352,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  › Builder                   on\n"] }
+          contains: { $.stdout_text: ["  › Builder             on\n"] }
       - id: builder-open
         do: zest.run
         wait: 300ms
@@ -1391,7 +1391,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["✓ builder off from the next prompt", "  › Builder                   off\n"] }
+          contains: { $.stdout_text: ["✓ builder off from the next prompt", "  › Builder             off\n"] }
       - id: settings-closed
         do: zest.run
         wait: 300ms
