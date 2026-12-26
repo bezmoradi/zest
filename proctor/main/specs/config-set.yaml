@@ -764,7 +764,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: ["start-home", "cs40-${run.id}", "100", "50", "cs40-${run.id}", "cs40-${run.id}", "--autopilot"] }
+        with: { command: tmux, args: ["start-home", "cs40-${run.id}", "100", "50", "cs40-${run.id}", "--autopilot"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -917,7 +917,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: ["start-home", "cs41-${run.id}", "100", "50", "cs41-${run.id}", "cs41-${run.id}", "--autopilot"] }
+        with: { command: tmux, args: ["start-home", "cs41-${run.id}", "100", "50", "cs41-${run.id}", "--autopilot"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
