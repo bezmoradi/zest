@@ -931,7 +931,7 @@ scenarios:
         expect: { equal: { $.exited: true, $.exit_code: 0 } }
 
   - id: mu-08-small-windows
-    name: in a window of 40 columns, and in one of 8 rows, the / list starts with Most used and its first row selected, no line is wider than the window, and Down scrolls on into Commands
+    name: in a window of 40 columns the / list starts with Most used and its first row selected, and in one of 8 rows with that row and how many more there are; no line is wider than the window, and Down scrolls on into Commands
     steps:
       - id: seed
         do: zest.run
@@ -988,7 +988,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n  Most used\n  ▸ /help +Show this list\n─+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n  ▸ /help +Show this list\n  ↓ [0-9]+ more\n─+\n.*' }
       - id: down
         do: zest.run
         with: { command: tmux, args: ["keys", "s-${run.id}", "Down", "Down"] }
@@ -999,7 +999,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n[^\n]*\n  ▸ /allowlist-defaults [^\n]+\n─+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n  ▸ /allowlist-defaults [^\n]+\n  ↑ 2 more · ↓ [0-9]+ more\n─+\n.*' }
           excludes: { $.stdout_text: ["Most used"] }
 
   - id: mu-09-refused-lines

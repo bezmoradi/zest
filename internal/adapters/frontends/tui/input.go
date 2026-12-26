@@ -182,17 +182,28 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 			return m.underHeading(c.group(), line, i > 0 && gaps)
 		})
 	}
-	whole := rows(titled, true)
-	gaps := room >= spacedRows || whole.endsWithin(room-1, 0)
+	titles, gaps := titled, true
+	if room < spacedRows {
+		gaps = rows(titled, true).endsWithin(room-1, 0)
+		titles = titled && (room > 2 || rows(true, gaps).endsWithin(room, 0))
+	}
+	list := rows(titles, gaps)
 	if gaps {
 		lines = append(lines, "")
 		room--
-	} else {
-		whole = rows(titled && room > 1, false)
 	}
-	shown, top := whole.steady(m.menuSel, m.menuTop, room)
+	marked := room > 1 && !list.endsWithin(room, 0)
+	if marked {
+		room--
+	}
+	shown, top := list.steady(m.menuSel, m.menuTop, room)
 	m.menuTop = top
-	return append(lines, shown...)
+	lines = append(lines, shown...)
+	if marked {
+		marks := sideMargin + strings.Join(list.hidden(top, room).marks(), separator)
+		lines = append(lines, th.muted.Render(fit(marks, m.width)))
+	}
+	return lines
 }
 
 func (m *model) menuItemLine(lead, key, about span, keyWidth int) string {

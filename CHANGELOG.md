@@ -6,6 +6,7 @@ What changed for Zest's users in each release, newest first. Each release starts
 
 - Under `--isolate`, stopping a background command says that Zest stopped it. Before, it could say that the command `had already ended: exit code 137`, when its container was gone before the stop was noted.
 - The `/` list and the `@` list stand one empty line below the input, and every title of the `/` list, such as `Most used`, has exactly one empty line above it. In a window too low for that, the empty line goes before a row of the list does.
+- A `/` list that doesn't fit the window says under it how many rows are above and below, such as `↑ 3 more · ↓ 18 more`. Before, it looked as if its last visible row were the last.
 
 ## 0.6.0 (2026-12-26)
 

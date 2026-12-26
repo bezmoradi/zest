@@ -188,3 +188,107 @@ scenarios:
         do: zest.run
         with: { command: fixture, args: ["remove", "project/il02-${run.id}", "-"] }
         expect: { equal: { $.exit_code: 0 } }
+
+  - id: il-03-arrows-under-the-command-list
+    name: "a / list that doesn't fit says under it how many rows are above and below with ↑ and ↓: only ↓ at its top, both in the middle and only ↑ at its end, also in a window of 8 rows; one that fits says nothing"
+    steps:
+      - id: write-alpha
+        do: zest.run
+        with: { command: fixture, args: ["write", "project/il03-${run.id}/alpha.txt", "x\n"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: written-alpha
+        do: files.read
+        with: { root: project, path: "il03-${run.id}/alpha.txt" }
+        expect: { equal: { $.text: "x\n" } }
+      - id: server
+        do: zest.start
+        as: tmux
+        with: { command: tmux-server }
+        expect: { equal: { $.started: true } }
+      - id: start
+        do: zest.run
+        with: { command: tmux, args: ["start-in-home", "il03-${run.id}", "100", "20", "il03-${run.id}", "il03-${run.id}"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: ready
+        do: zest.run
+        with: { command: tmux-screen, args: ["il03-${run.id}"] }
+        eventually: { within: 20s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          contains: { $.stdout_text: ["cursor-row=› Describe a task or hit / for commands\n", "\nbusy=no\n"] }
+      - id: slash
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["type", "il03-${run.id}", "/"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: top
+        do: zest.run
+        with: { command: tmux-screen, args: ["il03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /\n.*  ▸ /allowlist-defaults .*\n  ↓ [0-9]+ more\n─{100}\n.*' }
+          excludes: { $.stdout_text: ["↑"] }
+      - id: down
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "il03-${run.id}", "16", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: middle
+        do: zest.run
+        with: { command: tmux-screen, args: ["il03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /\n.*\n  ↑ [0-9]+ more · ↓ [0-9]+ more\n─{100}\n.*' }
+      - id: back
+        do: zest.run
+        with: { command: tmux, args: ["repeat", "il03-${run.id}", "17", "Up"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: end
+        do: zest.run
+        with: { command: tmux-screen, args: ["il03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /\n.*\n  ▸ /zest [^\n]+\n(?: *\n)*  ↑ [0-9]+ more\n─{100}\n.*' }
+          excludes: { $.stdout_text: ["↓"] }
+      - id: round
+        do: zest.run
+        wait: 300ms
+        with: { command: tmux, args: ["keys", "il03-${run.id}", "Down"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: top-again
+        do: zest.run
+        with: { command: tmux-screen, args: ["il03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*  ▸ /allowlist-defaults .*\n  ↓ [0-9]+ more\n─{100}\n.*' }
+      - id: low
+        do: zest.run
+        with: { command: tmux, args: ["resize", "il03-${run.id}", "100", "8"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: low-top
+        do: zest.run
+        with: { command: tmux-screen, args: ["il03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /\n.*  ▸ /allowlist-defaults [^\n]+\n(?:    /[^\n]+\n)*  ↓ [0-9]+ more\n─{100}\n.*' }
+      - id: tall
+        do: zest.run
+        with: { command: tmux, args: ["resize", "il03-${run.id}", "100", "60"] }
+        expect: { equal: { $.exit_code: 0 } }
+      - id: all
+        do: zest.run
+        with: { command: tmux-screen, args: ["il03-${run.id}"] }
+        eventually: { within: 10s, every: 200ms }
+        expect:
+          equal: { $.exit_code: 0 }
+          matches: { $.stdout_text: '(?s).*\n› /\n.*\n    /zest [^\n]+\n─{100}\n.*' }
+          excludes: { $.stdout_text: ["↑", "↓"] }
+    cleanup:
+      - id: folder-removed
+        do: zest.run
+        with: { command: fixture, args: ["remove", "project/il03-${run.id}", "-"] }
+        expect: { equal: { $.exit_code: 0 } }
