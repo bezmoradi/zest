@@ -164,23 +164,33 @@ func (m *model) menuLines(items []slashCommand, room int) []string {
 	if titled {
 		indent = groupIndent
 	}
-	rows := newRowList(len(items), func(i int) []string {
-		c := items[i]
-		lead, keyStyle, aboutStyle := span{indent + "  ", th.plain}, th.muted, th.muted
-		if i == m.menuSel {
-			lead, keyStyle, aboutStyle = span{indent + glyphSelected + " ", th.accentRegular}, th.accentRegular, th.plain
-		}
-		about := c.about
-		if c.skill {
-			about = skillAbout(about, m.width-cellWidth(lead.text)-max(keyWidth, cellWidth(c.shown()))-reportGap)
-		}
-		line := m.menuItemLine(lead, span{c.shown(), keyStyle}, span{about, aboutStyle}, keyWidth)
-		if !titled || room < 2 || i > 0 && items[i-1].group() == c.group() {
-			return []string{line}
-		}
-		return m.underHeading(c.group(), line, i > 0 && room >= spacedRows)
-	})
-	shown, top := rows.steady(m.menuSel, m.menuTop, room)
+	rows := func(titles, gaps bool) rowList {
+		return newRowList(len(items), func(i int) []string {
+			c := items[i]
+			lead, keyStyle, aboutStyle := span{indent + "  ", th.plain}, th.muted, th.muted
+			if i == m.menuSel {
+				lead, keyStyle, aboutStyle = span{indent + glyphSelected + " ", th.accentRegular}, th.accentRegular, th.plain
+			}
+			about := c.about
+			if c.skill {
+				about = skillAbout(about, m.width-cellWidth(lead.text)-max(keyWidth, cellWidth(c.shown()))-reportGap)
+			}
+			line := m.menuItemLine(lead, span{c.shown(), keyStyle}, span{about, aboutStyle}, keyWidth)
+			if !titles || i > 0 && items[i-1].group() == c.group() {
+				return []string{line}
+			}
+			return m.underHeading(c.group(), line, i > 0 && gaps)
+		})
+	}
+	whole := rows(titled, true)
+	gaps := room >= spacedRows || whole.endsWithin(room-1, 0)
+	if gaps {
+		lines = append(lines, "")
+		room--
+	} else {
+		whole = rows(titled && room > 1, false)
+	}
+	shown, top := whole.steady(m.menuSel, m.menuTop, room)
 	m.menuTop = top
 	return append(lines, shown...)
 }

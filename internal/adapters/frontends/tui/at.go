@@ -128,12 +128,20 @@ func (m *model) fileKey(stroke string, items []string) bool {
 
 func (m *model) fileLines(items []string, room int) []string {
 	rows := min(len(items), maxFileRows, max(room, 1))
+	under := 0
+	if rows < len(items) || m.at.cut {
+		under = 1
+		rows = min(rows, max(room-under, 1))
+	}
 	m.at.top = min(m.at.top, m.at.sel)
 	if m.at.sel >= m.at.top+rows {
 		m.at.top = m.at.sel - rows + 1
 	}
 	th := m.th
-	lines := make([]string, 0, rows+1)
+	lines := make([]string, 0, rows+2)
+	if rows == min(len(items), maxFileRows) && room > rows+under {
+		lines = append(lines, "")
+	}
 	for i := m.at.top; i < m.at.top+rows; i++ {
 		lead, style := span{"  ", th.plain}, th.muted
 		if i == m.at.sel {
@@ -159,7 +167,7 @@ func (m *model) cutListText() string {
 	return "first " + conversation.GroupDigits(int64(m.cfg.MaxProjectFiles)) + " files only"
 }
 
-func (m *model) noFileLines() []string {
+func (m *model) noFileLines(room int) []string {
 	if !m.fileListOpen() || !m.at.cut {
 		return nil
 	}
@@ -167,5 +175,9 @@ func (m *model) noFileLines() []string {
 	if slices.ContainsFunc(m.at.paths, func(p projectPath) bool { return agentdomain.Mention(p.path) == token }) {
 		return nil
 	}
-	return []string{m.th.muted.Render(droppingParts([]string{"  no match", m.cutListText()}, m.width))}
+	line := m.th.muted.Render(droppingParts([]string{"  no match", m.cutListText()}, m.width))
+	if room < 2 {
+		return []string{line}
+	}
+	return []string{"", line}
 }

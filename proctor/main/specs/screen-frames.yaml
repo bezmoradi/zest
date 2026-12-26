@@ -929,7 +929,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› /\n  Commands\n  ▸ /"] }
+          contains: { $.stdout_text: ["› /\n\n  Commands\n  ▸ /"] }
       - id: resize-slash-5
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "80", "5"] }
@@ -994,7 +994,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› @\n▸ "] }
+          contains: { $.stdout_text: ["› @\n\n▸ "] }
       - id: resize-file-5
         do: zest.run
         with: { command: tmux, args: [resize, "s-${run.id}", "80", "5"] }

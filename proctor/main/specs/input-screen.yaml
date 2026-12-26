@@ -1047,7 +1047,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /\n", "\n› /\n  Commands\n  ▸ /allowlist-defaults "] }
+          contains: { $.stdout_text: ["cursor-row=› /\n", "\n› /\n\n  Commands\n  ▸ /allowlist-defaults "] }
       - id: clear
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
@@ -1177,7 +1177,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /\n  Commands\n  ▸ /allowlist-defaults " }
+          contains: { $.stdout_text: "\n› /\n\n  Commands\n  ▸ /allowlist-defaults " }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
@@ -1211,7 +1211,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /\n  Commands\n  ▸ /allowlist-defaults " }
+          contains: { $.stdout_text: "\n› /\n\n  Commands\n  ▸ /allowlist-defaults " }
 
   - id: ins-16-path-first-is-a-prompt
     name: a prompt whose first word is a file path, such as a dropped Markdown file, goes to the model as typed instead of being refused as an unknown command, while a / and a name alone is still a command
@@ -1325,7 +1325,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /he\n▸ /help " }
+          contains: { $.stdout_text: "\n› /he\n\n▸ /help " }
       - id: whole
         do: zest.run
         with: { command: tmux, args: [type, "s-${run.id}", lp] }
@@ -1348,7 +1348,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /he\n▸ /help " }
+          contains: { $.stdout_text: "\n› /he\n\n▸ /help " }
       - id: clear
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
@@ -1368,7 +1368,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› /re\n▸ /reload ", "\n  /resume ", "\n  /retry "] }
+          contains: { $.stdout_text: ["\n› /re\n\n▸ /reload ", "\n  /resume ", "\n  /retry "] }
       - id: clear-again
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
@@ -2134,7 +2134,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› Look at @ma\n▸ docs/manual.md\n  src/main.go\n" }
+          contains: { $.stdout_text: "\n› Look at @ma\n\n▸ docs/manual.md\n  src/main.go\n" }
           excludes: { $.stdout_text: ["main.out", ".env"] }
       - id: narrow-it
         do: zest.run
@@ -2146,7 +2146,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› Look at @main\n▸ src/main.go\n" }
+          contains: { $.stdout_text: "\n› Look at @main\n\n▸ src/main.go\n" }
           excludes: { $.stdout_text: "docs/manual.md" }
       - id: erase
         do: zest.run
@@ -3283,7 +3283,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\n› /\n  Commands\n  ▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowlist\n    /clear               Clear the screen; the session goes on, and /new starts a new one\n"
+              - "\n› /\n\n  Commands\n  ▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowlist\n    /clear               Clear the screen; the session goes on, and /new starts a new one\n"
               - "\n    /queue               During a run, hold a message until the run ends, as Alt+Enter does\n"
               - "\n    /shells              The background shells the model started, and stop one\n"
           excludes: { $.stdout_text: ["[on|off]", "[<id>]", "[minimal|normal|verbose]", "<message>"] }
@@ -3929,7 +3929,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› see @gopp\n▸ gopamin/proctor/\n  gopamin/api/page.go\n  gopamin/proctor/spec.yaml\n"] }
+          contains: { $.stdout_text: ["\n› see @gopp\n\n▸ gopamin/proctor/\n  gopamin/api/page.go\n  gopamin/proctor/spec.yaml\n"] }
       - id: into
         do: zest.run
         wait: 300ms
@@ -3941,7 +3941,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› see @gopamin/proctor/\n▸ gopamin/proctor/spec.yaml\n"] }
+          contains: { $.stdout_text: ["\n› see @gopamin/proctor/\n\n▸ gopamin/proctor/spec.yaml\n"] }
       - id: file
         do: zest.run
         wait: 300ms
@@ -3977,7 +3977,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› @api\n▸ gopamin/api/\n  gopamin/api/page.go\n─"] }
+          contains: { $.stdout_text: ["\n› @api\n\n▸ gopamin/api/\n  gopamin/api/page.go\n─"] }
       - id: clear-exact
         do: zest.run
         wait: 300ms
@@ -4025,7 +4025,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› @myn\n▸ my notes/\n  my notes/a.md\n─"] }
+          contains: { $.stdout_text: ["\n› @myn\n\n▸ my notes/\n  my notes/a.md\n─"] }
       - id: quoted
         do: zest.run
         wait: 300ms
@@ -4037,7 +4037,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor=13,", "\n› @\"my notes/\n▸ my notes/a.md\n─"] }
+          contains: { $.stdout_text: ["cursor=13,", "\n› @\"my notes/\n\n▸ my notes/a.md\n─"] }
       - id: letter
         do: zest.run
         wait: 300ms
@@ -4049,7 +4049,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› @\"my notes/a\n▸ my notes/a.md\n─"] }
+          contains: { $.stdout_text: ["\n› @\"my notes/a\n\n▸ my notes/a.md\n─"] }
       - id: inside
         do: zest.run
         wait: 300ms
@@ -4073,7 +4073,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› @\"my notes/a.md\" and @zz\n▸ zz.txt\n─"] }
+          contains: { $.stdout_text: ["\n› @\"my notes/a.md\" and @zz\n\n▸ zz.txt\n─"] }
       - id: clear-inside
         do: zest.run
         wait: 300ms
@@ -4097,7 +4097,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› @o'n\n▸ o'n \"x\"/\n  o'n \"x\"/c.md\n─"] }
+          contains: { $.stdout_text: ["\n› @o'n\n\n▸ o'n \"x\"/\n  o'n \"x\"/c.md\n─"] }
       - id: escaped
         do: zest.run
         wait: 300ms
@@ -4109,7 +4109,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› @o\\'n\\ \\\"x\\\"/\n▸ o'n \"x\"/c.md\n─"] }
+          contains: { $.stdout_text: ["\n› @o\\'n\\ \\\"x\\\"/\n\n▸ o'n \"x\"/c.md\n─"] }
       - id: escaped-inside
         do: zest.run
         wait: 300ms

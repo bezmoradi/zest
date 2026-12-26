@@ -7143,7 +7143,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› /\n  Commands\n  ▸ /allowlist-defaults ", "\n\n  Skills\n    /deploy-r5n          Deploys it\n"] }
+          contains: { $.stdout_text: ["› /\n\n  Commands\n  ▸ /allowlist-defaults ", "\n\n  Skills\n    /deploy-r5n          Deploys it\n"] }
           excludes: { $.stdout_text: ["Skill:"] }
           matches: { $.stdout_text: '(?s).*\n    /update +[^\n]+\n\n  Skills\n    /deploy-r5n +Deploys it\n    /zest +[^\n]+\n    /zz-r5n +Comes last\n.*' }
       - id: up
@@ -7193,7 +7193,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› /dep\n  Skills\n  ▸ /deploy-r5n          Deploys it\n"] }
+          contains: { $.stdout_text: ["› /dep\n\n  Skills\n  ▸ /deploy-r5n          Deploys it\n"] }
           excludes: { $.stdout_text: ["  Commands\n"] }
       - id: clear
         do: zest.run
@@ -7218,7 +7218,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› /und\n▸ /undo "] }
+          contains: { $.stdout_text: ["› /und\n\n▸ /undo "] }
           excludes: { $.stdout_text: ["  Commands\n", "  Skills\n"] }
       - id: clear-2
         do: zest.run
