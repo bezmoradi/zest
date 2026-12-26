@@ -45,7 +45,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› /\n\n  Commands\n  ▸ /allowlist-defaults "] }
+          contains: { $.stdout_text: ["\n› /\n\n  Commands\n  ▸ /agent "] }
       - id: filter
         do: zest.run
         wait: 300ms
@@ -173,7 +173,7 @@ scenarios:
         with: { command: tmux, args: [pages, "il02-${run.id}", "45", Down] }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["\n› /\n\n  Commands\n    /allowlist-defaults ", "\n\n  Skills\n"] }
+          contains: { $.stdout_text: ["\n› /\n\n  Commands\n    /agent ", "\n\n  Skills\n"] }
           excludes: { $.stdout_text: ["› /\n  ", "› /\n\n\n", "\n\n\n  Commands\n", "\n\n\n  Skills\n"] }
           matches: { $.stdout_text: '(?s).*\n    /update +[^\n]+\n\n  Skills\n.*' }
       - id: still-open
@@ -227,7 +227,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n.*  ▸ /allowlist-defaults .*\n  ↓ [0-9]+ more\n─{100}\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n.*  ▸ /agent .*\n  ↓ [0-9]+ more\n─{100}\n.*' }
           excludes: { $.stdout_text: ["↑"] }
       - id: down
         do: zest.run
@@ -263,7 +263,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*  ▸ /allowlist-defaults .*\n  ↓ [0-9]+ more\n─{100}\n.*' }
+          matches: { $.stdout_text: '(?s).*  ▸ /agent .*\n  ↓ [0-9]+ more\n─{100}\n.*' }
       - id: low
         do: zest.run
         with: { command: tmux, args: ["resize", "il03-${run.id}", "100", "8"] }
@@ -274,7 +274,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n.*  ▸ /allowlist-defaults [^\n]+\n(?:    /[^\n]+\n)*  ↓ [0-9]+ more\n─{100}\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n.*  ▸ /agent [^\n]+\n(?:    /[^\n]+\n)*  ↓ [0-9]+ more\n─{100}\n.*' }
       - id: tall
         do: zest.run
         with: { command: tmux, args: ["resize", "il03-${run.id}", "100", "60"] }

@@ -70,7 +70,7 @@ func SkillText(s Skill, body string, truncated bool, files FileList, started boo
 }
 
 func BuiltInText(s Skill, body string, started bool) string {
-	return fmt.Sprintf(skillTextOpen+"%q>\n%s\n</skill>\n\n%sThis skill is built into Zest: it has no folder and no other files.", s.Name, strings.TrimRight(body, "\n"), noteWhen(started))
+	return fmt.Sprintf(skillTextOpen+"%q>\n%s\n</skill>\n\n%sThis skill is built into Zest and has no folder; its other files are the documents it lists.", s.Name, strings.TrimRight(body, "\n"), noteWhen(started))
 }
 
 func noteWhen(started bool) string {

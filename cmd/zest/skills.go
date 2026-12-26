@@ -19,17 +19,20 @@ import (
 	instructions "github.com/bezmoradi/zest/internal/core/instructions/services"
 )
 
-func findSkills(ctx context.Context, root string, rules instructionRules) instructions.Skills {
-	var notices []string
+func instructionFolders(ctx context.Context, root, what string) (home, project string, notices []string) {
 	project, err := agentsmd.New().ProjectRoot(ctx, root)
 	if err != nil {
-		notices = append(notices, fmt.Sprintf("looking for project skills only in the session root: %v", err))
+		notices = append(notices, fmt.Sprintf("looking for project %s only in the session root: %v", what, err))
 		project = root
 	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		notices = append(notices, fmt.Sprintf("not looking for your own skills: %v", err))
+	if home, err = os.UserHomeDir(); err != nil {
+		notices = append(notices, fmt.Sprintf("not looking for your own %s: %v", what, err))
 	}
+	return home, project, notices
+}
+
+func findSkills(ctx context.Context, root string, rules instructionRules) instructions.Skills {
+	home, project, notices := instructionFolders(ctx, root, "skills")
 	found := instructions.FindSkills(ctx, skills.New(skill.KeysToHide(nil, ansi.NextInEscape)), rules, home, project)
 	found.Notices = append(notices, found.Notices...)
 	return found.With(builtInGuide())

@@ -32,6 +32,7 @@ It runs on macOS 13 or later and on Linux, on amd64 and arm64. On Windows it run
 - **In your editor.** `zest acp` is an Agent Client Protocol (version 2) agent, so an editor that speaks ACP, such as Zed, can run Zest and ask you to approve its actions there ([Editors over ACP](docs/reference/acp.md)).
 - **Optional container isolation.** `zest --isolate` runs each `bash` command without asking, in a new Docker or Podman container that sees only the project folder and has no network. A command can still change any file in the project, and edits still ask ([Container isolation](docs/reference/isolation.md)).
 - **Review.** `/review` has one adversarial reviewer try to break your uncommitted work or your branch, and shows a numbered report ([Review](docs/reference/review.md)).
+- **Agents.** `/agent <name> <task>` runs an agent you wrote, such as one that checks logs, in a conversation of its own and brings back its answer ([Agents](docs/reference/agent.md)).
 - **Saved prompts.** `/prompts` puts a prompt you use often into the input, ready to send ([Commands](docs/reference/commands.md#your-saved-prompts)).
 - **Themes.** Theme files set the UI's colors, and the UI reads the same without color ([Themes](docs/reference/themes.md)).
 

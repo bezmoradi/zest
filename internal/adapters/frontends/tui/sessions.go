@@ -328,6 +328,8 @@ func recoveredWhose(call session.RunningCall) string {
 	switch {
 	case call.Agent == session.AgentBuilder:
 		return "a builder's command"
+	case session.OfAgentRun(call.ParentCallID):
+		return "an agent's command"
 	case call.ParentCallID != "":
 		return "a /review reviewer's command"
 	}

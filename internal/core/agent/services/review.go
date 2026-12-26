@@ -3,16 +3,13 @@ package services
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/bezmoradi/zest/internal/core/agent/domain"
-	conversation "github.com/bezmoradi/zest/internal/core/conversation/domain"
 	permission "github.com/bezmoradi/zest/internal/core/permission/domain"
-	permissionports "github.com/bezmoradi/zest/internal/core/permission/ports"
 	session "github.com/bezmoradi/zest/internal/core/session/domain"
 )
 
@@ -21,27 +18,10 @@ const reviewerName = "adversarial reviewer"
 var errNoReview = errors.New("/review isn't available here")
 
 type reviewRun struct {
-	rn           *run
-	change       domain.ReviewChange
-	focus        string
-	ctx          context.Context
-	stopAll      context.CancelFunc
-	instructions domain.Instructions
-
-	mu       sync.Mutex
-	progress domain.ReviewProgress
-	seq      int
-	cancels  map[int]context.CancelFunc
-	stopped  map[int]bool
-	texts    map[int]string
-	limit    domain.LimitKind
-	err      error
-	report   *domain.ReviewReport
-	denied   []string
-	ran      []domain.Unasked
-
-	emitMu  sync.Mutex
-	emitted int
+	*agentPanel
+	change domain.ReviewChange
+	focus  string
+	report *domain.ReviewReport
 }
 
 func (r *Runner) Review(ctx context.Context, req domain.ReviewRequest) domain.ReviewEnd {
@@ -136,11 +116,12 @@ func (rn *run) review(req domain.ReviewRequest) (end domain.ReviewEnd) {
 	brief := domain.ReviewBrief{Change: change, Prompts: req.Prompts, Focus: req.Focus, DiffFile: diffFile, Now: started}.Text()
 	ctx, cancel := context.WithCancel(rn.ctx)
 	defer cancel()
-	rv := &reviewRun{
-		rn: rn, change: change, focus: req.Focus, ctx: ctx, stopAll: cancel, instructions: instructions,
-		progress: domain.ReviewProgress{What: change.What(), Base: baseName(change), Started: started},
-		cancels:  map[int]context.CancelFunc{}, stopped: map[int]bool{}, texts: map[int]string{},
-	}
+	p := rn.newPanel(ctx, cancel, domain.ReviewProgress{What: change.What(), Base: baseName(change), Started: started})
+	p.helper = helperRun{tools: rn.deps.ReviewTools, instructions: rn.deps.ReviewInstructions, loaded: instructions}
+	p.calls = session.ReviewCalls
+	p.label = func(req *permission.ApprovalRequest, asker string) { req.Asker = asker }
+	p.commandRan = func() { rn.reviewRan.Store(true) }
+	rv := &reviewRun{agentPanel: p, change: change, focus: req.Focus}
 	rn.setReview(rv)
 	defer rn.setReview(nil)
 	defer func() { rv.tally(&end) }()
@@ -231,73 +212,6 @@ func (rn *run) saveReviewOutput(name string, at time.Time, text string) (string,
 	return path, errors.Join(werr, w.Close())
 }
 
-func (rv *reviewRun) addRow(kind domain.ReviewRowKind, name string) int {
-	rv.mu.Lock()
-	id := len(rv.progress.Rows) + 1
-	rv.progress.Rows = append(rv.progress.Rows, domain.ReviewRow{ID: id, Kind: kind, Name: name, State: domain.RowRunning, Doing: domain.DoingThinking, Started: time.Now(), Findings: -1})
-	snap := rv.snapshotLocked()
-	rv.mu.Unlock()
-	rv.emit(snap)
-	return id
-}
-
-func (rv *reviewRun) row(id int) domain.ReviewRow {
-	rv.mu.Lock()
-	defer rv.mu.Unlock()
-	return rv.progress.Rows[id-1]
-}
-
-func (rv *reviewRun) update(id int, change func(*domain.ReviewRow)) {
-	rv.mu.Lock()
-	row := &rv.progress.Rows[id-1]
-	before := *row
-	change(row)
-	if *row == before {
-		rv.mu.Unlock()
-		return
-	}
-	snap := rv.snapshotLocked()
-	rv.mu.Unlock()
-	rv.emit(snap)
-}
-
-func (rv *reviewRun) waiting(id int, w conversation.Wait) {
-	if domain.ShowsWait(w) {
-		rv.update(id, func(row *domain.ReviewRow) { row.Waiting = domain.NewRetryWait(w) })
-	}
-}
-
-func (rv *reviewRun) snapshotLocked() reviewSnapshot {
-	rv.seq++
-	return reviewSnapshot{seq: rv.seq, progress: rv.progress.Clone()}
-}
-
-type reviewSnapshot struct {
-	seq      int
-	progress domain.ReviewProgress
-}
-
-func (rv *reviewRun) emit(s reviewSnapshot) {
-	rv.emitMu.Lock()
-	defer rv.emitMu.Unlock()
-	if s.seq <= rv.emitted {
-		return
-	}
-	rv.emitted = s.seq
-	if err := rv.rn.emit(domain.Event{Kind: domain.EventReview, Review: s.progress}); err != nil {
-		rv.fail(fmt.Errorf("writing output: %w", err))
-	}
-}
-
-func (rv *reviewRun) fail(err error) {
-	rv.mu.Lock()
-	if rv.err == nil {
-		rv.err = err
-	}
-	rv.mu.Unlock()
-	rv.stopAll()
-}
-
 func (rv *reviewRun) stop(id int) bool {
 	rv.mu.Lock()
 	defer rv.mu.Unlock()
@@ -313,142 +227,6 @@ func (rv *reviewRun) stop(id int) bool {
 		cancel()
 	}
 	return true
-}
-
-func (rv *reviewRun) usage(id int, u conversation.Usage) {
-	rn := rv.rn
-	rv.mu.Lock()
-	if err := rn.recordUsage(u); err != nil && rv.err == nil {
-		rv.err = err
-	}
-	rn.usageMu.Lock()
-	rn.budget.AddCost(u.CostMicroUSD)
-	total, over := rn.budget.CostMicroUSD(), rn.budget.OverCost()
-	notice := hasPriceNotice(u) && !rn.priceNoticeShown
-	rn.priceNoticeShown = rn.priceNoticeShown || notice
-	rn.usageMu.Unlock()
-	rv.progress.Rows[id-1].CostMicroUSD += max(u.CostMicroUSD, 0)
-	hit := over && rv.limit == domain.LimitNone
-	if hit {
-		rv.limit = domain.LimitCost
-	}
-	failed := rv.err != nil
-	snap := rv.snapshotLocked()
-	rv.mu.Unlock()
-	rv.emitMu.Lock()
-	err := rn.emit(domain.Event{Kind: domain.EventUsage, Usage: u, UsageAside: true, RunCostMicroUSD: total})
-	if err == nil && notice {
-		err = rn.emit(domain.Event{Kind: domain.EventNotice, Text: unpricedNotice(u)})
-	}
-	rv.emitMu.Unlock()
-	rv.emit(snap)
-	if err != nil {
-		rv.fail(fmt.Errorf("writing output: %w", err))
-	}
-	if hit || failed {
-		rv.stopAll()
-	}
-}
-
-func (rv *reviewRun) guardedAgent(id int, asker, system, brief string, findings *findingsIntake, turn agentTurn) (res agentResult) {
-	defer func() {
-		if p := recover(); p != nil {
-			res = agentResult{end: domain.RunEnd{Reason: domain.EndError, Message: fmt.Sprintf("it crashed: %v", p)}}
-		}
-	}()
-	return rv.agent(id, asker, system, brief, findings, turn)
-}
-
-func (rv *reviewRun) agent(id int, asker, system, brief string, findings *findingsIntake, turn agentTurn) agentResult {
-	ctx, cancel := context.WithCancel(rv.ctx)
-	defer cancel()
-	rn := rv.rn
-	rv.mu.Lock()
-	rv.cancels[id] = cancel
-	if rv.stopped[id] {
-		cancel()
-	}
-	rn.usageMu.Lock()
-	limits := rn.budget.HelperLimits()
-	rn.usageMu.Unlock()
-	rv.mu.Unlock()
-	limits.MaxRunCostMicroUSD = 0
-	sink := &rowSink{rv: rv, id: id, findings: findings}
-	inner := rn.helper(helperRun{
-		tools:        rn.deps.ReviewTools,
-		approver:     labelledApprover{inner: rn.deps.Approver, label: func(req *permission.ApprovalRequest) { req.Asker = asker }},
-		sink:         sink,
-		system:       system,
-		limits:       limits,
-		parentCallID: fmt.Sprintf("review-%d", id),
-		savedOutput:  true,
-		toolRecords:  true,
-		instructions: rn.deps.ReviewInstructions,
-		loaded:       rv.instructions,
-		findings:     findings,
-		answerBegun:  turn.begun,
-	})
-	rv.await(ctx, id, turn)
-	end := inner.Run(ctx, domain.Prompt{Text: brief})
-	rv.countUnasked(end)
-	if end.Reason == domain.EndFinished && findings.missing() {
-		findings.reminded = true
-		rv.update(id, func(row *domain.ReviewRow) { row.Doing = domain.DoingThinking })
-		findings.reminderEnd = inner.Run(ctx, domain.Prompt{Text: domain.FindingsMissingPrompt()})
-		rv.countUnasked(findings.reminderEnd)
-	}
-	return agentResult{text: sink.answer, end: end, limits: limits}
-}
-
-type agentTurn struct {
-	after <-chan struct{}
-	begun func()
-}
-
-func (rv *reviewRun) await(ctx context.Context, id int, turn agentTurn) {
-	if turn.after == nil {
-		return
-	}
-	select {
-	case <-turn.after:
-		rv.update(id, func(row *domain.ReviewRow) { row.Doing = domain.DoingThinking })
-	case <-ctx.Done():
-	}
-}
-
-type agentResult struct {
-	text   string
-	end    domain.RunEnd
-	limits domain.Limits
-}
-
-func (rv *reviewRun) finishAgent(id int, res agentResult, done func(*domain.ReviewRow)) {
-	rv.mu.Lock()
-	rv.texts[id] = res.text
-	stopped := rv.stopped[id]
-	limited := rv.limit != domain.LimitNone
-	rv.mu.Unlock()
-	rv.update(id, func(row *domain.ReviewRow) {
-		row.Ended, row.Doing = time.Now(), ""
-		switch {
-		case stopped:
-			row.State = domain.RowStopped
-		case res.end.Reason == domain.EndCancelled && limited:
-			row.State, row.Why = domain.RowStopped, "stopped at the run's spending limit"
-		case res.end.Reason == domain.EndCancelled:
-			row.State = domain.RowStopped
-		case res.end.Reason == domain.EndFinished || (res.end.Reason == domain.EndLimit && strings.TrimSpace(res.text) != ""):
-			row.State = domain.RowDone
-			if res.end.Reason == domain.EndLimit {
-				row.Why = "it stopped at " + domain.HelperLimitName(res.end.Limit, res.limits) + ", so its report is the summary it wrote then"
-			}
-			done(row)
-		case res.end.Reason == domain.EndLimit:
-			row.State, row.Why = domain.RowFailed, "stopped at "+domain.HelperLimitName(res.end.Limit, res.limits)
-		default:
-			row.State, row.Why = domain.RowFailed, res.end.Message
-		}
-	})
 }
 
 func (rv *reviewRun) interrupted() (domain.ReviewEnd, bool) {
@@ -481,12 +259,6 @@ func (rv *reviewRun) appendix() string {
 	return domain.ReviewAppendix(texts)
 }
 
-func (rv *reviewRun) rows() []domain.ReviewRow {
-	rv.mu.Lock()
-	defer rv.mu.Unlock()
-	return slices.Clone(rv.progress.Rows)
-}
-
 func (rv *reviewRun) halt(outcome domain.ReviewOutcome, end domain.RunEnd) domain.ReviewEnd {
 	path := ""
 	if rv.report != nil {
@@ -516,30 +288,6 @@ func (rv *reviewRun) halt(outcome domain.ReviewOutcome, end domain.RunEnd) domai
 	}
 	rv.emit(snap)
 	return domain.ReviewEnd{RunEnd: end}
-}
-
-func (rv *reviewRun) countUnasked(end domain.RunEnd) {
-	rv.mu.Lock()
-	defer rv.mu.Unlock()
-	rv.ran = domain.MergeUnasked(rv.ran, end.Unasked)
-}
-
-func (rv *reviewRun) refuse(call string) {
-	rv.mu.Lock()
-	defer rv.mu.Unlock()
-	rv.denied = append(rv.denied, call)
-}
-
-func (rv *reviewRun) unapproved() []string {
-	rv.mu.Lock()
-	defer rv.mu.Unlock()
-	return slices.Clone(rv.denied)
-}
-
-func (rv *reviewRun) tally(end *domain.ReviewEnd) {
-	rv.mu.Lock()
-	defer rv.mu.Unlock()
-	end.Denied, end.Ran = len(rv.denied), rv.ran
 }
 
 func (rv *reviewRun) failed(why string, reviewer domain.RunEnd) domain.ReviewEnd {
@@ -670,110 +418,4 @@ func (rv *reviewRun) adjudicate(change domain.ReviewChange, findings []domain.Re
 		})
 	}
 	wg.Wait()
-}
-
-type rowSink struct {
-	rv       *reviewRun
-	id       int
-	findings *findingsIntake
-	answer   string
-	typing   bool
-}
-
-func (s *rowSink) Emit(ev domain.Event) error {
-	switch ev.Kind {
-	case domain.EventUsage:
-		s.rv.usage(s.id, ev.Usage)
-	case domain.EventActionRequested:
-		s.typing = false
-		asking := "asking to " + reviewRequest(ev.Action)
-		s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing, row.Asking = asking, true })
-	case domain.EventDecision:
-		s.decided(ev.Action, ev.Decision)
-	case domain.EventActionResult:
-		s.settled(domain.DoingThinking)
-	case domain.EventTextDelta:
-		if !s.typing && ev.Text != "" {
-			s.typing = true
-			s.settled(domain.DoingWriting)
-		}
-	case domain.EventAssistantText:
-		s.answer = s.findings.report(s.answer, ev.Text)
-	case domain.EventWaiting:
-		s.rv.waiting(s.id, ev.Wait)
-	}
-	return nil
-}
-
-func (s *rowSink) decided(a permission.Action, d permission.Decision) {
-	if d.Source == permission.SourceNoChannel {
-		s.rv.refuse(reviewCall(a))
-	}
-	switch {
-	case d.Allowed:
-		if a.Kind == permission.ActionCommand {
-			s.rv.rn.reviewRan.Store(true)
-		}
-		s.settled(reviewDoing(a))
-	case d.Source != permission.SourceCancelled:
-		text := "asked to " + reviewRequest(a) + ": denied (" + string(d.Source) + ")"
-		if d.Detail != "" {
-			text += ": " + d.Detail
-		}
-		s.settled(text)
-	}
-}
-
-func (s *rowSink) settled(doing string) {
-	s.rv.update(s.id, func(row *domain.ReviewRow) { row.Doing, row.Asking = doing, false })
-}
-
-func reviewRequest(a permission.Action) string {
-	switch a.Kind {
-	case permission.ActionRead:
-		return "read " + a.Read.Shown
-	case permission.ActionSearch:
-		return "search " + a.Search.Describe(a.Read.Shown)
-	case permission.ActionCommand:
-		return "run " + a.Command
-	}
-	return "use " + a.Tool
-}
-
-func reviewCall(a permission.Action) string {
-	if a.Kind == permission.ActionCommand {
-		return a.Command
-	}
-	return reviewDoing(a)
-}
-
-func reviewDoing(a permission.Action) string {
-	switch a.Kind {
-	case permission.ActionRead:
-		return "reading " + a.Read.Shown
-	case permission.ActionSearch:
-		return "searching " + a.Search.Describe(a.Read.Shown)
-	case permission.ActionCommand:
-		return "running " + a.Command
-	}
-	return "using " + a.Tool
-}
-
-type labelledApprover struct {
-	inner permissionports.Approver
-	label func(*permission.ApprovalRequest)
-}
-
-func (a labelledApprover) Decide(ctx context.Context, req permission.ApprovalRequest) (permission.Decision, error) {
-	a.label(&req)
-	if later := req.Later; later != nil {
-		req.Later = func() []permission.ApprovalRequest {
-			out := later()
-			for i := range out {
-				a.label(&out[i])
-			}
-			return out
-		}
-	}
-	return a.inner.Decide(ctx, req)
 }

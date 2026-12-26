@@ -451,6 +451,10 @@ func (h *acpHost) build(ctx context.Context, cfg configs.Config, root string, se
 		closeMCP(ctx, client, h.logger)
 		return acpWorkspace{}, err
 	}
+	if ws, err = withAgents(ctx, ws, root, cfg.Paths, secrets, setup.Sink); err != nil {
+		closeMCP(ctx, client, h.logger)
+		return acpWorkspace{}, err
+	}
 	core := agentservices.NewSessions(agentservices.SessionDeps{
 		Sessions:           h.lifecycle,
 		Workspaces:         fixedWorkspace(ws),
@@ -617,12 +621,15 @@ func (h *acpHost) finish(ctx context.Context, w acpWorkspace, settings agentserv
 	client, sh := w.client, w.shell
 	forgetBackground := sh.registerBackground(h.kills)
 	deleted := &deletedWatch{store: h.store, sink: setup.Sink, logger: h.logger, session: w.Header.SessionID, seen: resumed}
+	reviewer := loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID, deleted: deleted}
 	return acp.Session{
 		Info:          info,
 		Skills:        w.Skills,
 		SkillCommands: w.SkillCommands,
+		Agents:        w.Agents,
 		Runner:        loggedRunner{runner: runner, logger: h.logger, session: w.Header.SessionID, deleted: deleted},
-		Reviewer:      loggedReviewer{reviewer: runner, logger: h.logger, session: w.Header.SessionID, deleted: deleted},
+		Reviewer:      reviewer,
+		AgentRunner:   reviewer,
 		Autopilot:     policy,
 		Model:         runner,
 		Effort:        w.provider,

@@ -25,7 +25,7 @@ When a session starts, and again after each compaction, Zest gives the model the
 
 **Folders below the session root** can have such files too, such as `api/AGENTS.md`. Zest sends them once, with the result of the first `read`, `search` or `edit` in that folder, together with those of the folders between it and the session root. A command doesn't enter a folder, since every command starts in the session root, and a search enters only the folder it was given. These files count toward the same cap. After a compaction they are sent again, and a resumed session remembers which folders it entered.
 
-An [explore helper](explore.md) gets the files of the folders it works in, under a cap of its own. A [`/review`](review.md) reviewer or adjudicator gets the top-level files and those of the folders it works in, under a cap of its own, but never a local file. `/context` lists every file sent.
+An [explore helper](explore.md) gets the files of the folders it works in, under a cap of its own. A [`/review`](review.md) reviewer or adjudicator gets the top-level files and those of the folders it works in, under a cap of its own, but never a local file. An [agent](agent.md) starts with the session's own instruction files. `/context` lists every file sent.
 
 ## The config folder
 
@@ -40,6 +40,8 @@ An [explore helper](explore.md) gets the files of the folders it works in, under
 | `extensions/` | Zest's copies of [extension](extensions.md) modules added with `--copy` |
 
 With no `config.toml` at all, the defaults apply. When it is a link, or in a folder that is one, that leads to something that doesn't exist, every command that reads the config stops with exit 2 and names what is missing, so your deny list is never dropped without a word.
+
+Your [skills](skills.md) and [agents](agent.md) aren't here but in `~/.agents/skills/` and `~/.agents/agents/`, which Zest only reads.
 
 ## The state folder
 

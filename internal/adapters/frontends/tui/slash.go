@@ -73,6 +73,8 @@ func (m *model) runCommand(line, expanded, name string, args []string) tea.Cmd {
 		return m.undoCommand(args)
 	case "/fork":
 		return m.forkCommand(args)
+	case "/agent":
+		return m.agentCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case "/review":
 		return m.reviewCommand(strings.TrimPrefix(strings.TrimSpace(expanded), name))
 	case promptsCommandName:
@@ -120,6 +122,7 @@ type slashCommand struct {
 	fill    string
 	setting *setting
 	skill   bool
+	agent   bool
 	used    bool
 }
 
@@ -174,6 +177,7 @@ var slashCommands = []slashCommand{
 	{key: "/compact [<focus>]", about: "Summarize the conversation so far to free context", fill: "/compact"},
 	{key: "/retry", about: "Send the request whose answer was discarded again", fill: "/retry"},
 	{key: "/review [<focus>]", about: "One adversarial reviewer tries to break your uncommitted work or branch", fill: "/review"},
+	{key: "/agent [<name> <task>]", about: "Run one of your agents in a conversation of its own, or list them", fill: "/agent"},
 	{key: "/undo [yes|overwrite]", about: "Show what undoing the last task does; /undo yes undoes it", fill: "/undo"},
 	{key: "/fork [<n> [undo|keep]]", about: "Start a new session from an earlier prompt of this one", fill: "/fork"},
 	{key: "/export [<file>]", about: "Save the conversation as Markdown, by default in Zest's exports/ folder", fill: "/export"},

@@ -64,6 +64,12 @@ func PlainReadError(err error) error {
 	return err
 }
 
+type Listing struct {
+	Name  string
+	Scope SkillScope
+	Found string
+}
+
 type Skill struct {
 	Name        string
 	Description string
@@ -101,6 +107,15 @@ type FileList struct {
 
 func SkillsFolder(base string) string {
 	return filepath.Join(base, agentsFolderName, skillsFolderName)
+}
+
+func (s Skill) Listing() Listing {
+	return Listing{Name: s.Name, Scope: s.Scope, Found: s.Found}
+}
+
+func (s Skill) Shadowing() Skill {
+	s.Shadows = true
+	return s
 }
 
 func NameProblem(name string) string {

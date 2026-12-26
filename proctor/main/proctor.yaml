@@ -279,7 +279,7 @@ drivers:
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         print-home-stdin-file:
           program: /bin/sh
-          args: [-c, 'f=$1; shift; case $f in "" | /* | *..*) echo "print-home-stdin-file: $f must be a file in the project" >&2; exit 64;; esac; exec zest --print "$@" <"$f"', print-home-stdin-file]
+          args: [-c, 'case "$1" in in:*) cd "$${1#in:}" || exit; shift;; esac; f=$1; shift; case $f in ""| /* | *..*) echo "print-home-stdin-file: $f must be a file in the project" >&2; exit 64;; esac; exec zest --print "$@" <"$f"', print-home-stdin-file]
           kind: act
           targets: [model]
           extra_args: 4
@@ -723,7 +723,7 @@ drivers:
           program: zest
           args: [sessions, list]
           kind: observe
-          extra_args: 0
+          extra_args: 1
           dir: "${instance.dir}/run/project"
           timeout: 60s
           env: [ZEST_RELEASES_URL]
@@ -3460,18 +3460,19 @@ drivers:
             HOME: "${instance.dir}/run/home"
             PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
             TERM: xterm-256color
-        clean-sessions:
-          program: zest
-          args: [sessions, list, --clean]
+        agents-cmd:
+          program: /bin/sh
+          args: [-c, 'd=$1; shift; HOME="$PWD/$d/home"; export HOME; cd "$d/proj" && exec zest agents "$@"', agents-cmd]
           kind: observe
-          extra_args: 0
-          dir: "${instance.dir}/run/project"
+          extra_args: 2
+          dir: "${instance.dir}/run/hostile"
           timeout: 30s
           env: [ZEST_RELEASES_URL]
           fixed_env:
             ANTHROPIC_API_KEY: proctor-dummy-key-not-a-secret
             HOME: "${instance.dir}/run/home"
             ZEST_HOME: "${instance.dir}/run/zest-home"
+            PATH: "${instance.dir}/bin:/usr/local/bin:/usr/bin:/bin"
         acp:
           program: zest-acp-client
           kind: act

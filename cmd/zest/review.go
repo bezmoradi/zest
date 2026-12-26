@@ -65,20 +65,33 @@ func reviewGit(ctx context.Context, root string) (string, error) {
 }
 
 type loggedReviewer struct {
-	reviewer agentports.Reviewer
+	reviewer reviewerAndAgents
 	logger   contracts.Logger
 	session  string
 	deleted  *deletedWatch
 }
 
+type reviewerAndAgents interface {
+	agentports.Reviewer
+	agentports.AgentRunner
+}
+
 func (r loggedReviewer) Review(ctx context.Context, req agentdomain.ReviewRequest) agentdomain.ReviewEnd {
-	r.logger.Info(ctx, "review started", "session", r.session)
-	end := r.reviewer.Review(ctx, req)
+	return r.logged(ctx, "review", func() agentdomain.ReviewEnd { return r.reviewer.Review(ctx, req) })
+}
+
+func (r loggedReviewer) RunAgent(ctx context.Context, req agentdomain.AgentRequest) agentdomain.ReviewEnd {
+	return r.logged(ctx, "agent", func() agentdomain.ReviewEnd { return r.reviewer.RunAgent(ctx, req) })
+}
+
+func (r loggedReviewer) logged(ctx context.Context, what string, work func() agentdomain.ReviewEnd) agentdomain.ReviewEnd {
+	r.logger.Info(ctx, what+" started", "session", r.session)
+	end := work()
 	if end.Refused != "" {
-		r.logger.Info(ctx, "review refused", "session", r.session)
+		r.logger.Info(ctx, what+" refused", "session", r.session)
 		return end
 	}
-	logRunEnd(ctx, r.logger, "review ended", r.session, end.RunEnd)
+	logRunEnd(ctx, r.logger, what+" ended", r.session, end.RunEnd)
 	r.deleted.check(ctx, end.Reason == agentdomain.EndFinished)
 	return end
 }

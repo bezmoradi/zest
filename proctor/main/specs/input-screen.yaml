@@ -436,7 +436,7 @@ scenarios:
         expect: { equal: { $.started: true } }
       - id: start
         do: zest.run
-        with: { command: tmux, args: [start, "s-${run.id}", "200", "50"] }
+        with: { command: tmux, args: [start, "s-${run.id}", "200", "51"] }
         expect: { equal: { $.exit_code: 0 } }
       - id: ready
         do: zest.run
@@ -1292,7 +1292,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["cursor-row=› /\n", "\n› /\n\n  Commands\n  ▸ /allowlist-defaults "] }
+          contains: { $.stdout_text: ["cursor-row=› /\n", "\n› /\n\n  Commands\n  ▸ /agent "] }
       - id: clear
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", C-c] }
@@ -1422,7 +1422,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /\n\n  Commands\n  ▸ /allowlist-defaults " }
+          contains: { $.stdout_text: "\n› /\n\n  Commands\n  ▸ /agent " }
       - id: close
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Escape] }
@@ -1456,7 +1456,7 @@ scenarios:
         eventually: { within: 5s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n› /\n\n  Commands\n  ▸ /allowlist-defaults " }
+          contains: { $.stdout_text: "\n› /\n\n  Commands\n  ▸ /agent " }
 
   - id: ins-16-path-first-is-a-prompt
     name: a prompt whose first word is a file path, such as a dropped Markdown file, goes to the model as typed instead of being refused as an unknown command, while a / and a name alone is still a command
@@ -3528,7 +3528,7 @@ scenarios:
           equal: { $.exit_code: 0 }
           contains:
             $.stdout_text:
-              - "\n› /\n\n  Commands\n  ▸ /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowlist\n    /clear               Clear the screen; the session goes on, and /new starts a new one\n"
+              - "\n› /\n\n  Commands\n  ▸ /agent               Run one of your agents in a conversation of its own, or list them\n    /allowlist-defaults  Offer ls, pwd and git status --porcelain for the allowlist\n    /clear               Clear the screen; the session goes on, and /new starts a new one\n"
               - "\n    /queue               During a run, hold a message until the run ends, as Alt+Enter does\n"
               - "\n    /shells              The background shells the model started, and stop one\n"
           excludes: { $.stdout_text: ["[on|off]", "[<id>]", "[minimal|normal|verbose]", "<message>"] }
@@ -3537,7 +3537,7 @@ scenarios:
         with: { command: tmux-colors, args: ["s-${run.id}"] }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m  ▸ (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*/allowlist-defaults {2}(?:\x1b\[(?:0|39)?m)+Offer ls, pwd and git status --porcelain for the allowlist(?:\x1b\[[0-9;]*m)*\n.*' }
+          matches: { $.stdout_text: '(?s).*\n(?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*\x1b\[38;2;195;232;79m  ▸ (?:\x1b\[(?:[02-9][0-9;]*|1[0-9][0-9;]*)?m)*/agent(?:\x1b\[[0-9;]*m| )*\x1b\[(?:0|39)?mRun one of your agents in a conversation of its own, or list them(?:\x1b\[[0-9;]*m)*\n.*' }
       - id: colors-other
         do: zest.run
         with: { command: tmux-colors, args: ["s-${run.id}"] }
@@ -3815,7 +3815,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  ▸ /allowlist-defaults " }
+          contains: { $.stdout_text: "\n  ▸ /agent " }
       - id: up
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Up] }
@@ -3827,7 +3827,7 @@ scenarios:
         expect:
           equal: { $.exit_code: 0 }
           contains: { $.stdout_text: "\n  ▸ /zest " }
-          excludes: { $.stdout_text: "▸ /allowlist-defaults" }
+          excludes: { $.stdout_text: "▸ /agent" }
       - id: down
         do: zest.run
         with: { command: tmux, args: [keys, "s-${run.id}", Down] }
@@ -3838,7 +3838,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: "\n  ▸ /allowlist-defaults " }
+          contains: { $.stdout_text: "\n  ▸ /agent " }
           excludes: { $.stdout_text: "▸ /zest" }
 
   - id: ins-42-theme-hint-sees-new-theme-file
@@ -4505,4 +4505,4 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\nscreen:\n› /help\n  Help · lines 1-36 of [0-9]+\n  Commands\n    /help  .*\n  ↑↓ PgUp PgDn Home End to scroll · Esc or Ctrl\+O to close\n*' }
+          matches: { $.stdout_text: '(?s).*\nscreen:\n› /help\n  Help · lines 1-37 of [0-9]+\n  Commands\n    /help  .*\n  ↑↓ PgUp PgDn Home End to scroll · Esc or Ctrl\+O to close\n*' }

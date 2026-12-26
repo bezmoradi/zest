@@ -814,7 +814,7 @@ No scenario of the Docker suite has the read tool open a file outside the projec
 `proctor/main/specs/clean-start.yaml` checks `--clean` without `--isolate`; no scenario of the Docker suite uses both.
 
 - Steps: on macOS with Docker Desktop and on Linux with rootful Docker, in a throwaway git project holding a skill in `.agents/skills`, set a `turn_end` hook `["sh", "-c", "touch hook-ran"]`, a command tool and an MCP server in your config file, then run `zest --isolate --clean --print "say hi"` against the simulator with a reply that first calls `read` on a file of the project, and start `zest --isolate --clean`.
-- Expected: stderr, and the session's notices, show `--clean: skills, hooks, MCP servers, command tools and extensions are off for this run` and not `MCP is off under --isolate`; the request offers no `toolbox`, `skill` or command tool and has no skills block; `hook-ran` isn't created.
+- Expected: stderr, and the session's notices, show `--clean: skills, agents, hooks, MCP servers, command tools and extensions are off for this run` and not `MCP is off under --isolate`; the request offers no `toolbox`, `skill` or command tool and has no skills block; `hook-ran` isn't created.
 
 ### HC-230: A `.GIT` folder an isolated command makes on macOS (ISO-02)
 

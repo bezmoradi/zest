@@ -432,6 +432,8 @@ func (s *Store) summarize(id string) (sum domain.Summary) {
 				sum.FirstPrompt = longPromptLabel(l.size)
 			case domain.RecordReview:
 				sum.FirstPrompt = reviewCommand
+			case domain.RecordAgent:
+				sum.FirstPrompt = agentCommand
 			}
 			break
 		}
@@ -587,7 +589,10 @@ func inspect(path, id string) (sum domain.Summary) {
 	return sum
 }
 
-const reviewCommand = "/review"
+const (
+	reviewCommand = "/review"
+	agentCommand  = "/agent"
+)
 
 func firstAction(e domain.Entry) string {
 	switch {
@@ -597,6 +602,8 @@ func firstAction(e domain.Entry) string {
 		return domain.FirstLine(reviewCommand+" "+e.Review.Focus, 0)
 	case e.Type == domain.RecordReview:
 		return reviewCommand
+	case e.Type == domain.RecordAgent:
+		return domain.FirstLine(agentCommand+" "+e.AgentRun.Name+" "+e.AgentRun.Task, 0)
 	}
 	return ""
 }

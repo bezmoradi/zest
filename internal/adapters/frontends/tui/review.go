@@ -60,17 +60,28 @@ func (m *model) onReviewProgress(p agentdomain.ReviewProgress) {
 }
 
 func (m *model) onReviewDone(msg reviewDoneMsg) tea.Cmd {
-	end := msg.end
+	return m.onPanelDone(msg.end, msg.use, m.commitReview)
+}
+
+func (m *model) onPanelDone(end agentdomain.ReviewEnd, use string, show func(*agentdomain.ReviewProgress, agentdomain.RunEnd)) tea.Cmd {
 	if end.Refused == "" {
-		m.countUse(msg.use)
+		m.countUse(use)
 	}
 	cmd := m.onRunDone()
 	p := m.review
 	m.review, m.picking, m.picked = nil, false, 0
-	switch {
-	case end.Refused != "":
+	if end.Refused != "" {
 		m.commitWrapped(span{glyphError + " ", m.th.danger.Bold(true)}, m.sanitize(end.Refused), m.th.danger)
 		return tea.Batch(cmd, m.goOn(false, true))
+	}
+	show(p, end.RunEnd)
+	next := m.goOn(end.Reason == agentdomain.EndFinished, end.Reason != agentdomain.EndCancelled)
+	m.notifyRunEnd(end.RunEnd)
+	return tea.Batch(cmd, next)
+}
+
+func (m *model) commitReview(p *agentdomain.ReviewProgress, end agentdomain.RunEnd) {
+	switch {
 	case p != nil && p.Outcome == agentdomain.ReviewFinished:
 		if p.Partial {
 			m.commitNotice(m.sanitize(p.Summary))
@@ -84,12 +95,9 @@ func (m *model) onReviewDone(msg reviewDoneMsg) tea.Cmd {
 			m.commitInfo([]span{{"Saved to ", m.th.muted}, {m.sanitize(p.Path), m.th.plain}})
 		}
 	default:
-		m.commitEnd(end.RunEnd)
+		m.commitEnd(end)
 		m.resume = ""
 	}
-	next := m.goOn(end.Reason == agentdomain.EndFinished, end.Reason != agentdomain.EndCancelled)
-	m.notifyRunEnd(end.RunEnd)
-	return tea.Batch(cmd, next)
 }
 
 type reviewColumns struct {
@@ -152,10 +160,13 @@ func (m *model) reviewRowSpans(r agentdomain.ReviewRow, now time.Time, cols revi
 func (m *model) reviewLines(frame string) []string {
 	th := m.th
 	p := m.review
-	what, base := "the change", ""
+	title, what, base, stopping := reviewTitle, "the change", "", "stopping the review"
 	started := m.run.started
 	if p != nil {
 		what = m.sanitize(p.What)
+		if p.Agent != "" {
+			title, what, stopping = agentPrefix, m.reveal(p.Agent), "stopping the agent"
+		}
 		if p.Base != "" {
 			base = "(base " + m.sanitize(p.Base) + ") "
 		}
@@ -164,14 +175,14 @@ func (m *model) reviewLines(frame string) []string {
 		}
 	}
 	if m.run.stopping {
-		return []string{spans(span{frame + " ", th.warning}, span{"stopping the review", th.warning})}
+		return []string{spans(span{frame + " ", th.warning}, span{stopping, th.warning})}
 	}
 	lead := cellWidth(frame + " ")
 	elapsed := elapsedSince(started)
-	named := reviewTitle + what + " " + base + elapsed
-	shortWhat := fit(what, m.width-lead-cellWidth(reviewTitle+" "+elapsed))
-	short := []span{{reviewTitle + shortWhat + " ", th.plain}, {elapsed, th.muted}}
-	parts := []span{{reviewTitle + what + " ", th.plain}, {base, th.muted}, {elapsed, th.muted}}
+	named := title + what + " " + base + elapsed
+	shortWhat := fit(what, m.width-lead-cellWidth(title+" "+elapsed))
+	short := []span{{title + shortWhat + " ", th.plain}, {elapsed, th.muted}}
+	parts := []span{{title + what + " ", th.plain}, {base, th.muted}, {elapsed, th.muted}}
 	keys, fewer := reviewStop, reviewStop
 	if m.canPick() {
 		keys, fewer = reviewKeys, reviewStopAll

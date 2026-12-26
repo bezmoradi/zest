@@ -7143,7 +7143,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["› /\n\n  Commands\n  ▸ /allowlist-defaults ", "\n\n  Skills\n    /deploy-r5n          Deploys it\n"] }
+          contains: { $.stdout_text: ["› /\n\n  Commands\n  ▸ /agent ", "\n\n  Skills\n    /deploy-r5n          Deploys it\n"] }
           excludes: { $.stdout_text: ["Skill:"] }
           matches: { $.stdout_text: '(?s).*\n    /update +[^\n]+\n\n  Skills\n    /deploy-r5n +Deploys it\n    /zest +[^\n]+\n    /zz-r5n +Comes last\n.*' }
       - id: up
@@ -7241,7 +7241,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Commands\n  ▸ /allowlist-defaults "] }
+          contains: { $.stdout_text: ["  Commands\n  ▸ /agent "] }
       - id: up-4
         do: zest.run
         wait: 300ms
@@ -7289,7 +7289,7 @@ scenarios:
         eventually: { within: 10s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          contains: { $.stdout_text: ["  Commands\n  ▸ /allowlist-defaults "] }
+          contains: { $.stdout_text: ["  Commands\n  ▸ /agent "] }
 
   - id: r5n-14-setting-name-under-print
     name: "zest --print with a setting's name exits 2 and sends nothing, as with Zest's own commands, unless a skill has the name, which then starts"

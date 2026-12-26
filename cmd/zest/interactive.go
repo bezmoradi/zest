@@ -578,6 +578,11 @@ func (s *uiSessions) For(ctx context.Context, root string) (agentports.Workspace
 	if ws, err = withReview(ctx, ws, cfg, root, sh, s.sanitizer, &s.savedOutput); err != nil {
 		return agentports.Workspace{}, err
 	}
+	if !s.clean {
+		if ws, err = withAgents(ctx, ws, root, cfg.Paths, hiddenKeys(ctx, cfg), s.sink); err != nil {
+			return agentports.Workspace{}, err
+		}
+	}
 	if ws, err = withShells(ws, cfg, sh, s.sanitizer); err != nil {
 		return agentports.Workspace{}, err
 	}
@@ -809,14 +814,17 @@ func (s *uiSessions) session(started agentservices.Session, settings agentservic
 	s.mu.Unlock()
 	s.mcp.closeReplaced(s.ctx)
 	deleted := &deletedWatch{store: s.store, sink: s.sink, logger: s.logger, session: started.Header.SessionID, seen: recordResume}
+	reviewer := loggedReviewer{reviewer: runner, logger: s.logger, session: started.Header.SessionID, deleted: deleted}
 	return tui.Session{
 		Info:          started.Info,
 		ExploreModel:  settings.ExploreModel,
 		Skills:        started.Skills,
 		SkillCommands: started.SkillCommands,
+		Agents:        started.Agents,
 		Hooks:         started.Hooks,
 		Runner:        loggedRunner{runner: runner, logger: s.logger, session: started.Header.SessionID, deleted: deleted},
-		Reviewer:      loggedReviewer{reviewer: runner, logger: s.logger, session: started.Header.SessionID, deleted: deleted},
+		Reviewer:      reviewer,
+		AgentRunner:   reviewer,
 		Autopilot:     policy,
 		ReadOnly:      runner,
 		Builder:       runner,

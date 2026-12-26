@@ -340,6 +340,12 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 			return nil, notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
 		}
 	}
+	covered := rn.cfg.BeforeChange != nil && rn.changesFiles(prepared.Action)
+	if covered && rn.hasHooks(domain.HookBeforeTool) {
+		if err := rn.cfg.BeforeChange(); err != nil {
+			return nil, notRun(domain.NotRunInterrupted), haltFor(err)
+		}
+	}
 	autopilot := rn.Autopilot()
 	if out, h, blocker := rn.beforeTool(call, prepared); blocker != nil {
 		return nil, out, h
@@ -408,6 +414,11 @@ func (rn *run) admitCall(resp conversation.Response, call conversation.ToolCall,
 	if changes {
 		if err := rn.recordTaskBefore(true); err != nil {
 			return nil, notRun(domain.NotRunInterrupted), &halt{end: journalEnd(err), rest: domain.NotRunInterrupted}
+		}
+	}
+	if covered {
+		if err := rn.cfg.BeforeChange(); err != nil {
+			return nil, notRun(domain.NotRunInterrupted), haltFor(err)
 		}
 	}
 	record := rn.recordSync

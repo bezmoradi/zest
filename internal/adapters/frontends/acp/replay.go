@@ -127,10 +127,10 @@ func (s *sess) replay(entries []session.Entry) {
 			requested[e.CallID] = u
 			u.SessionUpdate, u.Status = "tool_call_update", statusPending
 			s.sendNow(u)
-		case session.RecordReview:
+		case session.RecordReview, session.RecordAgent:
 			reviews++
 			if e.Text != "" {
-				s.sendNow(messageUpdate{SessionUpdate: "agent_message", MessageID: reviewMessageID(reviews), Content: []any{textBlock{Type: "text", Text: sanitize(e.Text)}}})
+				s.sendNow(messageUpdate{SessionUpdate: "agent_message", MessageID: panelMessageID(e.Type == session.RecordAgent, reviews), Content: []any{textBlock{Type: "text", Text: sanitize(e.Text)}}})
 			}
 		case session.RecordCompaction:
 			responses++

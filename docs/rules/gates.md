@@ -4,7 +4,7 @@ Everything here fails the build, and a change that silences a gate is easy to mi
 
 ## Imports
 
-`scripts/check-arch.sh` (go-arch-lint, deny by default) names the component and the import. Move the code to the layer it belongs to, or add a port so the dependency points inward. Never add a `mayDependOn` entry or a component to `.go-arch-lint.yml` just to make the check pass: a new cross-aggregate pair is a design decision, so raise it instead of adding it quietly. The script also refuses to pass when go-arch-lint's component-import check or vendor-import lock is off.
+`scripts/check-arch.sh` (go-arch-lint, deny by default) names the component and the import. Move the code to the layer it belongs to, or add a port so the dependency points inward. Never add a `mayDependOn` entry or a component to `.go-arch-lint.yml` just to make the check pass: a new cross-aggregate pair is a design decision, so raise it instead of adding it quietly. `docs/embed.go` is a component of its own, `docs`, which imports nothing of Zest's and which only `cmd` may import: it holds the embedded user documents and no logic. The script also refuses to pass when go-arch-lint's component-import check or vendor-import lock is off.
 
 ## Linter configs
 

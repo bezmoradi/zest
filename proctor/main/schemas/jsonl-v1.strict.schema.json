@@ -1368,6 +1368,42 @@
           "const": 1
         },
         "type": {
+          "const": "agent"
+        },
+        "outcome": {
+          "enum": [
+            "finished",
+            "stopped",
+            "failed",
+            "limit"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "answer": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "type",
+        "outcome",
+        "name",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "type": {
           "const": "review"
         },
         "outcome": {

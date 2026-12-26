@@ -35,6 +35,7 @@ Guides say how to do a task; reference pages list every option for lookup.
 - [`/review`](reference/review.md): one adversarial reviewer that tries to break your uncommitted work or your branch, how its serious findings are checked, and the numbered report.
 - [The explore tool](reference/explore.md): the read-only helper the model can ask one question about the project, what it can and can't do, its limits, and where it shows.
 - [Skills](reference/skills.md): where Zest finds Agent Skills, what the model sees, the `skill` tool, the built-in guide `/zest`, starting a skill yourself as `/<skill>`, `/skills`, and how to add one.
+- [Agents](reference/agent.md): files of instructions that `/agent <name> <task>` runs in a conversation of their own: where Zest finds them, how to write one, what one may do, `zest agents list`, and `--print`.
 - [Images](reference/images.md): attaching images with Ctrl+V, a dropped file, `@path`, a written path or `--image`, the size limits and scaling, and the clipboard tools.
 - [MCP servers](reference/mcp.md): more tools from MCP servers in your config, how each call asks, remote sign-in and `zest mcp`.
 - [Extensions](reference/extensions.md): WebAssembly modules you install to filter tool results, check commands and edits, or add tools: installing and confirming their doors, `zest extension`, the config entry, what a session checks at start, and writing one.

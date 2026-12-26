@@ -257,6 +257,8 @@ specifications:
     path: specs/review.yaml
   - id: review-print
     path: specs/review-print.yaml
+  - id: agents
+    path: specs/agents.yaml
   - id: journal-recovery
     path: specs/journal-recovery.yaml
   - id: read-only

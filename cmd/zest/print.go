@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -36,6 +37,10 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		return agentdomain.ExitUsage, err
 	}
 	reviewing, focus, err := reviewAsked(prompt.text, len(opts.images))
+	if err != nil {
+		return agentdomain.ExitUsage, err
+	}
+	asking, err := agentAsked(prompt.text, len(opts.images), opts.clean)
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
@@ -155,7 +160,7 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if err != nil {
 		return agentdomain.ExitUsage, err
 	}
-	if name := slashWord(prompt.text); !reviewing && tui.BuiltIn(name) {
+	if name := slashWord(prompt.text); !reviewing && !asking && tui.BuiltIn(name) {
 		return agentdomain.ExitUsage, onlyInSession(name)
 	}
 	if err := agentdomain.CheckPromptSize(agentdomain.Prompt{Text: prompt.text, Images: preparedImages(attached)}, 0, provider.ContextWindow(cfg.Model), cfg.Model); err != nil {
@@ -230,9 +235,19 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 	if workspace, err = withNotes(workspace, store, saved, sanitizer); err != nil {
 		return agentdomain.ExitError, err
 	}
-	if reviewing {
+	if reviewing || asking {
 		if workspace, err = withReview(ctx, workspace, cfg, root, shell, sanitizer, saved); err != nil {
 			return agentdomain.ExitError, err
+		}
+	}
+	var agentRequest agentdomain.AgentRequest
+	if asking {
+		if workspace, err = withAgents(ctx, workspace, root, cfg.Paths, secrets, sink); err != nil {
+			return agentdomain.ExitError, err
+		}
+		if agentRequest, err = workspace.Agents.Request(agentInput(prompt.text), agentdomain.AgentListCLI); err != nil {
+			shell.release()
+			return agentdomain.ExitUsage, errors.New(sanitizer.Reveal(err.Error()))
 		}
 	}
 
@@ -377,8 +392,16 @@ func runPrint(ctx context.Context, opts options, prompt printPrompt, stdout, std
 		}
 		logger.Info(ctx, "session model switched by --model", "session", info.ID, "model", opts.model)
 	}
+	panel := printPanel{sink: sink, stderr: stderr, logger: logger, session: info.ID, records: opts.output == "jsonl"}
 	if reviewing {
-		return printReview{reviewer: runner, sink: sink, stderr: stderr, logger: logger, session: info.ID, records: opts.output == "jsonl"}.run(ctx, focus)
+		return panel.run(ctx, reviewCommand, func(ctx context.Context) agentdomain.ReviewEnd {
+			return runner.Review(ctx, agentdomain.ReviewRequest{Focus: focus})
+		})
+	}
+	if asking {
+		return panel.run(ctx, agentdomain.AgentCommand, func(ctx context.Context) agentdomain.ReviewEnd {
+			return runner.RunAgent(ctx, agentRequest)
+		})
 	}
 	if name := slashWord(prompt.text); name != "" {
 		if _, _, known := started.Skills.Command(prompt.text); !known {

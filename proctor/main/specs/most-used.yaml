@@ -35,7 +35,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n\n  Commands\n  ▸ /allowlist-defaults .*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Commands\n  ▸ /agent .*' }
           excludes: { $.stdout_text: ["Most used"] }
       - id: fresh-back
         do: zest.run
@@ -129,7 +129,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n\n  Commands\n  ▸ /allowlist-defaults .*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Commands\n  ▸ /agent .*' }
           excludes: { $.stdout_text: ["Most used"] }
       - id: twice-back
         do: zest.run
@@ -201,7 +201,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /notes +The notes [^\n]+\n\n  Commands\n    /allowlist-defaults .*\n    /notes +The notes [^\n]+\n.*\n\n  Skills\n    /zest .*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /notes +The notes [^\n]+\n\n  Commands\n    /agent .*\n    /notes +The notes [^\n]+\n.*\n\n  Skills\n    /zest .*' }
       - id: letter
         do: zest.run
         with: { command: tmux, args: ["type", "s-${run.id}", "n"] }
@@ -291,7 +291,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /skills +[^\n]+\n    /notes +[^\n]+\n    /context +[^\n]+\n\n  Commands\n    /allowlist-defaults .*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /skills +[^\n]+\n    /notes +[^\n]+\n    /context +[^\n]+\n\n  Commands\n    /agent .*' }
           excludes: { $.stdout_text: ["/gone"] }
       - id: down
         do: zest.run
@@ -772,7 +772,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n\n  Commands\n  ▸ /allowlist-defaults .*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Commands\n  ▸ /agent .*' }
           excludes: { $.stdout_text: ["Most used", "/tidy-up"] }
 
   - id: mu-07-two-at-once
@@ -977,7 +977,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /help +Show this list\n    /notes +The notes [^\n]*…\n\n  Commands\n    /allowlist-defaults +[^\n]*…\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /help +Show this list\n    /notes +The notes [^\n]*…\n\n  Commands\n    /agent +[^\n]*…\n.*' }
       - id: short
         do: zest.run
         with: { command: tmux, args: ["resize", "s-${run.id}", "80", "8"] }
@@ -999,7 +999,7 @@ scenarios:
         eventually: { within: 15s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n  ▸ /allowlist-defaults [^\n]+\n  ↑ 2 more · ↓ [0-9]+ more\n─+\n.*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n  ▸ /agent [^\n]+\n  ↑ 2 more · ↓ [0-9]+ more\n─+\n.*' }
           excludes: { $.stdout_text: ["Most used"] }
 
   - id: mu-09-refused-lines
@@ -1249,7 +1249,7 @@ scenarios:
         eventually: { within: 20s, every: 200ms }
         expect:
           equal: { $.exit_code: 0 }
-          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /context +[^\n]+\n\n  Commands\n    /allowlist-defaults .*' }
+          matches: { $.stdout_text: '(?s).*\n› /\n\n  Most used\n  ▸ /context +[^\n]+\n\n  Commands\n    /agent .*' }
 
   - id: mu-11-refused-later
     name: "a command that Zest refuses only after looking at its value isn't counted: a setting's value that the save refuses, a session that isn't there, an /undo with nothing to undo and an /export onto a file that exists; the same setting counts once a value is saved"

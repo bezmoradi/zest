@@ -64,7 +64,7 @@ A session is a Zest session: its ID is the one `zest sessions list` shows, its j
 |---|---|
 | `session/new` | Starts a session in `cwd`, which must be an absolute path to an existing folder, with the same rules as starting `zest` there: the home-folder guard refuses autopilot when the folder is your home folder or holds it, and the request fails with `-32602` when the folder is `ZEST_HOME` or holds it, or is or holds the config or state folder that `XDG_CONFIG_HOME` or `XDG_STATE_HOME` puts there ([Where Zest keeps its files](files.md)). A session that is never prompted isn't saved. |
 | `session/resume` | Opens a saved session for the folder it belongs to, recovering an interrupted call as `--resume` does, and refuses one whose command may still be running. With `replayFrom: {"type": "start"}` it first replays the conversation: each user message under the ID its prompt returned (not the `AGENTS.md` files and skills list Zest sends again after a compaction), the model's answers, and each tool call with its final status and output, then `replay_complete`. It then reports the session idle and answers. |
-| `session/list` | Lists saved sessions, the most recent first, 100 a page, only those of `cwd` when it is given, each with the first line of its first prompt as the title, or `/review` and its focus for a session whose first action was a review. |
+| `session/list` | Lists saved sessions, the most recent first, 100 a page, only those of `cwd` when it is given, each with the first line of its first prompt as the title, or `/review` and its focus, or `/agent` with its name and task, for a session whose first action was one. |
 | `session/close` | Cancels the session's work, closes its journal and its MCP servers. Closing a session that isn't open succeeds. |
 | `session/delete` | Closes the session if it is open, then deletes its journal, as `zest sessions rm` does. Deleting one that doesn't exist succeeds. |
 
@@ -105,6 +105,7 @@ A prompt whose first text starts with a command appears as its own user message:
 |---|---|
 | `/compact [focus]`, `/retry` | Runs as in the terminal UI. The focus is up to 10,000 characters, and `/retry` takes none. Refused with a file or image in the prompt, before or after the text |
 | `/review [focus]` | Reviews the change ([Reviews](review.md)), with the same focus limit; refused with a file or image in it |
+| `/agent <name> <task>` | Runs one of your [agents](agent.md); refused with a file or image in it. `/agent` alone answers with a notice that lists them |
 | `/<skill> [arguments]` | Starts a skill that can be started as a command ([Skills](skills.md)): the model gets the skill's instructions with the arguments, the user message stays as typed, and a notice says the skill started |
 | Another command of the terminal session, such as `/undo` or `/status` | Sends nothing to the model and costs nothing, whatever text, file or image comes with it. A `warning` notice says so and what to do instead, and the session goes idle with `end_turn` |
 | Any other `/word` | An ordinary prompt |
@@ -119,6 +120,8 @@ A review shows as follows, and `session/cancel` stops the whole of it:
 
 - The reviewer and each adjudicator are a `tool_call_update` each, named `review`, kind `other`, titled `adversarial reviewer` or `adjudicator: <finding's title>`, `in_progress` while it works and then `completed`, `failed`, or `cancelled` with its result.
 - A finished review ends with an `info` notice giving the summary and an `agent_message` with the report, a stopped one with a `warning` notice saying where it was saved, and one that can't start with an `error` notice.
+
+An agent shows as one `tool_call_update` named `agent`, kind `other`, titled with its name, then an `info` notice with the summary and an `agent_message` with the answer. `session/cancel` stops it, and a `warning` notice then says that there is no answer.
 
 ## What the editor sees
 

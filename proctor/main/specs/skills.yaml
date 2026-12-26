@@ -1272,3 +1272,53 @@ scenarios:
           excludes:
             "$.entries[0].body.tools[?@.name=='skill'].description": "is built into Zest"
             "$.entries[1].body.messages[2].content[0].content": "/theme"
+  - id: id-08-guide-lists-and-opens-the-documents
+    name: the built-in skill zest names /agent, zest agents list and this version's own documents with what each answers, and the skill tool opens one from the program, a section of one, and for one over 64 KiB its sections, and names the right path for a wrong one
+    steps:
+      - id: answer
+        do: anthropic.respond
+        as: answers
+        with:
+          route: messages
+          answers:
+            - { anthropic: { tool_use: { name: skill, input: { name: zest } } } }
+            - { anthropic: { text: "Guide read for ${run.id}." } }
+            - anthropic:
+                content:
+                  - { tool_use: { name: skill, input: { name: zest, file: reference/agent.md } } }
+                  - { tool_use: { name: skill, input: { name: zest, file: reference/commands.md } } }
+                  - { tool_use: { name: skill, input: { name: zest, file: "reference/commands.md#undo" } } }
+                  - { tool_use: { name: skill, input: { name: zest, file: agent.md } } }
+                  - { tool_use: { name: skill, input: { name: zest, file: development.md } } }
+            - { anthropic: { text: "Documents read for ${run.id}." } }
+        expect: { equal: { $.active: true } }
+        save: { mark: $.last_seq }
+      - id: guide
+        do: zest.run
+        with: { command: print, args: ["What can Zest do for ${run.id}"] }
+        expect: { equal: { $.exit_code: 0, $.stdout_text: "Guide read for ${run.id}.\n" } }
+      - id: documents
+        do: zest.run
+        with: { command: print, args: ["How do I write an agent for ${run.id}"] }
+        expect:
+          equal: { $.exit_code: 0, $.stdout_text: "Documents read for ${run.id}.\n" }
+          contains: { $.stderr_text: "skill zest reference/commands.md#undo" }
+      - id: requests
+        do: anthropic.received
+        with: { after: "${mark}", where: { $.route: messages } }
+        expect:
+          equal:
+            $.count: 4
+            "$.entries[3].body.messages[2].content[3].is_error": true
+            "$.entries[3].body.messages[2].content[4].is_error": true
+          contains:
+            "$.entries[1].body.messages[2].content[0].content": ["- `/agent [<name> <task>]`: Run one of your agents in a conversation of its own, or list them\n", "### `zest agents list`", "- `reference/agent.md`: files of instructions that `/agent <name> <task>` runs", "- `guides/pipeline.md`: ", "- `security.md`: what Zest can do with your permissions"]
+            "$.entries[3].body.messages[2].content[0].content": ["<skill-file skill=\"zest\" path=\"reference/agent.md\">\n# Agents\n", "description: Finds the errors in a log and what caused them."]
+            "$.entries[3].body.messages[2].content[1].content": ["\n# Commands\n", "Open the section you need with `file`:]", "- `reference/commands.md#exit-codes`: Exit codes\n"]
+            "$.entries[3].body.messages[2].content[2].content": ["path=\"reference/commands.md#undo\">\n### Undo\n", "#### Limits of undo\n"]
+            "$.entries[3].body.messages[2].content[3].content": "there is no document agent.md; did you mean reference/agent.md?"
+            "$.entries[3].body.messages[2].content[4].content": "there is no document development.md; the skill's guide lists them"
+          excludes:
+            "$.entries[1].body.messages[2].content[0].content": ["development.md", "hand-checks.md", "mechanisms.md"]
+            "$.entries[3].body.messages[2].content[1].content": "#### Limits of undo"
+            "$.entries[3].body.messages[2].content[2].content": "### Autopilot"

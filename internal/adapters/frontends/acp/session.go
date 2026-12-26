@@ -25,6 +25,7 @@ const (
 	jobCompact
 	jobRetry
 	jobReview
+	jobAgent
 	jobTerminal
 )
 
@@ -110,7 +111,7 @@ func (s *sess) attach(id string, host Session) {
 			s.titled = true
 		case e.Type == session.RecordAssistantMessage, e.Type == session.RecordCompaction:
 			s.responses++
-		case e.Type == session.RecordReview:
+		case e.Type == session.RecordReview, e.Type == session.RecordAgent:
 			s.reviews++
 		}
 	}
@@ -305,6 +306,8 @@ func (s *sess) run(ctx context.Context, j *job) {
 			}
 		case jobReview:
 			end = s.runReview(ctx, j.focus)
+		case jobAgent:
+			end = s.runAgent(ctx, j.focus)
 		case jobTerminal:
 			s.notice("warning", s.terminalNotice(j.command))
 			end = agentdomain.RunEnd{Reason: agentdomain.EndFinished}

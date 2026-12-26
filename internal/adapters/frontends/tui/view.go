@@ -265,7 +265,7 @@ func (m *model) hintLines() []string {
 
 func (m *model) activityLines() []string {
 	switch {
-	case m.run != nil && m.run.label == reviewLabel:
+	case m.run != nil && (m.run.label == reviewLabel || m.run.label == agentLabel):
 		return m.reviewLines(m.activityDots())
 	case m.run != nil || m.opening != nil:
 		return m.runLines()

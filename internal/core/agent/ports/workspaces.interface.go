@@ -13,6 +13,9 @@ type Workspace struct {
 	ShellVersion  string
 	Skills        domain.Skills
 	SkillCommands SkillCommands
+	Agents        domain.Agents
+	AgentFiles    AgentFiles
+	AgentTools    ToolRegistry
 	Hooks         []domain.Hook
 	RootSpellings []string
 	HookRunner    HookRunner

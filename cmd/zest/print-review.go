@@ -25,28 +25,27 @@ func reviewAsked(prompt string, images int) (asked bool, focus string, err error
 	return true, focus, err
 }
 
-type printReview struct {
-	reviewer agentports.Reviewer
-	sink     agentports.EventSink
-	stderr   io.Writer
-	logger   contracts.Logger
-	session  string
-	records  bool
+type printPanel struct {
+	sink    agentports.EventSink
+	stderr  io.Writer
+	logger  contracts.Logger
+	session string
+	records bool
 }
 
-func (p printReview) run(ctx context.Context, focus string) (int, error) {
-	p.logger.Info(ctx, "review started", "session", p.session)
-	reviewed := p.reviewer.Review(ctx, agentdomain.ReviewRequest{Focus: focus})
-	end := reviewed.AsRun()
-	if reviewed.Refused != "" {
-		p.logger.Info(ctx, "review refused", "session", p.session)
-		err := errors.New(reviewed.Refused)
+func (p printPanel) run(ctx context.Context, what string, work func(context.Context) agentdomain.ReviewEnd) (int, error) {
+	p.logger.Info(ctx, what+" started", "session", p.session)
+	ended := work(ctx)
+	end := ended.AsRun()
+	if ended.Refused != "" {
+		p.logger.Info(ctx, what+" refused", "session", p.session)
+		err := errors.New(ended.Refused)
 		if p.records {
 			err = errors.Join(err, p.emit(end))
 		}
 		return end.ExitCode, err
 	}
-	logRunEnd(ctx, p.logger, "review ended", p.session, end)
+	logRunEnd(ctx, p.logger, what+" ended", p.session, end)
 	if end.ExitCode == agentdomain.ExitSerious {
 		text := fmt.Sprintf("exit code %d: %s", end.ExitCode, agentdomain.SeriousFindings(end.SeriousFindings))
 		if err := printNotice(p.stderr, text); err != nil {
@@ -62,7 +61,7 @@ func (p printReview) run(ctx context.Context, focus string) (int, error) {
 	return end.ExitCode, nil
 }
 
-func (p printReview) emit(end agentdomain.RunEnd) error {
+func (p printPanel) emit(end agentdomain.RunEnd) error {
 	if err := p.sink.Emit(agentdomain.Event{Kind: agentdomain.EventRunEnd, End: end}); err != nil {
 		return fmt.Errorf("writing output: %w", err)
 	}

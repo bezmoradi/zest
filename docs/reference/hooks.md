@@ -72,7 +72,7 @@ A `tool_input` holds Zest's own fields, which differ from Claude Code's, so chan
 - `toolbox` has the search's `query` and the `page`, not `pattern` and `offset`.
 - `read`, `search`, `edit` and `build_diff` also have `real_path`: where `path` leads once every symbolic link is followed.
 
-A command tool's `command` is its exact argument list as one shell-quoted line. The explore helper's own reads and searches, and a [`/review`](review.md) reviewer's calls, go to `before_tool` hooks too, each as its own action; `after_tool` hooks don't run for them. The [builder](builder.md)'s own calls run every hook, each as its own action.
+A command tool's `command` is its exact argument list as one shell-quoted line. The explore helper's own reads and searches, a [`/review`](review.md) reviewer's calls and an [agent](agent.md)'s go to `before_tool` hooks too, each as its own action; `after_tool` hooks don't run for them. The [builder](builder.md)'s own calls run every hook, each as its own action.
 
 Compare `real_path` in a guard, not `path`, since a link inside the project can lead anywhere: `jq -r .action.real_path`. Two cases need care:
 

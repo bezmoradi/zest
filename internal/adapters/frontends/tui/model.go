@@ -633,6 +633,8 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		return tea.Batch(m.onCompactDone(msg.end), m.goOn(msg.end.Reason == agentdomain.EndFinished, msg.end.Reason != agentdomain.EndCancelled))
 	case reviewDoneMsg:
 		return m.onReviewDone(msg)
+	case agentDoneMsg:
+		return m.onAgentDone(msg)
 	case updateProgressMsg:
 		return m.onUpdateProgress(msg)
 	case modelFoundMsg:

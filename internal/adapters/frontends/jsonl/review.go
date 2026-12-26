@@ -15,6 +15,14 @@ type reviewRecord struct {
 	Path            string `json:"path,omitempty"`
 }
 
+type agentRecord struct {
+	header
+	Outcome string `json:"outcome"`
+	Name    string `json:"name"`
+	Summary string `json:"summary"`
+	Answer  string `json:"answer,omitempty"`
+}
+
 func (s *Sink) review(p domain.ReviewProgress) error {
 	steps := p.Steps(s.reviewed, time.Now())
 	s.reviewed = p
@@ -25,6 +33,15 @@ func (s *Sink) review(p domain.ReviewProgress) error {
 	}
 	if p.Outcome == domain.ReviewRunning {
 		return nil
+	}
+	if p.Agent != "" {
+		return s.write(agentRecord{
+			header:  head("agent"),
+			Outcome: string(p.Outcome),
+			Name:    s.exact(p.Agent),
+			Summary: s.clean(p.Summary),
+			Answer:  s.clean(p.Report),
+		})
 	}
 	return s.write(reviewRecord{
 		header:          head("review"),

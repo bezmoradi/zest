@@ -25,7 +25,7 @@ const (
 		"With `file`, a path relative to the skill's folder such as `references/guide.md`, it returns that file. " +
 		"It only reads files inside the skill's folder, so it runs without asking; run a skill's scripts with bash, if you can use it; it asks as usual. " +
 		"Files over 64 KiB are cut."
-	builtInFormat = " The skill `%s` is built into Zest and isn't in the list of installed skills: %s"
+	builtInFormat = " The skill `%s` is built into Zest and isn't in the list of installed skills; its files are Zest's own documents, which it lists, and `file` also takes one section of a document, such as `reference/commands.md#undo`: %s"
 )
 
 type Config struct {

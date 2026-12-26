@@ -21,12 +21,18 @@ func (s *sess) runReview(ctx context.Context, focus string) agentdomain.RunEnd {
 		s.notice("error", noReviewHere)
 		return agentdomain.RunEnd{Reason: agentdomain.EndFinished}
 	}
+	return s.runPanel(func() agentdomain.ReviewEnd {
+		return s.host.Reviewer.Review(ctx, agentdomain.ReviewRequest{Focus: focus})
+	})
+}
+
+func (s *sess) runPanel(work func() agentdomain.ReviewEnd) agentdomain.RunEnd {
 	s.mu.Lock()
 	s.reviews++
 	n := s.reviews
 	s.review, s.rows = nil, map[int]sentRow{}
 	s.mu.Unlock()
-	end := s.host.Reviewer.Review(ctx, agentdomain.ReviewRequest{Focus: focus})
+	end := work()
 	s.mu.Lock()
 	p := s.review
 	s.review, s.rows = nil, nil
@@ -41,7 +47,7 @@ func (s *sess) runReview(ctx context.Context, focus string) agentdomain.RunEnd {
 	switch p.Outcome {
 	case agentdomain.ReviewFinished:
 		s.notice("info", p.Summary)
-		s.send(messageUpdate{SessionUpdate: "agent_message", MessageID: reviewMessageID(n), Content: []any{textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Sanitize(p.Report)}}})
+		s.send(messageUpdate{SessionUpdate: "agent_message", MessageID: panelMessageID(p.Agent != "", n), Content: []any{textBlock{Type: "text", Text: s.a.cfg.Sanitizer.Sanitize(p.Report)}}})
 	case agentdomain.ReviewAtLimit:
 		end.Message = p.SavedSummary()
 	case agentdomain.ReviewStopped:
@@ -50,8 +56,15 @@ func (s *sess) runReview(ctx context.Context, focus string) agentdomain.RunEnd {
 	return end.RunEnd
 }
 
-func reviewMessageID(n int) string {
-	return "review-" + strconv.Itoa(n)
+func panelMessageID(agent bool, n int) string {
+	return panelName(agent) + "-" + strconv.Itoa(n)
+}
+
+func panelName(agent bool) string {
+	if agent {
+		return commandAgent
+	}
+	return commandReview
 }
 
 func (s *sess) reviewProgress(p agentdomain.ReviewProgress) {
@@ -92,6 +105,7 @@ func (s *sess) reviewProgress(p agentdomain.ReviewProgress) {
 }
 
 func (s *sess) reviewRow(n int, r agentdomain.ReviewRow) toolCallUpdate {
+	agent := r.Kind == agentdomain.AgentRow
 	status := statusInProgress
 	switch r.State {
 	case agentdomain.RowDone:
@@ -103,8 +117,8 @@ func (s *sess) reviewRow(n int, r agentdomain.ReviewRow) toolCallUpdate {
 	}
 	return toolCallUpdate{
 		SessionUpdate: "tool_call_update",
-		ToolCallID:    "review-" + strconv.Itoa(n) + "-" + strconv.Itoa(r.ID),
-		Name:          "review",
+		ToolCallID:    panelMessageID(agent, n) + "-" + strconv.Itoa(r.ID),
+		Name:          panelName(agent),
 		Title:         s.a.cfg.Sanitizer.Sanitize(r.Name),
 		Kind:          "other",
 		Status:        status,
